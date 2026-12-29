@@ -38,8 +38,15 @@ if (MSVC AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
     endif ()
 endif ()
 
+# CMake 4.5 refuses the folder grouping (for IDEs only) of Boost.Locale, whose header lies beside the folder
+set(_boost_patch "")
+if (ANDROID)
+    set(_boost_patch PATCH_COMMAND sed -i "s/^ *source_group(TREE/# &/" libs/locale/CMakeLists.txt)
+endif ()
+
 orcaslicer_add_cmake_project(Boost
     ${_options}
+    ${_boost_patch}
     URL "https://github.com/boostorg/boost/releases/download/boost-1.84.0/boost-1.84.0.tar.gz"
     URL_HASH SHA256=4d27e9efed0f6f152dc28db6430b9d3dfb40c0345da7342eaa5a987dde57bd95
     LIST_SEPARATOR |
