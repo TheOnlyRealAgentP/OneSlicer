@@ -448,6 +448,8 @@ img.ModelThumbnail {
 
 /* ORCA narrow windows (phones in portrait): as many columns as fit instead of a fixed count that overflows the page */
 @media (max-width: 600px) {
+	#Title {height: auto; padding: 58px 0 10px}	/* under the search and layout buttons, not behind them */
+	#Title div {padding: 0 16px; font-size: 24px}
 	.PrinterArea,
 	#Content[layout="compact-list"] .PrinterArea,
 	#Content[layout="compact-cover"] .PrinterArea {

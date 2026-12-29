@@ -248,3 +248,16 @@ input[onclear="1"] {
 	display: flex;
 	justify-content:flex-end;
 }
+
+/* narrow windows (phones held upright): the buttons get a row of their own instead of leaving the page */
+@media (max-width: 600px) {
+	.cbr-column-title-container:has(.cbr-filter-btns) {flex-wrap: wrap; height: auto}
+	.cbr-filter-btns {margin: 5px; width: 100%; align-items: center}
+	.cbr-filter-btns span {margin-right: auto}
+	.list-item-count {white-space: nowrap}
+}
+
+/* fingers instead of a mouse: rows that can be hit */
+@media (pointer: coarse) {
+	.cbr-content label {padding: 7px 0 !important}
+}
