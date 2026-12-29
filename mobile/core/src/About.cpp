@@ -42,6 +42,7 @@ json about(const json &)
                       "OneSlicer is independent. It is not made, checked or supported by OrcaSlicer, Bambu Lab, Creality, Prusa or any other printer maker."}},
             {"copyright", _u8L("Copyright(C) 2026 OrcaSlicer Pte Ltd All Rights Reserved") + "\nFree software under the GNU AGPL, version 3. Source code:"},
             {"site", "https://github.com/TheOnlyRealAgentP/OneSlicer"},
+            {"privacy", "https://theonlyrealagentp.github.io/OneSlicer/privacy.html"},
             {"license_button", _u8L("License Info")},
             // CopyrightsDialog::get_html_text
             {"license", {{"title", _u8L("License")},

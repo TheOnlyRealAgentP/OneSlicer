@@ -37,7 +37,7 @@ class Engine(private val ctx: Context) {
             resourcesDir.deleteRecursively()
             ctx.assets.open("resources.zip").use { unzip(it, resourcesDir) }
             // the plugin system's Python extension modules of this ABI, next to the stdlib
-            runCatching { ctx.assets.open("python-dynload.zip").use { unzip(it, File(resourcesDir, "python/lib/python3.14")) } }
+            runCatching { ctx.assets.open("python-dynload-${android.os.Build.SUPPORTED_64_BIT_ABIS.first()}.zip").use { unzip(it, File(resourcesDir, "python/lib/python3.14")) } }
             // the files on disk before the stamp: a crash right after the unpack must not leave empty files behind a stamp
             runCatching { Runtime.getRuntime().exec(arrayOf("/system/bin/sync")).waitFor() }
             stamp.writeText(want)   // last: an interrupted unpack is redone

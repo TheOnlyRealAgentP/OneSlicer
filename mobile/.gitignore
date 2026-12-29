@@ -4,3 +4,4 @@ build/
 *.keystore
 local.properties
 keys/
+app/data/src/

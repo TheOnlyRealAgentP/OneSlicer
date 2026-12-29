@@ -56,6 +56,7 @@ fun AboutDialog(app: AppState, onClose: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(a.optString("copyright"), style = deskText(12, color = Color(0xFF6B6B6B)))
                     Text(a.optString("site"), Modifier.clickable { openUrl(app, a.optString("site")) }, style = deskText(12, color = Color(0xFF009789)))
+                    Text("Privacy policy", Modifier.clickable { openUrl(app, a.optString("privacy")) }.padding(vertical = 8.dp), style = deskText(12, color = Color(0xFF009789)))
                 }
                 PanelButton(a.optString("license_button")) { license = true }
             }
