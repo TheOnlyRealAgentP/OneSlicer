@@ -25,9 +25,10 @@ else ()
     if (ANDROID)
         set(_at_cc "${ANDROID_AUTOTOOLS_CC}")
         set(_at_cxx "${ANDROID_AUTOTOOLS_CXX}")
-        # release tarball ships a generated configure; host may lack autotools
+        # release tarball ships a generated configure; host may lack autotools. Unpacking loses its dates,
+        # so the inputs are dated back, or make tries to run the autotools again
         set(_cross_tool_env "AR=${CMAKE_AR}" "RANLIB=${CMAKE_RANLIB}" "STRIP=${CMAKE_STRIP}")
-        set(_autoreconf_cmd true)
+        set(_autoreconf_cmd sh -c "find . -name configure.ac -o -name Makefile.am -o -name '*.m4' | xargs touch -d 2000-01-01")
     endif ()
     set(_cross_compile_arg "")
     if (CMAKE_CROSSCOMPILING)
