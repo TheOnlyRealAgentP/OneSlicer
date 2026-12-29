@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OneSlicer: free 3D printing slicer for Android tablets, phones and Chromebooks</title>
+<meta name="description" content="Slice STL, 3MF, STEP and OBJ files right on your Android tablet, phone or Chromebook. Free, open source, no account. Presets for 450+ 3D printers from Creality, Bambu Lab, Prusa, Elegoo, Anycubic and more. Based on OrcaSlicer.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OneSlicer">
+<meta property="og:title" content="OneSlicer: 3D printing slicer for Android tablets and Chromebooks">
+<meta property="og:description" content="Free and open source. Slice STL, 3MF, STEP and OBJ on the device itself, with presets for 450+ printers.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/">
+<meta property="og:image" content="https://theonlyrealagentp.github.io/OneSlicer/preview.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OneSlicer showing the sliced layers of a model on an Android tablet">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-512.png">
+<link rel="preload" href="plex_sans.woff" as="font" type="font/woff" crossorigin>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","name":"OneSlicer","alternateName":["One Slicer","OneSlicer for Android"],"applicationCategory":"DesignApplication","applicationSubCategory":"3D printing slicer","operatingSystem":"Android 9 or later, ChromeOS with Android apps","softwareVersion":"0.1.0","url":"https://theonlyrealagentp.github.io/OneSlicer/","downloadUrl":"https://github.com/TheOnlyRealAgentP/OneSlicer/releases","image":"https://theonlyrealagentp.github.io/OneSlicer/icon-512.png","screenshot":"https://theonlyrealagentp.github.io/OneSlicer/layers.webp","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free, open source 3D printing slicer for Android tablets, phones and Chromebooks. Opens STL, 3MF, STEP and OBJ files and writes G-code, with presets for more than 450 printers. Based on OrcaSlicer."},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Can I slice STL files on an Android tablet?","acceptedAnswer":{"@type":"Answer","text":"Yes. OneSlicer opens STL, 3MF, STEP and OBJ files and slices them on the tablet itself. No computer, account or internet connection is needed."}},
+{"@type":"Question","name":"Is there a slicer for Chromebooks?","acceptedAnswer":{"@type":"Answer","text":"OneSlicer has a version for Chromebooks that can run Android apps. It has been tried on a simulated Chromebook screen, not yet on a real one. On a Chromebook managed by a school or workplace, the administrator decides which apps can be installed."}},
+{"@type":"Question","name":"Which 3D printers does OneSlicer support?","acceptedAnswer":{"@type":"Answer","text":"It has presets for more than 450 printer models from about 70 brands, including Creality, Bambu Lab, Prusa, Elegoo, Anycubic, Sovol, Qidi, Flashforge, Snapmaker, Voron and RatRig."}},
+{"@type":"Question","name":"Is OneSlicer the same as OrcaSlicer?","acceptedAnswer":{"@type":"Answer","text":"No. OneSlicer is an independent, changed version of OrcaSlicer. It uses the same slicing engine under the same AGPL-3.0 license, and is not made or supported by the OrcaSlicer team."}}]}
+]}
+</script>
+<style>
+@font-face{font-family:Plex;src:url(plex_sans.woff) format("woff");font-weight:100 700;font-display:swap}
+@font-face{font-family:PlexMono;src:url(plex_mono.woff) format("woff");font-display:swap}
+:root{--bg:#17191C;--panel:#1E2023;--line:#363A40;--text:#F1F4F7;--dim:#A9B0B8;--sig:#FFD606;--ink:#17191C}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 Plex,system-ui,sans-serif}
+main,header,footer{max-width:1120px;margin:0 auto;padding:0 24px}
+a{color:var(--sig);text-underline-offset:3px}a:focus-visible,summary:focus-visible{outline:2px solid var(--sig);outline-offset:3px}
+header{display:flex;align-items:center;gap:12px;padding-top:20px;padding-bottom:20px}header img{width:36px;height:36px}header b{font-size:19px}header nav{margin-left:auto;display:flex;gap:22px}header nav a{color:var(--dim);text-decoration:none}header nav a:hover{color:var(--text)}
+h1{font-size:clamp(32px,5.2vw,58px);line-height:1.08;letter-spacing:-.02em;font-weight:600;margin:44px 0 18px;max-width:17em;text-wrap:balance}
+h2{font-size:26px;line-height:1.25;font-weight:600;margin:0 0 14px}h3{font-size:18px;margin:0 0 4px}
+.lead{font-size:20px;color:var(--dim);max-width:40em;margin:0 0 28px}
+.get{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}.btn{display:inline-block;padding:13px 20px;border-radius:4px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}.btn small{display:block;font:13px/1.4 PlexMono,monospace;color:var(--dim);font-weight:400}.btn:hover{border-color:var(--dim)}
+.main{background:var(--sig);color:var(--ink);border-color:var(--sig)}.main small{color:#3d3500}.main:hover{background:#ffe04d}
+figure{margin:40px 0 0}figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}figcaption{font:13px/1.5 PlexMono,monospace;color:var(--dim);padding-top:10px}
+section{border-top:1px solid var(--line);margin-top:64px;padding-top:36px;display:grid;grid-template-columns:260px 1fr;gap:20px 48px}
+.note{border-left:3px solid var(--sig);padding:2px 0 2px 18px;max-width:44em}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;gap:1px;background:var(--line)}dl div{background:var(--panel);padding:16px 18px}dt{color:var(--dim);font-size:14px}dd{margin:2px 0 0;font:500 24px/1.2 PlexMono,monospace;font-variant-numeric:tabular-nums}
+ul,ol{margin:0;padding-left:1.15em;max-width:44em}li{margin:6px 0}details{border-bottom:1px solid var(--line);padding:12px 0;max-width:48em}summary{cursor:pointer;font-weight:600}details p{margin:8px 0 4px;color:var(--dim)}
+footer{color:var(--dim);font-size:15px;border-top:1px solid var(--line);margin-top:72px;padding-top:26px;padding-bottom:48px}
+@media(max-width:760px){section{grid-template-columns:1fr}header nav{gap:16px;font-size:15px}h1{margin-top:24px}.btn{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><img src="icon.svg" alt=""><b>OneSlicer</b><nav><a href="#install">Install</a><a href="#questions">Questions</a><a href="https://github.com/TheOnlyRealAgentP/OneSlicer">Source</a></nav></header>
+<main>
+<h1>A 3D printing slicer that runs on your Android tablet, phone or Chromebook</h1>
+<p class="lead">OneSlicer turns STL, 3MF, STEP and OBJ files into print files on the device itself. It is free and open source, needs no account, and uses the slicing engine of OrcaSlicer.</p>
+<div class="get">
+<a class="btn main" href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.1.0/OneSlicer-0.1.0-arm64.apk">Download for tablets and phones<small>Android 9+, ARM, 200 MB</small></a>
+<a class="btn" href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.1.0/OneSlicer-0.1.0-x86_64.apk">Download for Intel and AMD Chromebooks<small>Android apps on, 200 MB</small></a>
+</div>
+<p class="note"><b>Early test version.</b> It has not been used for a real print yet, and sending to printers is untested. Check the preview, and stay with the printer for your first prints.</p>
+<figure><img src="layers.webp" width="1480" height="850" alt="OneSlicer on an Android tablet: the layers of a sliced ball on a Creality K2 Plus bed, with times and filament use for each line type" fetchpriority="high"><figcaption>Layer preview on a tablet: 300,000 triangles, 625 layers, sliced in about 5 seconds on a Galaxy Tab S11 Ultra</figcaption></figure>
+
+<section><h2>What it has</h2><div>
+<dl><div><dt>Printer models</dt><dd>453</dd></div><div><dt>Brands</dt><dd>about 70</dd></div><div><dt>Filament presets</dt><dd>7,300+</dd></div><div><dt>Accounts needed</dt><dd>0</dd></div></dl>
+<ul style="margin-top:22px">
+<li>Every setting of the OrcaSlicer engine: walls, infill, supports, seams, speeds, multi-color with purge tower, calibration prints.</li>
+<li>Presets for Creality, Bambu Lab, Prusa, Elegoo, Anycubic, Sovol, Qidi, Flashforge, Snapmaker, Voron, RatRig and many more.</li>
+<li>A Models tab that opens Printables, MakerWorld, Thingiverse, Thangs and Creality Cloud. Downloads from Printables are tested; the other sites may ask you to sign in.</li>
+<li>Made for fingers, and it fits phones, tablets and Chromebook windows.</li>
+<li>Works offline. No ads and no tracking.</li>
+</ul></div></section>
+
+<section id="install"><h2>How to install</h2><ol>
+<li>Download the file above on the device.</li>
+<li>Open it. Android asks whether your browser may install apps; allow it for this one install.</li>
+<li>Start OneSlicer and choose your printer, nozzle and filament.</li>
+<li>Open a model, press Slice, check the layers, then save the print file to a USB stick or memory card.</li>
+</ol></section>
+
+<section id="questions"><h2>Questions</h2><div>
+<details open><summary>Can I slice STL files on an Android tablet?</summary><p>Yes. OneSlicer opens STL, 3MF, STEP and OBJ files and slices them on the tablet itself. No computer, account or internet connection is needed.</p></details>
+<details><summary>Is there a slicer for Chromebooks?</summary><p>There is a version for Chromebooks that can run Android apps. It has been tried on a simulated Chromebook screen, not yet on a real one. On a Chromebook managed by a school or workplace, the administrator decides which apps can be installed.</p></details>
+<details><summary>Which 3D printers does it support?</summary><p>More than 450 models from about 70 brands have ready presets, including Creality (K1, K2, Ender-3, Hi), Bambu Lab (A1, P1, X1, H2), Prusa, Elegoo, Anycubic, Sovol, Qidi, Flashforge, Snapmaker, Voron and RatRig. You can also add your own.</p></details>
+<details><summary>How much memory does it need?</summary><p>A large model (300,000 triangles) used up to 1.1 GB on our test tablet, which has 12 GB. Small models need much less.</p></details>
+<details><summary>Is it the same as OrcaSlicer?</summary><p>No. OneSlicer is an independent, changed version of OrcaSlicer. It uses the same slicing engine under the same AGPL-3.0 license, and is not made or supported by the OrcaSlicer team.</p></details>
+<details><summary>What comes next?</summary><p>A new interface with easy, intermediate and pro modes, a Linux version, sending to printers over Wi-Fi, and a built-in design tool.</p></details>
+</div></section>
+</main>
+<footer><p>OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, and comes without any warranty. It is based on <a href="https://github.com/OrcaSlicer/OrcaSlicer">OrcaSlicer</a>, which builds on Bambu Studio, PrusaSlicer and Slic3r, and on <a href="https://github.com/LucasCoraca/orcaslicer-android">orcaslicer-android</a> by Lucas Coraca. Font: IBM Plex, SIL Open Font License.</p><p>Independent project. Not connected with OrcaSlicer, Bambu Lab, Creality, Prusa or any other company named here; their names belong to them.</p></footer>
+</body>
+</html>

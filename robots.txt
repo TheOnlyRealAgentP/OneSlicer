@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://theonlyrealagentp.github.io/OneSlicer/sitemap.xml
