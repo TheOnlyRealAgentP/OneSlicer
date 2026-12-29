@@ -1293,7 +1293,7 @@ if (ANDROID AND ORCA_ANDROID_APP)
 endif ()
 option(ORCA_MOBILE_CORE "Android: build liborcacore.so, the engine of the native mobile app (mobile/core)" OFF)
 if (ANDROID AND ORCA_MOBILE_CORE)
-    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../mobile/core" "${CMAKE_BINARY_DIR}/mobile-core")
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/mobile/core" "${CMAKE_BINARY_DIR}/mobile-core")
 endif ()
 
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT OrcaSlicer_app_gui)
