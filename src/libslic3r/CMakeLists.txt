@@ -102,6 +102,7 @@ set(lisbslic3r_sources
     calib.cpp
     calib.hpp
     Circle.cpp
+    ChunkedVector.hpp
     Circle.hpp
     ClipperUtils.cpp
     ClipperUtils.hpp

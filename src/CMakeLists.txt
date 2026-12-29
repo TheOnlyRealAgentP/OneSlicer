@@ -20,6 +20,7 @@ if (SLIC3R_GUI)
         add_subdirectory(glad)
     endif ()
     # imgui, imguizmo, and hidapi are now included from deps_src
+    add_subdirectory(toolpaths)
     add_subdirectory(libvgcode)
 
     if(WIN32)

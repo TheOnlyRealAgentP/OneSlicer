@@ -25,6 +25,8 @@
 #include <string>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <limits>
 #include <numeric>
 #include <type_traits>
 #include <vector>
@@ -359,74 +361,92 @@ void ViewerImpl::TextureData::init(size_t vertices_count)
     assert(test.second == m_height);
 
     m_tex_ids = std::vector<TexIds>(m_count);
+    m_vertices_count = vertices_count;
 }
 
-void ViewerImpl::TextureData::set_positions(const std::vector<Vec4>& positions)
+struct VertexDataFormat { GLint internal_format; GLenum format; GLenum type; };
+static constexpr const VertexDataFormat VERTEX_DATA_FORMAT[] = {
+    { GL_RGBA32F, GL_RGBA, GL_FLOAT }, { GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT }, { GL_R32F, GL_RED, GL_FLOAT }
+};
+
+std::pair<unsigned int, size_t>& ViewerImpl::TextureData::texture(EVertexData what, size_t id)
 {
-    if (m_count == 0)
-        return;
+    TexIds& ids = m_tex_ids[id];
+    return what == EVertexData::Positions ? ids.positions : what == EVertexData::HeightsWidthsAngles ? ids.heights_widths_angles : ids.colors;
+}
 
-    for (TexIds& ids : m_tex_ids) {
-        delete_textures(ids.positions.first);
-        ids.positions.second = 0;
+void ViewerImpl::TextureData::begin(EVertexData what)
+{
+    int curr_bound_texture = 0;
+    glsafe(glGetIntegerv(GL_TEXTURE_BINDING_2D, &curr_bound_texture));
+
+    const VertexDataFormat& format = VERTEX_DATA_FORMAT[size_t(what)];
+    size_t remaining = m_vertices_count;
+    for (size_t i = 0; i < m_count; ++i) {
+        std::pair<unsigned int, size_t>& tex = texture(what, i);
+        delete_textures(tex.first);
+        tex.second = std::min(remaining, max_texture_capacity());
+        remaining -= tex.second;
+        const auto [w, h] = width_height(tex.second);
+        glsafe(glGenTextures(1, &tex.first));
+        glsafe(glBindTexture(GL_TEXTURE_2D, tex.first));
+        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
+        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
+        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0));
+        glsafe(glTexImage2D(GL_TEXTURE_2D, 0, format.internal_format, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, format.format, format.type, nullptr));
     }
+    const size_t size = m_vertices_count * VERTEX_DATA_SIZE[size_t(what)];
+    (what == EVertexData::Positions ? m_positions_size : what == EVertexData::HeightsWidthsAngles ? m_height_width_angle_size : m_colors_size) = size;
 
-    m_positions_size = 0;
+    glsafe(glBindTexture(GL_TEXTURE_2D, curr_bound_texture));
+}
 
-    if (positions.empty())
-        return;
+void ViewerImpl::TextureData::write(EVertexData what, size_t first, size_t count, const void* data)
+{
+    assert(first % m_width == 0 && first + count <= m_vertices_count);
 
     int curr_bound_texture = 0;
     glsafe(glGetIntegerv(GL_TEXTURE_BINDING_2D, &curr_bound_texture));
     int curr_unpack_alignment = 0;
     glsafe(glGetIntegerv(GL_UNPACK_ALIGNMENT, &curr_unpack_alignment));
-
     glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, 1));
 
-    const size_t tex_capacity = max_texture_capacity();
-    size_t remaining = positions.size();
-    for (size_t i = 0; i < m_count; ++i) {
-        const auto [w, h] = width_height(std::min(remaining, tex_capacity));
-        const size_t offset = i * tex_capacity;
-
-        glsafe(glGenTextures(1, &m_tex_ids[i].positions.first));
-        glsafe(glBindTexture(GL_TEXTURE_2D, m_tex_ids[i].positions.first));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0));
-        if (remaining >= tex_capacity) {
-            glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RGBA, GL_FLOAT, &positions[offset]));
-            m_tex_ids[i].positions.second = w * h;
-        }
-        else {
-            // the last row is only partially fitted with data, send it separately
-            glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RGBA, GL_FLOAT, nullptr));
-            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h - 1), GL_RGBA, GL_FLOAT, &positions[offset]));
-            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLsizei>(h - 1), static_cast<GLsizei>(remaining % w), 1, GL_RGBA, GL_FLOAT, &positions[offset + w * (h - 1)]));
-            m_tex_ids[i].positions.second = w * (h - 1) + remaining % w;
-        }
-        m_positions_size += m_tex_ids[i].positions.second * sizeof(Vec4);
-
-        remaining = (remaining > tex_capacity) ? remaining - tex_capacity: 0;
+    const VertexDataFormat& format = VERTEX_DATA_FORMAT[size_t(what)];
+    const char* bytes = static_cast<const char*>(data);
+    const size_t capacity = max_texture_capacity();
+    while (count > 0) {
+        const size_t in_texture = std::min(count, capacity - first % capacity);
+        const GLint   row       = static_cast<GLint>(first % capacity / m_width);
+        const GLsizei full_rows = static_cast<GLsizei>(in_texture / m_width);
+        const GLsizei rest      = static_cast<GLsizei>(in_texture % m_width);
+        glsafe(glBindTexture(GL_TEXTURE_2D, texture(what, first / capacity).first));
+        if (full_rows > 0)
+            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, row, static_cast<GLsizei>(m_width), full_rows, format.format, format.type, bytes));
+        // the last row may be only partially filled, send it separately
+        if (rest > 0)
+            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, row + full_rows, rest, 1, format.format, format.type,
+                bytes + full_rows * m_width * VERTEX_DATA_SIZE[size_t(what)]));
+        first += in_texture;
+        count -= in_texture;
+        bytes += in_texture * VERTEX_DATA_SIZE[size_t(what)];
     }
 
     glsafe(glBindTexture(GL_TEXTURE_2D, curr_bound_texture));
     glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, curr_unpack_alignment));
 }
 
-void ViewerImpl::TextureData::set_heights_widths_angles(const std::vector<Vec4>& heights_widths_angles)
+void ViewerImpl::TextureData::set_shown(const ShownVertices& shown, ShownVertices::EKind kind)
 {
-    if (m_count == 0)
-        return;
-
+    const bool segments = kind == ShownVertices::EKind::Segment;
     for (TexIds& ids : m_tex_ids) {
-        delete_textures(ids.heights_widths_angles.first);
-        ids.heights_widths_angles.second = 0;
+        delete_textures(ids.shown(kind).tex_id);
+        ids.shown(kind) = ShownPart();
     }
+    size_t& size = segments ? m_enabled_segments_size : m_enabled_options_size;
+    size = 0;
 
-    m_height_width_angle_size = 0;
-
-    if (heights_widths_angles.empty())
+    const auto [list, list_size] = shown.ids(kind);
+    if (m_count == 0 || list_size == 0)
         return;
 
     int curr_bound_texture = 0;
@@ -437,230 +457,76 @@ void ViewerImpl::TextureData::set_heights_widths_angles(const std::vector<Vec4>&
     glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, 1));
 
     const size_t tex_capacity = max_texture_capacity();
-    size_t remaining = heights_widths_angles.size();
-    for (size_t i = 0; i < m_count; ++i) {
-        const auto [w, h] = width_height(std::min(remaining, tex_capacity));
-        const size_t offset = i * tex_capacity;
+    std::vector<uint32_t> shifted;
+    size_t first = 0;
+    for (size_t id = 0; id < m_count && first < list_size; ++id) {
+        // the vertices of this texture are offset <= i < offset + tex_capacity
+        const size_t offset = id * tex_capacity;
+        const size_t next = id + 1 == m_count ? list_size : shown.count_before(kind, offset + tex_capacity);
+        size_t last = next;
+        // a segment needs its end too: the one from the last vertex of a texture into the next texture cannot be drawn
+        if (segments && id + 1 < m_count && first < last && list[last - 1] == offset + tex_capacity - 1)
+            --last;
 
-        glsafe(glGenTextures(1, &m_tex_ids[i].heights_widths_angles.first));
-        glsafe(glBindTexture(GL_TEXTURE_2D, m_tex_ids[i].heights_widths_angles.first));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0));
-        if (remaining >= tex_capacity) {
-            glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RGBA, GL_FLOAT, &heights_widths_angles[offset]));
-            m_tex_ids[i].heights_widths_angles.second = w * h;
-        }
-        else {
-            // the last row is only partially fitted with data, send it separately
-            glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RGBA, GL_FLOAT, nullptr));
-            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h - 1), GL_RGBA, GL_FLOAT, &heights_widths_angles[offset]));
-            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLsizei>(h - 1), static_cast<GLsizei>(remaining % w), 1, GL_RGBA, GL_FLOAT, &heights_widths_angles[offset + w * (h - 1)]));
-            m_tex_ids[i].heights_widths_angles.second = w * (h - 1) + remaining % w;
-        }
-        m_height_width_angle_size += m_tex_ids[i].heights_widths_angles.second * sizeof(Vec4);
+        ShownPart& part = m_tex_ids[id].shown(kind);
+        part.list_first = first;
+        part.count = last - first;
+        if (part.count > 0) {
+            const uint32_t* data = list + first;
+            if (offset > 0) {
+                shifted.assign(list + first, list + last);
+                for (uint32_t& i : shifted)
+                    i -= static_cast<uint32_t>(offset);
+                data = shifted.data();
+            }
 
-        remaining = (remaining > tex_capacity) ? remaining - tex_capacity : 0;
-    }
-
-    glsafe(glBindTexture(GL_TEXTURE_2D, curr_bound_texture));
-    glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, curr_unpack_alignment));
-}
-
-void ViewerImpl::TextureData::set_colors(const std::vector<float>& colors)
-{
-    if (m_count == 0)
-        return;
-
-    for (TexIds& ids : m_tex_ids) {
-        delete_textures(ids.colors.first);
-        ids.colors.second = 0;
-    }
-
-    m_colors_size = 0;
-
-    if (colors.empty())
-        return;
-
-    int curr_bound_texture = 0;
-    glsafe(glGetIntegerv(GL_TEXTURE_BINDING_2D, &curr_bound_texture));
-    int curr_unpack_alignment = 0;
-    glsafe(glGetIntegerv(GL_UNPACK_ALIGNMENT, &curr_unpack_alignment));
-
-    glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, 1));
-
-    const size_t tex_capacity = max_texture_capacity();
-    size_t remaining = colors.size();
-    for (size_t i = 0; i < m_count; ++i) {
-        const auto [w, h] = width_height(std::min(remaining, tex_capacity));
-        const size_t offset = i * tex_capacity;
-
-        glsafe(glGenTextures(1, &m_tex_ids[i].colors.first));
-        glsafe(glBindTexture(GL_TEXTURE_2D, m_tex_ids[i].colors.first));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
-        glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0));
-        if (remaining >= tex_capacity) {
-            glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED, GL_FLOAT, &colors[offset]));
-            m_tex_ids[i].colors.second = w * h;
-        }
-        else {
-            // the last row is only partially fitted with data, send it separately
-            glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED, GL_FLOAT, nullptr));
-            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h - 1), GL_RED, GL_FLOAT, &colors[offset]));
-            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLsizei>(h - 1), static_cast<GLsizei>(remaining % w), 1, GL_RED, GL_FLOAT, &colors[offset + w * (h - 1)]));
-            m_tex_ids[i].colors.second = w * (h - 1) + remaining % w;
-        }
-        m_colors_size += m_tex_ids[i].colors.second * sizeof(float);
-
-        remaining = (remaining > tex_capacity) ? remaining - tex_capacity : 0;
-    }
-
-    glsafe(glBindTexture(GL_TEXTURE_2D, curr_bound_texture));
-    glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, curr_unpack_alignment));
-}
-
-void ViewerImpl::TextureData::set_enabled_segments(const std::vector<uint32_t>& enabled_segments)
-{
-    if (m_count == 0)
-        return;
-
-    for (TexIds& ids : m_tex_ids) {
-        delete_textures(ids.enabled_segments.first);
-        ids.enabled_segments.second = 0;
-    }
-
-    m_enabled_segments_size = 0;
-
-    if (enabled_segments.empty())
-        return;
-
-    int curr_bound_texture = 0;
-    glsafe(glGetIntegerv(GL_TEXTURE_BINDING_2D, &curr_bound_texture));
-    int curr_unpack_alignment = 0;
-    glsafe(glGetIntegerv(GL_UNPACK_ALIGNMENT, &curr_unpack_alignment));
-
-    glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, 1));
-
-    const size_t tex_capacity = max_texture_capacity();
-    size_t curr_tex_id = 0;
-    std::vector<uint32_t> curr_segments;
-    for (size_t i = 0; i < enabled_segments.size(); ++i) {
-        uint32_t seg = enabled_segments[i];
-        const bool new_tex = static_cast<size_t>(seg) > (curr_tex_id + 1) * tex_capacity;
-        if (!new_tex)
-            curr_segments.push_back(seg - static_cast<uint32_t>(curr_tex_id * tex_capacity));
-        if (i + 1 == enabled_segments.size() || new_tex) {
-            const auto [w, h] = width_height(curr_segments.size());
-
-            glsafe(glGenTextures(1, &m_tex_ids[curr_tex_id].enabled_segments.first));
-            glsafe(glBindTexture(GL_TEXTURE_2D, m_tex_ids[curr_tex_id].enabled_segments.first));
+            const auto [w, h] = width_height(part.count);
+            const size_t full_rows = part.count / w;
+            const size_t rest = part.count % w;
+            glsafe(glGenTextures(1, &part.tex_id));
+            glsafe(glBindTexture(GL_TEXTURE_2D, part.tex_id));
             glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
             glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
             glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0));
-            if (curr_segments.size() == tex_capacity) {
-                glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED_INTEGER, GL_UNSIGNED_INT, curr_segments.data()));
-                m_tex_ids[curr_tex_id].enabled_segments.second = w * h;
-            }
-            else {
-                glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED_INTEGER, GL_UNSIGNED_INT, nullptr));
-                if (h == 1) {
-                    glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), 1, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, curr_segments.data()));
-                    m_tex_ids[curr_tex_id].enabled_segments.second = w;
-                }
-                else {
-                    // the last row is only partially fitted with data, send it separately
-                    glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h - 1), GL_RED_INTEGER, GL_UNSIGNED_INT, curr_segments.data()));
-                    glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLsizei>(h - 1), static_cast<GLsizei>(curr_segments.size() % w), 1, GL_RED_INTEGER, GL_UNSIGNED_INT, &curr_segments[w * (h - 1)]));
-                    m_tex_ids[curr_tex_id].enabled_segments.second = w * (h - 1) + curr_segments.size() % w;
-                }
-            }
-            m_enabled_segments_size += m_tex_ids[curr_tex_id].enabled_segments.second * sizeof(uint32_t);
-            if (new_tex) {
-                curr_segments.clear();
-                ++curr_tex_id;
-                curr_segments.push_back(seg - static_cast<uint32_t>(curr_tex_id * tex_capacity));
-            }
+            glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED_INTEGER, GL_UNSIGNED_INT, nullptr));
+            glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(full_rows), GL_RED_INTEGER, GL_UNSIGNED_INT, data));
+            // the last row may be only partially filled, send it separately
+            if (rest > 0)
+                glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLsizei>(full_rows), static_cast<GLsizei>(rest), 1, GL_RED_INTEGER, GL_UNSIGNED_INT, data + full_rows * w));
+            size += part.count * sizeof(uint32_t);
         }
+        first = next;
     }
 
     glsafe(glBindTexture(GL_TEXTURE_2D, curr_bound_texture));
     glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, curr_unpack_alignment));
 }
 
-void ViewerImpl::TextureData::set_enabled_options(const std::vector<uint32_t>& enabled_options)
+void ViewerImpl::TextureData::set_visible(ShownVertices::EKind kind, size_t first, size_t last)
 {
-    if (m_count == 0)
-        return;
+    for (TexIds& ids : m_tex_ids)
+        ids.shown(kind).set_visible(first, last);
+}
 
-    for (TexIds& ids : m_tex_ids) {
-        delete_textures(ids.enabled_options.first);
-        ids.enabled_options.second = 0;
-    }
+const ViewerImpl::ShownPart& ViewerImpl::TextureData::get_shown_part(ShownVertices::EKind kind, size_t id) const
+{
+    assert(id < m_tex_ids.size());
+    return kind == ShownVertices::EKind::Segment ? m_tex_ids[id].shown_segments : m_tex_ids[id].shown_options;
+}
 
-    m_enabled_options_size = 0;
-
-    if (enabled_options.empty())
-        return;
-
-    int curr_bound_texture = 0;
-    glsafe(glGetIntegerv(GL_TEXTURE_BINDING_2D, &curr_bound_texture));
-    int curr_unpack_alignment = 0;
-    glsafe(glGetIntegerv(GL_UNPACK_ALIGNMENT, &curr_unpack_alignment));
-
-    glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, 1));
-
-    const size_t tex_capacity = max_texture_capacity();
-    size_t curr_tex_id = 0;
-    std::vector<uint32_t> curr_options;
-    for (size_t i = 0; i < enabled_options.size(); ++i) {
-        uint32_t opt = enabled_options[i];
-        const bool new_tex = static_cast<size_t>(opt) > (curr_tex_id + 1) * tex_capacity;
-        if (!new_tex)
-            curr_options.push_back(opt - static_cast<uint32_t>(curr_tex_id * tex_capacity));
-        if (i + 1 == enabled_options.size() || new_tex) {
-            const auto [w, h] = width_height(curr_options.size());
-
-            glsafe(glGenTextures(1, &m_tex_ids[curr_tex_id].enabled_options.first));
-            glsafe(glBindTexture(GL_TEXTURE_2D, m_tex_ids[curr_tex_id].enabled_options.first));
-            glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
-            glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
-            glsafe(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0));
-            if (curr_options.size() == tex_capacity) {
-                glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED_INTEGER, GL_UNSIGNED_INT, curr_options.data()));
-                m_tex_ids[curr_tex_id].enabled_options.second = w * h;
-            }
-            else {
-                glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_RED_INTEGER, GL_UNSIGNED_INT, nullptr));
-                if (h == 1) {
-                    glsafe(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, static_cast<GLsizei>(w), 1, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, curr_options.data()));
-                    m_tex_ids[curr_tex_id].enabled_options.second = w;
-                }
-                else {
-                    // the last row is only partially fitted with data, send it separately
-                    glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h - 1), GL_RED_INTEGER, GL_UNSIGNED_INT, curr_options.data()));
-                    glsafe(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLsizei>(h - 1), static_cast<GLsizei>(curr_options.size() % w), 1, GL_RED_INTEGER, GL_UNSIGNED_INT, &curr_options[w * (h - 1)]));
-                    m_tex_ids[curr_tex_id].enabled_options.second = w * (h - 1) + curr_options.size() % w;
-                }
-            }
-            m_enabled_options_size += m_tex_ids[curr_tex_id].enabled_options.second * sizeof(uint32_t);
-            if (new_tex) {
-                curr_options.clear();
-                ++curr_tex_id;
-                curr_options.push_back(opt - static_cast<uint32_t>(curr_tex_id * tex_capacity));
-            }
-        }
-    }
-
-    glsafe(glBindTexture(GL_TEXTURE_2D, curr_bound_texture));
-    glsafe(glPixelStorei(GL_UNPACK_ALIGNMENT, curr_unpack_alignment));
+size_t ViewerImpl::TextureData::get_visible_count(ShownVertices::EKind kind) const
+{
+    size_t ret = 0;
+    for (size_t i = 0; i < m_count; ++i)
+        ret += get_shown_part(kind, i).visible_count;
+    return ret;
 }
 
 void ViewerImpl::TextureData::reset()
 {
     for (TexIds& ids : m_tex_ids) {
-        delete_textures(ids.enabled_options.first);
-        delete_textures(ids.enabled_segments.first);
+        delete_textures(ids.shown_options.tex_id);
+        delete_textures(ids.shown_segments.tex_id);
         delete_textures(ids.colors.first);
         delete_textures(ids.heights_widths_angles.first);
         delete_textures(ids.positions.first);
@@ -670,6 +536,7 @@ void ViewerImpl::TextureData::reset()
     m_width = 0;
     m_height = 0;
     m_count = 0;
+    m_vertices_count = 0;
 
     m_positions_size = 0;
     m_height_width_angle_size = 0;
@@ -696,36 +563,6 @@ std::pair<unsigned int, size_t> ViewerImpl::TextureData::get_colors_tex_id(size_
     return m_tex_ids[id].colors;
 }
 
-std::pair<unsigned int, size_t> ViewerImpl::TextureData::get_enabled_segments_tex_id(size_t id) const
-{
-    assert(id < m_tex_ids.size());
-    return m_tex_ids[id].enabled_segments;
-}
-
-std::pair<unsigned int, size_t> ViewerImpl::TextureData::get_enabled_options_tex_id(size_t id) const
-{
-    assert(id < m_tex_ids.size());
-    return m_tex_ids[id].enabled_options;
-}
-
-size_t ViewerImpl::TextureData::get_enabled_segments_count() const
-{
-    size_t ret = 0;
-    for (size_t i = 0; i < m_count; ++i) {
-        ret += m_tex_ids[i].enabled_segments.second;
-    }
-    return ret;
-}
-
-size_t ViewerImpl::TextureData::get_enabled_options_count() const
-{
-    size_t ret = 0;
-    for (size_t i = 0; i < m_count; ++i) {
-        ret += m_tex_ids[i].enabled_options.second;
-    }
-    return ret;
-}
-
 size_t ViewerImpl::TextureData::get_used_gpu_memory() const
 {
     size_t ret = 0;
@@ -738,10 +575,31 @@ size_t ViewerImpl::TextureData::get_used_gpu_memory() const
 }
 #endif // ENABLE_OPENGL_ES
 
+static constexpr const AABox EMPTY_BOX = { Vec3{ FLT_MAX, FLT_MAX, FLT_MAX }, Vec3{ -FLT_MAX, -FLT_MAX, -FLT_MAX } };
+
+static void extend_box(AABox& box, const Vec3& position)
+{
+    for (int j = 0; j < 3; ++j) {
+        box[0][j] = std::min(box[0][j], position[j]);
+        box[1][j] = std::max(box[1][j], position[j]);
+    }
+}
+
+static void extend_box(AABox& box, const AABox& other)
+{
+    // each side on its own: other may be empty
+    for (int j = 0; j < 3; ++j) {
+        box[0][j] = std::min(box[0][j], other[0][j]);
+        box[1][j] = std::max(box[1][j], other[1][j]);
+    }
+}
+
 ViewerImpl::ViewerImpl()
 {
     reset_default_extrusion_roles_colors();
     reset_default_options_colors();
+    m_type_boxes.fill(EMPTY_BOX);
+    m_role_boxes.fill(EMPTY_BOX);
 }
 
 void ViewerImpl::SegmentsUniforms::init(unsigned int shader_id)
@@ -755,6 +613,7 @@ void ViewerImpl::SegmentsUniforms::init(unsigned int shader_id)
     segment_index_tex      = glGetUniformLocation(shader_id, "segment_index_tex");
     reverse_order          = glGetUniformLocation(shader_id, "reverse_order");
     instances_count        = glGetUniformLocation(shader_id, "instances_count");
+    first_instance         = glGetUniformLocation(shader_id, "first_instance");
     // ORCA: section view
     clipping_plane         = glGetUniformLocation(shader_id, "clipping_plane");
 }
@@ -802,7 +661,8 @@ void ViewerImpl::init(const std::string& opengl_context_version)
            m_uni_segments.colors_tex != -1 &&
            m_uni_segments.segment_index_tex != -1 &&
            m_uni_segments.reverse_order != -1 &&
-           m_uni_segments.instances_count != -1);
+           m_uni_segments.instances_count != -1 &&
+           m_uni_segments.first_instance != -1);
 
     // ORCA: realistic view
 #ifdef ENABLE_OPENGL_ES
@@ -830,6 +690,7 @@ void ViewerImpl::init(const std::string& opengl_context_version)
     m_uni_options_height_width_angle_tex_id = glGetUniformLocation(m_options_shader_id, "height_width_angle_tex");
     m_uni_options_colors_tex_id             = glGetUniformLocation(m_options_shader_id, "color_tex");
     m_uni_options_segment_index_tex_id      = glGetUniformLocation(m_options_shader_id, "segment_index_tex");
+    m_uni_options_first_instance_id         = glGetUniformLocation(m_options_shader_id, "first_instance");
     // ORCA: section view
     m_uni_options_clipping_plane_id         = glGetUniformLocation(m_options_shader_id, "clipping_plane");
     m_uni_options_layer_colors.init(m_options_shader_id);
@@ -839,7 +700,8 @@ void ViewerImpl::init(const std::string& opengl_context_version)
            m_uni_options_positions_tex_id != -1 &&
            m_uni_options_height_width_angle_tex_id != -1 &&
            m_uni_options_colors_tex_id != -1 &&
-           m_uni_options_segment_index_tex_id != -1);
+           m_uni_options_segment_index_tex_id != -1 &&
+           m_uni_options_first_instance_id != -1);
 
     m_option_template.init(16);
 
@@ -927,10 +789,11 @@ void ViewerImpl::reset()
     m_used_extruders.clear();
     m_total_time = { 0.0f, 0.0f };
     m_travels_time = { 0.0f, 0.0f };
+    m_vertices = PathVertices();
+    m_type_boxes.fill(EMPTY_BOX);
+    m_role_boxes.fill(EMPTY_BOX);
     // swap rather than clear: these are sized by the print, and a reset means the memory
     // should go back, not sit reserved until the next load
-    std::vector<PathVertex>().swap(m_vertices);
-    std::vector<float>().swap(m_vertices_colors);
     for (std::vector<float>& times : m_layer_start_times)
         std::vector<float>().swap(times);
     std::vector<uint32_t>().swap(m_layer_first_vertex);
@@ -938,6 +801,7 @@ void ViewerImpl::reset()
     // BitSet::clear() only zeroes the bits, it keeps the blocks allocated; load() builds a new
     // bitset anyway and it is never read while m_vertices is empty
     m_valid_lines_bitset = BitSet<>();
+    m_shown = ShownVertices();
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
     m_cog_marker.reset();
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
@@ -945,8 +809,8 @@ void ViewerImpl::reset()
 #ifdef ENABLE_OPENGL_ES
     m_texture_data.reset();
 #else
-    m_enabled_segments_count = 0;
-    m_enabled_options_count = 0;
+    m_shown_segments = ShownPart();
+    m_shown_options = ShownPart();
 
     m_settings_used_for_ranges = std::nullopt;
 
@@ -969,78 +833,125 @@ void ViewerImpl::reset()
 // To let all drivers be happy, we use GL_RGBA32F format, so we need to add an extra float
 // to position and heights_widths_angles vectors
 
-static void extract_pos_and_or_hwa(const std::vector<PathVertex>& vertices, float travels_radius, float wipes_radius, BitSet<>& valid_lines_bitset,
-    std::vector<Vec4>* positions = nullptr, std::vector<Vec4>* heights_widths_angles = nullptr, bool update_bitset = false) {
-  static constexpr const Vec3 ZERO = { 0.0f, 0.0f, 0.0f };
-    if (positions == nullptr && heights_widths_angles == nullptr)
-        return;
-    if (vertices.empty())
-        return;
-    if (travels_radius <= 0.0f || wipes_radius <= 0.0f)
+// The nearest half float. Heights, widths and angles keep 11 significant bits: 0.0002 mm for a line of 0.4 mm.
+static uint16_t to_half(float value)
+{
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    const uint32_t sign = (bits >> 16) & 0x8000;
+    const uint32_t magnitude = bits & 0x7fffffff;
+    if (magnitude >= 0x477ff000) // too large, infinite or not a number
+        return static_cast<uint16_t>(sign | (magnitude > 0x7f800000 ? 0x7e00 : 0x7c00));
+    if (magnitude < 0x38800000) { // smaller than the smallest normal half float
+        const float units = std::nearbyint(std::fabs(value) * 16777216.0f); // of 2^-24
+        return static_cast<uint16_t>(sign | static_cast<uint32_t>(units));
+    }
+    // round to even
+    const uint32_t rebiased = magnitude - 0x38000000;
+    const uint32_t rounded = (rebiased + 0x0fff + ((rebiased >> 13) & 1)) >> 13;
+    return static_cast<uint16_t>(sign | rounded);
+}
+
+size_t ViewerImpl::vertex_data_part_size() const
+{
+    static constexpr const size_t WANTED = 65536;
+#ifdef ENABLE_OPENGL_ES
+    // whole rows
+    const size_t row = m_texture_data.row_size();
+    return std::max<size_t>(WANTED / row, 1) * row;
+#else
+    return WANTED;
+#endif // ENABLE_OPENGL_ES
+}
+
+void ViewerImpl::begin_vertex_data(EVertexData what)
+{
+#ifdef ENABLE_OPENGL_ES
+    m_texture_data.begin(what);
+#else
+    const size_t size = m_vertices.size() * VERTEX_DATA_SIZE[size_t(what)];
+    (what == EVertexData::Positions ? m_positions_tex_size : what == EVertexData::HeightsWidthsAngles ? m_height_width_angle_tex_size : m_colors_tex_size) = size;
+    const unsigned int id = what == EVertexData::Positions ? m_positions_buf_id : what == EVertexData::HeightsWidthsAngles ? m_heights_widths_angles_buf_id : m_colors_buf_id;
+    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, id));
+    glsafe(glBufferData(GL_TEXTURE_BUFFER, size, nullptr, GL_STATIC_DRAW));
+    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, 0));
+#endif // ENABLE_OPENGL_ES
+}
+
+void ViewerImpl::write_vertex_data(EVertexData what, size_t first, size_t count, const void* data)
+{
+#ifdef ENABLE_OPENGL_ES
+    m_texture_data.write(what, first, count, data);
+#else
+    const size_t size = VERTEX_DATA_SIZE[size_t(what)];
+    const unsigned int id = what == EVertexData::Positions ? m_positions_buf_id : what == EVertexData::HeightsWidthsAngles ? m_heights_widths_angles_buf_id : m_colors_buf_id;
+    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, id));
+    glsafe(glBufferSubData(GL_TEXTURE_BUFFER, first * size, count * size, data));
+    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, 0));
+#endif // ENABLE_OPENGL_ES
+}
+
+void ViewerImpl::send_geometry(bool with_positions)
+{
+    static constexpr const Vec3 ZERO = { 0.0f, 0.0f, 0.0f };
+    if (m_vertices.empty() || m_travels_radius <= 0.0f || m_wipes_radius <= 0.0f)
         return;
 
-    if (positions != nullptr)
-        positions->reserve(vertices.size());
-    if (heights_widths_angles != nullptr)
-        heights_widths_angles->reserve(vertices.size());
-    for (size_t i = 0; i < vertices.size(); ++i) {
-        const PathVertex& v = vertices[i];
-        const EMoveType move_type = v.type;
-        const bool prev_line_valid = i > 0 && valid_lines_bitset[i - 1];
-        const Vec3 prev_line = prev_line_valid ? v.position - vertices[i - 1].position : ZERO;
-        const bool this_line_valid = i + 1 < vertices.size() &&
-                                     vertices[i + 1].position != v.position &&
-                                     vertices[i + 1].type == move_type &&
-                                     move_type != EMoveType::Seam;
-        const Vec3 this_line = this_line_valid ? vertices[i + 1].position - v.position : ZERO;
+    const size_t part_size = vertex_data_part_size();
+    std::vector<Vec4> positions;
+    std::vector<std::array<uint16_t, 4>> heights_widths_angles;
+    static_assert(sizeof(Vec4) == VERTEX_DATA_SIZE[size_t(EVertexData::Positions)]);
+    static_assert(sizeof(std::array<uint16_t, 4>) == VERTEX_DATA_SIZE[size_t(EVertexData::HeightsWidthsAngles)]);
+    heights_widths_angles.reserve(std::min(part_size, m_vertices.size()));
+    if (with_positions) {
+        positions.reserve(heights_widths_angles.capacity());
+        begin_vertex_data(EVertexData::Positions);
+    }
+    begin_vertex_data(EVertexData::HeightsWidthsAngles);
 
-        if (this_line_valid) {
-            // there is a valid path between point i and i+1.
-        }
-        else {
+    size_t sent = 0;
+    Vec3 prev_line = ZERO; // the line which ends at the vertex, if it is a valid one
+    auto add = [&](size_t i, const PathVertex& v, const PathVertex* next) {
+        const bool this_line_valid = next != nullptr && next->position != v.position && next->type == v.type && v.type != EMoveType::Seam;
+        const Vec3 this_line = this_line_valid ? next->position - v.position : ZERO;
+        if (!this_line_valid)
             // the connection is invalid, there should be no line rendered, ever
-            if (update_bitset)
-                valid_lines_bitset.reset(i);
-        }
-        
-        if (positions != nullptr) {
-            // ORCA: the last component, there to comply with GL_RGBA32F format, carries the layer the shaders grey and dim by
+            m_valid_lines_bitset.reset(i);
+
+        if (with_positions) {
+            // ORCA: the last component carries the layer the shaders grey and dim by
             Vec4 position = { v.position[0], v.position[1], v.position[2], static_cast<float>(v.layer_id) };
-            if (move_type == EMoveType::Extrude)
+            if (v.type == EMoveType::Extrude)
                 // push down extrusion vertices by half height to render them at the right z
                 position[2] -= 0.5f * v.height;
-            positions->emplace_back(position);
+            positions.emplace_back(position);
         }
 
-        if (heights_widths_angles != nullptr) {
-            float height = 0.0f;
-            float width = 0.0f;
-            if (v.is_travel()) {
-                height = travels_radius;
-                width  = travels_radius;
-            }
-            else if (v.is_wipe()) {
-                height = wipes_radius;
-                width  = wipes_radius;
-            }
-            else {
-                height = v.height;
-                width = v.width;
-            }
-            
-            // ORCA: Set bias for wipes and options to avoid z-fighting
-            float bias = 0.0f;
-            if (v.is_wipe())
-                bias = 0.05f;
-            else if (v.is_option())
-                bias = 0.1f;
+        const float height = v.is_travel() ? m_travels_radius : v.is_wipe() ? m_wipes_radius : v.height;
+        const float width  = v.is_travel() ? m_travels_radius : v.is_wipe() ? m_wipes_radius : v.width;
+        const float angle  = std::atan2(prev_line[0] * this_line[1] - prev_line[1] * this_line[0], dot(prev_line, this_line));
+        // ORCA: Set bias for wipes and options to avoid z-fighting
+        const float bias   = v.is_wipe() ? 0.05f : v.is_option() ? 0.1f : 0.0f;
+        heights_widths_angles.push_back({ to_half(height), to_half(width), to_half(angle), to_half(bias) });
+        prev_line = this_line;
 
-            // the last component is a dummy float to comply with GL_RGBA32F format
-            // ORCA: Pass bias to shader
-            heights_widths_angles->push_back({ height, width,
-                std::atan2(prev_line[0] * this_line[1] - prev_line[1] * this_line[0], dot(prev_line, this_line)), bias });
+        if (heights_widths_angles.size() == part_size || next == nullptr) {
+            if (with_positions)
+                write_vertex_data(EVertexData::Positions, sent, positions.size(), positions.data());
+            write_vertex_data(EVertexData::HeightsWidthsAngles, sent, heights_widths_angles.size(), heights_widths_angles.data());
+            sent += heights_widths_angles.size();
+            positions.clear();
+            heights_widths_angles.clear();
         }
-    }
+    };
+
+    PathVertex curr;
+    m_vertices.for_each(0, m_vertices.size(), [&](size_t i, const PathVertex& next) {
+        if (i > 0)
+            add(i - 1, curr, &next);
+        curr = next;
+    });
+    add(m_vertices.size() - 1, curr, nullptr);
 }
 
 void ViewerImpl::load(GCodeInputData&& gcode_data)
@@ -1056,14 +967,30 @@ void ViewerImpl::load(GCodeInputData&& gcode_data)
     m_vertices = std::move(gcode_data.vertices);
     m_tool_colors = std::move(gcode_data.tools_colors);
     m_color_print_colors = std::move(gcode_data.color_print_colors);
-    m_vertices_colors.resize(m_vertices.size());
 
     m_settings.spiral_vase_mode = gcode_data.spiral_vase_mode;
 
-    for (size_t i = 0; i < m_vertices.size(); ++i) {
-        const PathVertex& v = m_vertices[i];
-
+    static constexpr const uint32_t NONE = std::numeric_limits<uint32_t>::max();
+    std::array<bool, size_t(EOptionType::COUNT)> options{};
+    uint32_t last_layer_id = 0;
+    bool layers_in_order = true;
+    m_vertices.for_each(0, m_vertices.size(), [&](size_t i, const PathVertex& v) {
         m_layers.update(v, static_cast<uint32_t>(i));
+
+        // Index of the first vertex of each layer, and the running time there, summed in vertex order so
+        // that get_estimated_time_at() matches a full accumulation exactly
+        if (v.layer_id >= m_layer_first_vertex.size()) {
+            m_layer_first_vertex.resize(static_cast<size_t>(v.layer_id) + 1, NONE);
+            for (std::vector<float>& times : m_layer_start_times)
+                times.resize(m_layer_first_vertex.size(), 0.0f);
+        }
+        if (m_layer_first_vertex[v.layer_id] == NONE) {
+            m_layer_first_vertex[v.layer_id] = static_cast<uint32_t>(i);
+            for (size_t j = 0; j < TIME_MODES_COUNT; ++j)
+                m_layer_start_times[j][v.layer_id] = m_total_time[j];
+        }
+        layers_in_order &= v.layer_id >= last_layer_id;
+        last_layer_id = v.layer_id;
 
         for (size_t j = 0; j < TIME_MODES_COUNT; ++j) {
             m_total_time[j] += v.times[j];
@@ -1073,10 +1000,15 @@ void ViewerImpl::load(GCodeInputData&& gcode_data)
 
         const EOptionType option_type = move_type_to_option(v.type);
         if (option_type != EOptionType::COUNT)
-            m_options.emplace_back(option_type);
+            options[size_t(option_type)] = true;
+
+        if (v.type < EMoveType::COUNT)
+            extend_box(m_type_boxes[size_t(v.type)], v.position);
 
         if (v.type == EMoveType::Extrude) {
             m_extrusion_roles.add(v.role, v.times);
+            if (v.role < EGCodeExtrusionRole::COUNT)
+                extend_box(m_role_boxes[size_t(v.role)], v.position);
 
             auto estruder_it = m_used_extruders.find(v.extruder_id);
             if (estruder_it == m_used_extruders.end())
@@ -1086,68 +1018,39 @@ void ViewerImpl::load(GCodeInputData&& gcode_data)
                 estruder_it->second.emplace_back(cp);
             }
         }
+    });
 
-        if (i > 0) {
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
-            // updates calculation for center of gravity
-            if (v.type == EMoveType::Extrude &&
-                v.role != EGCodeExtrusionRole::Skirt &&
-                v.role != EGCodeExtrusionRole::SupportMaterial &&
-                v.role != EGCodeExtrusionRole::SupportMaterialInterface &&
-                v.role != EGCodeExtrusionRole::WipeTower &&
-                v.role != EGCodeExtrusionRole::Custom &&
-                v.role != EGCodeExtrusionRole::Brim &&
-                v.role != EGCodeExtrusionRole::SupportTransition) {
-                m_cog_marker.update(0.5f * (v.position + m_vertices[i - 1].position), v.weight);
-            }
+    if (const PathVertices::CenterOfGravity& cog = m_vertices.center_of_gravity(); cog.mass > 0.0)
+        m_cog_marker.update({ static_cast<float>(cog.moment[0] / cog.mass), static_cast<float>(cog.moment[1] / cog.mass),
+            static_cast<float>(cog.moment[2] / cog.mass) }, static_cast<float>(cog.mass));
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
+
+    // Walked back to front so that a layer with no vertex of its own inherits the next layer's index
+    // and the array stays non-decreasing.
+    m_layers_in_vertex_order = layers_in_order;
+    uint32_t first_vertex = static_cast<uint32_t>(m_vertices.size());
+    std::array<float, TIME_MODES_COUNT> start_time = m_total_time;
+    for (size_t i = m_layer_first_vertex.size(); i > 0; --i) {
+        if (m_layer_first_vertex[i - 1] < first_vertex) {
+            first_vertex = m_layer_first_vertex[i - 1];
+            for (size_t j = 0; j < TIME_MODES_COUNT; ++j)
+                start_time[j] = m_layer_start_times[j][i - 1];
         }
-    }
-
-    // Populate layer_duration for each vertex from the accumulated layer times
-    for (PathVertex& v : m_vertices) {
-        v.layer_duration = m_layers.get_layer_time(m_settings.time_mode, static_cast<size_t>(v.layer_id));
-    }
-
-    // Index of the first vertex of each layer, walked back to front so that a layer with no
-    // vertex of its own inherits the next layer's index and the array stays non-decreasing.
-    if (!m_layers.empty()) {
-        const uint32_t vertices_count = static_cast<uint32_t>(m_vertices.size());
-        m_layer_first_vertex.assign(m_layers.count(), vertices_count);
-        for (uint32_t i = vertices_count; i > 0; --i) {
-            const uint32_t layer_id = m_vertices[i - 1].layer_id;
-            if (layer_id < m_layer_first_vertex.size())
-                m_layer_first_vertex[layer_id] = i - 1;
-        }
-        for (size_t i = m_layer_first_vertex.size() - 1; i > 0; --i)
-            m_layer_first_vertex[i - 1] = std::min(m_layer_first_vertex[i - 1], m_layer_first_vertex[i]);
-        m_layers_in_vertex_order = std::is_sorted(m_vertices.begin(), m_vertices.end(),
-            [](const PathVertex& a, const PathVertex& b) { return a.layer_id < b.layer_id; });
-
-        // the running time at each layer's first vertex, summed in vertex order so that
-        // get_estimated_time_at() matches a full accumulation exactly
-        std::array<float, TIME_MODES_COUNT> running{};
-        for (std::vector<float>& times : m_layer_start_times)
-            times.assign(m_layer_first_vertex.size(), 0.0f);
-        size_t layer = 0;
-        for (size_t i = 0; i <= m_vertices.size(); ++i) {
-            for (; layer < m_layer_first_vertex.size() && m_layer_first_vertex[layer] == i; ++layer) {
-                for (size_t j = 0; j < TIME_MODES_COUNT; ++j)
-                    m_layer_start_times[j][layer] = running[j];
-            }
-            if (i < m_vertices.size()) {
-                for (size_t j = 0; j < TIME_MODES_COUNT; ++j)
-                    running[j] += m_vertices[i].times[j];
-            }
+        else {
+            m_layer_first_vertex[i - 1] = first_vertex;
+            for (size_t j = 0; j < TIME_MODES_COUNT; ++j)
+                m_layer_start_times[j][i - 1] = start_time[j];
         }
     }
 
     if (!m_layers.empty())
         m_layers.set_view_range(0, static_cast<uint32_t>(m_layers.count()) - 1);
 
-    std::sort(m_options.begin(), m_options.end());
-    m_options.erase(std::unique(m_options.begin(), m_options.end()), m_options.end());
-    m_options.shrink_to_fit();
+    for (size_t i = 0; i < options.size(); ++i) {
+        if (options[i])
+            m_options.emplace_back(static_cast<EOptionType>(i));
+    }
 
     // reset segments visibility bitset
     m_valid_lines_bitset = BitSet<>(m_vertices.size());
@@ -1156,39 +1059,22 @@ void ViewerImpl::load(GCodeInputData&& gcode_data)
     if (m_settings.time_mode != ETimeMode::Normal && m_total_time[static_cast<size_t>(m_settings.time_mode)] == 0.0f)
         m_settings.time_mode = ETimeMode::Normal;
 
-    // buffers to send to gpu
-    // the last component is a dummy float to comply with GL_RGBA32F format
-    std::vector<Vec4> positions;
-    std::vector<Vec4> heights_widths_angles;
-    positions.reserve(m_vertices.size());
-    heights_widths_angles.reserve(m_vertices.size());
-    extract_pos_and_or_hwa(m_vertices, m_travels_radius, m_wipes_radius, m_valid_lines_bitset, &positions, &heights_widths_angles, true);
-
-    if (!positions.empty()) {
 #ifdef ENABLE_OPENGL_ES
-        m_texture_data.init(positions.size());
-        // create and fill position textures
-        m_texture_data.set_positions(positions);
-        // create and fill height, width and angle textures
-        m_texture_data.set_heights_widths_angles(heights_widths_angles);
+    m_texture_data.init(m_vertices.size());
 #else
-        m_positions_tex_size = positions.size() * sizeof(Vec3);
-        m_height_width_angle_tex_size = heights_widths_angles.size() * sizeof(Vec3);
-
+    {
         int old_bound_texture = 0;
         glsafe(glGetIntegerv(GL_TEXTURE_BINDING_BUFFER, &old_bound_texture));
 
-        // create and fill positions buffer
+        // create (but do not fill) positions buffer (data is set in send_geometry())
         glsafe(glGenBuffers(1, &m_positions_buf_id));
         glsafe(glBindBuffer(GL_TEXTURE_BUFFER, m_positions_buf_id));
-        glsafe(glBufferData(GL_TEXTURE_BUFFER, positions.size() * sizeof(Vec4), positions.data(), GL_STATIC_DRAW));
         glsafe(glGenTextures(1, &m_positions_tex_id));
         glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_positions_tex_id));
 
-        // create and fill height, width and angles buffer
+        // create (but do not fill) height, width and angles buffer (data is set in send_geometry())
         glsafe(glGenBuffers(1, &m_heights_widths_angles_buf_id));
         glsafe(glBindBuffer(GL_TEXTURE_BUFFER, m_heights_widths_angles_buf_id));
-        glsafe(glBufferData(GL_TEXTURE_BUFFER, heights_widths_angles.size() * sizeof(Vec4), heights_widths_angles.data(), GL_DYNAMIC_DRAW));
         glsafe(glGenTextures(1, &m_heights_widths_angles_tex_id));
         glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_heights_widths_angles_tex_id));
 
@@ -1198,13 +1084,13 @@ void ViewerImpl::load(GCodeInputData&& gcode_data)
         glsafe(glGenTextures(1, &m_colors_tex_id));
         glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_colors_tex_id));
 
-        // create (but do not fill) enabled segments buffer (data is set in update_enabled_entities())
+        // create (but do not fill) enabled segments buffer (data is set in update_shown_vertices())
         glsafe(glGenBuffers(1, &m_enabled_segments_buf_id));
         glsafe(glBindBuffer(GL_TEXTURE_BUFFER, m_enabled_segments_buf_id));
         glsafe(glGenTextures(1, &m_enabled_segments_tex_id));
         glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_enabled_segments_tex_id));
 
-        // create (but do not fill) enabled options buffer (data is set in update_enabled_entities())
+        // create (but do not fill) enabled options buffer (data is set in update_shown_vertices())
         glsafe(glGenBuffers(1, &m_enabled_options_buf_id));
         glsafe(glBindBuffer(GL_TEXTURE_BUFFER, m_enabled_options_buf_id));
         glsafe(glGenTextures(1, &m_enabled_options_tex_id));
@@ -1212,8 +1098,9 @@ void ViewerImpl::load(GCodeInputData&& gcode_data)
 
         glsafe(glBindBuffer(GL_TEXTURE_BUFFER, 0));
         glsafe(glBindTexture(GL_TEXTURE_BUFFER, old_bound_texture));
-#endif // ENABLE_OPENGL_ES
     }
+#endif // ENABLE_OPENGL_ES
+    send_geometry(true);
 
     update_view_full_range();
     m_view_range.set_visible(m_view_range.get_enabled());
@@ -1226,8 +1113,6 @@ void ViewerImpl::update_enabled_entities()
     if (m_vertices.empty())
         return;
 
-    std::vector<uint32_t> enabled_segments;
-    std::vector<uint32_t> enabled_options;
     Interval range = m_view_range.get_visible();
 
     // when top layer only visualization is enabled, we need to render
@@ -1237,7 +1122,7 @@ void ViewerImpl::update_enabled_entities()
         range[0] = m_view_range.get_full()[0];
 
     // to show the options at the current tool marker position we need to extend the range by one extra step
-    if (m_vertices[range[1]].is_option() && range[1] < static_cast<uint32_t>(m_vertices.size()) - 1)
+    if (range[1] < static_cast<uint32_t>(m_vertices.size()) - 1 && m_vertices[range[1]].is_option())
         ++range[1];
 
     if (m_settings.spiral_vase_mode) {
@@ -1247,66 +1132,63 @@ void ViewerImpl::update_enabled_entities()
             --range[0];
     }
 
-    for (size_t i = range[0]; i < range[1]; ++i) {
-        const PathVertex& v = m_vertices[i];
+    // a step of the sliders only changes which part of the shown segments and options is drawn
+    if (m_shown.empty() || m_shown_options_visibility != m_settings.options_visibility || m_shown_roles_visibility != m_settings.extrusion_roles_visibility)
+        update_shown_vertices();
 
-        if (!m_valid_lines_bitset[i] && !v.is_option())
-            continue;
-        if (v.is_travel()) {
-            if (!m_settings.options_visibility[size_t(EOptionType::Travels)])
-                continue;
-        }
-        else if (v.is_wipe()) {
-            if (!m_settings.options_visibility[size_t(EOptionType::Wipes)])
-                continue;
-        }
-        else if (v.is_option()) {
-            if (!m_settings.options_visibility[size_t(move_type_to_option(v.type))])
-                continue;
-        }
-        else if (v.is_extrusion()) {
-            if (!m_settings.extrusion_roles_visibility[size_t(v.role)])
-                continue;
-        }
-        else
-            continue;
-
-        if (v.is_option())
-            enabled_options.push_back(static_cast<uint32_t>(i));
-        else
-            enabled_segments.push_back(static_cast<uint32_t>(i));
+    using EKind = ShownVertices::EKind;
+    for (EKind kind : { EKind::Segment, EKind::Option }) {
+        const size_t first = m_shown.count_before(kind, range[0]);
+        const size_t last = m_shown.count_before(kind, range[1]);
+#ifdef ENABLE_OPENGL_ES
+        m_texture_data.set_visible(kind, first, last);
+#else
+        (kind == EKind::Segment ? m_shown_segments : m_shown_options).set_visible(first, last);
+#endif // ENABLE_OPENGL_ES
     }
 
-#ifdef ENABLE_OPENGL_ES
-    m_texture_data.set_enabled_segments(enabled_segments);
-    m_texture_data.set_enabled_options(enabled_options);
-#else
-    m_enabled_segments_count = enabled_segments.size();
-    m_enabled_options_count = enabled_options.size();
-
-    m_enabled_segments_tex_size = enabled_segments.size() * sizeof(uint32_t);
-    m_enabled_options_tex_size = enabled_options.size() * sizeof(uint32_t);
-
-    // update gpu buffer for enabled segments
-    assert(m_enabled_segments_buf_id > 0);
-    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, m_enabled_segments_buf_id));
-    if (!enabled_segments.empty())
-        glsafe(glBufferData(GL_TEXTURE_BUFFER, enabled_segments.size() * sizeof(uint32_t), enabled_segments.data(), GL_STATIC_DRAW));
-    else
-        glsafe(glBufferData(GL_TEXTURE_BUFFER, 0, nullptr, GL_STATIC_DRAW));
-
-    // update gpu buffer for enabled options
-    assert(m_enabled_options_buf_id > 0);
-    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, m_enabled_options_buf_id));
-    if (!enabled_options.empty())
-        glsafe(glBufferData(GL_TEXTURE_BUFFER, enabled_options.size() * sizeof(uint32_t), enabled_options.data(), GL_STATIC_DRAW));
-    else
-        glsafe(glBufferData(GL_TEXTURE_BUFFER, 0, nullptr, GL_STATIC_DRAW));
-
-    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, 0));
-#endif // ENABLE_OPENGL_ES
-
     m_settings.update_enabled_entities = false;
+}
+
+void ViewerImpl::update_shown_vertices()
+{
+    ShownVertices::Rules rules{};
+    for (size_t type = 0; type < size_t(EMoveType::COUNT); ++type) {
+        for (size_t role = 0; role < size_t(EGCodeExtrusionRole::COUNT); ++role) {
+            PathVertex v;
+            v.type = static_cast<EMoveType>(type);
+            v.role = static_cast<EGCodeExtrusionRole>(role);
+            uint8_t& rule = rules[type << 8 | role];
+            if (v.is_option())
+                rule = m_settings.options_visibility[size_t(move_type_to_option(v.type))] ? ShownVertices::OPTION : ShownVertices::HIDDEN;
+            else if (v.is_travel() || v.is_wipe())
+                rule = m_settings.options_visibility[size_t(v.is_travel() ? EOptionType::Travels : EOptionType::Wipes)] ? ShownVertices::SEGMENT : ShownVertices::HIDDEN;
+            else if (v.is_extrusion())
+                rule = m_settings.extrusion_roles_visibility[role] ? ShownVertices::SEGMENT : ShownVertices::HIDDEN;
+        }
+    }
+    m_shown = ShownVertices(m_vertices, rules, m_valid_lines_bitset.blocks);
+    m_shown_options_visibility = m_settings.options_visibility;
+    m_shown_roles_visibility = m_settings.extrusion_roles_visibility;
+
+    using EKind = ShownVertices::EKind;
+    for (EKind kind : { EKind::Segment, EKind::Option }) {
+#ifdef ENABLE_OPENGL_ES
+        m_texture_data.set_shown(m_shown, kind);
+#else
+        const auto [list, list_size] = m_shown.ids(kind);
+        ShownPart& part = kind == EKind::Segment ? m_shown_segments : m_shown_options;
+        part = ShownPart();
+        part.count = list_size;
+        (kind == EKind::Segment ? m_enabled_segments_tex_size : m_enabled_options_tex_size) = list_size * sizeof(uint32_t);
+        const unsigned int buf_id = kind == EKind::Segment ? m_enabled_segments_buf_id : m_enabled_options_buf_id;
+        assert(buf_id > 0);
+        glsafe(glBindBuffer(GL_TEXTURE_BUFFER, buf_id));
+        glsafe(glBufferData(GL_TEXTURE_BUFFER, list_size * sizeof(uint32_t), list_size > 0 ? list : nullptr, GL_STATIC_DRAW));
+        glsafe(glBindBuffer(GL_TEXTURE_BUFFER, 0));
+#endif // ENABLE_OPENGL_ES
+    }
+    m_shown.drop_ids();
 }
 
 static float encode_color(const Color& color) {
@@ -1315,29 +1197,6 @@ static float encode_color(const Color& color) {
     const int b = static_cast<int>(color[2]);
     const int i_color = r << 16 | g << 8 | b;
     return static_cast<float>(i_color);
-}
-
-void ViewerImpl::update_colors_texture()
-{
-#if !defined(ENABLE_OPENGL_ES)
-    if (m_colors_buf_id == 0)
-        return;
-#endif // ENABLE_OPENGL_ES
-
-    // ORCA: the colors of the vertices alone; the layers greyed or dimmed around the one the sliders
-    // show are left to the shaders, see set_layer_colors(), so that a slider step uploads nothing.
-    #ifdef ENABLE_OPENGL_ES
-        if (!m_vertices_colors.empty())
-            // update gpu buffer for colors
-            m_texture_data.set_colors(m_vertices_colors);
-    #else
-        m_colors_tex_size = m_vertices_colors.size() * sizeof(float);
-
-        // update gpu buffer for colors
-        glsafe(glBindBuffer(GL_TEXTURE_BUFFER, m_colors_buf_id));
-        glsafe(glBufferData(GL_TEXTURE_BUFFER, m_vertices_colors.size() * sizeof(float), m_vertices_colors.data(), GL_STATIC_DRAW));
-        glsafe(glBindBuffer(GL_TEXTURE_BUFFER, 0));
-    #endif // ENABLE_OPENGL_ES
 }
 
 void ViewerImpl::LayerColorsUniforms::init(unsigned int shader_id)
@@ -1395,13 +1254,26 @@ void ViewerImpl::update_colors()
     update_color_ranges();
     
     // Recalculate "normal" colors of all the vertices for current view settings.
-    // If some part of the preview should be rendered in dark grey, it is taken
+    // If some part of the preview should be rendered in dark grey or dimmed, it is taken
     // care of in the shaders, see set_layer_colors(). That is to avoid the need to recalculate
     // the "normal" color on every slider move.
-    for (size_t i = 0; i < m_vertices.size(); ++i)
-        m_vertices_colors[i] = encode_color(get_vertex_color(m_vertices[i]));
-    
-    update_colors_texture();
+#if !defined(ENABLE_OPENGL_ES)
+    if (m_colors_buf_id != 0)
+#endif // ENABLE_OPENGL_ES
+    if (!m_vertices.empty()) {
+        const size_t part_size = vertex_data_part_size();
+        std::vector<float> colors;
+        colors.reserve(std::min(part_size, m_vertices.size()));
+        begin_vertex_data(EVertexData::Colors);
+        m_vertices.for_each(0, m_vertices.size(), [&](size_t i, const PathVertex& v) {
+            colors.emplace_back(encode_color(get_vertex_color(v)));
+            if (colors.size() == part_size || i + 1 == m_vertices.size()) {
+                write_vertex_data(EVertexData::Colors, i + 1 - colors.size(), colors.size(), colors.data());
+                colors.clear();
+            }
+        });
+    }
+
     m_settings.update_colors = false;
 }
 
@@ -1468,10 +1340,6 @@ void ViewerImpl::set_time_mode(ETimeMode mode)
 {
     m_settings.time_mode = mode;
     m_settings.update_colors = true;
-    // Update layer_duration for all vertices based on the new time mode
-    for (PathVertex& v : m_vertices) {
-        v.layer_duration = m_layers.get_layer_time(mode, static_cast<size_t>(v.layer_id));
-    }
 }
 
 void ViewerImpl::set_layers_view_range(Interval::value_type min, Interval::value_type max)
@@ -1514,8 +1382,7 @@ std::vector<ETimeMode> ViewerImpl::get_time_modes() const
 {
     std::vector<ETimeMode> ret;
     for (size_t i = 0; i < TIME_MODES_COUNT; ++i) {
-        if (std::accumulate(m_vertices.begin(), m_vertices.end(), 0.0f,
-            [i](float a, const PathVertex& v) { return a + v.times[i]; }) > 0.0f)
+        if (m_total_time[i] > 0.0f)
             ret.push_back(static_cast<ETimeMode>(i));
     }
     return ret;
@@ -1543,34 +1410,33 @@ std::vector<ColorPrint> ViewerImpl::get_color_prints(uint8_t extruder_id) const
     return (it == m_used_extruders.end()) ? std::vector<ColorPrint>() : it->second;
 }
 
+PathVertex ViewerImpl::get_vertex_at(size_t id) const
+{
+    if (id >= m_vertices.size())
+        return PathVertex::DUMMY_PATH_VERTEX;
+    PathVertex ret = m_vertices[id];
+    ret.layer_duration = m_layers.get_layer_time(m_settings.time_mode, static_cast<size_t>(ret.layer_id));
+    return ret;
+}
+
 AABox ViewerImpl::get_bounding_box(const std::vector<EMoveType>& types) const
 {
-    Vec3 min = { FLT_MAX, FLT_MAX, FLT_MAX };
-    Vec3 max = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-    for (const PathVertex& v : m_vertices) {
-        if (std::find(types.begin(), types.end(), v.type) != types.end()) {
-            for (int j = 0; j < 3; ++j) {
-                min[j] = std::min(min[j], v.position[j]);
-                max[j] = std::max(max[j], v.position[j]);
-            }
-        }
+    AABox ret = EMPTY_BOX;
+    for (EMoveType type : types) {
+        if (type < EMoveType::COUNT)
+            extend_box(ret, m_type_boxes[size_t(type)]);
     }
-    return { min, max };
+    return ret;
 }
 
 AABox ViewerImpl::get_extrusion_bounding_box(const std::vector<EGCodeExtrusionRole>& roles) const
 {
-    Vec3 min = { FLT_MAX, FLT_MAX, FLT_MAX };
-    Vec3 max = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-    for (const PathVertex& v : m_vertices) {
-        if (v.is_extrusion() && std::find(roles.begin(), roles.end(), v.role) != roles.end()) {
-            for (int j = 0; j < 3; ++j) {
-              min[j] = std::min(min[j], v.position[j]);
-              max[j] = std::max(max[j], v.position[j]);
-            }
-        }
+    AABox ret = EMPTY_BOX;
+    for (EGCodeExtrusionRole role : roles) {
+        if (role < EGCodeExtrusionRole::COUNT)
+            extend_box(ret, m_role_boxes[size_t(role)]);
     }
-    return { min, max };
+    return ret;
 }
 
 bool ViewerImpl::is_option_visible(EOptionType type) const
@@ -1629,8 +1495,18 @@ float ViewerImpl::get_estimated_time_at(size_t id) const
         first = m_layer_first_vertex[layer];
         time = m_layer_start_times[mode][layer];
     }
-    for (size_t i = first; i <= id; ++i)
-        time += m_vertices[i].times[mode];
+    std::array<uint32_t, PathVertices::BLOCK> times;
+    static_assert(sizeof(float) == sizeof(uint32_t));
+    while (first <= id) {
+        const size_t count = std::min(id + 1 - first, times.size());
+        m_vertices.read_column(static_cast<PathVertices::Column>(PathVertices::Time0 + mode), first, count, times.data());
+        for (size_t i = 0; i < count; ++i) {
+            float t;
+            std::memcpy(&t, &times[i], sizeof(t));
+            time += t;
+        }
+        first += count;
+    }
     return time;
 }
 
@@ -1707,8 +1583,8 @@ Color ViewerImpl::get_vertex_color(const PathVertex& v) const
     }
     case EViewType::Tool:
     {
-        assert(static_cast<size_t>(v.extruder_id) < m_tool_colors.size());
-        return m_tool_colors[v.extruder_id];
+        // the palette is made long enough for the tools which extrude, a tool may also only travel
+        return static_cast<size_t>(v.extruder_id) < m_tool_colors.size() ? m_tool_colors[v.extruder_id] : DUMMY_COLOR;
     }
     case EViewType::Summary: // ORCA
     case EViewType::ColorPrint:
@@ -1835,8 +1711,7 @@ size_t ViewerImpl::get_used_cpu_memory() const
     ret += m_used_extruders.size() * sizeof(std::map<uint8_t, ColorPrint>::value_type);
     ret += sizeof(m_extrusion_roles_colors);
     ret += sizeof(m_options_colors);
-    ret += STDVEC_MEMSIZE(m_vertices, PathVertex);
-    ret += STDVEC_MEMSIZE(m_vertices_colors, float);
+    ret += m_vertices.size_in_bytes_cpu();
     for (const std::vector<float>& times : m_layer_start_times)
         ret += STDVEC_MEMSIZE(times, float);
     ret += STDVEC_MEMSIZE(m_layer_first_vertex, uint32_t);
@@ -2025,8 +1900,7 @@ void ViewerImpl::update_color_ranges()
     m_layer_time_range[0].reset(); // ColorRange::EType::Linear
     m_layer_time_range[1].reset(); // ColorRange::EType::Logarithmic
 
-    for (size_t i = 0; i < m_vertices.size(); i++) {
-        const PathVertex& v = m_vertices[i];
+    m_vertices.for_each(0, m_vertices.size(), [this](size_t, const PathVertex& v) {
         if (v.is_extrusion()) {
             m_height_range.update(round_to_bin(v.height));
             if (!v.is_custom_gcode() || m_settings.extrusion_roles_visibility[size_t(EGCodeExtrusionRole::Custom)]) {
@@ -2050,7 +1924,7 @@ void ViewerImpl::update_color_ranges()
             // ORCA: Add Jerk visualization support
             m_jerk_range.update(v.jerk);
         }
-    }
+    });
 
     const std::vector<float> times = m_layers.get_times(m_settings.time_mode);
     for (size_t i = 0; i < m_layer_time_range.size(); ++i) {
@@ -2064,35 +1938,7 @@ void ViewerImpl::update_color_ranges()
 
 void ViewerImpl::update_heights_widths()
 {
-#ifdef ENABLE_OPENGL_ES
-    std::vector<Vec4> heights_widths_angles;
-    heights_widths_angles.reserve(m_vertices.size());
-    extract_pos_and_or_hwa(m_vertices, m_travels_radius, m_wipes_radius, m_valid_lines_bitset, nullptr, &heights_widths_angles);
-    m_texture_data.set_heights_widths_angles(heights_widths_angles);
-#else
-    if (m_heights_widths_angles_buf_id == 0)
-        return;
-
-    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, m_heights_widths_angles_buf_id));
-
-    Vec3* buffer = static_cast<Vec3*>(glMapBuffer(GL_TEXTURE_BUFFER, GL_WRITE_ONLY));
-    glcheck();
-
-    for (size_t i = 0; i < m_vertices.size(); ++i) {
-        const PathVertex& v = m_vertices[i];
-        if (v.is_travel()) {
-            buffer[i][0] = m_travels_radius;
-            buffer[i][1] = m_travels_radius;
-        }
-        else if (v.is_wipe()) {
-            buffer[i][0] = m_wipes_radius;
-            buffer[i][1] = m_wipes_radius;
-        }
-    }
-
-    glsafe(glUnmapBuffer(GL_TEXTURE_BUFFER));
-    glsafe(glBindBuffer(GL_TEXTURE_BUFFER, 0));
-#endif // ENABLE_OPENGL_ES
+    send_geometry(false);
 }
 
 void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projection_matrix, const Vec3& camera_position)
@@ -2104,9 +1950,9 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
         return;
 
 #ifdef ENABLE_OPENGL_ES
-    if (m_texture_data.get_enabled_segments_count() == 0)
+    if (m_texture_data.get_visible_count(ShownVertices::EKind::Segment) == 0)
 #else
-    if (m_enabled_segments_count == 0)
+    if (m_shown_segments.visible_count == 0)
 #endif // ENABLE_OPENGL_ES
         return;
 
@@ -2144,8 +1990,10 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
 
     glsafe(glDisable(GL_CULL_FACE));
 
-    auto draw = [this, &uni](size_t count) {
+    auto draw = [this, &uni](const ShownPart& part) {
+        const size_t count = part.visible_count;
         glsafe(glUniform1i(uni.instances_count, static_cast<int>(count)));
+        glsafe(glUniform1i(uni.first_instance, static_cast<int>(part.visible_first)));
         if (!m_rendering_shadow_casters) {
             m_segment_template.render(count);
             return;
@@ -2165,8 +2013,8 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
     const size_t tex_count = m_texture_data.get_count();
     for (size_t n = 0; n < tex_count; ++n) {
         const size_t i = reverse_order ? tex_count - 1 - n : n;
-        const auto [id, count] = m_texture_data.get_enabled_segments_tex_id(i);
-        if (count == 0)
+        const ShownPart& part = m_texture_data.get_shown_part(ShownVertices::EKind::Segment, i);
+        if (part.visible_count == 0)
             continue;
         glsafe(glActiveTexture(GL_TEXTURE0));
         glsafe(glBindTexture(GL_TEXTURE_2D, m_texture_data.get_positions_tex_id(i).first));
@@ -2175,8 +2023,8 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
         glsafe(glActiveTexture(GL_TEXTURE2));
         glsafe(glBindTexture(GL_TEXTURE_2D, m_texture_data.get_colors_tex_id(i).first));
         glsafe(glActiveTexture(GL_TEXTURE3));
-        glsafe(glBindTexture(GL_TEXTURE_2D, id));
-        draw(count);
+        glsafe(glBindTexture(GL_TEXTURE_2D, part.tex_id));
+        draw(part);
     }
 #else
     std::array<int, 4> curr_bound_texture = { 0, 0, 0, 0 };
@@ -2191,7 +2039,7 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
     glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, m_positions_buf_id));
     glsafe(glActiveTexture(GL_TEXTURE1));
     glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_heights_widths_angles_tex_id));
-    glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, m_heights_widths_angles_buf_id));
+    glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA16F, m_heights_widths_angles_buf_id));
     glsafe(glActiveTexture(GL_TEXTURE2));
     glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_colors_tex_id));
     glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_R32F, m_colors_buf_id));
@@ -2199,7 +2047,7 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
     glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_enabled_segments_tex_id));
     glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_R32UI, m_enabled_segments_buf_id));
 
-    draw(m_enabled_segments_count);
+    draw(m_shown_segments);
 #endif // ENABLE_OPENGL_ES
 
     if (curr_cull_face)
@@ -2223,9 +2071,9 @@ void ViewerImpl::render_options(const Mat4x4& view_matrix, const Mat4x4& project
         return;
 
 #ifdef ENABLE_OPENGL_ES
-    if (m_texture_data.get_enabled_options_count() == 0)
+    if (m_texture_data.get_visible_count(ShownVertices::EKind::Option) == 0)
 #else
-    if (m_enabled_options_count == 0)
+    if (m_shown_options.visible_count == 0)
 #endif // ENABLE_OPENGL_ES
         return;
 
@@ -2254,8 +2102,8 @@ void ViewerImpl::render_options(const Mat4x4& view_matrix, const Mat4x4& project
     glsafe(glGetIntegerv(GL_TEXTURE_BINDING_2D, &curr_bound_texture));
 
     for (size_t i = 0; i < m_texture_data.get_count(); ++i) {
-        const auto [id, count] = m_texture_data.get_enabled_options_tex_id(i);
-        if (count == 0)
+        const ShownPart& part = m_texture_data.get_shown_part(ShownVertices::EKind::Option, i);
+        if (part.visible_count == 0)
             continue;
         glsafe(glActiveTexture(GL_TEXTURE0));
         glsafe(glBindTexture(GL_TEXTURE_2D, m_texture_data.get_positions_tex_id(i).first));
@@ -2264,8 +2112,9 @@ void ViewerImpl::render_options(const Mat4x4& view_matrix, const Mat4x4& project
         glsafe(glActiveTexture(GL_TEXTURE2));
         glsafe(glBindTexture(GL_TEXTURE_2D, m_texture_data.get_colors_tex_id(i).first));
         glsafe(glActiveTexture(GL_TEXTURE3));
-        glsafe(glBindTexture(GL_TEXTURE_2D, id));
-        m_option_template.render(count);
+        glsafe(glBindTexture(GL_TEXTURE_2D, part.tex_id));
+        glsafe(glUniform1i(m_uni_options_first_instance_id, static_cast<int>(part.visible_first)));
+        m_option_template.render(part.visible_count);
     }
 #else
     std::array<int, 4> curr_bound_texture = { 0, 0, 0, 0 };
@@ -2280,7 +2129,7 @@ void ViewerImpl::render_options(const Mat4x4& view_matrix, const Mat4x4& project
     glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, m_positions_buf_id));
     glsafe(glActiveTexture(GL_TEXTURE1));
     glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_heights_widths_angles_tex_id));
-    glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, m_heights_widths_angles_buf_id));
+    glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA16F, m_heights_widths_angles_buf_id));
     glsafe(glActiveTexture(GL_TEXTURE2));
     glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_colors_tex_id));
     glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_R32F, m_colors_buf_id));
@@ -2288,7 +2137,8 @@ void ViewerImpl::render_options(const Mat4x4& view_matrix, const Mat4x4& project
     glsafe(glBindTexture(GL_TEXTURE_BUFFER, m_enabled_options_tex_id));
     glsafe(glTexBuffer(GL_TEXTURE_BUFFER, GL_R32UI, m_enabled_options_buf_id));
 
-    m_option_template.render(m_enabled_options_count);
+    glsafe(glUniform1i(m_uni_options_first_instance_id, static_cast<int>(m_shown_options.visible_first)));
+    m_option_template.render(m_shown_options.visible_count);
 #endif // ENABLE_OPENGL_ES
 
     if (!curr_cull_face)

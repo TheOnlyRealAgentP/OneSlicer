@@ -314,7 +314,7 @@ size_t Viewer::get_vertices_count() const
     return m_impl->get_vertices_count();
 }
 
-const PathVertex& Viewer::get_current_vertex() const
+PathVertex Viewer::get_current_vertex() const
 {
     return m_impl->get_current_vertex();
 }
@@ -324,7 +324,7 @@ size_t Viewer::get_current_vertex_id() const
     return m_impl->get_current_vertex_id();
 }
 
-const PathVertex& Viewer::get_vertex_at(size_t id) const
+PathVertex Viewer::get_vertex_at(size_t id) const
 {
     return m_impl->get_vertex_at(id);
 }

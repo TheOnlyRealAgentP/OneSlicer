@@ -1,6 +1,7 @@
 #ifndef slic3r_GCodeProcessor_hpp_
 #define slic3r_GCodeProcessor_hpp_
 
+#include "libslic3r/ChunkedVector.hpp"
 #include "libslic3r/CommonDefs.hpp"
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/BoundingBox.hpp"
@@ -308,7 +309,9 @@ inline constexpr float DEFAULT_FILAMENT_DENSITY = 1.245f;
 
         std::string filename;
         unsigned int id;
-        std::vector<MoveVertex> moves;
+        // Millions of elements for a large print
+        using MoveVertices = ChunkedVector<MoveVertex>;
+        MoveVertices moves;
         ObjectMass plate_mass;
         // One per object instance, and one per connected body of the instances of several, when the sliced objects were at hand.
         std::vector<ObjectMass> object_masses;
@@ -942,7 +945,7 @@ inline constexpr float DEFAULT_FILAMENT_DENSITY = 1.245f;
             void build_extruder_free_blocks(const std::vector<ExtruderPreHeating::FilamentUsageBlock>& filament_usage_blocks, const std::vector<ExtruderPreHeating::ExtruderUsageBlcok>& extruder_usage_blocks);
 
             PreCoolingInjector(
-                const std::vector<GCodeProcessorResult::MoveVertex>& moves_,
+                const GCodeProcessorResult::MoveVertices& moves_,
                 const std::vector<std::string>& filament_types_,
                 const MultiNozzleUtils::LayeredNozzleGroupResult& nozzle_group_result_,
                 const std::vector<int>& filament_nozzle_temps_,
@@ -990,7 +993,7 @@ inline constexpr float DEFAULT_FILAMENT_DENSITY = 1.245f;
 
         private:
             std::vector<ExtruderFreeBlock> m_extruder_free_blocks;
-            const std::vector<GCodeProcessorResult::MoveVertex>& moves;
+            const GCodeProcessorResult::MoveVertices& moves;
             const std::vector<std::string>& filament_types;
             const MultiNozzleUtils::LayeredNozzleGroupResult& nozzle_group_result;
             const std::vector<int>& filament_nozzle_temps;

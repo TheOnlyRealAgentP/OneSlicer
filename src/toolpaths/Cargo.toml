@@ -1,0 +1,18 @@
+[package]
+name = "toolpaths"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Lossless, compact storage for the moves of a sliced print"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+debug = 1
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

@@ -18,7 +18,7 @@
 #include "CogMarker.hpp"
 #include "ToolMarker.hpp"
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
-#include "../include/PathVertex.hpp"
+#include "../include/PathVertices.hpp"
 #include "../include/ColorRange.hpp"
 #include "../include/ColorPrint.hpp"
 #include "Bitset.hpp"
@@ -67,11 +67,14 @@ public:
     //
     void update_enabled_entities();
     //
+    // Sort out the segments and options to be drawn with the current visibility settings, over the whole print, and send them to the gpu
+    //
+    void update_shown_vertices();
+    //
     // Update the color of toolpaths in dependence of the current
     // view type and settings
     //
     void update_colors();
-    void update_colors_texture();
 
     //
     // Render the toolpaths
@@ -164,11 +167,9 @@ public:
     void set_view_visible_range(Interval::value_type min, Interval::value_type max);
 
     size_t get_vertices_count() const { return m_vertices.size(); }
-    const PathVertex& get_current_vertex() const { return get_vertex_at(get_current_vertex_id()); }
+    PathVertex get_current_vertex() const { return get_vertex_at(get_current_vertex_id()); }
     size_t get_current_vertex_id() const { return static_cast<size_t>(m_view_range.get_visible()[1]); }
-    const PathVertex& get_vertex_at(size_t id) const {
-        return (id < m_vertices.size()) ? m_vertices[id] : PathVertex::DUMMY_PATH_VERTEX;
-    }
+    PathVertex get_vertex_at(size_t id) const;
     float get_estimated_time() const { return m_total_time[static_cast<size_t>(m_settings.time_mode)]; }
     float get_estimated_time_at(size_t id) const;
     Color get_vertex_color(const PathVertex& vertex) const;
@@ -321,15 +322,42 @@ private:
     //
     // cpu buffer to store vertices
     //
-    std::vector<PathVertex> m_vertices;
-
-    // Cache for the colors to reduce the need to recalculate colors of all the vertices.
-    std::vector<float> m_vertices_colors;
+    PathVertices m_vertices;
+    //
+    // Boxes of the positions of the vertices of each move type and, for the extrusions, of each role
+    //
+    std::array<AABox, size_t(EMoveType::COUNT)> m_type_boxes;
+    std::array<AABox, size_t(EGCodeExtrusionRole::COUNT)> m_role_boxes;
 
     //
     // Variables used for toolpaths visibiliity
     //
     BitSet<> m_valid_lines_bitset;
+    //
+    // What is drawn of the whole print, and the settings it was made for
+    //
+    ShownVertices m_shown;
+    decltype(Settings::options_visibility) m_shown_options_visibility{};
+    decltype(Settings::extrusion_roles_visibility) m_shown_roles_visibility{};
+    //
+    // A part of the list of shown segments or options in gpu memory, and what of it lies in the visible range
+    //
+    struct ShownPart
+    {
+        unsigned int tex_id{ 0 };
+        size_t list_first{ 0 };
+        size_t count{ 0 };
+        size_t visible_first{ 0 };
+        size_t visible_count{ 0 };
+
+        // first and last count from the start of the whole list
+        void set_visible(size_t first, size_t last) {
+            first = std::clamp(first, list_first, list_first + count) - list_first;
+            last = std::clamp(last, list_first, list_first + count) - list_first;
+            visible_first = first;
+            visible_count = last > first ? last - first : 0;
+        }
+    };
     //
     // Variables used for toolpaths coloring
     //
@@ -380,6 +408,7 @@ private:
         int segment_index_tex{ -1 };
         int reverse_order{ -1 };
         int instances_count{ -1 };
+        int first_instance{ -1 };
         int clipping_plane{ -1 };
 
         void init(unsigned int shader_id);
@@ -413,6 +442,7 @@ private:
     int m_uni_options_height_width_angle_tex_id{ -1 };
     int m_uni_options_colors_tex_id{ -1 };
     int m_uni_options_segment_index_tex_id{ -1 };
+    int m_uni_options_first_instance_id{ -1 };
     int m_uni_options_clipping_plane_id{ -1 };
     LayerColorsUniforms m_uni_options_layer_colors;
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
@@ -433,26 +463,41 @@ private:
     int m_uni_tool_marker_color_base{ -1 };
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
 
+    //
+    // What the gpu holds for each vertex:
+    // Positions            4 floats: the position and the layer id
+    // HeightsWidthsAngles  4 half floats: height, width, angle to the next segment and depth bias
+    // Colors               1 float
+    //
+    enum class EVertexData { Positions, HeightsWidthsAngles, Colors };
+    static constexpr const std::array<size_t, 3> VERTEX_DATA_SIZE = { 16, 8, 4 };
+
 #ifdef ENABLE_OPENGL_ES
     class TextureData
     {
     public:
         void init(size_t vertices_count);
-        void set_positions(const std::vector<Vec4>& positions);
-        void set_heights_widths_angles(const std::vector<Vec4>& heights_widths_angles);
-        void set_colors(const std::vector<float>& colors);
-        void set_enabled_segments(const std::vector<uint32_t>& enabled_segments);
-        void set_enabled_options(const std::vector<uint32_t>& enabled_options);
+        //
+        // Replaces the textures of the given data with new ones, to be filled by write()
+        //
+        void begin(EVertexData what);
+        //
+        // Sends the data of count vertices, starting from vertex first, which must be the first of a texture row
+        //
+        void write(EVertexData what, size_t first, size_t count, const void* data);
+        size_t row_size() const { return m_width; }
+        void set_shown(const ShownVertices& shown, ShownVertices::EKind kind);
+        //
+        // first and last: places in the list of all shown segments or options
+        //
+        void set_visible(ShownVertices::EKind kind, size_t first, size_t last);
         void reset();
         size_t get_count() const { return m_count; }
         std::pair<unsigned int, size_t> get_positions_tex_id(size_t id) const;
         std::pair<unsigned int, size_t> get_heights_widths_angles_tex_id(size_t id) const;
         std::pair<unsigned int, size_t> get_colors_tex_id(size_t id) const;
-        std::pair<unsigned int, size_t> get_enabled_segments_tex_id(size_t id) const;
-        std::pair<unsigned int, size_t> get_enabled_options_tex_id(size_t id) const;
-
-        size_t get_enabled_segments_count() const;
-        size_t get_enabled_options_count() const;
+        const ShownPart& get_shown_part(ShownVertices::EKind kind, size_t id) const;
+        size_t get_visible_count(ShownVertices::EKind kind) const;
 
         size_t max_texture_capacity() const { return m_width * m_height; }
         size_t get_used_gpu_memory() const;
@@ -470,6 +515,10 @@ private:
         // Count of textures
         //
         size_t m_count{ 0 };
+        //
+        // Count of vertices
+        //
+        size_t m_vertices_count{ 0 };
         //
         // Caches for size of data sent to gpu, in bytes
         //
@@ -494,14 +543,15 @@ private:
             //
             std::pair<unsigned int, size_t> colors{ 0, 0 };
             //
-            // OpenGL texture to store enabled segments
+            // OpenGL textures to store the shown segments and options
             //
-            std::pair<unsigned int, size_t> enabled_segments{ 0, 0 };
-            //
-            // OpenGL texture to store enabled options
-            //
-            std::pair<unsigned int, size_t> enabled_options{ 0, 0 };
+            ShownPart shown_segments;
+            ShownPart shown_options;
+
+            ShownPart& shown(ShownVertices::EKind kind) { return kind == ShownVertices::EKind::Segment ? shown_segments : shown_options; }
         };
+
+        std::pair<unsigned int, size_t>& texture(EVertexData what, size_t id);
 
         std::vector<TexIds> m_tex_ids;
     };
@@ -528,13 +578,13 @@ private:
     //
     unsigned int m_enabled_segments_buf_id{ 0 };
     unsigned int m_enabled_segments_tex_id{ 0 };
-    size_t m_enabled_segments_count{ 0 };
+    ShownPart m_shown_segments;
     //
     // OpenGL buffers to store enabled options
     //
     unsigned int m_enabled_options_buf_id{ 0 };
     unsigned int m_enabled_options_tex_id{ 0 };
-    size_t m_enabled_options_count{ 0 };
+    ShownPart m_shown_options;
     //
     // Caches for size of data sent to gpu, in bytes
     //
@@ -573,6 +623,13 @@ private:
     void update_view_full_range();
     void update_color_ranges();
     void update_heights_widths();
+    //
+    // Data of the vertices for the gpu, sent in parts so that it never exists as a whole in cpu memory
+    //
+    void begin_vertex_data(EVertexData what);
+    void write_vertex_data(EVertexData what, size_t first, size_t count, const void* data);
+    size_t vertex_data_part_size() const;
+    void send_geometry(bool with_positions);
     void render_segments(const Mat4x4& view_matrix, const Mat4x4& projection_matrix, const Vec3& camera_position);
     void render_options(const Mat4x4& view_matrix, const Mat4x4& projection_matrix);
     // ORCA: the program using uni must be current.

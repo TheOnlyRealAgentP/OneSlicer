@@ -22,6 +22,7 @@ set(LIBVGCODE_SOURCES
     include/ColorRange.hpp
     include/GCodeInputData.hpp
     include/PathVertex.hpp
+    include/PathVertices.hpp
     include/Types.hpp
     include/Viewer.hpp
 	# source
@@ -41,6 +42,7 @@ set(LIBVGCODE_SOURCES
 	src/OptionTemplate.hpp
 	src/OptionTemplate.cpp
 	src/PathVertex.cpp
+	src/PathVertices.cpp
 	src/Range.hpp
 	src/Range.cpp
 	src/SegmentTemplate.hpp
@@ -63,6 +65,8 @@ set(LIBVGCODE_SOURCES
 )
 
 add_library(libvgcode STATIC ${LIBVGCODE_SOURCES})
+# the compact store the vertices are kept in (Rust)
+target_link_libraries(libvgcode PUBLIC toolpaths)
 
 if (EMSCRIPTEN OR SLIC3R_OPENGL_ES)
     add_compile_definitions(ENABLE_OPENGL_ES)

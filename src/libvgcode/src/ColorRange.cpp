@@ -61,6 +61,10 @@ void ColorRange::set_palette(const Palette& palette)
 
 Color ColorRange::get_color_at(float value) const
 {
+    // nothing was passed to update()
+    if (m_range[0] > m_range[1])
+        return m_palette.front();
+
     // Input value scaled to the colors range
     float global_t = 0.0f;
     value = std::clamp(value, m_range[0], m_range[1]);

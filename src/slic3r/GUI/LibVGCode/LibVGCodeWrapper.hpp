@@ -10,6 +10,7 @@
 #include <../../src/libvgcode/include/GCodeInputData.hpp>
 #include <../../src/libvgcode/include/ColorRange.hpp>
 #include <stddef.h>
+#include <functional>
 #include <string>
 #include <vector>
 #include <cstddef>
@@ -67,6 +68,12 @@ extern ETimeMode convert(const Slic3r::PrintEstimatedStatistics::ETimeMode& mode
 
 // mapping from libvgcode::ETimeMode to Slic3r::PrintEstimatedStatistics::ETimeMode
 extern Slic3r::PrintEstimatedStatistics::ETimeMode convert(const ETimeMode& mode);
+
+// mapping from the moves of Slic3r::GCodeProcessorResult to libvgcode::PathVertices
+extern PathVertices convert_moves(const Slic3r::GCodeProcessorResult& result, const Slic3r::Transform3d* belt_xform = nullptr);
+// The same, but takes the moves: their memory is freed little by little on the way, and result.moves is empty afterwards.
+// each_move is called with every move first, in order.
+extern PathVertices take_moves(Slic3r::GCodeProcessorResult& result, const std::function<void(const Slic3r::GCodeProcessorResult::MoveVertex&)>& each_move);
 
 // mapping from Slic3r::GCodeProcessorResult to libvgcode::GCodeInputData
 extern GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,

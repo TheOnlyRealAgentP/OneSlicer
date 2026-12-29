@@ -2165,10 +2165,10 @@ void GCodeProcessor::PreCoolingInjector::inject_cooling_heating_command(TimeProc
         return 0;
     };
 
-    auto adjust_iter = [&](std::vector<GCodeProcessorResult::MoveVertex>::const_iterator iter,
-                           const std::vector<GCodeProcessorResult::MoveVertex>::const_iterator& begin,
-                           const std::vector<GCodeProcessorResult::MoveVertex>::const_iterator& end,
-                           bool forward) -> std::vector<GCodeProcessorResult::MoveVertex>::const_iterator {
+    auto adjust_iter = [&](GCodeProcessorResult::MoveVertices::const_iterator iter,
+                           const GCodeProcessorResult::MoveVertices::const_iterator& begin,
+                           const GCodeProcessorResult::MoveVertices::const_iterator& end,
+                           bool forward) -> GCodeProcessorResult::MoveVertices::const_iterator {
         if (forward) {
             while (iter != end) {
                 unsigned current_id = iter->gcode_id;
@@ -2582,7 +2582,7 @@ void GCodeProcessorResult::reset() {
     lock();
 
     // moves and lines_ends grow with the print: free them, as no reset result reuses the capacity.
-    clear_and_shrink(moves);
+    moves.clear(); // gives its memory back too
     plate_mass = {};
     object_masses.clear();
     body_masses.clear();
@@ -7707,7 +7707,7 @@ void GCodeProcessor::calculate_time(GCodeProcessorResult& result, size_t keep_la
 
     // actual_speed_moves holds, per block in move order, the moves to insert before the block's move and then an
     // entry without a position for that move; positioned entries after the last such entry are dropped.
-    std::vector<GCodeProcessorResult::MoveVertex>& moves = result.moves;
+    GCodeProcessorResult::MoveVertices& moves = result.moves;
     size_t inserted_actual_speed_moves_count = 0;
     size_t kept                              = 0;
     size_t group_start                       = 0;

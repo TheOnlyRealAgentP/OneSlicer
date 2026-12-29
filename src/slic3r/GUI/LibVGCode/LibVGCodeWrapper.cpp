@@ -203,8 +203,7 @@ Slic3r::PrintEstimatedStatistics::ETimeMode convert(const ETimeMode& mode)
 // libvgcode finds where a path starts from a phantom vertex placed at the previous move's
 // position. Every move that is not an option marker (extrusions, travels, wipes, and Noop or
 // unmapped moves) starts a path when it is the first move, or when it differs from the previous
-// move in type, role or a value the preview colors by. convert() sizes its vertex array by
-// counting these, so the count and the fill must both use this test.
+// move in type, role or a value the preview colors by.
 static bool starts_path(const Slic3r::GCodeProcessorResult::MoveVertex& prev,
                         const Slic3r::GCodeProcessorResult::MoveVertex& curr, bool first_move)
 {
@@ -216,11 +215,12 @@ static bool starts_path(const Slic3r::GCodeProcessorResult::MoveVertex& prev,
         || prev.mm3_per_mm != curr.mm3_per_mm || prev.acceleration != curr.acceleration || prev.jerk != curr.jerk;
 }
 
-GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
-    const std::vector<std::string>& str_color_print_colors, const Viewer& viewer,
-    const Slic3r::Transform3d* belt_xform)
+// before_move is called with the index of each move after the first, before that move is read
+template<class BeforeMove>
+static PathVertices convert_moves(const Slic3r::GCodeProcessorResult::MoveVertices& moves, const std::vector<float>& filament_densities,
+    const Slic3r::Transform3d* belt_xform, BeforeMove before_move)
 {
-    GCodeInputData ret;
+    PathVertices ret;
 
     // Belt printers: optionally map each vertex DISPLAY position from machine
     // (G-code) space back to model/Cartesian space using the general belt
@@ -233,28 +233,6 @@ GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::ve
         return convert(v);
     };
 
-    // collect tool colors
-    ret.tools_colors.reserve(str_tool_colors.size());
-    for (const std::string& color : str_tool_colors) {
-        ret.tools_colors.emplace_back(convert(color));
-    }
-
-    // collect color print colors
-    const std::vector<std::string>& str_colors = str_color_print_colors.empty() ? str_tool_colors : str_color_print_colors;
-    ret.color_print_colors.reserve(str_colors.size());
-    for (const std::string& color : str_colors) {
-        ret.color_print_colors.emplace_back(convert(color));
-    }
-
-    const std::vector<Slic3r::GCodeProcessorResult::MoveVertex>& moves = result.moves;
-    // One vertex per move after the first, plus a phantom in front of every path start. Reserving
-    // the exact count leaves nothing to shrink afterwards, and shrinking would copy the whole array
-    // while both copies are alive.
-    size_t vertices_count = moves.empty() ? 0 : moves.size() - 1;
-    for (size_t i = 1; i < moves.size(); ++i)
-        if (starts_path(moves[i - 1], moves[i], i == 1))
-            ++vertices_count;
-    ret.vertices.reserve(vertices_count);
     // libvgcode numbers its layers from the vertices it is given and expects them to
     // arrive one layer after the other with consecutive ids: a layer without any move
     // (a belt file can carry layer changes that print nothing) would leave a gap, and
@@ -263,6 +241,7 @@ GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::ve
     uint32_t src_layer_id = std::numeric_limits<uint32_t>::max();
     uint32_t layer_id     = 0;
     for (size_t i = 1; i < moves.size(); ++i) {
+        before_move(i);
         const Slic3r::GCodeProcessorResult::MoveVertex& curr = moves[i];
         const Slic3r::GCodeProcessorResult::MoveVertex& prev = moves[i - 1];
         const EMoveType curr_type = convert(curr.type);
@@ -292,13 +271,13 @@ GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::ve
                 /* ORCA: Add Acceleration visualization support */ curr.acceleration,
                 /* ORCA: Add Jerk visualization support */ curr.jerk };
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
-            ret.vertices.emplace_back(vertex);
+            ret.push_back(vertex);
         }
 
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
         const libvgcode::PathVertex vertex = { xform_pos(curr.position), curr.height, curr.width, curr.feedrate, curr.actual_feedrate,
             curr.mm3_per_mm, curr.fan_speed, curr.temperature,
-            result.filament_densities[curr.extruder_id] * curr.mm3_per_mm * (curr.position - prev.position).norm(),
+            filament_densities[curr.extruder_id] * curr.mm3_per_mm * (curr.position - prev.position).norm(),
             convert(curr.extrusion_role), curr_type, static_cast<uint32_t>(curr.gcode_id), layer_id,
             static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id), curr.time,
             /* ORCA: Add Pressure Advance visualization support */ 0.0f, curr.pressure_advance,
@@ -313,11 +292,51 @@ GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::ve
             /* ORCA: Add Acceleration visualization support */ curr.acceleration,
             /* ORCA: Add Jerk visualization support */ curr.jerk };
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
-        ret.vertices.emplace_back(vertex);
+        ret.push_back(vertex);
     }
-    assert(ret.vertices.size() == vertices_count);
-    // A no-op when the count above is exact; restores the exact fit if the count ever drifts.
-    ret.vertices.shrink_to_fit();
+    ret.finish();
+    return ret;
+}
+
+PathVertices convert_moves(const Slic3r::GCodeProcessorResult& result, const Slic3r::Transform3d* belt_xform)
+{
+    return convert_moves(result.moves, result.filament_densities, belt_xform, [](size_t) {});
+}
+
+PathVertices take_moves(Slic3r::GCodeProcessorResult& result, const std::function<void(const Slic3r::GCodeProcessorResult::MoveVertex&)>& each_move)
+{
+    Slic3r::GCodeProcessorResult::MoveVertices moves;
+    moves.swap(result.moves);
+    if (!moves.empty())
+        each_move(moves.front());
+    return convert_moves(moves, result.filament_densities, nullptr, [&](size_t i) {
+        // a vertex depends on its move and the one before
+        if (i % 65536 == 0)
+            moves.release_before(i - 1);
+        each_move(moves[i]);
+    });
+}
+
+GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
+    const std::vector<std::string>& str_color_print_colors, const Viewer& viewer,
+    const Slic3r::Transform3d* belt_xform)
+{
+    GCodeInputData ret;
+
+    // collect tool colors
+    ret.tools_colors.reserve(str_tool_colors.size());
+    for (const std::string& color : str_tool_colors) {
+        ret.tools_colors.emplace_back(convert(color));
+    }
+
+    // collect color print colors
+    const std::vector<std::string>& str_colors = str_color_print_colors.empty() ? str_tool_colors : str_color_print_colors;
+    ret.color_print_colors.reserve(str_colors.size());
+    for (const std::string& color : str_colors) {
+        ret.color_print_colors.emplace_back(convert(color));
+    }
+
+    ret.vertices = convert_moves(result, belt_xform);
 
     // Note: the belt designed-view anchoring (recovering the per-object placement/
     // lift translation the linear back-transform cannot) is folded into belt_xform
@@ -866,13 +885,12 @@ GCodeInputData convert(const Slic3r::Print& print, const std::vector<std::string
                 ++idx;
             // We have found a vertex above current layer_z. Let's copy the vertices into the output
             // and remember where to start when we process another layer.
-            ret.vertices.insert(ret.vertices.end(),
-                                data[obj_idx].vertices.begin() + start_idx,
-                                data[obj_idx].vertices.begin() + idx);
+            for (size_t i = start_idx; i < idx; ++i)
+                ret.vertices.push_back(data[obj_idx].vertices[i]);
             vert_indices[obj_idx] = idx;
         }
     }
-
+    ret.vertices.finish();
 
     // collect tool colors
     ret.tools_colors.reserve(str_tool_colors.size());

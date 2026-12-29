@@ -39,10 +39,8 @@ function ReturnPreviewPage()
 
 function GotoNetPluginPage()
 {
-	let bRet=ResponseFilamentResult();
-	
-	if(bRet)
-		window.location.href="../4orca/index.html";
+	// the page about cloud accounts is left out: this app has none
+	FinishGuide();
 }
 
 function FinishGuide()

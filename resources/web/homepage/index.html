@@ -21,7 +21,8 @@
 </head>
 <body class="ZScrol" onLoad="OnInit()">
 <div id="LeftBoard">
-	<div id="LoginArea">
+	<!-- no cloud accounts in this app -->
+	<div id="LoginArea" style="display:none">
 
 		<!-- Orca Cloud account -->
 		<div id="OrcaAccount" class="AccountRow" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false"
@@ -90,7 +91,7 @@
 			<div class="BtnIcon "><img class="LeftIcon" src="img/i2.png" /></div>
 			<div data-i18n="recent">Recent</div> 
 		</div>
-	    <div class="BtnItem BtnShortcut" onClick="GotoCloud()">
+	    <div class="BtnItem BtnShortcut" style="display:none" onClick="GotoCloud()">
 			<div class="BtnIcon "><img class="ShortcutBrandIcon" src="../image/logo.png" /></div>
 			<div>OrcaCloud</div>
 		</div>
