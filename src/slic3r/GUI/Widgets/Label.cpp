@@ -20,14 +20,14 @@
 #include <boost/log/trivial.hpp>
 #include <wx/string.h>
 #include <wx/stattext.h>
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <fontconfig/fontconfig.h>
 #endif
 
 
 wxFont Label::sysFont(int size, bool bold)
 {
-//#ifdef __linux__
+//#if defined(__linux__) && !defined(__ANDROID__)
 //    return wxFont{};
 //#endif
 #ifndef __APPLE__
@@ -77,7 +77,7 @@ wxFont Label::Body_9;
 wxFont Label::Body_8;
 
 // Check if a font family is already available via fontconfig.
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 static bool fc_font_available(const char *family_name)
 {
     FcPattern *pat = FcPatternCreate();
@@ -100,13 +100,13 @@ static bool fc_font_available(const char *family_name)
 
 void Label::initSysFont()
 {
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32)  // incl. Android (private fonts from resources/fonts through QFontDatabase)
     // On Linux, skip AddPrivateFont for fonts already known to fontconfig
     // (e.g. installed system-wide in a Flatpak).  Calling AddPrivateFont
     // triggers a Pango crash in ensure_faces() on Pango >= 1.48 (GNOME 49+),
     // because FcConfigAppFontAddFile invalidates Pango's cached font map.
     bool load_fonts = true;
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     load_fonts = !fc_font_available("HarmonyOS Sans SC") || !fc_font_available("NanumGothic");
 #endif
     if (load_fonts) {

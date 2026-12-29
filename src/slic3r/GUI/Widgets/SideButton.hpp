@@ -42,6 +42,10 @@ public:
 
     void SetLabel(const wxString& label) override;
 
+    // Narrow (phone) windows: show only the first word of the label ("Slice plate" -> "Slice"); the full
+    // label stays available as the tooltip.
+    void SetCompact(bool compact);
+
     bool SetForegroundColour(wxColour const & colour) override;
 
     bool SetBackgroundColour(wxColour const & color) override;
@@ -65,6 +69,9 @@ public:
     void SetIconOffset(const int offset);
 
 private:
+    bool    m_compact = false;
+    int     m_regular_text_margin = 0;
+    wxString m_full_label;
     wxSize textSize;
     wxSize minSize;
     ScalableBitmap icon;

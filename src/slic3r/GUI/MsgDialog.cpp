@@ -393,6 +393,10 @@ static void add_msg_content(wxWindow   *parent,
 #endif // __WXGTK__
     }
     auto info_width = 68 * em;
+#ifdef __ANDROID__
+    // phones: the text column must fit next to the dialog's icon on the screen
+    info_width = std::min(info_width, wxGetDisplaySize().x - 13 * em);
+#endif
     // if message containes the table
     if (msg.Contains("<tr>")) {
         int lines = msg.Freq('\n') + 1;

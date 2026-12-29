@@ -673,7 +673,13 @@ target_include_directories(libslic3r PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE
 target_include_directories(libslic3r SYSTEM PUBLIC ${EXPAT_INCLUDE_DIRS})
 
 # Find the OCCT and related libraries
-set(OpenCASCADE_DIR "${CMAKE_PREFIX_PATH}/lib/cmake/occt")
+# CMAKE_PREFIX_PATH may be a list (the Android NDK toolchain appends its own entries); the deps prefix is first.
+if (ANDROID AND ORCA_DEPS_PREFIX)
+    set(_orca_deps_prefix "${ORCA_DEPS_PREFIX}")
+else ()
+    list(GET CMAKE_PREFIX_PATH 0 _orca_deps_prefix)
+endif ()
+set(OpenCASCADE_DIR "${_orca_deps_prefix}/lib/cmake/occt")
 find_package(OpenCASCADE REQUIRED)
 target_include_directories(libslic3r SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
 
@@ -787,7 +793,7 @@ if(NOT WIN32)
     endif ()
     # Link freetype for OCCT dependency (CAD operations need font rendering)
     target_link_libraries(libslic3r PRIVATE ${FREETYPE_LIBRARIES})
-    if (NOT APPLE)
+    if (NOT APPLE AND NOT ANDROID)
         target_link_libraries(libslic3r PRIVATE fontconfig)
     endif()
 endif()

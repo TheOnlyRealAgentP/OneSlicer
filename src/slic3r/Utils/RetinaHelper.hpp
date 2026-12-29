@@ -18,9 +18,9 @@ public:
     float get_scale_factor();
 
 private:
-#ifdef __WXGTK3__
+#if defined(__WXGTK3__) || defined(__ANDROID__)
     wxWindow* m_window;
-#endif // __WXGTK3__
+#endif // __WXGTK3__ || __ANDROID__
     void* m_self;
 };
 

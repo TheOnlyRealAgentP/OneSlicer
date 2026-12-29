@@ -16,7 +16,7 @@
 #include <boost/filesystem.hpp>
 #include <cstddef>
 
-#if __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <boost/thread.hpp>
 #include <mutex>
 #include <condition_variable>
@@ -43,7 +43,7 @@ namespace GUI {
 
 class MainFrame;
 
-#if __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     #define BACKGROUND_MESSAGE_LISTENER
 #endif // __linux__
 

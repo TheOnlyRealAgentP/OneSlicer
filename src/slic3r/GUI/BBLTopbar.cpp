@@ -253,7 +253,7 @@ void BBLTopbar::Init(wxFrame* parent)
 
     bool window_btns_on_left = false;
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     window_btns_on_left = wxGetApp().app_config->get("window_buttons_on_left")  == "true";
 
     if(window_btns_on_left){
@@ -329,7 +329,11 @@ void BBLTopbar::Init(wxFrame* parent)
 
     wxBitmap calib_bitmap          = create_scaled_bitmap("calib_sf", nullptr, TOPBAR_ICON_SIZE);
     wxBitmap calib_bitmap_inactive = create_scaled_bitmap("calib_sf_inactive", nullptr, TOPBAR_ICON_SIZE);
+#ifdef __ANDROID__
+    m_calib_item                   = this->AddTool(ID_CALIB, "", calib_bitmap, _L("Calibration")); // icon only: phone widths
+#else
     m_calib_item                   = this->AddTool(ID_CALIB, _L("Calibration"), calib_bitmap);
+#endif
     m_calib_item->SetDisabledBitmap(calib_bitmap_inactive);
 
     this->AddSpacer(FromDIP(25));
@@ -354,6 +358,10 @@ void BBLTopbar::Init(wxFrame* parent)
     //this->AddSeparator();
     //this->AddSpacer(FromDIP(4));
 
+#ifdef __ANDROID__
+    // an Android app has no window to minimise, maximise or close: Home and Back do that
+    window_btns_on_left = true;
+#endif
     if(!window_btns_on_left){
     wxBitmap iconize_bitmap = create_scaled_bitmap("topbar_min", nullptr, TOPBAR_ICON_SIZE);
     wxAuiToolBarItem* iconize_btn = this->AddTool(wxID_ICONIZE_FRAME, "", iconize_bitmap);
@@ -522,12 +530,14 @@ void BBLTopbar::SetTitle(wxString title)
 
 void BBLTopbar::SetMaximizedSize()
 {
-    maximize_btn->SetBitmap(maximize_bitmap);
+    if (maximize_btn)
+        maximize_btn->SetBitmap(maximize_bitmap);
 }
 
 void BBLTopbar::SetWindowSize()
 {
-    maximize_btn->SetBitmap(window_bitmap);
+    if (maximize_btn)
+        maximize_btn->SetBitmap(window_bitmap);
 }
 
 void BBLTopbar::UpdateToolbarWidth(int width)
@@ -573,21 +583,22 @@ void BBLTopbar::Rescale() {
     item->SetBitmap(create_scaled_bitmap("topbar_store", this, TOPBAR_ICON_SIZE));
     */
 
-    item = this->FindTool(wxID_ICONIZE_FRAME);
-    item->SetBitmap(create_scaled_bitmap("topbar_min", this, TOPBAR_ICON_SIZE));
+    if ((item = this->FindTool(wxID_ICONIZE_FRAME)))
+        item->SetBitmap(create_scaled_bitmap("topbar_min", this, TOPBAR_ICON_SIZE));
 
-    item = this->FindTool(wxID_MAXIMIZE_FRAME);
     maximize_bitmap = create_scaled_bitmap("topbar_max", this, TOPBAR_ICON_SIZE);
     window_bitmap   = create_scaled_bitmap("topbar_win", this, TOPBAR_ICON_SIZE);
-    if (m_frame->IsMaximized()) {
-        item->SetBitmap(window_bitmap);
-    }
-    else {
-        item->SetBitmap(maximize_bitmap);
+    if ((item = this->FindTool(wxID_MAXIMIZE_FRAME))) {
+        if (m_frame->IsMaximized()) {
+            item->SetBitmap(window_bitmap);
+        }
+        else {
+            item->SetBitmap(maximize_bitmap);
+        }
     }
 
-    item = this->FindTool(wxID_CLOSE_FRAME);
-    item->SetBitmap(create_scaled_bitmap("topbar_close", this, TOPBAR_ICON_SIZE));
+    if ((item = this->FindTool(wxID_CLOSE_FRAME)))
+        item->SetBitmap(create_scaled_bitmap("topbar_close", this, TOPBAR_ICON_SIZE));
 
     Realize();
 }

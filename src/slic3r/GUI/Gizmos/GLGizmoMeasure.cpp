@@ -1616,12 +1616,12 @@ void GLGizmoMeasure::render_dimensioning()
         const Vec3d label_position_world = Geometry::translation_transform(center) * (draw_radius * (Eigen::Quaternion<double>(Eigen::AngleAxisd(step * 0.5 * double(resolution), normal)) * e1_unit));
 
         // label screen coordinates
-        const std::array<int, 4>& viewport = camera.get_viewport();
+        const std::array<int, 4>& label_viewport = camera.get_viewport();
         const Vec2d label_position_ss = TransformHelper::world_to_ss(label_position_world,
-            camera.get_projection_matrix().matrix() * camera.get_view_matrix().matrix(), viewport);
+            camera.get_projection_matrix().matrix() * camera.get_view_matrix().matrix(), label_viewport);
 
         ImGuiWrapper::push_common_window_style(m_parent.get_scale());
-        m_imgui->set_next_window_pos(label_position_ss.x(), viewport[3] - label_position_ss.y(), ImGuiCond_Always, 0.0f, 1.0f);
+        m_imgui->set_next_window_pos(label_position_ss.x(), label_viewport[3] - label_position_ss.y(), ImGuiCond_Always, 0.0f, 1.0f);
         m_imgui->set_next_window_bg_alpha(0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
         m_imgui->begin(wxString("##angle"), ImGuiWindowFlags_NoMouseInputs | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);

@@ -56,6 +56,22 @@ else ()
                 set(_cc_cmd "--cc=clang -arch x86_64")
             endif()
         endif()
+    elseif (ANDROID)
+        # Static, PIC, cross-compiled with the NDK's per-API clang wrappers (see deps-android.cmake).
+        # No pkg-config: OpenSSL is found by -I/-L; no x86 asm (no nasm on the build host).
+        get_filename_component(_ndk_bin "${CMAKE_C_COMPILER}" DIRECTORY)
+        if (ANDROID_ABI STREQUAL "arm64-v8a")
+            set(_arch_cmd --arch=aarch64 --disable-asm)  # the NEON .S objects use non-PIC relocations (shared module link fails)
+        else ()
+            set(_arch_cmd --arch=x86_64 --disable-x86asm --disable-inline-asm)
+        endif ()
+        set(_cross_cmd --enable-cross-compile --target-os=android)
+        set(_pic_cmd --enable-pic)
+        set(_cc_cmd "--cc=${ANDROID_AUTOTOOLS_CC}" "--cxx=${ANDROID_AUTOTOOLS_CXX}"
+                    "--ar=${_ndk_bin}/llvm-ar" "--ranlib=${_ndk_bin}/llvm-ranlib"
+                    "--strip=${_ndk_bin}/llvm-strip" "--nm=${_ndk_bin}/llvm-nm")
+        set(_link_cmd --enable-static --disable-shared --pkg-config=false "--extra-cflags=-I${DESTDIR}/include" "--extra-ldflags=-L${DESTDIR}/lib")
+        set(_ffmpeg_configure_command ${_conf_cmd})
     else ()
         set(_link_cmd --enable-shared)
     endif ()

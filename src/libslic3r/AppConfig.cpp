@@ -387,7 +387,11 @@ void AppConfig::set_defaults()
         set("drc_bits", DRC_BITS_DEFAULT_STR);
 
     if (get("show_gcode_window").empty())
+#ifdef __ANDROID__
+        set_bool("show_gcode_window", false); // covers most of a mobile screen; the legend's </> button shows it
+#else
         set_bool("show_gcode_window", true);
+#endif
 
     if (get("show_3d_navigator").empty())
         set_bool("show_3d_navigator", true);
@@ -927,6 +931,10 @@ std::string AppConfig::load(bool read_only)
                 }
             } else if (it.key() == "orca_presets") {
                 for (auto& j_model : it.value()) {
+#ifdef __ANDROID__
+                    // earlier app versions saved a nameless entry for the placeholder printer; it must not abort the load
+                    if (!j_model.contains("machine")) continue;
+#endif
                     m_printer_settings[j_model["machine"].get<std::string>()] = j_model;
                 }
             } else if (it.key() == "local_machines") {

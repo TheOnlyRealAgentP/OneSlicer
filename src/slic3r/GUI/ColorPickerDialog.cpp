@@ -32,7 +32,7 @@
 #include <wx/string.h>
 #include <wx/window.h>
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <gtk/gtk.h>
 #endif
 
@@ -893,7 +893,7 @@ void ColorPickerDialog::focus_webview()
     wxWebView* view = browser();
     if (!view)
         return;
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     if (void* backend = view->GetNativeBackend())
         gtk_widget_grab_focus(static_cast<GtkWidget*>(backend));
 #else
@@ -913,7 +913,7 @@ void ColorPickerDialog::repaint_webview()
     if (void* backend = view->GetNativeBackend())
         WKWebView_force_display(backend);
     view->Update();
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__ANDROID__)
     if (void* backend = view->GetNativeBackend())
         gtk_widget_queue_draw(static_cast<GtkWidget*>(backend));
 #else

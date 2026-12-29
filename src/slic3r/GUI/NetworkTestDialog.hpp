@@ -24,7 +24,9 @@
 #include <wx/srchctrl.h>
 #include <wx/stattext.h>
 #include <iomanip>
-#include <sys/timeb.h>
+#ifndef __ANDROID__
+#include <sys/timeb.h> // not in bionic; nothing in this header needs it
+#endif
 #include <time.h>
 #include <vector>
 #include <algorithm>

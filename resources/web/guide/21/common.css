@@ -445,3 +445,17 @@ img.ModelThumbnail {
 	display: flex;
 	justify-content:flex-end;
 }
+
+/* ORCA narrow windows (phones in portrait): as many columns as fit instead of a fixed count that overflows the page */
+@media (max-width: 600px) {
+	.PrinterArea,
+	#Content[layout="compact-list"] .PrinterArea,
+	#Content[layout="compact-cover"] .PrinterArea {
+		grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+	}
+	#NoticeBody {
+		width: calc(100% - 32px);
+		left: 16px;
+		margin-left: 0;
+	}
+}

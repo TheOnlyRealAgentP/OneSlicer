@@ -75,6 +75,24 @@ set(CMAKE_USER_MAKE_RULES_OVERRIDE "${CMAKE_CURRENT_LIST_DIR}/cmake/modules/Clan
 
 project(OrcaSlicer)
 
+if (ANDROID)
+    # Our dependency prefix. The Qt toolchain file prepends its own entries to CMAKE_PREFIX_PATH, so do not
+    # rely on its first element; the build scripts pass -DORCA_DEPS_PREFIX explicitly.
+    if (NOT ORCA_DEPS_PREFIX)
+        list(GET CMAKE_PREFIX_PATH 0 ORCA_DEPS_PREFIX)
+    endif ()
+    # OpenGL ES 3.2 renderer paths (inherited from PrusaSlicer) instead of desktop GL.
+    set(SLIC3R_OPENGL_ES ON)
+    add_compile_definitions(SLIC3R_OPENGL_ES=1)
+    # wx/wxcrtbase.h #warns about bionic's ASCII-only mb/wchar conversion; wx's own UTF-8 converter is used instead.
+    add_compile_options("-Wno-error=#warnings")
+    # The NDK toolchain re-roots every absolute hint (e.g. OpenCASCADE_DIR) under its sysroot;
+    # our dependency prefix is passed explicitly, so let absolute paths through.
+    set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
+    set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
+    set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE BOTH)
+endif ()
+
 # Backward compatibility for old CMake versions
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_VERSION VERSION_LESS "3.25")
     set(LINUX ON CACHE BOOL "" FORCE)
@@ -899,13 +917,17 @@ endif ()
 find_package(PNG REQUIRED)
 
 set(OpenGL_GL_PREFERENCE "LEGACY")
+if (NOT ANDROID)
 find_package(OpenGL REQUIRED)
+endif ()
 
 if(APPLE AND CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
     set(OPENGL_LIBRARIES "-framework OpenGL" CACHE STRING "OpenGL framework" FORCE)
 endif()
 
+if (NOT ANDROID)
 find_package(glfw3 REQUIRED)
+endif ()
 
 # Find the Cereal serialization library
 find_package(cereal REQUIRED)
@@ -958,6 +980,7 @@ endforeach()
 
 find_package(NLopt 1.4 REQUIRED)
 
+if (NOT ANDROID)
 # Use bundled Python from deps instead of system Python
 set(_bundled_python_version "3.12.13")
 set(_bundled_python_abi "312")
@@ -1021,6 +1044,18 @@ endif()
 find_package(Python3 ${_bundled_python_version} EXACT REQUIRED
     COMPONENTS Interpreter Development.Embed
 )
+endif ()
+
+if (ANDROID)
+    # CPython for Android (3.14 from the FreeCAD-Android work, copied into <deps prefix>/libpython).
+    # The Python plugin host links it; the desktop-only exact-version lookup above does not apply.
+    set(_bundled_python_root "${ORCA_DEPS_PREFIX}/libpython")
+    add_library(Python3::Python SHARED IMPORTED GLOBAL)
+    set_target_properties(Python3::Python PROPERTIES
+        IMPORTED_LOCATION "${_bundled_python_root}/lib/libpython3.14.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${_bundled_python_root}/include/python3.14")
+endif ()
+
 
 # Provide a minimal pybind11::embed target sourced from deps_src/pybind11 headers.
 set(PYBIND11_SOURCE_DIR "${CMAKE_SOURCE_DIR}/deps_src/pybind11")
@@ -1251,6 +1286,16 @@ elseif (MSVC AND NOT IS_CLANG_CL)
 endif ()
 
 add_subdirectory(src)
+
+option(ORCA_ANDROID_APP "Android: build the Qt-packaged application (android/app); needs the Qt Android toolchain file" OFF)
+if (ANDROID AND ORCA_ANDROID_APP)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../android/app" "${CMAKE_BINARY_DIR}/android-app")
+endif ()
+option(ORCA_MOBILE_CORE "Android: build liborcacore.so, the engine of the native mobile app (mobile/core)" OFF)
+if (ANDROID AND ORCA_MOBILE_CORE)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../mobile/core" "${CMAKE_BINARY_DIR}/mobile-core")
+endif ()
+
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT OrcaSlicer_app_gui)
 
 add_dependencies(gettext_make_pot hintsToPot)

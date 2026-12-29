@@ -110,6 +110,7 @@ public:
     };
 
 private:
+    bool m_vertical{ false };
     struct Layout
     {
         float scale{ 1.0f };
@@ -354,6 +355,10 @@ public:
     void update_after_undo_redo(const UndoRedo::Snapshot& snapshot);
 
     int get_selectable_icons_cnt() const { return get_selectable_idxs().size(); }
+    // Narrow (phone) canvases: the gizmo icons form a column along the left edge, below the main toolbar,
+    // instead of continuing the top toolbar row.
+    void set_vertical(bool vertical) { m_vertical = vertical; }
+    bool is_vertical() const { return m_vertical; }
 
     // To end highlight set gizmo = undefined
     void set_highlight(EType gizmo, bool highlight_shown) { m_highlight = std::pair<EType, bool>(gizmo, highlight_shown); }
@@ -361,6 +366,8 @@ public:
 
     //BBS: GUI refactor: GLToolbar adjust
     float get_scaled_total_height() const;
+    // Top of the vertical column, below the main toolbar row.
+    float vertical_top() const;
     float get_scaled_total_width() const;
     GizmoObjectManipulation& get_object_manipulation() { return m_object_manipulation; }
     bool get_uniform_scaling() const { return m_object_manipulation.get_uniform_scaling();}

@@ -184,6 +184,10 @@ public:
 
     void look_at(const Vec3d& position, const Vec3d& target, const Vec3d& up);
 
+    // A camera given from outside: a headset's eye or a controller's ray (OrcaSlicer XR). Perspective, the view and
+    // projection as given (scene units), the viewport w x h.
+    void set_external(const Transform3d& view, const Matrix4d& projection, int w, int h, double near_z, double far_z);
+
     double max_zoom() const { return 250.0; }
     double min_zoom() const { return 0.2 * calc_zoom_to_bounding_box_factor(m_scene_box); }
 

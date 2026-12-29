@@ -2,7 +2,7 @@
 #define slic3r_FontConfigHelp_hpp_
 
 #include <string>
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #define EXIST_FONT_CONFIG_INCLUDE
 #endif
 

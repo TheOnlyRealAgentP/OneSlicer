@@ -580,6 +580,14 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
 #endif
         wxQueueEvent(wxGetApp().plater(), new SimpleEvent(EVT_NOTICE_CHILDE_SIZE_CHANGED));
 
+#ifdef __ANDROID__
+        // phone widths: the Slice / Print buttons keep only the verb so the tab bar fits
+        if (m_slice_btn && m_print_btn) {
+            const bool compact = GetClientSize().x < 600;
+            m_slice_btn->SetCompact(compact);
+            m_print_btn->SetCompact(compact);
+        }
+#endif
         fit_tab_labels(); // ORCA on resize
         // Restarts the idle build so a hidden Prepare page is laid out at the new size.
         if (m_prebuild_started)

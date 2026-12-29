@@ -80,6 +80,7 @@ private:
     wxGLContext* m_context{ nullptr };
     GLShadersManager m_shaders_manager;
     static GLInfo s_gl_info;
+    static unsigned int s_default_framebuffer;
     static bool s_compressed_textures_supported;
     static bool s_force_power_of_two_textures;
 
@@ -102,6 +103,10 @@ public:
     static EFramebufferType get_framebuffers_type() { return s_framebuffers_type; }
     static wxGLCanvas* create_wxglcanvas(wxWindow& parent);
     static const GLInfo& get_gl_info() { return s_gl_info; }
+    // The framebuffer that is bound while a canvas paints. 0 (the window) with a plain GL canvas; with a
+    // toolkit that renders into an offscreen widget framebuffer (wxQt/QOpenGLWidget) it is that framebuffer.
+    static void capture_default_framebuffer();
+    static unsigned int get_default_framebuffer() { return s_default_framebuffer; }
     static bool force_power_of_two_textures() { return s_force_power_of_two_textures; }
 
 private:

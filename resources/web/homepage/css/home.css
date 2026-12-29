@@ -1108,3 +1108,55 @@ body.cloud-mode #LeftBoard
 	cursor: pointer!important;
 	pointer-events: auto!important;
 }
+
+/*---- Narrow screens (phones): the navigation column goes above the content, which uses the full width ----*/
+@media (max-width: 600px)
+{
+	body
+	{
+		flex-direction: column;
+	}
+
+	#LeftBoard
+	{
+		width: 100%;
+		height: auto;
+		border-right-width: 0px;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+	}
+
+	#LoginArea
+	{
+		width: 100%;
+	}
+
+	#RightBoard
+	{
+		min-width: 0;
+		flex: 1 1 auto;
+		height: auto;
+	}
+
+	#ContentBoard
+	{
+		padding: 0px 12px;
+	}
+
+	#MenuArea
+	{
+		height: auto;
+		flex: 0 0 auto;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 12px;
+		padding-bottom: 12px;
+	}
+
+	.MenuItem
+	{
+		width: auto;
+		margin-right: 0px;
+		height: 80px;
+	}
+}

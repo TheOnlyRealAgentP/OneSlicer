@@ -216,6 +216,11 @@ Http::priv::priv(const std::string &url)
 #endif
 	::curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
 	::curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+#ifdef __ANDROID__
+	// ORCA Android: curl's built-in CA path does not exist there; the app writes the system trust store to SSL_CERT_FILE
+	if (const char *ca_file = ::getenv("SSL_CERT_FILE"))
+		::curl_easy_setopt(curl, CURLOPT_CAINFO, ca_file);
+#endif
 
 	// https://everything.curl.dev/http/post/expect100.html
 	// remove the Expect: header, it will add a second delay to each request,

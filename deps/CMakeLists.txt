@@ -339,6 +339,9 @@ elseif (APPLE)
 elseif (MINGW)
     message(STATUS "Building for MinGW...")
     include("deps-mingw.cmake")
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Android")
+    message(STATUS "Building for Android ${ANDROID_ABI}...")
+    include("deps-android.cmake")
 else()
     include("deps-linux.cmake")
 endif()
@@ -380,7 +383,9 @@ include(Boost/Boost.cmake)
 include(Cereal/Cereal.cmake)
 include(Qhull/Qhull.cmake)
 
+if (NOT ANDROID)
 include(GLFW/GLFW.cmake)
+endif ()
 set(SLVS_PKG "")
 if (SLIC3R_CAD)
     include(SLVS/SLVS.cmake)
@@ -436,8 +441,10 @@ endif()
 
 # flatpak builds wxwidgets separately, so it is not included in the deps target
 set(WXWIDGETS_PKG "")
+if (NOT ANDROID)
 include(wxWidgets/wxWidgets.cmake)
-if (NOT FLATPAK)
+endif ()
+if (NOT FLATPAK AND NOT ANDROID)
     set(WXWIDGETS_PKG "dep_wxWidgets")
 endif()
 
@@ -463,9 +470,17 @@ endif ()
 
 include(OCCT/OCCT.cmake)
 include(OpenCV/OpenCV.cmake)
+if (NOT ANDROID)
 include(python3/python3.cmake)
 include(wxInspector/wxInspector.cmake)
+endif ()
 
+set(GLFW_PKG dep_GLFW)
+set(HOSTONLY_PKGS dep_python3 dep_wxInspector dep_FFMPEG)
+if (ANDROID)
+    set(GLFW_PKG "")
+    set(HOSTONLY_PKGS dep_FFMPEG)
+endif ()
 set(_dep_list
     dep_Boost
     dep_TBB
@@ -480,16 +495,14 @@ set(_dep_list
     dep_OpenCV
     dep_Eigen
     dep_CGAL
-    dep_GLFW
+    ${GLFW_PKG}
     dep_OCCT
     ${FREETYPE_PKG}
     ${PNG_PKG}
     ${ZLIB_PKG}
     ${EXPAT_PKG}
     dep_libnoise
-    dep_python3
-    dep_wxInspector
-    dep_FFMPEG
+    ${HOSTONLY_PKGS}
     dep_Assimp
     ${DATACHANNEL_PKG}
     )
@@ -502,6 +515,11 @@ else()
     # Not working, static build has different Eigen
     #list(APPEND _dep_list "dep_libigl")
 endif()
+
+if (ANDROID)
+    # no system libjpeg to fall back on
+    list(APPEND _dep_list dep_JPEG)
+endif ()
 
 add_custom_target(deps ALL DEPENDS ${_dep_list})
 

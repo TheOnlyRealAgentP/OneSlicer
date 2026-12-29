@@ -101,9 +101,29 @@ void SideButton::SetLayoutStyle(int style)
 
 void SideButton::SetLabel(const wxString& label)
 {
-    wxWindow::SetLabel(label);
+    m_full_label = label;
+    wxWindow::SetLabel(m_compact ? label.BeforeFirst(' ') : label);
+    if (m_compact)
+        SetToolTip(label);
     messureSize();
     Refresh();
+}
+
+void SideButton::SetCompact(bool compact)
+{
+    if (m_compact == compact)
+        return;
+    m_compact = compact;
+    if (m_full_label.empty())
+        m_full_label = GetLabel();
+    // tighter padding as well
+    if (compact) {
+        m_regular_text_margin = text_margin;
+        text_margin = std::min(text_margin, FromDIP(10));
+    } else if (m_regular_text_margin > 0) {
+        text_margin = m_regular_text_margin;
+    }
+    SetLabel(m_full_label);
 }
 
 bool SideButton::SetForegroundColour(wxColour const &color)
@@ -319,7 +339,8 @@ void SideButton::messureSize()
     else {
         if (minSize.GetHeight() > 0) {
             //BBS with text size
-            wxWindow::SetMinSize(wxSize(szContent.GetX() + extra_size.GetX(), minSize.GetHeight()));
+            const int extra_x = m_compact ? 2 * text_margin + FromDIP(4) : extra_size.GetX();
+            wxWindow::SetMinSize(wxSize(szContent.GetX() + extra_x, minSize.GetHeight()));
         } else {
             //BBS with text size
             wxWindow::SetMinSize(szContent + extra_size);

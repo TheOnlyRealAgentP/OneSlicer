@@ -699,6 +699,19 @@ void Camera::load_camera_view(Camera& cam)
     m_zenit = cam.get_zenit();
 }
 
+void Camera::set_external(const Transform3d& view, const Matrix4d& projection, int w, int h, double near_z, double far_z)
+{
+    m_type = EType::Perspective;
+    m_view_matrix = view;
+    m_view_rotation = Eigen::Quaterniond(view.matrix().block<3, 3>(0, 0));
+    m_projection_matrix.matrix() = projection;
+    m_viewport = { 0, 0, w, h };
+    m_frustrum_zs = { near_z, far_z };
+    // what turns about the target / orbits keeps meaning: the point a scene unit ahead
+    m_target = get_position() + get_dir_forward();
+    m_distance = 1.0;
+}
+
 void Camera::look_at(const Vec3d& position, const Vec3d& target, const Vec3d& up)
 {
     const Vec3d unit_z = (position - target).normalized();

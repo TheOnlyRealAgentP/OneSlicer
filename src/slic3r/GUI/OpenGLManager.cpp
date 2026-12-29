@@ -13,6 +13,9 @@
 #include <boost/algorithm/string/constants.hpp>
 #include <cstdlib>
 #include <glad/gl.h>
+#ifdef __ANDROID__
+#include <EGL/egl.h>
+#endif
 
 #include <boost/algorithm/string/split.hpp>
 #include <boost/algorithm/string/classification.hpp>
@@ -148,8 +151,14 @@ static bool version_greater_or_equal_to(const std::string& version, unsigned int
     if (version == "N/A")
         return false;
 
+    // OpenGL ES reports e.g. "OpenGL ES 3.2 ..." / "OpenGL ES GLSL ES 3.20 ...": skip the textual prefix.
+    std::string numeric = version;
+    const size_t first_digit = numeric.find_first_of("0123456789");
+    if (first_digit != std::string::npos && first_digit > 0)
+        numeric = numeric.substr(first_digit);
+
     std::vector<std::string> tokens;
-    boost::split(tokens, version, boost::is_any_of(" "), boost::token_compress_on);
+    boost::split(tokens, numeric, boost::is_any_of(" "), boost::token_compress_on);
 
     if (tokens.empty())
         return false;
@@ -240,6 +249,14 @@ std::string OpenGLManager::GLInfo::to_string(bool for_github) const
 }
 
 OpenGLManager::GLInfo OpenGLManager::s_gl_info;
+unsigned int OpenGLManager::s_default_framebuffer = 0;
+
+void OpenGLManager::capture_default_framebuffer()
+{
+    GLint fbo = 0;
+    glsafe(::glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo));
+    s_default_framebuffer = static_cast<unsigned int>(fbo);
+}
 bool OpenGLManager::s_compressed_textures_supported = false;
 bool OpenGLManager::s_force_power_of_two_textures = false;
 OpenGLManager::EMultisampleState OpenGLManager::s_multisample = OpenGLManager::EMultisampleState::Unknown;
@@ -257,6 +274,12 @@ bool OpenGLManager::init_gl(bool popup_error)
 {
     if (!m_gl_initialized) {
         int version = 0;
+#if defined(__ANDROID__)
+        // The QOpenGLWidget context is current here: resolve the ES entry points through EGL.
+        version = gladLoadGL((GLADloadfunc)eglGetProcAddress);
+        if (version == 0)
+            BOOST_LOG_TRIVIAL(error) << "gladLoadGL(eglGetProcAddress) failed, EGL context current: " << (eglGetCurrentContext() != EGL_NO_CONTEXT);
+#else
 #if defined(__WXGTK__) && defined(wxHAS_EGL)
         if (is_running_on_wayland()) {
             // On EGL/Wayland, gladLoaderLoadGL() dlopen's libGL.so then
@@ -270,16 +293,23 @@ bool OpenGLManager::init_gl(bool popup_error)
         {
             version = gladLoaderLoadGL();
         }
+#endif // __ANDROID__
         if (version == 0) {
             BOOST_LOG_TRIVIAL(error) << "Unable to init GLAD OpenGL loader";
             return false;
         }
         BOOST_LOG_TRIVIAL(info) << "GLAD loaded OpenGL " << GLAD_VERSION_MAJOR(version) << "." << GLAD_VERSION_MINOR(version);
         m_gl_initialized = true;
+#if SLIC3R_OPENGL_ES
+        // Orca "compresses" by passing RGBA pixels with a DXT5 internal format, which only desktop GL converts
+        // on upload; OpenGL ES expects pre-compressed data there, so the textures would come out as garbage.
+        s_compressed_textures_supported = false;
+#else
         if (GLAD_GL_EXT_texture_compression_s3tc)
             s_compressed_textures_supported = true;
         else
             s_compressed_textures_supported = false;
+#endif
 
         if (s_gl_info.is_version_greater_or_equal_to(3, 0)) {
             // ARB framebuffer became a mandatory part of core OpenGL 3.0

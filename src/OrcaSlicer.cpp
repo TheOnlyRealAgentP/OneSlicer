@@ -1418,7 +1418,7 @@ int CLI::run(int argc, char **argv)
     if (start_gui) {
         BOOST_LOG_TRIVIAL(info) << "no action, start gui directly" << std::endl;
 #ifdef SLIC3R_GUI
-    #if !defined(_WIN32) && !defined(__APPLE__)
+    #if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__)
         // likely some linux / unix system
         const char *display = boost::nowide::getenv("DISPLAY");
         const char *wayland_display = boost::nowide::getenv("WAYLAND_DISPLAY");
@@ -8082,6 +8082,9 @@ bool CLI::setup(int argc, char **argv)
     // The resources are packed to 'resources'
     // Path from Slic3r binary to resources:
     boost::filesystem::path path_resources = path_to_binary.parent_path() / "resources";
+#elif defined(__ANDROID__)
+    // The resources are bundled as an APK asset and unpacked by orca_android::bootstrap() (android/app/bootstrap.cpp).
+    boost::filesystem::path path_resources = boost::filesystem::path(std::getenv("ORCA_RESOURCES_DIR") ? std::getenv("ORCA_RESOURCES_DIR") : "");
 #elif defined SLIC3R_FHS
     // The application is packaged according to the Linux Filesystem Hierarchy Standard
     // Resources are set to the 'Architecture-independent (shared) data', typically /usr/share or /usr/local/share
@@ -8138,6 +8141,11 @@ bool CLI::setup(int argc, char **argv)
         for (const t_optiondef_map::value_type &optdef : *options)
             m_config.option(optdef.first, true);
 
+#ifdef __ANDROID__
+    // No --datadir on a phone: keep the user data in the app's private files directory.
+    if (m_config.opt_string("datadir").empty() && std::getenv("ORCA_DATA_DIR"))
+        m_config.set("datadir", std::string(std::getenv("ORCA_DATA_DIR")));
+#endif
     set_data_dir(m_config.opt_string("datadir"));
     if (!data_dir().empty() && !boost::filesystem::exists(data_dir())) {
         boost::nowide::cerr << "Could not create data directory: " << data_dir() << std::endl;
@@ -8501,8 +8509,14 @@ extern "C" {
     }
 }
 #else /* _MSC_VER */
+#ifdef __ANDROID__
+namespace orca_android { void bootstrap(); } // android/app/bootstrap.cpp
+#endif
 int main(int argc, char **argv)
 {
+#ifdef __ANDROID__
+    orca_android::bootstrap();
+#endif
 #ifndef _WIN32
     // Ignore SIGPIPE so a write to a closed socket (e.g. a dropped printer
     // network connection) returns EPIPE to the caller instead of terminating

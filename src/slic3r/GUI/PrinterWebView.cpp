@@ -28,14 +28,14 @@
 
 class wxWindow;
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <webkit2/webkit2.h>
 #endif
 
 namespace Slic3r {
 namespace GUI {
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 // Workaround for #7210: WebKitGTK crashes on vue-resize's hidden <object> probe used by
 // older Fluidd/Mainsail pages. Swap that <object> for a <div> shim at appendChild time
 // and bridge resize events through a fake contentDocument.defaultView so vue-resize keeps
@@ -177,7 +177,7 @@ void PrinterWebView::create_browser()
     m_browser = WebView::CreateWebView(this, "");
     add_page_strings(m_browser);
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     inject_vue_resize_workaround(m_browser);
 
     auto cookiesPath = boost::filesystem::path(data_dir() + "/cache/cookies.db");
@@ -289,7 +289,7 @@ void PrinterWebView::SendAPIKey()
     else
         wxLogError("Could not add script message handler");
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     // Re-inject the vue-resize/WebKitGTK workaround that RemoveAllUserScripts just cleared.
     inject_vue_resize_workaround(m_browser);
 #endif

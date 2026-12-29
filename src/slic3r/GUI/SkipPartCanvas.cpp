@@ -208,6 +208,10 @@ void SkipPartCanvas::UpdatePartsInfo(const PartsInfo& parts)
     Refresh();
 }
 
+#if SLIC3R_OPENGL_ES
+// Legacy immediate-mode drawing does not exist in OpenGL ES; TODO: draw with GLModel/ImGui.
+void DrawRoundedRect(float, float, float, float, float, const ColorRGB&, int = 16) {}
+#else
 void DrawRoundedRect(float x, float y, float width, float height, float radius, const ColorRGB& color, int segments = 16)
 {
     glColor3f(color.r(), color.g(), color.b());
@@ -263,8 +267,16 @@ void DrawRoundedRect(float x, float y, float width, float height, float radius, 
     drawCorner(x + width - radius, y + height - radius, 0.0f); // top-right
     drawCorner(x + radius, y + height - radius, 0.5f * M_PI); // top-left
 }
+#endif // SLIC3R_OPENGL_ES
 
 
+#if SLIC3R_OPENGL_ES
+void SkipPartCanvas::Render()
+{
+    // TODO(android): the skip-objects view is drawn with fixed-function GL (matrix stack, immediate mode),
+    // which OpenGL ES does not have. It needs a GLModel/ImGui based renderer.
+}
+#else
 void SkipPartCanvas::Render()
 {
     constexpr float border_w = 3.f;
@@ -302,7 +314,9 @@ void SkipPartCanvas::Render()
     DrawRoundedRect(rx, ry, rw, rh, radius, ColorRGB{0.9f, 0.9f, 0.9f});
 
     glEnable(GL_BLEND);
+#if !SLIC3R_OPENGL_ES
     glEnable(GL_MULTISAMPLE);
+#endif
     glEnable(GL_LINE_SMOOTH);
     glHint(GL_LINE_SMOOTH_HINT, GL_NICEST);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -397,6 +411,7 @@ void SkipPartCanvas::Render()
     glPopAttrib();
     glFlush();
 }
+#endif // SLIC3R_OPENGL_ES
 
 void SkipPartCanvas::DebugLogLine(std::string str)
 {

@@ -14,7 +14,11 @@ find_package(libnoise REQUIRED)
 add_subdirectory(libslic3r)
 
 if (SLIC3R_GUI)
-    add_subdirectory(glad)
+    if (ANDROID)
+        add_subdirectory(glad-gles)
+    else ()
+        add_subdirectory(glad)
+    endif ()
     # imgui, imguizmo, and hidapi are now included from deps_src
     add_subdirectory(libvgcode)
 
@@ -32,6 +36,11 @@ if (SLIC3R_GUI)
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set (wxWidgets_CONFIG_OPTIONS "--toolkit=gtk${SLIC3R_GTK}")
         find_package(wxWidgets 3.3 REQUIRED COMPONENTS base core adv html gl aui net media webview)
+    elseif (ANDROID)
+        # wxQt on Android: WebView is our own backend over android.webkit.WebView (third_party/wxWidgets/src/qt/webview_android.cpp).
+        # wxWidgets is the Qt port here; its exported targets reference Qt6::*.
+        find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGL OpenGLWidgets PrintSupport)
+        find_package(wxWidgets 3.3 CONFIG REQUIRED COMPONENTS html adv gl core base webview aui net media propgrid)
     else ()
         # propgrid is required by wxInspector.
         find_package(wxWidgets 3.3 CONFIG REQUIRED COMPONENTS html adv gl core base webview aui net media propgrid)
@@ -90,6 +99,13 @@ if (SLIC3R_GUI)
 
 #    list(REMOVE_ITEM wxWidgets_LIBRARIES oleacc)
 
+    if (ANDROID)
+        # Header-only: Android builds always define WXINSPECTOR_DISABLE (see the root CMakeLists).
+        add_library(wxInspector::wxInspector INTERFACE IMPORTED)
+        target_include_directories(wxInspector::wxInspector INTERFACE "${CMAKE_SOURCE_DIR}/../third_party/wxInspector-1.0.0/include")
+        target_compile_definitions(wxInspector::wxInspector INTERFACE WXINSPECTOR_DISABLE)
+        list(APPEND wxWidgets_LIBRARIES "wxInspector::wxInspector")
+    else ()
     find_package(wxInspector REQUIRED)
     # wxInspector 1.0.0 installs its headers but accidentally declares the
     # INSTALL_INTERFACE include directory PRIVATE, so its imported target does
@@ -108,11 +124,18 @@ if (SLIC3R_GUI)
     endif ()
 
     list(APPEND wxWidgets_LIBRARIES "wxInspector::wxInspector")
+    endif ()
 
     message(STATUS "wx libs: ${wxWidgets_LIBRARIES}")
 
     add_subdirectory(slic3r)
 endif()
+
+if (ANDROID)
+    # Android: libslic3r (+ libslic3r_gui when SLIC3R_GUI) only. The application itself is the Qt/Android
+    # shared module defined in android/ (OrcaSlicer.cpp is the desktop CLI/GUI entry point).
+    return()
+endif ()
 
 if(ORCA_TOOLS)
     # OrcaSlicer_profile_validator

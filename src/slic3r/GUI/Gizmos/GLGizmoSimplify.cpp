@@ -714,7 +714,9 @@ void GLGizmoSimplify::on_render()
         contour_shader->stop_using();
     }
 
+#if !SLIC3R_OPENGL_ES
     glsafe(::glPopAttrib());
+#endif
 }
 
 

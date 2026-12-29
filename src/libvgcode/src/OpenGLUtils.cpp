@@ -5,6 +5,10 @@
 
 #include "OpenGLUtils.hpp"
 
+#ifdef __ANDROID__
+#include <EGL/egl.h>
+#endif
+
 #include <iostream>
 #include <assert.h>
 #include <cctype>
@@ -71,7 +75,12 @@ bool OpenGLWrapper::load_opengl(const std::string& context_version)
 
 #ifdef ENABLE_OPENGL_ES
     s_valid_context = major > 3 || (major == 3 && minor >= 0);
+#ifdef __ANDROID__
+    // Same loader as the application (OpenGLManager): resolve through EGL, there is no libGLESv2 to dlopen by name.
+    const int glad_res = gladLoadGLES2((GLADloadfunc)eglGetProcAddress);
+#else
     const int glad_res = gladLoaderLoadGLES2();
+#endif // __ANDROID__
 #else
     s_valid_context = major > 3 || (major == 3 && minor >= 2);
     const int glad_res = gladLoaderLoadGL();
@@ -89,7 +98,9 @@ bool OpenGLWrapper::load_opengl(const std::string& context_version)
 
 void OpenGLWrapper::unload_opengl()
 {
-#ifdef ENABLE_OPENGL_ES
+#if defined(__ANDROID__)
+    // the loader is shared with the application, which still uses it
+#elif defined(ENABLE_OPENGL_ES)
     gladLoaderUnloadGLES2();
 #else
     gladLoaderUnloadGL();

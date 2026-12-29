@@ -15,11 +15,18 @@
 namespace Slic3r {
 namespace GUI {
 
+#if SLIC3R_OPENGL_ES
+// GPU timer queries do not exist in OpenGL ES 3.0 (glQueryCounter & co. are inert stubs): the profiler never starts.
+static inline bool gpu_timers_available() { return false; }
+#else
+static inline bool gpu_timers_available() { return glQueryCounter != nullptr; }
+#endif
+
 void FrameProfiler::begin_frame()
 {
     m_recording = nullptr;
     // GL 3.3 or ARB_timer_query
-    if (glQueryCounter == nullptr)
+    if (!gpu_timers_available())
         return;
 
     collect(false);
@@ -126,7 +133,7 @@ void FrameProfiler::start_averaging()
 
 std::vector<FrameProfiler::Section> FrameProfiler::finish_averaging(bool wait)
 {
-    if (wait && glQueryCounter != nullptr)
+    if (wait && gpu_timers_available())
         collect(true);
     std::vector<Section> averages = std::move(m_sums);
     for (Section& section : averages) {

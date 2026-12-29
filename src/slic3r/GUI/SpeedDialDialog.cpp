@@ -34,7 +34,7 @@
 #include <wx/utils.h>
 #include <wx/webview.h>
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <gtk/gtk.h>
 #endif
 
@@ -75,7 +75,7 @@ void focus_webview(wxWebView* browser, bool page_ready)
 {
     if (!browser)
         return;
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     if (void* nb = browser->GetNativeBackend())
         gtk_widget_grab_focus((GtkWidget*) nb);
 #else
@@ -295,7 +295,7 @@ void SpeedDialWebDialog::repaint_webview()
     if (void* nb = wv->GetNativeBackend())
         WKWebView_force_display(nb);
     wv->Update();
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__ANDROID__)
     // WebKitGTK's WebKitWebView owns its own GdkWindow, so invalidating the wxWebView wrapper
     // (the GtkScrolledWindow) does not redraw it.
     if (void* nb = wv->GetNativeBackend())

@@ -266,7 +266,12 @@ void ButtonsListCtrl::SetCompact(size_t n, bool compact)
 {
     int em = em_unit(this);
     Button* btn = m_pageButtons[n];
-    btn->SetMinSize({(compact ? 40 : 136) * em / 10, 36 * em / 10});
+#ifdef __ANDROID__
+    const int compact_width = 34; // icon-only tabs on phone widths leave room for the Slice / Print buttons
+#else
+    const int compact_width = 40;
+#endif
+    btn->SetMinSize({(compact ? compact_width : 136) * em / 10, 36 * em / 10});
     btn->SetLabel(compact ? "" : m_pageLabels[n]);
 }
 

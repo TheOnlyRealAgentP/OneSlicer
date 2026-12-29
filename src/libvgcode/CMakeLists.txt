@@ -2,7 +2,10 @@ cmake_minimum_required(VERSION 3.13)
 project(libvgcode)
 
 # glad library
-if (EMSCRIPTEN OR SLIC3R_OPENGL_ES)
+if (ANDROID)
+    # the application's single GLES loader (src/glad-gles), see target "glad"
+    set(GLAD_SOURCES "")
+elseif (EMSCRIPTEN OR SLIC3R_OPENGL_ES)
     set(GLAD_SOURCES
         glad/include/glad/gles2.h
         glad/include/KHR/khrplatform.h
@@ -74,7 +77,9 @@ if (WIN32)
 endif ()
 
 # glad includes
-if (EMSCRIPTEN OR SLIC3R_OPENGL_ES)
+if (ANDROID)
+    target_link_libraries(libvgcode PUBLIC glad)
+elseif (EMSCRIPTEN OR SLIC3R_OPENGL_ES)
     target_include_directories(libvgcode PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/glad/include)
 else ()
     target_link_libraries(libvgcode PUBLIC glad)

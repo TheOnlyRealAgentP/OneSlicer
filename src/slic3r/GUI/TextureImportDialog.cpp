@@ -1406,6 +1406,7 @@ void TexturePreviewCanvas::ensure_gl_ready()
     m_gl_initialized = true;
 
     glEnable(GL_DEPTH_TEST);
+#if !SLIC3R_OPENGL_ES  // fixed-function lighting; ES has none
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
     glEnable(GL_COLOR_MATERIAL);
@@ -1417,6 +1418,7 @@ void TexturePreviewCanvas::ensure_gl_ready()
     glLightfv(GL_LIGHT0, GL_POSITION, light_pos);
     glLightfv(GL_LIGHT0, GL_AMBIENT,  light_ambient);
     glLightfv(GL_LIGHT0, GL_DIFFUSE,  light_diffuse);
+#endif
 }
 
 void TexturePreviewCanvas::on_paint(wxPaintEvent&)
@@ -1494,6 +1496,20 @@ void TexturePreviewCanvas::on_mouse(wxMouseEvent& evt)
     }
 }
 
+#if SLIC3R_OPENGL_ES
+void TexturePreviewCanvas::render()
+{
+    // TODO(android): this preview is drawn with fixed-function GL (matrix stack, lighting, texture env), which
+    // OpenGL ES lacks. For now only the background is drawn.
+    wxSize sz = GetClientSize();
+    if (sz.x <= 0 || sz.y <= 0) return;
+    wxSize viewport_sz = gl_viewport_size(this, sz);
+    glViewport(0, 0, viewport_sz.x, viewport_sz.y);
+    const wxColour clear_clr = StateColor::darkModeColorFor(wxColour("#EEEEEE"));
+    glClearColor(clear_clr.Red() / 255.f, clear_clr.Green() / 255.f, clear_clr.Blue() / 255.f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+#else
 void TexturePreviewCanvas::render()
 {
     wxSize sz = GetClientSize();
@@ -1533,7 +1549,14 @@ void TexturePreviewCanvas::render()
     render_mesh();
     render_reset_overlay(sz, viewport_sz);
 }
+#endif // SLIC3R_OPENGL_ES
 
+#if SLIC3R_OPENGL_ES
+void TexturePreviewCanvas::render_reset_overlay(const wxSize& logical_size, const wxSize& viewport_size)
+{
+    // TODO(android): fixed-function GL preview, see TexturePreviewCanvas::render()
+}
+#else
 void TexturePreviewCanvas::render_reset_overlay(const wxSize& logical_size, const wxSize& viewport_size)
 {
     if (logical_size.x <= 0 || logical_size.y <= 0 || viewport_size.x <= 0 || viewport_size.y <= 0)
@@ -1590,7 +1613,14 @@ void TexturePreviewCanvas::render_reset_overlay(const wxSize& logical_size, cons
     glBindTexture(GL_TEXTURE_2D, 0);
     glPopAttrib();
 }
+#endif // SLIC3R_OPENGL_ES
 
+#if SLIC3R_OPENGL_ES
+void TexturePreviewCanvas::render_textured_original()
+{
+    // TODO(android): fixed-function GL preview, see TexturePreviewCanvas::render()
+}
+#else
 void TexturePreviewCanvas::render_textured_original()
 {
     if (m_vertices.empty() || m_indices.empty()) return;
@@ -1662,7 +1692,14 @@ void TexturePreviewCanvas::render_textured_original()
     glDisable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, 0);
 }
+#endif // SLIC3R_OPENGL_ES
 
+#if SLIC3R_OPENGL_ES
+void TexturePreviewCanvas::render_mesh()
+{
+    // TODO(android): fixed-function GL preview, see TexturePreviewCanvas::render()
+}
+#else
 void TexturePreviewCanvas::render_mesh()
 {
     if (m_vertices.empty() || m_indices.empty()) return;
@@ -1731,6 +1768,7 @@ void TexturePreviewCanvas::render_mesh()
     }
     glEnd();
 }
+#endif // SLIC3R_OPENGL_ES
 
 
 // ============================================================

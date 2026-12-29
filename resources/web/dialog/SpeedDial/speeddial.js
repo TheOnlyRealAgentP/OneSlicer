@@ -1,3 +1,6 @@
+// Touch-only screen (no mouse to hover or double-click with), e.g. Android tablets and phones.
+var touchOnly = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(hover: none)").matches;
+
 // Speed Dial launcher page. Static-safe module: no DOM access at load time so a
 // node vm can exercise the pure helpers (searchActions / filterTabs / actionLabel / nextSel /
 // commandList / commandSections / actionCategory / groupActions / favDigitFromEvent / spacerHeight).
@@ -1030,7 +1033,8 @@ function renderActionRow(a, i) {
     pin.ondblclick = function (ev) { ev.stopPropagation(); };
     shell.row.appendChild(pin);
 
-    shell.row.onclick = function () { sel = { zone: "list", i: i }; render({ resize: true }); };
+    // why: a touch screen has no double click to spare - a tap runs the row there (no hover to preview with)
+    shell.row.onclick = function () { sel = { zone: "list", i: i }; if (touchOnly) activateEntry(a); else render({ resize: true }); };
     shell.row.ondblclick = function () { sel = { zone: "list", i: i }; activateEntry(a); };
     return shell.row;
 }
@@ -1196,7 +1200,7 @@ function renderTabRow(t, i) {
     var hint = tabAliasHint(t, query);
     if (hint)
         shell.line.appendChild(markedText("row-alias", hint.text, hint.ranges));
-    shell.row.onclick = function () { sel = { zone: "list", i: i }; render({ resize: true }); };
+    shell.row.onclick = function () { sel = { zone: "list", i: i }; if (touchOnly) jumpToTab(t); else render({ resize: true }); };
     shell.row.ondblclick = function () { sel = { zone: "list", i: i }; jumpToTab(t); };
     return shell.row;
 }

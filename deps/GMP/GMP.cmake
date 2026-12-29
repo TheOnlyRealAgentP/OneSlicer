@@ -53,6 +53,15 @@ else ()
         set(_gmp_build_tgt "") # let it guess
     endif()
 
+    set(_at_cc "${CMAKE_C_COMPILER}")
+    set(_at_cxx "${CMAKE_CXX_COMPILER}")
+    set(_cross_tool_env "")
+    if (ANDROID)
+        set(_at_cc "${ANDROID_AUTOTOOLS_CC}")
+        set(_at_cxx "${ANDROID_AUTOTOOLS_CXX}")
+        set(_cross_tool_env "AR=${CMAKE_AR}" "RANLIB=${CMAKE_RANLIB}" "STRIP=${CMAKE_STRIP}" "CC_FOR_BUILD=cc")
+        set(_gmp_build_tgt "--build=x86_64-pc-linux-gnu")
+    endif ()
     set(_cross_compile_arg "")
     if (CMAKE_CROSSCOMPILING)
         # TOOLCHAIN_PREFIX should be defined in the toolchain file
@@ -65,7 +74,7 @@ else ()
         DOWNLOAD_DIR ${DEP_DOWNLOAD_DIR}/GMP
         PATCH_COMMAND git apply ${GMP_DIRECTORY_FLAG} --verbose ${CMAKE_CURRENT_LIST_DIR}/0001-GMP_GCC15.patch
         BUILD_IN_SOURCE ON
-        CONFIGURE_COMMAND  env "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}" "CFLAGS=${_gmp_ccflags}" "CXXFLAGS=${_gmp_ccflags}" "LDFLAGS=${CMAKE_EXE_LINKER_FLAGS}" ./configure ${_cross_compile_arg} --enable-shared=no --enable-cxx=yes --enable-static=yes "--prefix=${DESTDIR}" ${_gmp_build_tgt}
+        CONFIGURE_COMMAND  env "CC=${_at_cc}" "CXX=${_at_cxx}" ${_cross_tool_env} "CFLAGS=${_gmp_ccflags}" "CXXFLAGS=${_gmp_ccflags}" "LDFLAGS=${CMAKE_EXE_LINKER_FLAGS}" ./configure ${_cross_compile_arg} --enable-shared=no --enable-cxx=yes --enable-static=yes "--prefix=${DESTDIR}" ${_gmp_build_tgt}
         BUILD_COMMAND     make -j
         INSTALL_COMMAND   make install
     )

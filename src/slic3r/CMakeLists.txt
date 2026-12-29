@@ -951,7 +951,18 @@ else()
     set(_opengl_link_lib OpenGL::GL)
 endif()
 
-target_link_libraries(libslic3r_gui libslic3r cereal::cereal imgui imguizmo minilzo libvgcode md4c-html glad ${_opengl_link_lib} hidapi mdns ${wxWidgets_LIBRARIES} glfw libcurl OpenSSL::SSL OpenSSL::Crypto LibDataChannel::LibDataChannel noise::noise pybind11::embed)
+set(_glfw_link_lib glfw)
+if (ANDROID)
+    # GLES3 through EGL (wxGLCanvas -> QOpenGLWidget); no GLFW on Android.
+    set(_opengl_link_lib GLESv3 EGL)
+    set(_glfw_link_lib "")
+endif ()
+
+target_link_libraries(libslic3r_gui libslic3r cereal::cereal imgui imguizmo minilzo libvgcode md4c-html glad ${_opengl_link_lib} hidapi mdns ${wxWidgets_LIBRARIES} ${_glfw_link_lib} libcurl OpenSSL::SSL OpenSSL::Crypto LibDataChannel::LibDataChannel noise::noise pybind11::embed)
+
+if (ANDROID)
+    target_link_libraries(libslic3r_gui android log)
+endif ()
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Linux finds wxWidgets in module mode, whose include dirs and definitions
@@ -1031,6 +1042,17 @@ elseif (WIN32)
     endif ()
     target_link_libraries(libslic3r_gui ${LIBAVFORMAT_LIBRARY} ${LIBAVCODEC_LIBRARY} ${LIBSWSCALE_LIBRARY} ${LIBAVUTIL_LIBRARY})
     target_include_directories(libslic3r_gui SYSTEM PRIVATE ${CMAKE_PREFIX_PATH}/include)
+elseif (ANDROID)
+    # Static FFmpeg from the deps prefix (deps/FFMPEG/FFMPEG.cmake). Order: avformat -> avcodec -> swscale -> avutil.
+    set(_orca_ffmpeg_prefix "${ORCA_DEPS_PREFIX}")
+    foreach (_lib avformat avcodec swscale avutil swresample)
+        find_library(LIB${_lib}_LIBRARY NAMES ${_lib} PATHS ${_orca_ffmpeg_prefix}/lib NO_DEFAULT_PATH)
+        if (NOT LIB${_lib}_LIBRARY)
+            message(FATAL_ERROR "Static FFmpeg lib${_lib}.a not found under ${_orca_ffmpeg_prefix}/lib. Rebuild the deps.")
+        endif ()
+    endforeach ()
+    target_link_libraries(libslic3r_gui ${LIBavformat_LIBRARY} ${LIBavcodec_LIBRARY} ${LIBswscale_LIBRARY} ${LIBavutil_LIBRARY} ${LIBswresample_LIBRARY})
+    target_include_directories(libslic3r_gui SYSTEM PRIVATE ${_orca_ffmpeg_prefix}/include)
 else ()
     pkg_check_modules(LIBAV REQUIRED IMPORTED_TARGET
         libavformat
@@ -1044,7 +1066,7 @@ endif()
 # We need to implement some hacks for wxWidgets and touch the underlying GTK
 # layer and sub-libraries. This forces us to use the include locations and
 # link these libraries.
-if (UNIX AND NOT APPLE)
+if (UNIX AND NOT APPLE AND NOT ANDROID)
     find_package(PkgConfig REQUIRED)
     find_package(GTK${SLIC3R_GTK} REQUIRED)
     pkg_check_modules(LIBSECRET REQUIRED libsecret-1)

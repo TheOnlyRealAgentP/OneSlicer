@@ -677,13 +677,15 @@ void GLModel::render(const std::pair<size_t, size_t>& range, GLShaderProgram* sh
     const bool normal = Geometry::has_normal(data.format);
     const bool tex_coord = Geometry::has_tex_coord(data.format);
 
-#if !SLIC3R_OPENGL_ES
+#if SLIC3R_OPENGL_ES
+    // Every canvas has its own (shared) context on Android and vertex array objects are not shared between
+    // contexts, so draw with the default one: the buffers and attributes are bound below on each draw anyway.
+    glsafe(::glBindVertexArray(0));
+#else
     if (OpenGLManager::get_gl_info().is_core_profile()) {
-#endif // !SLIC3R_OPENGL_ES
         glsafe(::glBindVertexArray(m_render_data.vao_id));
-#if !SLIC3R_OPENGL_ES
     }
-#endif // !SLIC3R_OPENGL_ES
+#endif // SLIC3R_OPENGL_ES
     // the following binding is needed to set the vertex attributes
     glsafe(::glBindBuffer(GL_ARRAY_BUFFER, m_render_data.vbo_id));
 
@@ -762,13 +764,15 @@ void GLModel::render_instanced(unsigned int instances_vbo, unsigned int instance
             return;
     }
 
-#if !SLIC3R_OPENGL_ES
+#if SLIC3R_OPENGL_ES
+    // Every canvas has its own (shared) context on Android and vertex array objects are not shared between
+    // contexts, so draw with the default one: the buffers and attributes are bound below on each draw anyway.
+    glsafe(::glBindVertexArray(0));
+#else
     if (OpenGLManager::get_gl_info().is_core_profile()) {
-#endif // !SLIC3R_OPENGL_ES
         glsafe(::glBindVertexArray(m_render_data.vao_id));
-#if !SLIC3R_OPENGL_ES
     }
-#endif // !SLIC3R_OPENGL_ES
+#endif // SLIC3R_OPENGL_ES
 
     glsafe(::glBindBuffer(GL_ARRAY_BUFFER, instances_vbo));
     const size_t instance_stride = 5 * sizeof(float);
@@ -814,6 +818,11 @@ void GLModel::render_instanced(unsigned int instances_vbo, unsigned int instance
 
     glsafe(::glDisableVertexAttribArray(scales_id));
     glsafe(::glDisableVertexAttribArray(offset_id));
+#if SLIC3R_OPENGL_ES
+    // drawn with the default vertex array object (see render()): do not leave instancing on for later draws
+    glsafe(::glVertexAttribDivisor(scales_id, 0));
+    glsafe(::glVertexAttribDivisor(offset_id, 0));
+#endif // SLIC3R_OPENGL_ES
 
     glsafe(::glBindBuffer(GL_ARRAY_BUFFER, 0));
 #if !SLIC3R_OPENGL_ES

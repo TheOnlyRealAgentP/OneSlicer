@@ -106,6 +106,9 @@
 #include <wx/msgdlg.h>
 #include <wx/setup.h>
 #include <wx/timer.h>
+#ifdef __ANDROID__
+#include <QtWidgets/QWidget>
+#endif
 #include <wx/snglinst.h>
 #include <wx/image.h>
 #include <wx/settings.h>
@@ -1185,6 +1188,47 @@ void GUI_App::post_init()
         });
         m_agent->start_discovery(true, false);
     }
+
+#ifdef __ANDROID__
+    // Developer aid on Android, where there is no debugger UI: creating the file <data_dir>/dump_tree makes
+    // the app log its window tree (wx + Qt geometry) to the Orca log once, then the file is removed.
+    {
+        wxTimer* dump_timer = new wxTimer(mainframe);
+        mainframe->Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+            const boost::filesystem::path flag = boost::filesystem::path(data_dir()) / "dump_tree";
+            const boost::filesystem::path relayout = boost::filesystem::path(data_dir()) / "relayout";
+            boost::system::error_code ec;
+            if (boost::filesystem::exists(relayout, ec)) {
+                // ... and <data_dir>/relayout lays every window out again, top down
+                boost::filesystem::remove(relayout, ec);
+                std::function<void(wxWindow*)> lay = [&lay](wxWindow* w) { w->Layout(); for (wxWindow* c : w->GetChildren()) lay(c); };
+                lay(mainframe);
+            }
+            if (!boost::filesystem::exists(flag, ec))
+                return;
+            boost::filesystem::remove(flag, ec);
+            std::function<void(wxWindow*, int)> dump = [&dump](wxWindow* w, int depth) {
+                const wxRect r = w->GetRect();
+                const QWidget* q = w->GetHandle();
+                BOOST_LOG_TRIVIAL(info) << "TREE " << std::string(depth * 2, ' ') << wxString(w->GetClassInfo()->GetClassName()).utf8_str().data()
+                                        << " '" << w->GetName().utf8_str().data() << "' " << (w->IsShown() ? "S" : "H") << (w->IsShownOnScreen() ? "+" : "-")
+                                        << " " << r.x << "," << r.y << " " << r.width << "x" << r.height
+                                        << " virt=" << w->GetVirtualSize().x << "x" << w->GetVirtualSize().y
+                                        << " q=" << (q ? q->x() : -1) << "," << (q ? q->y() : -1) << " " << (q ? q->width() : -1) << "x" << (q ? q->height() : -1)
+                                        << (q && q->isVisible() ? " qvis" : " qhid")
+                                        << " min=" << w->GetMinSize().x << "x" << w->GetMinSize().y
+                                        << " best=" << w->GetBestSize().x << "x" << w->GetBestSize().y
+                                        << (w->GetContainingSizer() ? "" : " nosizer")
+                                        << (w->IsThisEnabled() ? "" : " wxDISABLED") << (q && !q->isEnabled() ? " qDISABLED" : "")
+                                        << (q && q->testAttribute(Qt::WA_TransparentForMouseEvents) ? " qMOUSETRANSPARENT" : "");
+                for (wxWindow* c : w->GetChildren())
+                    dump(c, depth + 1);
+            };
+            dump(mainframe, 0);
+        }, dump_timer->GetId());
+        dump_timer->Start(2000);
+    }
+#endif
 
     //update the plugin tips
     CallAfter([this] {
@@ -3358,7 +3402,12 @@ bool GUI_App::on_init_inner()
 
     // Orca: use wxWeakRef to provent wild pointer.
     wxWeakRef<SplashScreen> scrn = nullptr;
+#ifdef __ANDROID__
+    // The wxSplashScreen window (wxQt) has no m_window on Android and the app already shows its own launch screen.
+    if (false) {
+#else
     if (app_config->get("show_splash_screen") == "true") {
+#endif
         // Detect position (display) to show the splash screen
         // Now this position is equal to the mainframe position
         wxPoint splashscreen_pos = wxDefaultPosition;
@@ -6234,7 +6283,7 @@ struct UpdaterQuery
 std::string detect_updater_os_info()
 {
     wxString description = wxPlatformInfo::Get().GetOperatingSystemDescription();
-#if defined(__LINUX__) || defined(__linux__)
+#if (defined(__LINUX__) || defined(__linux__)) && !defined(__ANDROID__)
     wxLinuxDistributionInfo distro = wxGetLinuxDistributionInfo();
     if (!distro.Id.empty()) {
         wxString normalized = distro.Id;
@@ -6452,6 +6501,9 @@ void maybe_attach_updater_signature(Http& http, const std::string& canonical_que
 
 void GUI_App::check_new_version_sf(bool show_tips, int by_user)
 {
+#ifdef __ANDROID__
+    return; // desktop release downloads do not apply to the Android build
+#endif
     AppConfig* app_config = wxGetApp().app_config;
     bool       check_stable_only = app_config->get_bool("check_stable_update_only");
     auto version_check_url = app_config->version_check_url();

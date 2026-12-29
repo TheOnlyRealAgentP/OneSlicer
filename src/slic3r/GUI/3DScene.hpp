@@ -28,7 +28,10 @@
 #include <string>
 #include <utility>
 
-#ifndef NDEBUG
+#if defined(__ANDROID__)
+#define ORCA_GL_DEBUG 1  // TODO(android): GL error logging while the renderer is ported
+#endif
+#if !defined(NDEBUG) || defined(ORCA_GL_DEBUG)
 #define HAS_GLSAFE
 #endif // NDEBUG
 

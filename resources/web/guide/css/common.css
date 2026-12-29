@@ -182,3 +182,10 @@ input[type="checkbox"]:indeterminate::before {
 
 
 
+
+/* ORCA narrow windows (phones in portrait): the page fills the window instead of stopping at the desktop dialog's height */
+@media (max-width: 600px) {
+	body {
+		max-height: none;
+	}
+}

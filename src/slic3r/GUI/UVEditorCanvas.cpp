@@ -1387,7 +1387,9 @@ void UVEditorCanvas::render()
     glsafe(::glDisable(GL_CULL_FACE));
     glsafe(::glDisable(GL_SCISSOR_TEST));
     glsafe(::glDisable(GL_STENCIL_TEST));
+#if !SLIC3R_OPENGL_ES
     glsafe(::glPolygonMode(GL_FRONT_AND_BACK, GL_FILL));
+#endif
     glsafe(::glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE));
 
     if (m_gl_reset_pending) {

@@ -232,7 +232,11 @@ private:
     float m_z_offset{ 0.0f };
 
     ConfigOptionMode m_user_mode;
+#ifdef __ANDROID__
+    bool m_fold = {true}; // the legend would cover most of a phone or tablet screen: start folded
+#else
     bool m_fold = {false};
+#endif
     std::string m_marker_filename;      // cached for lazy secondary marker init
 
     // IDEX/IQEX: everything render_scene() needs to place the secondary carriage markers and the

@@ -130,6 +130,18 @@ GLGizmosManager::EType GLGizmosManager::get_gizmo_from_mouse(const Vec2d &mouse_
         top_x = m_parent.get_main_toolbar_offset();
         top_x += m_parent.get_main_toolbar_width() + separator_width / 2 + border;
     }
+    if (m_vertical) {
+        const float top = vertical_top() + border;
+        const float stride_y = m_layout.scaled_stride_y();
+        if (mouse_pos(0) < border || mouse_pos(0) > border + icons_size || mouse_pos(1) < top)
+            return Undefined;
+        const int from_top = int(((float)mouse_pos(1) - top) / stride_y);
+        if ((float)mouse_pos(1) > top + from_top * stride_y + icons_size)
+            return Undefined;
+        const std::vector<size_t> selectable = get_selectable_idxs();
+        return from_top < (int)selectable.size() ? static_cast<EType>(selectable[from_top]) : Undefined;
+    }
+
     float top_y = 0;
     float stride_x = m_layout.scaled_stride_x();
 
@@ -850,7 +862,7 @@ bool GLGizmosManager::on_mouse(const wxMouseEvent &mouse_event)
     if (!m_enabled) return false;
 
     // tool bar wants to use event?
-    if (gizmos_toolbar_on_mouse(mouse_event)) return true;
+    if (!GLCanvas3D::xr_room_event() && gizmos_toolbar_on_mouse(mouse_event)) return true;   // (a controller in the room: not on the bar)
 
     // current gizmo wants to use event?
     if (m_current != Undefined &&
@@ -1303,6 +1315,10 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
         top_x = top_x * inv_cnv_w;
     }
     float top_y = 1.0f;
+    if (m_vertical) {
+        top_x = -1.0f;
+        top_y = 1.0f - 2.0f * vertical_top() * inv_cnv_h;
+    }
 
     if (draw_icons)
         render_background(top_x, top_y, top_x + width, top_y - height, border_w, border_h);
@@ -1314,6 +1330,7 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
     const float icons_size_y = 2.0f * m_layout.scaled_icons_size() * inv_cnv_h;
     //BBS: GUI refactor: GLToolbar&&Gizmo adjust
     const float stride_x = 2.0f * m_layout.scaled_stride_x() * inv_cnv_w;
+    const float stride_y = 2.0f * m_layout.scaled_stride_y() * inv_cnv_h;
 
     const unsigned int icons_texture_id = m_icons_texture.get_id();
     const int tex_width = m_icons_texture.get_width();
@@ -1351,22 +1368,39 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
             //render_input_window uses a different coordination(imgui)
             //1. no need to scale by camera zoom, set {0,0} at left-up corner for imgui
             //gizmo->render_input_window(width, 0.5f * cnv_h - zoomed_top_y * zoom, toolbar_top);
-            if (!draw_icons)
-                m_gizmos[m_current]->render_input_window(0.5 * cnv_w + 0.5f * top_x * cnv_w, get_scaled_total_height(), cnv_h);
+            if (!draw_icons) {
+                if (m_vertical) // the gizmo's panel opens right of the column, level with its icon
+                    m_gizmos[m_current]->render_input_window(get_scaled_total_width(), 0.5f * (1.0f - top_y) * cnv_h, cnv_h);
+                else
+                    m_gizmos[m_current]->render_input_window(0.5 * cnv_w + 0.5f * top_x * cnv_w, get_scaled_total_height(), cnv_h);
+            }
 
             is_render_current = true;
         }
-        top_x += stride_x;
+        if (m_vertical)
+            top_y -= stride_y;
+        else
+            top_x += stride_x;
     }
 
     // BBS simplify gizmo is not a selected gizmo and need to render input window
     if (!draw_icons && !is_render_current && m_current != Undefined) {
-        m_gizmos[m_current]->render_input_window(0.5 * cnv_w + 0.5f * top_x * cnv_w, get_scaled_total_height(), cnv_h);
+        if (m_vertical)
+            m_gizmos[m_current]->render_input_window(get_scaled_total_width(), vertical_top(), cnv_h);
+        else
+            m_gizmos[m_current]->render_input_window(0.5 * cnv_w + 0.5f * top_x * cnv_w, get_scaled_total_height(), cnv_h);
     }
+}
+
+float GLGizmosManager::vertical_top() const
+{
+    return (float)m_parent.get_main_toolbar_height();
 }
 
 float GLGizmosManager::get_scaled_total_height() const
 {
+    if (m_vertical)
+        return m_layout.scale * (2.0f * m_layout.border + (float)get_selectable_idxs().size() * m_layout.stride_y() - m_layout.gap_y);
 //BBS: GUI refactor: to support top layout
 #if BBS_TOOLBAR_ON_TOP
     return 2.0f * m_layout.scaled_border() + m_layout.scaled_icons_size();
@@ -1377,6 +1411,8 @@ float GLGizmosManager::get_scaled_total_height() const
 
 float GLGizmosManager::get_scaled_total_width() const
 {
+    if (m_vertical)
+        return 2.0f * m_layout.scaled_border() + m_layout.scaled_icons_size();
 //BBS: GUI refactor: to support top layout
 #if BBS_TOOLBAR_ON_TOP
     return m_layout.scale * (2.0f * m_layout.border + (float)get_selectable_idxs().size() * m_layout.stride_x() - m_layout.gap_x);

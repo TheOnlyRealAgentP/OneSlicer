@@ -76,7 +76,7 @@ struct ImDrawData;
 
 // Support for Retina OpenGL on Mac OS.
 // wxGTK3 seems to simulate OSX behavior in regard to HiDPI scaling support, enable it as well.
-#define ENABLE_RETINA_GL (__APPLE__ || __WXGTK3__)
+#define ENABLE_RETINA_GL (__APPLE__ || __WXGTK3__ || __ANDROID__)
 
 namespace Slic3r {
 
@@ -645,6 +645,15 @@ private:
     bool m_in_render;
     // How many canvases are inside _render_frame() right now - see is_frame_in_progress().
     static int s_frames_in_progress;
+    // OrcaSlicer XR (see xr_render_eye / xr_pointer)
+    static bool s_xr_room_event;
+    bool m_xr_eye{ false };          // drawing for a headset's eye
+    bool m_xr_pointer{ false };      // a controller ray is the mouse (picking follows it, not the screen mouse)
+    Camera m_xr_ray_camera;          // the ray's camera of the last event
+    bool m_xr_pressed{ false };
+    Vec3d m_xr_press_dir;            // the ray's direction at the press (a drag moves the mouse by how it turned since)
+    Eigen::Quaterniond m_xr_press_rot;
+    Camera xr_ray_camera(const Vec3d& origin, const Vec3d& dir, Vec2d* mouse) const;
     wxTimer m_timer;
     wxTimer m_timer_set_color;
     // Armed by each frame that draws the FPS overlay; its tick requests an overlay-only frame.
@@ -1135,6 +1144,9 @@ public:
     //BBS: GUI refactor: GLToolbar&&gizmo
     int get_main_toolbar_offset() const;
     int get_main_toolbar_height() const { return m_main_toolbar.get_height(); }
+    // The gizmo bar's share of the top toolbar row: nothing when it is a column (phone layout).
+    float get_gizmo_row_width() const { return m_gizmos.is_vertical() ? 0.0f : m_gizmos.get_scaled_total_width(); }
+    float get_gizmo_row_height() const { return m_gizmos.is_vertical() ? 0.0f : m_gizmos.get_scaled_total_height(); }
     int get_main_toolbar_width() const { return m_main_toolbar.get_width(); }
     float get_assemble_view_toolbar_width() const { return m_assemble_view_toolbar.get_width(); }
     float get_assemble_view_toolbar_height() const { return m_assemble_view_toolbar.get_height(); }
@@ -1154,6 +1166,21 @@ public:
     bool has_mouse_capture() const;
 
     void render(bool only_init = false);
+
+    // OrcaSlicer XR (a headset): the scene is also shown in the room, drawn by this canvas for each eye, and the
+    // controllers point into it.
+    // The 3D scene (no background, overlays or post processing) into the bound framebuffer, seen from `view` /
+    // `projection` (scene units), w x h pixels.
+    void xr_render_eye(const Transform3d& view, const Matrix4d& projection, int w, int h, double near_z, double far_z);
+    // A controller ray in the room (scene units) as this canvas' mouse: 0 press, 1 drag, 2 release, 3 hover, 4 the ray
+    // left the scene (back to the screen mouse), 5 right click, 6 cancel. The ray gets a camera of its own, looking down
+    // it, the mouse at its centre - so picking, selection, the gizmos and drags work in the room as with a mouse.
+    void xr_pointer(int action, const Vec3d& origin, const Vec3d& dir);
+    // Distance along a ray to what it hits (volumes, plates, gizmo grabbers), or a negative value.
+    double xr_hit(const Vec3d& origin, const Vec3d& dir);
+    bool xr_make_current() { return _set_current(); }
+    // While a controller event is handled, the overlays (toolbars, ImGui windows) do not take it: they are on the screen.
+    static bool xr_room_event() { return s_xr_room_event; }
     bool is_rendering_enabled()
     {
         return m_enable_render;

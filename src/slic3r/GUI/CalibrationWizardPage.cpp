@@ -474,7 +474,7 @@ CaliPageCaption::CaliPageCaption(wxWindow* parent, CalibMode cali_mode,
         wxPostEvent(m_parent, event);
         });
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__) // GTK: Android also defines __linux__
     wxGetApp().CallAfter([this, title_text]() {
         title_text->SetMinSize(title_text->GetSize() + wxSize{ FromDIP(150), title_text->GetCharHeight() / 2 });
         Layout();
@@ -682,17 +682,23 @@ void PAPageHelpPanel::create_pop_window()
         dc.DrawRectangle({ 0, 0 }, m_pop_win->GetSize());
         });
 
-    m_help_btn->Bind(wxEVT_ENTER_WINDOW, [this](auto&) {
+    auto show_popup = [this](auto&) {
         wxPoint pop_pos = m_help_btn->ClientToScreen(wxPoint(0, 0));
         pop_pos.x -= FromDIP(60);
         pop_pos.y -= m_pop_win->GetSize().y + FromDIP(10);
 
         m_pop_win->Position(pop_pos, wxSize(0, 0));
         m_pop_win->Popup();
-        });
+        };
+#ifdef __ANDROID__
+    // No hover on a touch screen: a tap shows the picture, the next tap anywhere dismisses it.
+    m_help_btn->Bind(wxEVT_BUTTON, show_popup);
+#else
+    m_help_btn->Bind(wxEVT_ENTER_WINDOW, show_popup);
     m_help_btn->Bind(wxEVT_LEAVE_WINDOW, [this](auto&) {
         m_pop_win->Dismiss();
         });
+#endif
 }
 
 

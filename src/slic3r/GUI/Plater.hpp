@@ -267,6 +267,10 @@ public:
     void                    pop_finsish_sync_ams_dialog();
     void                    update_mode();
     bool                    is_collapsed();
+#ifdef __ANDROID__
+    // Phone (compact) layout: the sidebar fills the window and this bar at its top switches back to the 3D view.
+    void                    show_compact_header(bool show);
+#endif
     void                    collapse(bool collapse);
     void                    update_searcher();
     void                    update_ui_from_settings();

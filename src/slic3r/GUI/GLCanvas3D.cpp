@@ -236,12 +236,12 @@ static void pan_camera(Camera& camera, const Vec2d& screen_delta, const Vec3d& a
         (screen_delta.y() * camera.get_dir_up() - screen_delta.x() * camera.get_dir_right()));
 }
 
-#ifdef __WXGTK3__
-// wxGTK3 seems to simulate OSX behavior in regard to HiDPI scaling support.
+#if defined(__WXGTK3__) || defined(__ANDROID__)
+// wxGTK3 (and wxQt on Android) simulate OSX behavior in regard to HiDPI scaling support.
 RetinaHelper::RetinaHelper(wxWindow* window) : m_window(window), m_self(nullptr) {}
 RetinaHelper::~RetinaHelper() {}
 float RetinaHelper::get_scale_factor() { return float(m_window->GetContentScaleFactor()); }
-#endif // __WXGTK3__
+#endif // __WXGTK3__ || __ANDROID__
 
 // Fixed the collision between BuildVolume_Type::Convex and macro Convex defined inside /usr/include/X11/X.h that is included by WxWidgets 3.0.
 #if defined(__linux__) && defined(Convex)
@@ -1517,6 +1517,7 @@ const double GLCanvas3D::DefaultCameraZoomToBedMarginFactor = 2.00;
 const double GLCanvas3D::DefaultCameraZoomToPlateMarginFactor = 1.25;
 // Main-thread only: _render_frame never runs off it, so no atomic is needed.
 int GLCanvas3D::s_frames_in_progress = 0;
+bool GLCanvas3D::s_xr_room_event = false;
 
 void GLCanvas3D::load_arrange_settings()
 {
@@ -1718,8 +1719,10 @@ bool GLCanvas3D::init()
     glsafe(::glEnable(GL_BLEND));
     glsafe(::glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
 
+#if !SLIC3R_OPENGL_ES  // ES: multisampling follows the surface format, there is no enable bit
     if (m_multisample_allowed)
         glsafe(::glEnable(GL_MULTISAMPLE));
+#endif
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": before m_layers_editing init";
     if (m_main_toolbar.is_enabled())
@@ -2499,6 +2502,9 @@ void GLCanvas3D::_render_frame(bool scene_dirty, bool only_init)
     if (!_is_shown_on_screen() || !_set_current() || !wxGetApp().init_opengl())
         return;
 
+    // the framebuffer bound by the toolkit for this paint (not necessarily 0)
+    OpenGLManager::capture_default_framebuffer();
+
     if (!is_initialized() && !init())
         return;
 
@@ -2563,7 +2569,7 @@ void GLCanvas3D::_render_frame(bool scene_dirty, bool only_init)
     if (_update_inactive_plates_visibility())
         scene_dirty = true;
 
-    if (m_picking_enabled && !m_benchmarking) {
+    if (m_picking_enabled && !m_benchmarking && !m_xr_pointer) {
         if (m_rectangle_selection.is_dragging())
             // picking pass using rectangle selection
             _rectangular_selection_picking_pass();
@@ -2730,6 +2736,10 @@ void GLCanvas3D::_render_frame(bool scene_dirty, bool only_init)
 
     wxGetApp().imgui()->render(draw_data);
     m_frame_profiler.mark("imgui draw");
+#ifdef __ANDROID__
+    // ImGui has no keyboard of its own: open the system one while one of its text fields is being edited.
+    m_canvas->QtShowSoftKeyboard(wxGetApp().imgui()->want_text_input());
+#endif
 
     // On Wayland, eglSwapBuffers blocks when the canvas is hidden or
     // occluded. Skip the swap to avoid stalling the render loop.
@@ -2766,11 +2776,13 @@ void GLCanvas3D::_render_scene(const Camera& camera, const Size& cnv_size)
 {
     // Recorded by PartPlate::render_icons() below, when it runs.
     wxGetApp().plater()->get_partplate_list().clear_hover_tooltip();
-    glsafe(::glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
+    if (!m_xr_eye)
+        glsafe(::glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
     // Invalidate the shadow map each frame; the View3D and Preview paths below rebuild it. This
     // keeps the Assemble canvas from sampling a stale map with an outdated light matrix.
     m_shadow_map_valid = false;
-    _render_background();
+    if (!m_xr_eye)
+        _render_background();
 
     //BBS add partplater rendering logic
     bool only_current = false, only_body = false;
@@ -2878,9 +2890,15 @@ void GLCanvas3D::_render_scene(const Camera& camera, const Size& cnv_size)
     _render_camera_target();
 #endif // ENABLE_SHOW_CAMERA_TARGET
 
-    if (m_picking_enabled && m_rectangle_selection.is_dragging())
+    if (m_picking_enabled && m_rectangle_selection.is_dragging() && !m_xr_eye)
         m_rectangle_selection.render(*this);
     m_frame_profiler.mark("gizmos");
+
+    if (m_xr_eye) {
+        // a headset's eye: the screen-space passes and the screen's scene cache are the canvas'
+        m_center_of_mass.render(*this);
+        return;
+    }
 
     if (_is_ssao_enabled()) {
         _render_ssao_pass(static_cast<unsigned int>(cnv_size.get_width()), static_cast<unsigned int>(cnv_size.get_height()));
@@ -4631,7 +4649,22 @@ void GLCanvas3D::on_gesture(wxGestureEvent &evt)
         static float zoom_start = 1;
         if (evt.IsGestureStart())
             zoom_start = camera.get_zoom();
+#ifdef __ANDROID__
+        // Orca Android: a pinch zooms toward the fingers, as on any touch screen. Zooming scales the view
+        // about its centre; then pan the point under the fingers (the pan gesture's anchor) back below them.
+        const double old_zoom = camera.get_zoom();
         camera.set_zoom(zoom_start * static_cast<wxZoomGestureEvent&>(evt).GetZoomFactor());
+        const double k = camera.get_zoom() / old_zoom;
+        const auto& viewport = camera.get_viewport();
+        const auto p = evt.GetPosition();
+        Vec2d screen_position(p.x, p.y);
+        apply_retina_scale(screen_position);
+        const Vec2d from_centre = screen_position - Vec2d(viewport[2] * 0.5, viewport[3] * 0.5);
+        if (m_gesture_pan_anchor.has_value() && std::abs(k - 1.0) > EPSILON)
+            pan_camera(camera, (1.0 - k) * from_centre, *m_gesture_pan_anchor);
+#else
+        camera.set_zoom(zoom_start * static_cast<wxZoomGestureEvent&>(evt).GetZoomFactor());
+#endif
     } else if (evt.GetEventType() == wxEVT_GESTURE_ROTATE) {
         // Orca: Rotation starts a different navigation operation, so a previous pan anchor
         // must not be reused; rotation and pan fallbacks share the same navigation pivot.
@@ -4648,6 +4681,142 @@ void GLCanvas3D::on_gesture(wxGestureEvent &evt)
         else
             camera.rotate_on_sphere(-rotate, 0, rotate_limit);
         camera.auto_type(Camera::EType::Perspective);
+    }
+    m_dirty = true;
+}
+
+// ---- OrcaSlicer XR
+
+void GLCanvas3D::xr_render_eye(const Transform3d& view, const Matrix4d& projection, int w, int h, double near_z, double far_z)
+{
+    if (!m_initialized || m_in_render || m_xr_eye || m_canvas == nullptr || w <= 0 || h <= 0)
+        return;
+    Camera& camera = wxGetApp().plater()->get_camera();
+    const Camera saved = camera;
+    camera.set_external(view, projection, w, h, near_z, far_z);
+    m_xr_eye = true;
+    Slic3r::ScopeGuard restore([this, &camera, &saved]() { m_xr_eye = false; camera = saved; });
+    // the eye's framebuffer is what passes that draw elsewhere (shadow maps) return to
+    OpenGLManager::capture_default_framebuffer();
+    glsafe(::glViewport(0, 0, w, h));
+    _render_scene(camera, Size(w, h, get_scale()));
+}
+
+Camera GLCanvas3D::xr_ray_camera(const Vec3d& origin, const Vec3d& dir, Vec2d* mouse) const
+{
+    const Size& cnv_size = get_canvas_size();
+    const int w = std::max(10, cnv_size.get_width()), h = std::max(10, cnv_size.get_height());
+    // 90 degrees tall (about h / 90 pixels a degree): a drag stays well inside it
+    const double t = std::tan(0.25 * M_PI), aspect = double(w) / double(h), near_z = 1.0, far_z = 1.0e6;
+    const Vec3d d = dir.normalized();
+    // looking down the ray, up as close to +Z as it gets
+    Vec3d z = -d, up = std::abs(d.z()) > 0.99 ? Vec3d::UnitY() : Vec3d::UnitZ();
+    Vec3d x = up.cross(z).normalized(), y = z.cross(x);
+    Matrix3d r0; r0.col(0) = x; r0.col(1) = y; r0.col(2) = z;
+    Eigen::Quaterniond rot(r0);
+    Vec2d m(0.5 * w, 0.5 * h);
+    if (m_xr_pressed) {
+        // a drag: the mouse moves by how far the ray turned since the press (as seen by the press' camera), and the camera
+        // at the ray now is turned so that the line of sight through that pixel is the ray
+        const Vec3d v = m_xr_press_rot.conjugate() * d;
+        if (v.z() < -1e-3) {
+            m = Vec2d(0.5 * w * (1.0 + v.x() / -v.z() / (t * aspect)), 0.5 * h * (1.0 - v.y() / -v.z() / t));
+            const Vec3d through = Vec3d((m.x() / w * 2.0 - 1.0) * t * aspect, (1.0 - m.y() / h * 2.0) * t, -1.0).normalized();
+            rot = rot * Eigen::Quaterniond::FromTwoVectors(through, -Vec3d::UnitZ());
+        }
+    }
+    Transform3d view = Transform3d::Identity();
+    view.linear() = rot.conjugate().toRotationMatrix();
+    view.translation() = -(view.linear() * origin);
+    Matrix4d proj = Matrix4d::Zero();
+    proj(0, 0) = 1.0 / (t * aspect); proj(1, 1) = 1.0 / t;
+    proj(2, 2) = -(far_z + near_z) / (far_z - near_z); proj(2, 3) = -2.0 * far_z * near_z / (far_z - near_z); proj(3, 2) = -1.0;
+    Camera c = wxGetApp().plater()->get_camera();
+    c.set_external(view, proj, w, h, near_z, far_z);
+    if (mouse != nullptr)
+        *mouse = m;
+    return c;
+}
+
+double GLCanvas3D::xr_hit(const Vec3d& origin, const Vec3d& dir)
+{
+    if (!m_initialized)
+        return -1.0;
+    Vec2d m;
+    const bool pressed = m_xr_pressed;
+    m_xr_pressed = false;
+    const Camera c = xr_ray_camera(origin, dir, &m);
+    m_xr_pressed = pressed;
+    const ClippingPlane clipping_plane = get_raycaster_clipping_plane();
+    const SceneRaycaster::HitResult hit = m_scene_raycaster.hit(m, c, &clipping_plane);
+    return hit.is_valid() ? (hit.position.cast<double>() - origin).norm() : -1.0;
+}
+
+void GLCanvas3D::xr_pointer(int action, const Vec3d& origin, const Vec3d& dir)
+{
+    if (!m_initialized || m_canvas == nullptr || !_set_current())
+        return;
+    if (action == 4 || action == 6) {
+        // the ray left the scene (or two hands took over): the screen's mouse again
+        if (m_xr_pressed && action == 6) {
+            m_xr_pressed = false;
+            mouse_up_cleanup();
+            m_mouse.set_start_position_2D_as_invalid();
+            m_mouse.set_start_position_3D_as_invalid();
+        }
+        if (!m_xr_pointer || m_xr_pressed)
+            return;
+        m_xr_pointer = false;
+        m_mouse.position = Vec2d(-1.0, -1.0);
+        m_hover_volume_idxs.clear();
+        m_hover_plate_idxs.clear();
+        wxGetApp().plater()->get_partplate_list().reset_hover_id();
+        m_gizmos.set_hover_id(-1);
+        _update_volumes_hover_state();
+        m_dirty = true;
+        return;
+    }
+    Vec2d mouse;
+    const Camera ray = xr_ray_camera(origin, dir, &mouse);
+    if (action == 0) {
+        m_xr_pressed = true;
+        m_xr_press_dir = dir.normalized();
+        m_xr_press_rot = Eigen::Quaterniond(ray.get_view_matrix().linear().transpose());
+    }
+    if (!m_xr_pointer && GImGui != nullptr)
+        ImGui::GetIO().MousePos = ImVec2(-FLT_MAX, -FLT_MAX);   // the overlays lose the screen's mouse
+    m_xr_pointer = true;
+    m_xr_ray_camera = ray;
+
+    Camera& camera = wxGetApp().plater()->get_camera();
+    const Camera saved = camera;
+    camera = ray;
+    s_xr_room_event = true;
+    Slic3r::ScopeGuard restore([&camera, &saved]() { s_xr_room_event = false; camera = saved; });
+    m_mouse.position = mouse;
+    if (action == 0 || action == 3)
+        _picking_pass();
+#if ENABLE_RETINA_GL
+    const double scale = m_retina_helper->get_scale_factor();
+#else
+    const double scale = 1.0;
+#endif
+    auto send = [this, &mouse, scale](wxEventType type, bool left, bool right) {
+        wxMouseEvent evt(type);
+        evt.SetEventObject(m_canvas);
+        evt.SetX(int(std::lround(mouse.x() / scale)));
+        evt.SetY(int(std::lround(mouse.y() / scale)));
+        evt.SetLeftDown(left);
+        evt.SetRightDown(right);
+        on_mouse(evt);
+    };
+    switch (action) {
+    case 0: send(wxEVT_LEFT_DOWN, true, false); break;
+    case 1: send(wxEVT_MOTION, true, false); break;
+    case 2: send(wxEVT_LEFT_UP, false, false); m_xr_pressed = false; break;
+    case 3: send(wxEVT_MOTION, false, false); break;
+    case 5: send(wxEVT_RIGHT_DOWN, false, true); send(wxEVT_RIGHT_UP, false, false); break;
+    default: break;
     }
     m_dirty = true;
 }
@@ -4697,7 +4866,7 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
     // that incorrectly suppresses the active drag's tooltip and can interrupt its processing. The active drag always takes priority.
     const bool other_drag_active = m_gizmos.is_dragging() || m_mouse.dragging || m_rectangle_selection.is_dragging() || m_layers_editing.state == LayersEditing::Editing;
 
-    if (imgui->update_mouse_data(evt) && !other_drag_active) {
+    if (!s_xr_room_event && imgui->update_mouse_data(evt) && !other_drag_active) {
         if ((evt.LeftDown() || (evt.Moving() && (evt.AltDown() || evt.ShiftDown()))) && m_canvas != nullptr)
             m_canvas->SetFocus();
         m_mouse.position = evt.Leaving() ? Vec2d(-1.0, -1.0) : pos.cast<double>();
@@ -4776,9 +4945,9 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
     }
     const int selected_object_idx      = m_selection.get_object_idx();
     const int layer_editing_object_idx = is_layers_editing_enabled() ? selected_object_idx : -1;
-    const bool mouse_in_layer_editing  = layer_editing_object_idx != -1 && m_layers_editing.bar_rect_contains(*this, pos(0), pos(1));
+    const bool mouse_in_layer_editing  = layer_editing_object_idx != -1 && !s_xr_room_event && m_layers_editing.bar_rect_contains(*this, pos(0), pos(1));
 
-    if (!mouse_in_layer_editing && m_main_toolbar.on_mouse(evt, *this)) {
+    if (!mouse_in_layer_editing && !s_xr_room_event && m_main_toolbar.on_mouse(evt, *this)) {
         if (m_main_toolbar.is_any_item_pressed())
             m_gizmos.reset_all_states();
         if (evt.LeftUp() || evt.MiddleUp() || evt.RightUp())
@@ -4788,14 +4957,14 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
     }
 
     //BBS: GUI refactor: GLToolbar
-    if (!mouse_in_layer_editing && m_assemble_view_toolbar.on_mouse(evt, *this)) {
+    if (!mouse_in_layer_editing && !s_xr_room_event && m_assemble_view_toolbar.on_mouse(evt, *this)) {
         if (evt.LeftUp() || evt.MiddleUp() || evt.RightUp())
             mouse_up_cleanup();
         m_mouse.set_start_position_3D_as_invalid();
         return;
     }
 
-    if (!mouse_in_layer_editing && collapse_toolbar().on_mouse(evt, *this)) {
+    if (!mouse_in_layer_editing && !s_xr_room_event && collapse_toolbar().on_mouse(evt, *this)) {
         if (evt.LeftUp() || evt.MiddleUp() || evt.RightUp())
             mouse_up_cleanup();
         m_mouse.set_start_position_3D_as_invalid();
@@ -7159,7 +7328,7 @@ void GLCanvas3D::render_thumbnail_framebuffer(ThumbnailData& thumbnail_data, uns
         BOOST_LOG_TRIVIAL(info) << boost::format("render_thumbnail prepare: GL_FRAMEBUFFER not complete");
     }
 
-    glsafe(::glBindFramebuffer(GL_FRAMEBUFFER, 0));
+    glsafe(::glBindFramebuffer(GL_FRAMEBUFFER, OpenGLManager::get_default_framebuffer()));
     glsafe(::glDeleteRenderbuffers(1, &render_depth));
     if (render_tex_buffer != 0)
         glsafe(::glDeleteRenderbuffers(1, &render_tex_buffer));
@@ -8288,9 +8457,11 @@ void GLCanvas3D::_rectangular_selection_picking_pass()
             }
         }
 
+#if !SLIC3R_OPENGL_ES
         if (m_multisample_allowed)
         	// This flag is often ignored by NVIDIA drivers if rendering into a screen buffer.
             glsafe(::glDisable(GL_MULTISAMPLE));
+#endif
 
         glsafe(::glDisable(GL_BLEND));
         glsafe(::glEnable(GL_DEPTH_TEST));
@@ -8333,8 +8504,10 @@ void GLCanvas3D::_rectangular_selection_picking_pass()
         //BBS: remove the bed picking logic
         //_render_bed_for_picking(!wxGetApp().plater()->get_camera().is_looking_downward());
 
+#if !SLIC3R_OPENGL_ES
         if (m_multisample_allowed)
             glsafe(::glEnable(GL_MULTISAMPLE));
+#endif
 
         const size_t px_count = width * height;
 
@@ -8387,7 +8560,7 @@ void GLCanvas3D::_rectangular_selection_picking_pass()
                 main_camera.apply_viewport();
 
             if (framebuffers_type == OpenGLManager::EFramebufferType::Arb) {
-                glsafe(::glBindFramebuffer(GL_FRAMEBUFFER, 0));
+                glsafe(::glBindFramebuffer(GL_FRAMEBUFFER, OpenGLManager::get_default_framebuffer()));
                 if (render_depth != 0)
                     glsafe(::glDeleteRenderbuffers(1, &render_depth));
                 if (render_fbo != 0)
@@ -8548,8 +8721,8 @@ void GLCanvas3D::_render_fps_overlay(int fps) const
         pos = ImVec2(legend->Pos.x - margin, legend->Pos.y);
     // The toolbar row can reach the corner on a narrow canvas; stack the overlay below it then.
     else if (m_main_toolbar.is_enabled() &&
-             get_main_toolbar_offset() + m_main_toolbar.get_width() + m_separator_toolbar.get_width() + m_gizmos.get_scaled_total_width() + m_assemble_view_toolbar.get_width() > left)
-        pos.y = std::max(m_main_toolbar.get_height(), m_gizmos.get_scaled_total_height()) + margin;
+             get_main_toolbar_offset() + m_main_toolbar.get_width() + m_separator_toolbar.get_width() + get_gizmo_row_width() + m_assemble_view_toolbar.get_width() > left)
+        pos.y = std::max((float)m_main_toolbar.get_height(), get_gizmo_row_height()) + margin;
     ImGui::SetNextWindowPos(pos, ImGuiCond_Always, ImVec2(1.0f, 0.0f));
     ImGui::SetNextWindowBgAlpha(0.35f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * get_scale());
@@ -9880,9 +10053,20 @@ void GLCanvas3D::_check_and_update_toolbar_icon_scale()
     //BBS: GUI refactor: GLToolbar
 #if BBS_TOOLBAR_ON_TOP
     float collapse_toolbar_width = collapse_toolbar.is_enabled() ? collapse_toolbar.get_width() : 0;
+#ifdef __ANDROID__
+    // On a phone a single row would shrink some thirty icons below what a finger can hit: the gizmos go
+    // into a column on the left and each part is scaled to its own space.
+    const bool compact = cnv_size.get_width() > 0 && cnv_size.get_width() / get_scale() < 600.0f;
+    if (compact != m_gizmos.is_vertical())
+        m_gizmos.set_vertical(compact);
+    if (compact) // the sidebar button is the way to the settings there: full size
+        collapse_toolbar.set_icons_size(size);
+#else
+    const bool compact = false;
+#endif
 
-    float top_tb_width = m_main_toolbar.get_width() + m_gizmos.get_scaled_total_width() + m_assemble_view_toolbar.get_width() + m_separator_toolbar.get_width() + collapse_toolbar_width * 2;
-    int   items_cnt = m_main_toolbar.get_visible_items_cnt() + m_gizmos.get_selectable_icons_cnt() + m_assemble_view_toolbar.get_visible_items_cnt() + m_separator_toolbar.get_visible_items_cnt() + collapse_toolbar.get_visible_items_cnt();
+    float top_tb_width = m_main_toolbar.get_width() + get_gizmo_row_width() + m_assemble_view_toolbar.get_width() + m_separator_toolbar.get_width() + collapse_toolbar_width * 2;
+    int   items_cnt = m_main_toolbar.get_visible_items_cnt() + (compact ? 0 : m_gizmos.get_selectable_icons_cnt()) + m_assemble_view_toolbar.get_visible_items_cnt() + m_separator_toolbar.get_visible_items_cnt() + collapse_toolbar.get_visible_items_cnt();
     float noitems_width = top_tb_width - size * items_cnt; // width of separators and borders in top toolbars
 
     // calculate scale needed for items in all top toolbars
@@ -9895,6 +10079,15 @@ void GLCanvas3D::_check_and_update_toolbar_icon_scale()
 
     //use the same value as horizon
     float new_v_scale = new_h_scale;
+    if (compact) {
+        // the column runs from below the top row to above the view navigator in the bottom left corner
+        const int   gizmo_cnt = std::max(1, m_gizmos.get_selectable_icons_cnt());
+        const float column_h  = cnv_size.get_height() - m_main_toolbar.get_height() - (canvas_corner_height() + 3 * CANVAS_TOOLBAR_MARGIN) * get_scale();
+        new_v_scale = column_h / (gizmo_cnt * GLGizmosManager::Default_Icons_Size * 1.12f);
+        // never larger than the desktop size
+        new_h_scale = std::min(new_h_scale, get_scale());
+        new_v_scale = std::min(new_v_scale, get_scale());
+    }
 #else
     float top_tb_width = = collapse_toolbar.get_width();
     int   items_cnt = collapse_toolbar.get_visible_items_cnt();
@@ -10168,7 +10361,7 @@ int GLCanvas3D::get_main_toolbar_offset() const
 {
     const float cnv_width              = get_canvas_size().get_width();
     const float collapse_toolbar_width = get_collapse_toolbar_width() * 2;
-    const float gizmo_width            = m_gizmos.get_scaled_total_width();
+    const float gizmo_width            = get_gizmo_row_width();
     const float assemble_width         = m_assemble_view_toolbar.get_width();
     const float separator_width        = m_separator_toolbar.get_width();
     const float toolbar_total_width    = m_main_toolbar.get_width() + separator_width + gizmo_width + assemble_width + collapse_toolbar_width;
@@ -10685,7 +10878,7 @@ void GLCanvas3D::_render_plate_switcher()
     const float   spacing   = 8.f * sc;
     const float   rounding  = 4.f * sc;
     const float   scrollbar = PLATE_TOOLBAR_SCROLLBAR * sc;
-    const float   top       = std::max(m_main_toolbar.get_height(), m_gizmos.get_scaled_total_height()) + CANVAS_TOOLBAR_MARGIN * sc;
+    const float   top       = std::max((float)m_main_toolbar.get_height(), get_gizmo_row_height()) + CANVAS_TOOLBAR_MARGIN * sc;
     const float   content_h = plate_count * (btn_size.y + spacing) - spacing + 2.f * padding.y;
     const float   max_h     = std::max(btn_size.y + 2.f * padding.y, float(get_canvas_size().get_height()) - top - (canvas_corner_height() + CANVAS_TOOLBAR_MARGIN) * sc);
     // As in the Preview plate toolbar, the scrollbar shows only while the mouse is over the column.
@@ -10758,7 +10951,7 @@ void GLCanvas3D::_render_assemble_view_toolbar() const
         return;
 
     const Size cnv_size = get_canvas_size();
-    const float gizmo_width = m_gizmos.get_scaled_total_width();
+    const float gizmo_width = get_gizmo_row_width();
     const float separator_width = m_separator_toolbar.get_width();
     const float top = 0.5f * (float)cnv_size.get_height();
     const float main_toolbar_left = -0.5f * cnv_size.get_width() + get_main_toolbar_offset();
@@ -11186,7 +11379,7 @@ void GLCanvas3D::_render_separator_toolbar_right() const
         return;
 
     const Size cnv_size = get_canvas_size();
-    const float gizmo_width = m_gizmos.get_scaled_total_width();
+    const float gizmo_width = get_gizmo_row_width();
     const float separator_width = m_separator_toolbar.get_width();
     const float top = 0.5f * (float)cnv_size.get_height();
     const float main_toolbar_left = -0.5f * cnv_size.get_width() + get_main_toolbar_offset();

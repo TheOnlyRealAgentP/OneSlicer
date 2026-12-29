@@ -71,7 +71,7 @@
 #ifdef HAS_GLSAFE
 void glAssertRecentCallImpl(const char* file_name, unsigned int line, const char* function_name)
 {
-#if defined(NDEBUG)
+#if defined(NDEBUG) && !defined(ORCA_GL_DEBUG)
     // In release mode, only show OpenGL errors if sufficiently high loglevel.
     if (Slic3r::get_logging_level() < 5)
         return;
@@ -668,7 +668,7 @@ void GLVolume::render_with_outline(const GUI::Size& cnv_size)
 
     // 2nd. render pass, just a normal render with the depth buffer passed as a texture
     if (framebuffers_type == GUI::OpenGLManager::EFramebufferType::Arb) {
-        glsafe(::glBindFramebuffer(GL_FRAMEBUFFER, 0));
+        glsafe(::glBindFramebuffer(GL_FRAMEBUFFER, GUI::OpenGLManager::get_default_framebuffer()));
     } else if (framebuffers_type == GUI::OpenGLManager::EFramebufferType::Ext) {
         glsafe(::glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0));
     }
@@ -687,7 +687,7 @@ void GLVolume::render_with_outline(const GUI::Size& cnv_size)
     glsafe(::glActiveTexture(GL_TEXTURE0));
     shader->set_uniform("is_outline", false);
     if (framebuffers_type == GUI::OpenGLManager::EFramebufferType::Arb) {
-        glsafe(::glBindFramebuffer(GL_FRAMEBUFFER, 0));
+        glsafe(::glBindFramebuffer(GL_FRAMEBUFFER, GUI::OpenGLManager::get_default_framebuffer()));
         if (depth_fbo != 0)
             glsafe(::glDeleteFramebuffers(1, &depth_fbo));
     } else if (framebuffers_type == GUI::OpenGLManager::EFramebufferType::Ext) {

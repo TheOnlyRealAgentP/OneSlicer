@@ -42,7 +42,7 @@
 #include <strsafe.h>
 #endif //WIN32
 
-#if __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <dbus/dbus.h> /* Pull in all of D-Bus headers. */
 #endif //__linux__
 
@@ -235,7 +235,7 @@ namespace instance_check_internal
 		return false;
 	}
 
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__ANDROID__)
 
 	static bool  send_message(const std::string &message_text, const std::string &version)
 	{
@@ -311,17 +311,24 @@ namespace instance_check_internal
 		return false;
 	}
 
-#endif //__APPLE__/__linux__
+#elif defined(__ANDROID__)
+	// Android runs a single task per application, there is nobody to forward the command line to.
+	static void send_message(const std::string&, const std::string&) {}
+#endif //__APPLE__/__linux__/__ANDROID__
 } //namespace instance_check_internal
 
 bool instance_check(int argc, char** argv, bool app_config_single_instance)
 {
+#ifdef __ANDROID__
+	// The activity is launched singleTask: a second launch is delivered to the running instance by Android.
+	return false;
+#endif
 	std::size_t hashed_path;
 #ifdef _WIN32
 	hashed_path = std::hash<std::string>{}(boost::filesystem::system_complete(argv[0]).string());
 #else
 	boost::system::error_code ec;
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 	// If executed by an AppImage, start the AppImage, not the main process.
 	// see https://docs.appimage.org/packaging-guide/environment-variables.html#id2
 	const char *appimage_env = std::getenv("APPIMAGE");
