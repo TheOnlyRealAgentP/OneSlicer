@@ -2,7 +2,7 @@
 // 2. What the page has needed once is kept, so it works without a network. The files of one version and the icons lie in folders named
 //    after their contents and never change, so they are taken from here first; only the start page is looked up anew.
 // Other pages may live at the same address (user.github.io): only what carries this name is touched.
-const V = '16e9a1b0e4f2', MINE = 'oneslicer-web-', NAME = MINE + V;
+const V = '642eea0cad16', MINE = 'oneslicer-web-', NAME = MINE + V;
 const kept = async key => { for (const n of await caches.keys()) if (n.startsWith(MINE)) { const r = await (await caches.open(n)).match(key); if (r) return r; } };
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -13,22 +13,25 @@ const isolated = r => {
   return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
 };
 const fixed = u => ['v-', 'icons-'].some(f => u.href.startsWith(self.registration.scope + f));
-async function answer(req) {
+// What is fetched goes to the page at once, and beside that into the box: the engine is compiled while it comes, and its progress can be seen.
+const keep = (e, box, key, r) => { if (r.ok) e.waitUntil(box.put(key, r.clone()).catch(() => {})); return r; };
+async function answer(e) {
+  const req = e.request;
   const u = new URL(req.url), key = u.origin + u.pathname, box = await caches.open(NAME);
   if (fixed(u)) {
     const k = await kept(key); if (k) return k;
-    const r = await fetch(req); if (r.ok) await box.put(key, r.clone()); return r;
+    return keep(e, box, key, await fetch(req));
   }
   // the start page: the newest there is, but a slow or missing network does not hold up what is kept
   const k = await kept(key) ?? (req.mode === 'navigate' ? await kept(self.registration.scope) : null);
-  const now = fetch(req, { cache: 'no-cache' }).then(async r => { if (r.ok) await box.put(key, r.clone()); return r; });
+  const now = fetch(req, { cache: 'no-cache' }).then(r => keep(e, box, key, r));
   if (!k) return now;
   return Promise.race([now.then(r => r.ok ? r : k, () => k), new Promise(r => setTimeout(r, 3000, k))]);
 }
 // 3. Nothing is sent: whatever is not a request for a file of this page is refused.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' && e.request.url.startsWith(self.registration.scope)) return e.respondWith(Response.error());
-  if (e.request.method === 'GET' && e.request.url.startsWith(self.registration.scope)) e.respondWith(answer(e.request).then(isolated));
+  if (e.request.method === 'GET' && e.request.url.startsWith(self.registration.scope)) e.respondWith(answer(e).then(isolated));
 });
 // The page says what it needs once it runs; older versions go when this one is complete.
 self.addEventListener('message', e => {
