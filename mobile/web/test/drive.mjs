@@ -26,11 +26,11 @@ export async function serve(dir) {
   s.url = `http://127.0.0.1:${server.address().port}${PREFIX}`; s.stop = () => { server.closeAllConnections(); server.close(); };
   return s;
 }
-export async function browser({ width = 1366, height = 768, touch = false, args = [], profile, prefs } = {}) {
+export async function browser({ width = 1366, height = 768, touch = false, args = [], profile, prefs, ...more } = {}) {
   const dir = profile ?? fs.mkdtempSync(path.join(o.tmp, 'profile-')), down = fs.mkdtempSync(path.join(o.tmp, 'down-'));
   if (prefs) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify(prefs)); }
   const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, userDataDir: dir, protocolTimeout: 900e3, defaultViewport: { width, height, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 },
-    args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', ...args] });
+    args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', ...args], ...more });
   const c = await b.target().createCDPSession(); await c.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: down, eventsEnabled: true });
   b.down = down; b.dir = dir; b.end = async () => { await b.close(); if (!profile) fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(down, { recursive: true, force: true }); };
   return b;

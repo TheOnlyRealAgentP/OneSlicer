@@ -76,3 +76,10 @@ store(out / 'ball2m.stl', ball(1400, 715))
 store(out / 'every.stl', boxes((0, 0, 0, 40, 10, 5), (0, 20, 0, 40, 30, 5), (0, 0, 0, 14, 30, 5), (24, 0, 0, 40, 30, 5), (28, 8, 4, 36, 16, 14.2), (16, 2, 14, 52, 28, 18), (2, 2, 4, 2.7, 26, 16)) + prism([(0, 0), (6, 0), (16, 12), (10, 12)], -18, -8))
 store(out / 'brick.stl', boxes((0, 0, 0, 40, 25, 15)))
 store(out / 'cube5.stl', boxes((0, 0, 0, 5, 5, 4)))
+store(out / 'mast.stl', boxes((0, 0, 0, 20, 20, 300)))
+def amf(path, x, y, z):
+    v = [(a, b, c) for a in (0, x) for b in (0, y) for c in (0, z)]
+    t = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]
+    path.write_text('<?xml version="1.0"?><amf unit="millimeter"><object id="0"><mesh><vertices>' + ''.join(f'<vertex><coordinates><x>{a}</x><y>{b}</y><z>{c}</z></coordinates></vertex>' for a, b, c in v)
+                    + '</vertices><volume>' + ''.join(f'<triangle><v1>{a}</v1><v2>{b}</v2><v3>{c}</v3></triangle>' for a, b, c in t) + '</volume></mesh></object></amf>')
+amf(out / 'block.amf', 30, 20, 10)

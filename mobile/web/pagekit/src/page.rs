@@ -2,6 +2,7 @@
 //! while it calls something that could come back here.
 use crate::{
     middle::{self, Def, Kind as What},
+    models::{self, Arrival, Browser, Quick, Step, Way},
     panel, settings,
     state::{Along, Choice, Dialog, Mode, Phase, Slot, State, Tab, css, file_name},
     view,
@@ -20,6 +21,9 @@ const KEEP: &str = "oneslicer-web.choice";
 const DOING: &str = "oneslicer-web.doing";
 /// the person's own presets: {path below /data/user: text}
 const PRESETS: &str = "oneslicer-web.presets";
+/// models that were opened before: the list here, the files in a box of the browser's storage
+const RECENT: &str = "oneslicer-web.recent";
+const RECENT_BOX: &str = "oneslicer-recent";
 const KINDS: [&str; 3] = ["print", "filament", "printer"];
 type Job = Pin<Box<dyn Future<Output = Result<(), String>>>>;
 
@@ -59,6 +63,12 @@ struct App {
     /// the slice is of all plates, and the plates it is done with
     all: bool,
     fresh: Vec<usize>,
+    /// models that came in and wait: for the answer what they are for, or for the engine to be there
+    arrived: Vec<(Vec<File>, String)>,
+    /// a ZIP file whose models are being chosen: where it lies, where its models are from, and what they are for ("": ask)
+    zip: Option<(String, String, String)>,
+    /// the site the models come from that are being opened now
+    from: String,
     /// settings are being put on again: questions about them were answered when they were set
     quiet: bool,
     /// a slider of the settings is held: its area is not drawn anew meanwhile
@@ -77,7 +87,7 @@ struct App {
 
 thread_local! {
     static APP: RefCell<App> = RefCell::new(App::default());
-    static HOLD: RefCell<Vec<Closure<dyn FnMut(JsValue)>>> = const { RefCell::new(vec![]) };
+    static HOLD: RefCell<Vec<Closure<dyn Fn(JsValue)>>> = const { RefCell::new(vec![]) };
 }
 
 fn with<R>(f: impl FnOnce(&mut App) -> R) -> R {
@@ -105,7 +115,13 @@ fn error_text(e: &JsValue) -> String {
     e.as_string().or_else(|| get(e, "message").as_string()).unwrap_or_else(|| "unknown error".into())
 }
 fn listen(target: &web_sys::EventTarget, kind: &str, passive: bool, f: impl FnMut(JsValue) + 'static) {
-    let c = Closure::wrap(Box::new(f) as Box<dyn FnMut(JsValue)>);
+    // Replacing a field that was typed into makes the browser send its "change" at once, in the middle of what replaces it: that one waits.
+    let f = std::rc::Rc::new(RefCell::new(f));
+    let c = Closure::wrap(Box::new(move |e: JsValue| {
+        if let Ok(mut now) = f.try_borrow_mut() { return now(e) }
+        let f = f.clone();
+        spawn_local(async move { if let Ok(mut now) = f.try_borrow_mut() { now(e) } });
+    }) as Box<dyn Fn(JsValue)>);
     let o = web_sys::AddEventListenerOptions::new();
     o.set_passive(passive);
     let _ = target.add_event_listener_with_callback_and_add_event_listener_options(kind, c.as_ref().unchecked_ref(), &o);
@@ -255,6 +271,8 @@ fn died(why: &str) {
         a.s.check = Value::Null;
         a.s.tool.clear();
         a.s.scope = None;
+        a.s.quick = None;
+        if a.s.dialog == Some(Dialog::Quick) { a.s.dialog = None; }
         a.s.tab = Tab::Prepare;
         a.files.clear();
         a.restarts += 1;
@@ -344,12 +362,7 @@ async fn set_printer(brand: String, model: String, nozzle: String, old: Option<C
     let kinds: Vec<String> = if first { vec!["PLA".into()] } else { with(|a| a.s.slots().iter().map(|f| f["type"].as_str().unwrap_or("").to_string()).collect()) };
     // the setup wizard of the program, without its pages
     call("guide.open", json!({"page": "printers"})).await?;
-    let guide = async |m: Value| call("guide.message", json!({"message": m.to_string()})).await;
-    guide(json!({"command": "save_userguide_models", "data": [{"model": model}]})).await?;
-    // every material that fits this printer can be chosen, not only the few the maker suggests
-    let all = guide(json!({"command": "request_userguide_profile"})).await?;
-    let (fit, usual) = settings::materials_for(all["scripts"][0].as_str().unwrap_or(""), &model);
-    if !fit.is_empty() { guide(json!({"command": "save_userguide_filaments", "data": {"filament": fit}})).await?; }
+    call("guide.message", json!({"message": json!({"command": "save_userguide_models", "data": [{"model": model}]}).to_string()})).await?;
     call("guide.message", json!({"message": json!({"command": "user_guide_finish"}).to_string()})).await?;
     let st = call("presets.state", json!({})).await?;
     let variants = st["printer"]["variants"].as_array().cloned().unwrap_or_default();
@@ -370,9 +383,12 @@ async fn set_printer(brand: String, model: String, nozzle: String, old: Option<C
     }
     // on another printer the slots keep their kind of material
     if c.slots.is_empty() {
-        let (st, l) = (call("presets.state", json!({})).await?, call("presets.list", json!({"type": "filament"})).await?);
+        let st = call("presets.state", json!({})).await?;
+        let (on, more) = materials().await?;
+        // what is switched on by itself is what the maker suggests
+        let usual: Vec<String> = on.iter().filter_map(|m| m["name"].as_str().map(str::to_string)).collect();
         let now = st["filaments"].as_array().cloned().unwrap_or_default();
-        for (i, name) in settings::same_kinds(&kinds, &now, l.as_array().map_or(&[], Vec::as_slice), &usual) { call("presets.select", json!({"type": "filament", "slot": i, "name": name})).await?; }
+        for (i, name) in settings::same_kinds(&kinds, &now, &[on, more].concat(), &usual) { call("presets.select", json!({"type": "filament", "slot": i, "name": name})).await?; }
     }
     refresh().await?;
     if c.edit > 0 { edit(c.edit).await?; }
@@ -391,12 +407,22 @@ async fn set_printer(brand: String, model: String, nozzle: String, old: Option<C
     canvas();
     look(json!({"do": "zoom_to", "name": "plate"}));
     keep_offline();
+    spawn_local(async { sleep(0).await; next_arrival() });
     Ok(())
 }
 
 /// is there a preset with this name that fits?
 async fn listed(kind: &str, name: &str) -> Result<bool, String> {
-    Ok(call("presets.list", json!({"type": kind})).await?.as_array().is_some_and(|l| l.iter().any(|m| m["name"] == name)))
+    let has = |l: &[Value]| l.iter().any(|m| m["name"] == name);
+    if kind == "filament" { let (on, more) = materials().await?; return Ok(has(&on) || has(&more)) }
+    Ok(call("presets.list", json!({"type": kind})).await?.as_array().is_some_and(|l| has(l)))
+}
+/// The materials that fit the printer: those that are switched on, and all others. Choosing one of these switches it on.
+async fn materials() -> Result<(Vec<Value>, Vec<Value>), String> {
+    let on = call("presets.list", json!({"type": "filament"})).await?;
+    let more = call("presets.list", json!({"type": "filament", "hidden": true})).await?;
+    let l = |v: Value| v.as_array().cloned().unwrap_or_default();
+    Ok((l(on), l(more)))
 }
 
 /// Chooses the preset of a quality; strength, supports and what else was changed stay as `c` has them.
@@ -541,6 +567,8 @@ fn job(what: &str, f: impl Future<Output = Result<(), String>> + 'static) {
 fn next_job() {
     let Some((what, f)) = with(|a| a.later.pop_front()) else {
         if with(|a| std::mem::take(&mut a.slice_after)) { slice() }
+        // models that came in meanwhile
+        else if with(|a| a.s.dialog.is_none() && a.s.quick.is_none() && a.s.phase == Phase::Ready && !a.arrived.is_empty()) { next_arrival() }
         return
     };
     with(|a| a.s.busy = Some(what));
@@ -555,11 +583,239 @@ fn next_job() {
     });
 }
 
-fn open_files(files: Vec<File>) {
+// ---- models from elsewhere ----------------------------------------------------------------------------------------------------------------
+
+/// Models came in from outside: a download, a double-clicked file, a link. `site`: where they are from, "" when nobody knows.
+fn arrive(files: Vec<File>, site: String) {
     if files.is_empty() { return }
-    if with(|a| a.s.phase != Phase::Ready) {
-        return with_note(Notice::new(Tone::Info, "Choose your printer first", "Then open the model.", &[]));
+    // the engine may still be starting or slicing, or the first printer not be chosen: they wait
+    if with(|a| a.s.phase != Phase::Ready || a.s.slicing.is_some() || a.s.dialog.is_some() && !matches!(a.s.dialog, Some(Dialog::Arrived(_)))) { return with(|a| a.arrived.push((files, site))) }
+    let good = can_open(files);
+    if good.is_empty() { with(|a| a.done += 1); return render() }
+    let what = with(|a| a.s.choice.arrive.clone());
+    if good.iter().any(is_zip) { return unpack(good, site, what) }
+    if !what.is_empty() { return take_in(good, site, &what) }
+    job("", async move {
+        let names = good.iter().map(File::name).collect();
+        let about = if good.len() == 1 { about(&good[0]).await } else { Default::default() };
+        with(|a| a.arrived.insert(0, (good, site.clone())));
+        dialog(Some(Dialog::Arrived(Arrival { names, site, about })));
+        Ok(())
+    });
+}
+/// Who made it, where the file says so.
+async fn about(f: &File) -> crate::project::About {
+    if !f.name().to_lowercase().ends_with(".3mf") || f.size() > models::RECENT_FILE { return Default::default() }
+    match JsFuture::from(f.array_buffer()).await { Ok(b) => crate::project::about(&Uint8Array::new(&b).to_vec()), Err(_) => Default::default() }
+}
+
+/// One of the browser's own functions that answers later: `nav(&caches, "open", …)`.
+async fn later(o: &JsValue, k: &str, args: &Array) -> Option<JsValue> {
+    let p: Promise = get(o, k).dyn_into::<Function>().ok()?.apply(o, args).ok()?.dyn_into().ok()?;
+    JsFuture::from(p).await.ok()
+}
+async fn box_of(name: &str) -> Option<JsValue> {
+    later(&get(&window(), "caches"), "open", &Array::of1(&name.into())).await
+}
+fn at_recent(id: u64) -> Array {
+    Array::of1(&format!("./recent/{id}").into())
+}
+/// Remembers a model that was opened, with its file. A browser that keeps nothing has no such list.
+async fn remember_model(f: &File) {
+    if f.size() > models::RECENT_FILE { return }
+    let id = js_sys::Date::now() as u64 * 100 + with(|a| { a.next += 1; a.next as u64 % 100 });
+    let Some(b) = box_of(RECENT_BOX).await else { return };
+    let Ok(r) = web_sys::Response::new_with_opt_blob(Some(f)) else { return };
+    let to = at_recent(id);
+    to.push(&r);
+    // no room: then it is not kept
+    if later(&b, "put", &to).await.is_none() { return }
+    let new = models::Recent { id, name: f.name(), site: with(|a| a.from.clone()), when: js_sys::Date::now(), size: f.size(), about: about(f).await };
+    let gone = with(|a| models::remember(&mut a.s.recent, new));
+    for g in gone { later(&b, "delete", &at_recent(g)).await; }
+    keep_recent();
+}
+fn keep_recent() {
+    let t = with(|a| serde_json::to_string(&a.s.recent).unwrap_or_default());
+    if let Ok(Some(st)) = window().local_storage() { let _ = st.set_item(RECENT, &t); }
+}
+async fn open_recent(id: u64) {
+    let Some(r) = with(|a| a.s.recent.iter().find(|r| r.id == id).cloned()) else { return };
+    let file = async {
+        let r: web_sys::Response = later(&box_of(RECENT_BOX).await?, "match", &at_recent(id)).await?.dyn_into().ok()?;
+        JsFuture::from(r.array_buffer().ok()?).await.ok()
+    }.await;
+    match file.and_then(|b| File::new_with_u8_array_sequence(&Array::of1(&b), &r.name).ok()) {
+        Some(f) => arrive(vec![f], r.site),
+        None => { forget(id).await; with_note(Notice::new(Tone::Info, "This file is gone", format!("The browser has cleared {} from its storage. Download it once more.", r.name), &[])) }
     }
+}
+async fn forget(id: u64) {
+    with(|a| a.s.recent.retain(|r| r.id != id));
+    keep_recent();
+    if let Some(b) = box_of(RECENT_BOX).await { later(&b, "delete", &at_recent(id)).await; }
+}
+/// The next of those that wait.
+fn next_arrival() {
+    if let Some((f, site)) = with(|a| if a.arrived.is_empty() { None } else { Some(a.arrived.remove(0)) }) { arrive(f, site) }
+}
+fn is_zip(f: &File) -> bool {
+    f.name().to_lowercase().ends_with(".zip")
+}
+fn take_in(files: Vec<File>, site: String, what: &str) {
+    with(|a| a.from = site);
+    if what == "print" { quick(files) } else { open_files(files) }
+}
+
+/// Looks into the first ZIP file. One model in it is taken at once, of several the person chooses.
+fn unpack(files: Vec<File>, site: String, what: String) {
+    job("Looking into the ZIP file", async move {
+        let mut plain: Vec<File> = vec![];
+        let mut rest = files.into_iter();
+        for f in rest.by_ref() {
+            if !is_zip(&f) { plain.push(f); continue }
+            let name = f.name();
+            let buf = JsFuture::from(f.array_buffer()).await.map_err(|_| format!("{name} could not be read."))?;
+            let path = "/in/models.zip".to_string();
+            ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", buf.clone())], Some(buf)).await?;
+            let l = call("zip.list", json!({"path": path})).await.map_err(|_| format!("{name} is damaged, or it is no ZIP file."))?;
+            let all: Vec<String> = l["entries"].as_array().into_iter().flatten().filter_map(|e| e["path"].as_str().map(str::to_string)).filter(|p| !p.starts_with("__MACOSX/")).collect();
+            let list: Vec<(String, bool)> = all.iter().filter(|p| words::file_kind(p).is_some_and(|k| k != "zip")).map(|p| (p.clone(), true)).collect();
+            if list.is_empty() { return Err(if all.is_empty() { format!("There is no model in {name}.") } else { format!("The models in {name} are of a kind that this page cannot open, like STEP.") }) }
+            with(|a| a.zip = Some((path, site.clone(), what.clone())));
+            // the other files wait for their turn
+            let others: Vec<File> = plain.drain(..).chain(rest).collect();
+            if !others.is_empty() { with(|a| a.arrived.push((others, site))); }
+            if list.len() == 1 { return unzip(vec![list[0].0.clone()]).await }
+            let n = all.len() - list.len();
+            with(|a| a.s.busy = None);
+            dialog(Some(Dialog::Zip(name, list, n)));
+            return Ok(())
+        }
+        Ok(())
+    });
+}
+/// Takes these models out of the ZIP file and goes on with them as with any other.
+async fn unzip(wanted: Vec<String>) -> Result<(), String> {
+    let Some((path, site, what)) = with(|a| a.zip.take()) else { return Ok(()) };
+    let l = call("zip.list", json!({"path": path})).await?;
+    let entries: Vec<Value> = l["entries"].as_array().into_iter().flatten().filter(|e| wanted.iter().any(|w| e["path"] == w.as_str())).cloned().collect();
+    let out = call("zip.extract", json!({"path": path, "entries": entries, "paths_only": true})).await;
+    let _ = ask(vec![("type", "remove".into()), ("path", path.as_str().into())], None).await;
+    let mut files = vec![];
+    for p in out?.as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let data = ask(vec![("type", "read".into()), ("path", p.into()), ("remove", true.into())], None).await?;
+        files.push(File::new_with_u8_array_sequence(&Array::of1(&data), p.rsplit('/').next().unwrap_or("model.stl")).map_err(|e| error_text(&e))?);
+    }
+    if files.is_empty() { return Err("The file is damaged: nothing could be taken out of it.".into()) }
+    // after this job: it opens a question, or the next job
+    spawn_local(async move { sleep(0).await; if what == "open" { open_files(files) } else { arrive(files, site) } });
+    Ok(())
+}
+
+/// "Get ready to print": on the plate, arranged, sliced; then it says what is left to do. What is on the plate already stays: then it gets a new one.
+fn quick(files: Vec<File>) {
+    let good = can_open(files);
+    if good.is_empty() { with(|a| a.done += 1); return render() }
+    let name = if good.len() == 1 { good[0].name() } else { format!("{} and {} more", good[0].name(), good.len() - 1) };
+    dialog(Some(Dialog::Quick));
+    with(|a| a.s.quick = Some(Quick { name, ..Default::default() }));
+    job("", async move {
+        let r = async {
+            if with(|a| a.s.parts().iter().any(|p| a.s.here(p))) { call("plate.add", json!({})).await?; refresh().await?; }
+            let had = with(|a| a.s.parts().len());
+            let (made_for, whole) = bring(good, false).await?;
+            doing(None);
+            refresh().await?;
+            // a project for this very printer keeps its own arrangement
+            if !whole { call("arrange", json!({"plate": plate(), "distance": 6.0})).await?; refresh().await?; }
+            Ok::<_, String>((had, made_for, whole))
+        }.await;
+        let (had, made_for, whole) = match r { Ok(x) => x, Err(e) => { with(|a| a.s.quick = None); dialog(None); return Err(e) } };
+        look(json!({"do": "zoom_to", "name": "plate"}));
+        let stop = with(|a| {
+            // what the page says beside it is said in the box
+            a.s.notices.retain(|n| n.title != "Made for another printer");
+            let new: Vec<Value> = a.s.parts().into_iter().skip(if whole { 0 } else { had }).collect();
+            let plates = if whole { a.s.plates() } else { 0 };
+            let mut q = a.s.quick.take()?;
+            (q.made_for, q.plates) = (made_for, plates);
+            q.notes = models::say(&models::facts(&a.s, &q, &new, "", ""));
+            let stop = q.notes.iter().any(|n| n["tone"] == "stop");
+            q.step = if stop { Step::Stopped } else { Step::Slicing };
+            a.s.quick = Some(q);
+            Some(stop)
+        });
+        if stop == Some(true) { show_tab(Tab::Prepare); }
+        if stop == Some(false) { with(|a| { a.all = false; a.slice_after = true; }); }
+        Ok(())
+    });
+}
+/// The slice it waited for is done.
+fn quick_done() {
+    with(|a| {
+        let Some(mut q) = a.s.quick.take() else { return };
+        let st = a.s.result["state"].as_str().unwrap_or("").to_string();
+        if st == "canceled" || st.is_empty() { return }
+        let error = words::for_here(a.s.result["text"].as_str().unwrap_or(""));
+        q.notes = models::say(&models::facts(&a.s, &q, &[], &st, &error));
+        q.step = if st == "done" { Step::Ready } else { Step::Stopped };
+        a.s.quick = Some(q);
+    });
+    if with(|a| a.s.quick.is_none() && a.s.dialog == Some(Dialog::Quick)) { return dialog(None) }
+    render();
+    if let Some(b) = doc().query_selector("#dialog .for .main").ok().flatten() { let _ = b.unchecked_into::<HtmlElement>().focus(); }
+}
+
+/// A link from a site: a file that the site gives to everybody is fetched, a page is opened beside this one.
+fn take_link(link: &str) {
+    match models::way(link) {
+        Way::Say(t) => with_note(Notice::new(Tone::Info, "Not a link to a model", t, &[])),
+        Way::Open(url) => {
+            beside(&url);
+            with(|a| a.s.link.clear());
+            with_note(Notice::new(Tone::Info, "The page is open beside this one", "Download the model there, then bring it here.", &[]));
+        }
+        Way::Fetch(url, name) => job(&format!("Fetching {name}"), async move {
+            let site = models::site_of(&url);
+            match fetch(&url, &name).await {
+                Some(f) => { with(|a| a.s.link.clear()); spawn_local(async move { sleep(0).await; arrive(vec![f], site.into()) }); }
+                None => with_note(Notice::new(Tone::Info, &format!("{site} gives this file only to its own visitors"), "Open the link there and download the file, then bring it here.", &[(&format!("beside:{url}"), "Open the link")])),
+            }
+            Ok(())
+        }),
+    }
+}
+/// Only what the server gives to any page (CORS), without cookies and without telling where the request comes from.
+async fn fetch(url: &str, name: &str) -> Option<File> {
+    let o = js(&json!({"mode": "cors", "credentials": "omit", "referrerPolicy": "no-referrer"}));
+    let r: web_sys::Response = JsFuture::from(window().fetch_with_str_and_init(url, o.unchecked_ref())).await.ok()?.unchecked_into();
+    // it may have been sent on to somewhere else
+    if !r.ok() || models::site_of(&r.url()).is_empty() { return None }
+    // a page instead of a file: the site wants its visitors to sign in
+    if r.headers().get("content-type").ok().flatten().is_some_and(|t| t.starts_with("text/html")) { return None }
+    let b = JsFuture::from(r.array_buffer().ok()?).await.ok()?;
+    File::new_with_u8_array_sequence(&Array::of1(&b), name).ok()
+}
+
+/// Opens an address of a site beside this window where the screen has room for it, else as a new tab. The site does not learn where it was opened from.
+fn beside(url: &str) {
+    let features = room().map_or("noopener,noreferrer".to_string(), |(x, w, h)| format!("noopener,noreferrer,popup,left={x},top=0,width={w},height={h}"));
+    let _ = window().open_with_url_and_target_and_features(url, "_blank", &features);
+}
+/// The free part of the screen beside this window: left edge, width and height.
+fn room() -> Option<(i32, i32, i32)> {
+    let w = window();
+    let n = |o: &JsValue, k: &str| get(o, k).as_f64().unwrap_or(0.) as i32;
+    let screen = get(&w, "screen");
+    let (from, wide, high) = (n(&screen, "availLeft"), n(&screen, "availWidth"), n(&screen, "availHeight"));
+    let (x, width) = (n(&w, "screenX"), n(&w, "outerWidth"));
+    let (left, right) = (x - from, from + wide - x - width);
+    if right >= 520 { Some((x + width, right, high)) } else if left >= 520 { Some((from, left, high)) } else { None }
+}
+
+/// Those of the files the page can open; for the others it is said why not.
+fn can_open(files: Vec<File>) -> Vec<File> {
     with(|a| a.s.notices.retain(|n| n.tone == Tone::Info));
     let mut good = vec![];
     for f in files {
@@ -568,62 +824,85 @@ fn open_files(files: Vec<File>) {
             Ok(n) => { with(|a| a.s.notices.extend(n)); good.push(f) }
         }
     }
+    good
+}
+
+fn open_files(files: Vec<File>) {
+    if files.is_empty() { return }
+    if with(|a| a.s.phase != Phase::Ready) {
+        return with_note(Notice::new(Tone::Info, "Choose your printer first", "Then open the model.", &[]));
+    }
+    let good = can_open(files);
     if good.is_empty() { with(|a| a.done += 1); return render() }
+    if good.iter().any(is_zip) { return unpack(good, String::new(), "open".into()) }
     let what = if good.len() == 1 { format!("Opening {}", good[0].name()) } else { format!("Opening {} files", good.len()) };
     job(&what, async move {
         show_tab(Tab::Prepare);
-        for f in good {
-            let name = f.name();
-            doing(Some(&name));
-            let buf = JsFuture::from(f.array_buffer()).await.map_err(|_| format!("{name} could not be read."))?;
-            let path = format!("/in/{}", name.chars().map(|c| if c.is_ascii_alphanumeric() || ".-_".contains(c) { c } else { '_' }).collect::<String>());
-            let project = if name.to_lowercase().ends_with(".3mf") && f.size() < 100e6 { crate::project::read(&Uint8Array::new(&buf).to_vec()) } else { None };
-            ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", buf.clone())], Some(buf)).await?;
-            let (before, had, said) = with(|a| (a.s.parts().len(), a.s.slots().len(), a.s.notices.len()));
-            // A project for this printer is opened with everything it has. One for another printer gives its models and colors, because the person
-            // has the printer they have. When something is on the plate already the engine asks which of the two it shall be.
-            let home = project.as_ref().and_then(|p| with(|a| a.s.brands.iter().find(|b| b.models.iter().any(|m| m.0 == p.printer)).map(|b| b.id.clone())));
-            let home_known = home.is_some();
-            let other = project.as_ref().filter(|p| with(|a| a.s.choice.model != p.printer)).map(|p| p.printer.clone());
-            // Without threads the engine cannot wait for an answer. Then nothing that is open may be closed without a word: only the models come in.
-            let can_ask = with(|a| a.kind == "mt");
-            let whole = home.is_some() && if before > 0 { can_ask } else { other.is_none() };
-            if let Some(b) = home.filter(|_| whole) { need(&b).await?; }
-            let r = call("project.load", json!({"paths": [path], "names": [name], "load_config": whole, "ask_multi": false})).await;
-            let _ = ask(vec![("type", "remove".into()), ("path", path.as_str().into())], None).await;
-            let r = r?;
-            let now = r["objects"].as_array().map_or(0, Vec::len);
-            if r["canceled"] == true { continue }
-            // what the open project is called tells whether it was taken as one
-            let opened = whole && now > 0 && r.get("opened_document").is_some();
-            if opened {
-                with(|a| { a.files = vec![f]; a.s.notices.truncate(said.min(a.s.notices.len())); });
-                adopt().await?;
-                continue;
-            }
-            if now <= before { with(|a| a.s.notices.truncate(said)); return Err(format!("There is no model in {name}, or it is damaged.")); }
-            with(|a| a.files.push(f));
-            if before > 0 && !can_ask && home_known {
-                with_note(Notice::new(Tone::Info, "Only the models were added", format!("{name} is a project with its own settings. To open it with them, empty the plate first."), &[]));
-            }
-            // a project with several colors brings them along; what is on the plate already keeps its own
-            if let Some(p) = other.filter(|p| !p.is_empty() && before == 0) {
-                with_note(Notice::new(Tone::Info, "Made for another printer", format!("{name} is a project for {p}. Its models and colors are here, printer and settings stay yours."), &[]));
-            }
-            let colors = project.map(|p| p.colors).unwrap_or_default();
-            if colors.len() > 1 {
-                let now = call("presets.state", json!({})).await?["filaments"].as_array().map_or(0, Vec::len);
-                for (i, c) in colors.iter().enumerate().take(now).skip(if before == 0 { 0 } else { had }).filter(|(_, c)| !c.is_empty()) {
-                    call("presets.filament_color", json!({"slot": i, "color": c})).await?;
-                }
-            }
-        }
+        bring(good, true).await?;
         doing(None);
         refresh().await?;
         look(json!({"do": "zoom_to", "name": "all", "room": 0.75}));
         say(&with(|a| a.s.parts().last().map(|p| format!("Opened {}", p["name"].as_str().unwrap_or("the model"))).unwrap_or_default()));
         Ok(())
     });
+}
+
+/// Puts models on the plate that is shown. `ask_first`: a project may take the place of what is open, when the person says so. Tells the printer a
+/// project was made for, when it is another one, and whether it was opened whole.
+async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), String> {
+    let (mut made_for, mut all) = (String::new(), false);
+    for f in good {
+        let name = f.name();
+        doing(Some(&name));
+        let buf = JsFuture::from(f.array_buffer()).await.map_err(|_| format!("{name} could not be read."))?;
+        let path = format!("/in/{}", name.chars().map(|c| if c.is_ascii_alphanumeric() || ".-_".contains(c) { c } else { '_' }).collect::<String>());
+        let project = if name.to_lowercase().ends_with(".3mf") && f.size() < 100e6 { crate::project::read(&Uint8Array::new(&buf).to_vec()) } else { None };
+        ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", buf.clone())], Some(buf)).await?;
+        let (before, had, said) = with(|a| (a.s.parts().len(), a.s.slots().len(), a.s.notices.len()));
+        // A project for this printer is opened with everything it has. One for another printer gives its models and colors, because the person
+        // has the printer they have. When something is on the plate already the engine asks which of the two it shall be.
+        let home = project.as_ref().and_then(|p| with(|a| a.s.brands.iter().find(|b| b.models.iter().any(|m| m.0 == p.printer)).map(|b| b.id.clone())));
+        let home_known = home.is_some();
+        let other = project.as_ref().filter(|p| with(|a| a.s.choice.model != p.printer)).map(|p| p.printer.clone());
+        // Without threads the engine cannot wait for an answer. Then nothing that is open may be closed without a word: only the models come in.
+        let can_ask = with(|a| a.kind == "mt");
+        let whole = home.is_some() && if before > 0 { can_ask && ask_first } else { other.is_none() };
+        if let Some(b) = home.filter(|_| whole) { need(&b).await?; }
+        let r = call("project.load", json!({"paths": [path], "names": [name], "load_config": whole, "ask_multi": false})).await;
+        let _ = ask(vec![("type", "remove".into()), ("path", path.as_str().into())], None).await;
+        let r = r?;
+        let now = r["objects"].as_array().map_or(0, Vec::len);
+        if r["canceled"] == true { continue }
+        made_for = other.clone().unwrap_or_default();
+        // what the open project is called tells whether it was taken as one
+        let opened = whole && now > 0 && r.get("opened_document").is_some();
+        if opened {
+            with(|a| { a.files = vec![f]; a.s.notices.truncate(said.min(a.s.notices.len())); });
+            adopt().await?;
+            if let Some(f) = with(|a| a.files.first().cloned()) { remember_model(&f).await; }
+            all = true;
+            continue;
+        }
+        if now <= before { with(|a| a.s.notices.truncate(said)); return Err(format!("There is no model in {name}, or it is damaged.")); }
+        remember_model(&f).await;
+        with(|a| a.files.push(f));
+        if before > 0 && !can_ask && home_known {
+            with_note(Notice::new(Tone::Info, "Only the models were added", format!("{name} is a project with its own settings. To open it with them, empty the plate first."), &[]));
+        }
+        // a project with several colors brings them along; what is on the plate already keeps its own
+        if let Some(p) = other.filter(|p| !p.is_empty() && before == 0) {
+            with_note(Notice::new(Tone::Info, "Made for another printer", format!("{name} is a project for {p}. Its models and colors are here, printer and settings stay yours."), &[]));
+        }
+        let colors = project.map(|p| p.colors).unwrap_or_default();
+        if colors.len() > 1 {
+            let now = call("presets.state", json!({})).await?["filaments"].as_array().map_or(0, Vec::len);
+            for (i, c) in colors.iter().enumerate().take(now).skip(if before == 0 { 0 } else { had }).filter(|(_, c)| !c.is_empty()) {
+                call("presets.filament_color", json!({"slot": i, "color": c})).await?;
+            }
+        }
+    }
+    with(|a| a.from.clear());
+    Ok((made_for, all))
 }
 
 /// After a project was opened with its own settings: the page's choices are the ones the engine has now.
@@ -684,7 +963,7 @@ fn slice() {
     render();
     spawn_local(async move {
         if let Err(e) = call("slice.start", json!({"plate": if all { -1 } else { plate() as i64 }})).await {
-            with(|a| a.s.slicing = None);
+            with(|a| { a.s.slicing = None; a.s.quick = None; });
             went_wrong("It could not be sliced", &e);
             render();
         }
@@ -714,7 +993,8 @@ async fn after_slice() {
         (all, wrong, done)
     });
     doing(None);
-    for (n, e) in wrong { went_wrong(&if all { format!("Plate {} could not be sliced", n + 1) } else { "It could not be sliced".into() }, &e); }
+    let waits = with(|a| a.s.quick.is_some());
+    for (n, e) in wrong { if waits { continue } went_wrong(&if all { format!("Plate {} could not be sliced", n + 1) } else { "It could not be sliced".into() }, &e); }
     // the plate that is shown, or else the first that worked
     if let Some(&n) = done.first().filter(|_| !done.contains(&plate())) { let _ = call("plate.select", json!({"plate": n})).await; let _ = refresh().await; }
     if !done.is_empty() {
@@ -723,6 +1003,7 @@ async fn after_slice() {
         look(json!({"do": "preview_set", "set": {"view_type": if many { view::BY_MATERIAL } else { view::BY_LINE }}}));
         say(&with(|a| format!("Sliced: {}, {} grams, {} layers", words::clock(a.s.result["time"].as_f64().unwrap_or(0.)), words::number(a.s.result["weight"].as_f64().unwrap_or(0.), 1), a.s.result["layers"])));
     }
+    if waits { quick_done(); } else if with(|a| a.s.dialog.is_none()) { next_arrival(); }
     render();
 }
 
@@ -732,7 +1013,7 @@ fn plate() -> usize {
 
 fn show_tab(t: Tab) {
     if t == Tab::Preview { close_tool(); }
-    let was = with(|a| std::mem::replace(&mut a.s.tab, t));
+    let was = with(|a| { a.s.now = js_sys::Date::now(); std::mem::replace(&mut a.s.tab, t) });
     look(json!({"do": "preview", "on": t == Tab::Preview, "plate": plate()}));
     render();
     // the other panel begins at its top
@@ -798,6 +1079,8 @@ fn with_note(n: Notice) {
     say(&n.title);
     with(|a| { a.s.notices.retain(|x| x.title != n.title); a.s.notices.push(n) });
     render();
+    // there it stands at the top of the page
+    if with(|a| a.s.tab == Tab::Models) { if let Some(e) = el("models") { e.set_scroll_top(0); } }
 }
 
 /// One control was used.
@@ -805,6 +1088,52 @@ fn act(what: &str, value: &str, from: &Element) {
     let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
     let num = |t: &str| t.parse::<usize>().unwrap_or(0);
     match verb {
+        "tab" if rest == "models" => show_tab(Tab::Models),
+        "words" => {
+            with(|a| a.s.words = value.into());
+            for (i, x) in crate::take::SITES.iter().enumerate() {
+                if let Some(e) = el(&format!("site-{i}")) { let _ = e.set_attribute("href", &x.find(value)); }
+                if let Some(e) = el(&format!("site-says-{i}")) { e.set_text_content(Some(&models::card_says(i, value))); }
+            }
+        }
+        "link-text" => with(|a| a.s.link = value.into()),
+        "link" => take_link(&with(|a| a.s.link.clone())),
+        "beside" => { beside(rest); with(|a| a.s.notices.retain(|n| !n.fixes.iter().any(|f| f.0 == what))); render() }
+        "open-download" => open_download(),
+        "recent" => { let id = rest.parse().unwrap_or(0); spawn_local(open_recent(id)) }
+        "recent-del" => { let id = rest.parse().unwrap_or(0); spawn_local(async move { forget(id).await; render() }) }
+        "recent-clear" => { with(|a| a.s.recent.clear()); keep_recent(); render(); spawn_local(async { later(&get(&window(), "caches"), "delete", &Array::of1(&RECENT_BOX.into())).await; }) }
+        "arrive" => { with(|a| a.s.choice.arrive = rest.into()); remember(); render() }
+        "for" => {
+            let always = el("always").is_some_and(|e| e.unchecked_into::<HtmlInputElement>().checked());
+            let Some((files, site)) = with(|a| if a.arrived.is_empty() { None } else { Some(a.arrived.remove(0)) }) else { return dialog(None) };
+            if always { with(|a| a.s.choice.arrive = rest.into()); remember(); }
+            dialog(None);
+            take_in(files, site, rest);
+        }
+        "zip" | "zip-all" => {
+            with(|a| if let Some(Dialog::Zip(_, l, _)) = &mut a.s.dialog { let on = value == "true"; for (i, x) in l.iter_mut().enumerate() { if verb == "zip-all" || i == num(rest) { x.1 = on; } } });
+            render();
+        }
+        "zip-go" => {
+            let Some(Dialog::Zip(_, l, _)) = with(|a| a.s.dialog.clone()) else { return };
+            dialog(None);
+            job("Taking the models out of the ZIP file", unzip(l.into_iter().filter(|x| x.1).map(|x| x.0).collect()));
+        }
+        "quick-save" => { dialog(None); with(|a| a.s.quick = None); save(Save::Print) }
+        "quick-plate" => { dialog(None); with(|a| a.s.quick = None); show_tab(Tab::Prepare) }
+        "quick-stop" => { with(|a| a.s.quick = None); dialog(None); act("stop", "", from) }
+        "quick-supports" => { with(|a| if let Some(q) = &mut a.s.quick { q.step = Step::Slicing; q.notes.clear(); }); job("", set_supports(true)); slice_this() }
+        "install" => spawn_local(async {
+            let p = get(&window(), "installer");
+            let asked = get(&p, "prompt").dyn_into::<Function>().ok().and_then(|f| f.call0(&p).ok()).and_then(|r| r.dyn_into::<Promise>().ok());
+            if let Some(r) = asked { let _ = JsFuture::from(r).await; }
+            // the browser gives this only once; whatever the answer was, it is not asked again
+            with(|a| { a.s.can_install = false; a.s.choice.install = "asked".into(); });
+            remember();
+            render();
+        }),
+        "install-no" => { with(|a| a.s.choice.install = "no".into()); remember(); render() }
         "tab" => show_tab(if rest == "preview" && with(|a| a.s.sliced() || a.s.old().is_some()) { Tab::Preview } else { Tab::Prepare }),
         "mode" => {
             if rest == "easy" { close_tool(); }
@@ -1010,7 +1339,11 @@ fn act(what: &str, value: &str, from: &Element) {
         "stop" => if with(|a| a.kind == "mt") { { with(|a| a.s.stopping = true); render(); spawn_local(async { let _ = call("slice.cancel", json!({})).await; }) } } else { restart() },
         "printer" => dialog(Some(Dialog::Printer)),
         "about" => dialog(Some(Dialog::About)),
-        "close" => dialog(None),
+        "close" => {
+            match with(|a| a.s.dialog.clone()) { Some(Dialog::Arrived(_)) => with(|a| { a.arrived.remove(0); }), Some(Dialog::Quick) => with(|a| a.s.quick = None), Some(Dialog::Zip(..)) => with(|a| a.zip = None), _ => {} }
+            dialog(None);
+            spawn_local(async { sleep(0).await; if with(|a| a.s.busy.is_none()) { next_arrival() } });
+        }
         "answer" => { let id = rest.parse::<i64>().unwrap_or(0); dialog(None); tell("answer", &[("data", js(&json!({"id": id})))]); }
         "close-note" => { with(|a| { if num(rest) < a.s.notices.len() { a.s.notices.remove(num(rest)); } }); render() }
         "query" => { with(|a| a.s.query = value.into()); hits() }
@@ -1027,11 +1360,18 @@ fn act(what: &str, value: &str, from: &Element) {
         "material" => {
             let i = num(rest);
             job("Looking up materials", async move {
-                let l = call("presets.list", json!({"type": "filament"})).await?;
-                with(|a| { a.s.materials = l; a.s.busy = None });
+                let (on, more) = materials().await?;
+                with(|a| { a.s.materials = Value::Array(on); a.s.more = Value::Array(more); a.s.brand_open.clear(); a.s.busy = None });
                 dialog(Some(Dialog::Material(i)));
                 Ok(())
             })
+        }
+        "brand" => {
+            with(|a| a.s.brand_open = if from.get_attribute("aria-expanded").as_deref() == Some("true") { "-".into() } else { rest.into() });
+            let (id, top) = (from.id(), el("hits").map_or(0, |e| e.scroll_top()));
+            hits();
+            if let Some(e) = el("hits") { e.set_scroll_top(top); }
+            if let Some(e) = el(&id) { let _ = e.unchecked_into::<HtmlElement>().focus(); }
         }
         "take-material" => {
             let (i, name) = match rest.split_once(':') { Some((i, n)) => (num(i), n.to_string()), None => { let Some(Dialog::Material(i)) = with(|a| a.s.dialog.clone()) else { return }; (i, from.get_attribute("data-name").unwrap_or_default()) } };
@@ -1098,6 +1438,34 @@ fn act(what: &str, value: &str, from: &Element) {
         "scheme" => { with(|a| a.s.choice.scheme = value.into()); recolor() }
         _ => {}
     }
+}
+
+/// The browser's own dialog, right at the folder of the downloads where it can do that.
+fn open_download() {
+    let w = window();
+    let Ok(f) = get(&w, "showOpenFilePicker").dyn_into::<Function>() else { return pick_file() };
+    let kinds = json!([{"description": "Models", "accept": {"model/stl": [".stl"], "model/3mf": [".3mf"], "model/obj": [".obj"], "application/x-amf": [".amf"], "application/zip": [".zip"]}}]);
+    let Some(p) = f.call1(&w, &js(&json!({"startIn": "downloads", "multiple": true, "types": kinds}))).ok().and_then(|p| p.dyn_into::<Promise>().ok()) else { return pick_file() };
+    spawn_local(async move {
+        match JsFuture::from(p).await {
+            Ok(l) => arrive(files_of(&l.unchecked_into()).await, String::new()),
+            // closed without a choice
+            Err(e) if text(&e, "name") == "AbortError" => {}
+            Err(_) => pick_file(),
+        }
+    });
+}
+fn pick_file() {
+    if let Some(i) = el("download") { i.unchecked_into::<HtmlElement>().click() }
+}
+/// the files behind what the browser calls handles
+async fn files_of(l: &Array) -> Vec<File> {
+    let mut out = vec![];
+    for h in l.iter() {
+        let p = get(&h, "getFile").dyn_into::<Function>().ok().and_then(|f| f.call0(&h).ok()).and_then(|p| p.dyn_into::<Promise>().ok());
+        if let Some(p) = p { if let Ok(f) = JsFuture::from(p).await { out.push(f.unchecked_into()); } }
+    }
+    out
 }
 
 /// A row of Pro by its place: "print:12".
@@ -1405,6 +1773,7 @@ fn settle() {
     let Some(d) = el("dialog") else { return };
     if d.unchecked_ref::<web_sys::HtmlDialogElement>().open() || !with(|a| std::mem::take(&mut a.modal)) { return }
     let was = with(|a| { a.shown.remove("dialog"); a.s.dialog.take() });
+    match was { Some(Dialog::Arrived(_)) => with(|a| { a.arrived.remove(0); }), Some(Dialog::Quick) => with(|a| a.s.quick = None), Some(Dialog::Zip(..)) => with(|a| a.zip = None), _ => {} }
     if matches!(was, Some(Dialog::Ask(..))) { tell("answer", &[("data", js(&json!({})))]); }   // the engine waits for it
 }
 
@@ -1421,7 +1790,10 @@ fn render() {
     });
     if let Some(t) = say_now { say(&t) }
     let body: HtmlElement = doc().body().unwrap();
-    let _ = body.set_attribute("data-tab", if tab == Tab::Preview { "preview" } else { "prepare" });
+    let _ = body.set_attribute("data-tab", match tab { Tab::Preview => "preview", Tab::Prepare => "prepare", Tab::Models => "models" });
+    // what lies below the Models page is not for the keys
+    for id in ["side", "stage", "tool"] { if let Some(e) = el(id) { let _ = if tab == Tab::Models { e.set_attribute("inert", "") } else { e.remove_attribute("inert") }; } }
+    area("models", with(|a| models::page(&a.s)));
     let _ = body.set_attribute("data-mode", match with(|a| a.s.mode()) { Mode::Easy => "easy", Mode::Middle => "middle", Mode::Pro => "pro" });
     let _ = body.set_attribute("data-done", &with(|a| a.done).to_string());
     let _ = body.set_attribute("data-busy", if with(|a| a.s.busy.is_some()) { "1" } else { "" });
@@ -1436,7 +1808,7 @@ fn render() {
     area("dialog", dlg);
     if let Some(d) = el("dialog") {
         let d: web_sys::HtmlDialogElement = d.unchecked_into();
-        if open && !d.open() { let _ = d.show_modal(); with(|a| a.modal = true); if let Some(q) = el("query") { let _ = q.unchecked_into::<HtmlElement>().focus(); }
+        if open && !d.open() { let _ = d.show_modal(); with(|a| a.modal = true); if let Some(q) = el("query").or_else(|| doc().query_selector("#dialog .for .main").ok().flatten()) { let _ = q.unchecked_into::<HtmlElement>().focus(); }
             // a long list opens where the one in use is
             if let (Some(l), Ok(Some(now))) = (el("hits"), doc().query_selector("#hits [aria-current]")) { l.set_scroll_top((now.get_bounding_client_rect().top() - l.get_bounding_client_rect().top()) as i32 - 90); } }
         if !open && d.open() { with(|a| a.modal = false); d.close(); }
@@ -1624,17 +1996,40 @@ pub fn start(base: String, kind: String, threads: u32) {
         a.s.memory = get(&nav, "deviceMemory").as_f64().unwrap_or(0.);
         a.s.limit = words::heap_limit(a.s.memory);
         a.s.choice = saved;
+        a.s.recent = stored(RECENT).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         a.s.uniform = true;
     });
     if let Some(w) = window().local_storage().ok().flatten().and_then(|s| s.get_item(DOING).ok().flatten()) { doing(None); with(|a| a.s.notices.push(words::ended_last_time(&w))); }
     recolor();
     let d = doc();
     listen(&d, "click", true, |e| if let Some((x, what)) = target(&e, &["BUTTON"]) { act(&what, "", &x) });
+    // a site: beside this window where there is room, else as the link it is; the words go along, or into the clipboard
+    listen(&d, "click", false, |e| if let Some((x, what)) = target(&e, &["A"]) {
+        let Some(site) = what.strip_prefix("site:").and_then(|i| crate::take::SITES.get(i.parse::<usize>().ok()?)) else { return };
+        let words = with(|a| { a.s.choice.site = site.name.into(); a.s.words.trim().to_string() });
+        remember();
+        spawn_local(async { sleep(0).await; render() });
+        if site.search.is_none() && !words.is_empty() {
+            let c = get(&get(&window(), "navigator"), "clipboard");
+            if let Ok(f) = get(&c, "writeText").dyn_into::<Function>() { let _ = f.call1(&c, &words.into()); }
+        }
+        let m: &web_sys::MouseEvent = e.unchecked_ref();
+        if room().is_some() && !(m.ctrl_key() || m.meta_key() || m.shift_key()) { m.prevent_default(); beside(&x.get_attribute("href").unwrap_or_default()); }
+    });
+    // a file or a link out of the clipboard, on the Models page
+    listen(&d, "paste", true, |e| {
+        if with(|a| a.s.tab != Tab::Models) || typing() { return }
+        let c = get(&e, "clipboardData");
+        let files: Vec<File> = get(&c, "files").dyn_into::<web_sys::FileList>().map(|l| (0..l.length()).filter_map(|i| l.get(i)).collect()).unwrap_or_default();
+        if !files.is_empty() { return arrive(files, String::new()) }
+        let t = get(&c, "getData").dyn_into::<Function>().ok().and_then(|f| f.call1(&c, &"text".into()).ok()).and_then(|t| t.as_string()).unwrap_or_default();
+        if !t.trim().is_empty() { with(|a| a.s.link = t.trim().into()); render(); take_link(&t) }
+    });
     listen(&d, "change", true, |e| {
         if let Some(i) = e.unchecked_ref::<Event>().target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()).filter(|i| i.type_() == "file") {
             let l = i.files();
             let v = l.map(|l| (0..l.length()).filter_map(|k| l.get(k)).collect()).unwrap_or_default();
-            if i.id() == "presets" { open_presets(v) } else { open_files(v) }
+            match i.id().as_str() { "presets" => open_presets(v), "download" => arrive(v, String::new()), _ => open_files(v) }
             i.set_value("");
         } else if let Some((x, what)) = target(&e, &["INPUT", "SELECT"]) {
             let v = if let Some(i) = x.dyn_ref::<HtmlInputElement>() { if i.type_() == "checkbox" { i.checked().to_string() } else { i.value() } } else { x.unchecked_ref::<HtmlSelectElement>().value() };
@@ -1660,6 +2055,9 @@ pub fn start(base: String, kind: String, threads: u32) {
             "Enter" if ctrl => { if with(|a| a.s.sliced()) { save(Save::Print) } else { slice_this() } true }
             // Enter in a search field takes the first of what was found
             // so does a name for a preset
+            // the site that was used last looks for the words
+            "Enter" if doc().active_element().is_some_and(|x| x.id() == "words") => { let one = |q| doc().query_selector(q).ok().flatten(); if let Some(c) = one(".site.last").or_else(|| one(".site")) { c.unchecked_into::<HtmlElement>().click(); } true }
+            "Enter" if doc().active_element().is_some_and(|x| x.id() == "link") => { act("link", "", &doc().document_element().unwrap()); true }
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "query" && x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#hits button") { b.unchecked_into::<HtmlElement>().click(); } true }
             "z" | "Z" if ctrl && !typing() => { act(if e.shift_key() { "redo" } else { "undo" }, "", &doc().document_element().unwrap()); true }
             "y" if ctrl && !typing() => { act("redo", "", &doc().document_element().unwrap()); true }
@@ -1695,10 +2093,27 @@ pub fn start(base: String, kind: String, threads: u32) {
             let e: web_sys::DragEvent = e.unchecked_into();
             e.prevent_default();
             let _ = doc().body().unwrap().class_list().toggle_with_force("dragging", k == "dragover");
-            if k == "drop" { if let Some(l) = e.data_transfer().and_then(|t| t.files()) { open_files((0..l.length()).filter_map(|i| l.get(i)).collect()); } }
+            if k != "drop" { return }
+            let Some(t) = e.data_transfer() else { return };
+            let files: Vec<File> = t.files().map(|l| (0..l.length()).filter_map(|i| l.get(i)).collect()).unwrap_or_default();
+            // on the Models page it is a download: what is it for? Beside the plate it goes onto the plate
+            if !files.is_empty() { return if with(|a| a.s.tab == Tab::Models) { arrive(files, String::new()) } else { open_files(files) } }
+            let link = t.get_data("text/uri-list").unwrap_or_default();
+            if let Some(l) = link.lines().find(|l| !l.starts_with('#') && !l.trim().is_empty()) { take_link(l) }
         });
     }
     if let Ok(Some(m)) = window().match_media("(prefers-color-scheme: light)") { listen(&m, "change", true, |_| recolor()); }
+    // installed as an app: files that are opened with it, and what the browser says about installing
+    let agent = get(&nav, "userAgent").as_string().unwrap_or_default();
+    let touch = get(&nav, "maxTouchPoints").as_f64().unwrap_or(0.) > 1.;
+    with(|a| { a.s.browser = Browser::of(&agent, touch); a.s.can_install = !get(&window(), "installer").is_undefined(); });
+    listen(&d, "installable", true, |_| { with(|a| a.s.can_install = !get(&window(), "installer").is_undefined()); render() });
+    let q = get(&window(), "launchQueue");
+    if let Ok(f) = get(&q, "setConsumer").dyn_into::<Function>() {
+        let c = Closure::wrap(Box::new(|p: JsValue| { let Ok(l) = get(&p, "files").dyn_into::<Array>() else { return }; spawn_local(async move { arrive(files_of(&l).await, String::new()) }) }) as Box<dyn Fn(JsValue)>);
+        let _ = f.call1(&q, c.as_ref().unchecked_ref());
+        HOLD.with(|h| h.borrow_mut().push(c));
+    }
     let sw = get(&nav, "serviceWorker");
     if let Some(t) = sw.dyn_ref::<web_sys::EventTarget>() { listen(t, "message", true, |e| if get(&get(&e, "data"), "kept").is_truthy() { with(|a| a.s.offline = true); render() }); }
     spawn_local(async {
@@ -1716,7 +2131,7 @@ fn typing() -> bool {
 }
 
 /// these answer to every letter, the others when the person is done
-const WHILE_TYPING: [&str; 6] = ["query", "layer", "low", "move", "search", "preset-name"];
+const WHILE_TYPING: [&str; 8] = ["query", "layer", "low", "move", "search", "preset-name", "words", "link-text"];
 
 /// the control an event belongs to, when it is one of these kinds and can be used
 fn target(e: &JsValue, tags: &[&str]) -> Option<(Element, String)> {

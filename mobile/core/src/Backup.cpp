@@ -70,7 +70,12 @@ void backup_init()
 
 static Commands reg({
     // EVT_RESTORE_PROJECT: is there an unsaved project of an earlier session?
-    {"project.restore_check", [](const json &) -> json {
+    // this_session: is there something that would be offered if the program ended now?
+    {"project.restore_check", [](const json &a) -> json {
+        if (a.value("this_session", false)) {
+            boost::system::error_code ec;
+            return {{"available", boost::filesystem::exists(Plater::get().model().get_backup_path() + "/.3mf", ec)}};
+        }
         std::string last = g_last_backup, origin;
         if (has_restore_data(last, origin))
             return {{"available", true}, {"title", std::string("OneSlicer") + " - " + _u8L("Restore")},

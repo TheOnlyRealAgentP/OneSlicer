@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 pub fn call(command: &str, args: &Value) -> Result<Value, String> {
     let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or_default();
     Ok(match command {
-        "sites.list" => take::SITES.iter().map(|s| json!({"name": s.name, "home": s.home, "domains": s.domains})).collect(),
+        "sites.list" => take::SITES.iter().map(|s| json!({"name": s.name, "home": s.home, "domains": s.domains, "search": s.search})).collect(),
         // answers with the address as it was understood, so that nobody reads it differently afterwards
         "sites.trusted" => json!(address::Address::read(text("url")).filter(take::trusted).map(|a| a.to_string())),
         "sites.take" => take::take(text("link")).to_json(),

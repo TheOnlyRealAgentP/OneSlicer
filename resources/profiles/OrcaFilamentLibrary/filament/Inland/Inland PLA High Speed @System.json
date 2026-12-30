@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PLA High Speed @System",
+	"inherits": "Inland PLA High Speed @base",
+	"from": "system",
+	"setting_id": "2OrTcOctiXcLwXOb",
+	"instantiation": "true",
+	"compatible_printers": []
+}

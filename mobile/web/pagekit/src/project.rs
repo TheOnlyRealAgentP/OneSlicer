@@ -13,6 +13,21 @@ fn number(d: &[u8], at: usize, n: usize) -> Option<usize> {
 
 /// One file out of a ZIP, when it is there and sound.
 fn entry(d: &[u8], name: &str) -> Option<Vec<u8>> {
+    let (method, size, data) = find(d, name)?;
+    if size > MOST { return None }
+    match method { 0 => Some(data.to_vec()), 8 => miniz_oxide::inflate::decompress_to_vec_with_limit(data, MOST).ok(), _ => None }
+}
+/// Only its first bytes: a model can be very large, and what it says about itself comes first.
+fn head(d: &[u8], name: &str, most: usize) -> Option<Vec<u8>> {
+    let (method, _, data) = find(d, name)?;
+    match method {
+        0 => Some(data[..data.len().min(most)].to_vec()),
+        8 => Some(miniz_oxide::inflate::decompress_to_vec_with_limit(data, most).unwrap_or_else(|e| e.output)),
+        _ => None,
+    }
+}
+/// Where it lies in the ZIP: how it is packed, its size, and its bytes.
+fn find<'a>(d: &'a [u8], name: &str) -> Option<(usize, usize, &'a [u8])> {
     // the list of contents is found from the end; a remark of up to 64 KB may follow it
     let end = (d.len().saturating_sub(22 + 65536)..=d.len().checked_sub(22)?).rev().find(|&i| d[i..].starts_with(b"PK\x05\x06"))?;
     let mut at = number(d, end + 16, 4)?;
@@ -21,10 +36,8 @@ fn entry(d: &[u8], name: &str) -> Option<Vec<u8>> {
         let (method, packed, size) = (number(d, at + 10, 2)?, number(d, at + 20, 4)?, number(d, at + 24, 4)?);
         let (n, extra, remark, local) = (number(d, at + 28, 2)?, number(d, at + 30, 2)?, number(d, at + 32, 2)?, number(d, at + 42, 4)?);
         if d.get(at + 46..at + 46 + n)? == name.as_bytes() {
-            if size > MOST { return None }
             let from = local + 30 + number(d, local + 26, 2)? + number(d, local + 28, 2)?;
-            let data = d.get(from..from.checked_add(packed)?)?;
-            return match method { 0 => Some(data.to_vec()), 8 => miniz_oxide::inflate::decompress_to_vec_with_limit(data, MOST).ok(), _ => None };
+            return Some((method, size, d.get(from..from.checked_add(packed)?)?));
         }
         at += 46 + n + extra + remark;
     }
@@ -57,6 +70,34 @@ pub fn read(file: &[u8]) -> Option<Project> {
 fn colors(list: Vec<String>) -> Vec<String> {
     // some have a fourth part for how clear it is
     list.into_iter().map(|c| c.get(..7).filter(|c| c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())).unwrap_or("").to_uppercase()).collect()
+}
+
+/// Who made a model and what may be done with it, where a 3MF says so.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct About {
+    pub by: String,
+    pub license: String,
+}
+pub fn about(file: &[u8]) -> About {
+    let Some(t) = head(file, "3D/3dmodel.model", 256 << 10) else { return About::default() };
+    let t = String::from_utf8_lossy(&t);
+    let t = t.split("<resources").next().unwrap_or(&t);
+    // <metadata name="Designer">somebody</metadata>
+    let said = |names: &[&str]| names.iter().find_map(|n| t.split("<metadata ").skip(1).find_map(|m| {
+        let (tag, rest) = m.split_once('>')?;
+        let name = tag.split("name=\"").nth(1)?.split('"').next()?;
+        (name.eq_ignore_ascii_case(n) && !tag.ends_with('/')).then(|| plain(rest.split("</metadata").next().unwrap_or("")))
+    }).filter(|v| !v.is_empty())).unwrap_or_default();
+    About { by: said(&["Designer", "Author"]), license: said(&["License", "LicenseTerms", "Copyright"]) }
+}
+/// The text of an XML element, on one line and not longer than a line.
+fn plain(t: &str) -> String {
+    let mut t = t.to_string();
+    // some write HTML into it, so the signs are written twice
+    for _ in 0..2 { for (a, b) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&#39;", "'"), ("&amp;", "&")] { t = t.replace(a, b); } }
+    let t: String = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() > 80 { t.chars().take(78).chain(['\u{2026}']).collect() } else { t }
 }
 
 #[cfg(test)]
@@ -103,6 +144,19 @@ mod tests {
         let old = read(&zip(&[(OLDER, b"; a = 1\n; filament_colour = #112233;\"#445566\"\n; printer_model = MK4\n", true)])).unwrap();
         assert_eq!((old.colors, old.printer.as_str()), (vec!["#112233".to_string(), "#445566".into()], "MK4"));
         assert_eq!(read(&zip(&[("3D/3dmodel.model", b"<model/>", true)])), None);
+    }
+
+    #[test]
+    fn who_made_it() {
+        let model = |m: &str| zip(&[("3D/3dmodel.model", format!("<?xml version=\"1.0\"?><model>{m}<resources>{}</resources></model>", "<vertex/>".repeat(90000)).as_bytes(), true)]);
+        let a = about(&model("<metadata name=\"Title\">Clip</metadata>\n <metadata name=\"Designer\">Ann &amp;amp; Bo</metadata><metadata name=\"License\" preserve=\"1\">BY-NC\n 4.0</metadata>"));
+        assert_eq!((a.by.as_str(), a.license.as_str()), ("Ann & Bo", "BY-NC 4.0"));
+        assert_eq!(about(&model("<metadata name=\"Designer\"></metadata><metadata name=\"Copyright\">me</metadata>")), About { by: "".into(), license: "me".into() });
+        assert_eq!(about(&model("<metadata name=\"Designer\"/>")), About::default());
+        assert_eq!(about(&model(&format!("<metadata name=\"Designer\">{}</metadata>", "x".repeat(999)))).by.chars().count(), 79);
+        assert_eq!(about(b"no"), About::default());
+        let good = model("<metadata name=\"Designer\">A</metadata>");
+        for n in (0..good.len()).step_by(7) { let _ = about(&good[..n]); let mut b = good.clone(); b[n] ^= 0x55; let _ = about(&b); }
     }
 
     #[test]

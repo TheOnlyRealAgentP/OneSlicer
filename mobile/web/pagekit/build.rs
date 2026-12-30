@@ -16,8 +16,24 @@ fn icons() {
     std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("icons.rs"), out).unwrap();
 }
 
+/// The rules for the model sites are the engine's own (src/modelsites): which links count, where a search leads, what is said about a print.
+/// The engine's source is beside this folder, or it is the one this folder lies in (../where.sh).
+fn sites() {
+    let web = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
+    let from = ["../../work/orca", "../.."].iter().map(|p| web.join(p).join("src/modelsites/src")).find(|p| p.join("take.rs").is_file()).expect("src/modelsites of the engine");
+    let from = fs::canonicalize(from).unwrap();
+    let mut out = String::new();
+    for m in ["address", "notes", "take"] {
+        let file = from.join(m).with_extension("rs");
+        println!("cargo:rerun-if-changed={}", file.display());
+        out += &format!("#[path = {:?}]\npub mod {m};\n", file.display().to_string());
+    }
+    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("sites.rs"), out).unwrap();
+}
+
 fn main() {
     icons();
+    sites();
     let root = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let name = root.join("core/src/AppName.h");
     let text = fs::read_to_string(&name).expect("AppName.h");

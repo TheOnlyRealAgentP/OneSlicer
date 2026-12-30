@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland Nylon @System",
+	"inherits": "Inland Nylon @base",
+	"from": "system",
+	"setting_id": "sD4ikS7pp9nHeosf",
+	"instantiation": "true",
+	"compatible_printers": []
+}

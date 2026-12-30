@@ -33,9 +33,10 @@ pub fn head(s: &State) -> String {
         format!(r#"<button role="tab" id="tab-{id}" aria-controls="side" aria-selected="{}" data-do="tab:{id}"{}>{}<span>{name}</span></button>"#, on(s.tab == t), if off { " disabled" } else { "" }, icon(ic))
     };
     format!(
-        r#"<div class="brand">{}<b>{APP}</b></div><div class="seg modes" role="radiogroup" aria-label="How much is shown">{}</div><nav role="tablist" aria-label="Workspaces">{}{}</nav><span class="gap"></span>{}<button class="quiet square" id="about" data-do="about" aria-label="About this page">{}</button>{}"#,
+        r#"<div class="brand">{}<b>{APP}</b></div><div class="seg modes" role="radiogroup" aria-label="How much is shown">{}</div><nav role="tablist" aria-label="Workspaces">{}{}{}</nav><span class="gap"></span>{}<button class="quiet square" id="about" data-do="about" aria-label="About this page">{}</button>{}"#,
         mark(),
         MODES.map(|(id, name, m)| format!(r#"<label><input type="radio" name="mode" id="mode-{id}" data-do="mode:{id}"{}><span>{name}</span></label>"#, if s.mode() == m { " checked" } else { "" })).concat(),
+        tab(Tab::Models, "models", "Models", "globe", false),
         tab(Tab::Prepare, "prepare", "Prepare", "layers", false),
         tab(Tab::Preview, "preview", "Preview", "preview", !s.sliced() && s.old().is_none()),
         r#"<button class="quiet square" id="shade" data-do="shade" aria-label="Light or dark">"#.to_string() + &icon("look") + "</button>",
@@ -63,8 +64,9 @@ pub fn foot(s: &State) -> String {
     let t = |t: Tab, id: &str, name: &str, sub: String, off: bool| format!(r#"<button aria-pressed="{}" id="foot-{id}" data-do="tab:{id}"{}><b>{name}</b><small>{sub}</small></button>"#, on(s.tab == t), if off { " disabled" } else { "" });
     let n = s.parts().len();
     format!(
-        r#"{}<nav aria-label="Steps">{}{}</nav>"#,
+        r#"{}<nav aria-label="Steps">{}{}{}</nav>"#,
         main_action(s, "2"),
+        t(Tab::Models, "models", "Models", "Find one".into(), false),
         t(Tab::Prepare, "prepare", "Prepare", match n { 0 => "No model".into(), 1 => "1 part".into(), n => format!("{n} parts") }, false),
         t(Tab::Preview, "preview", "Preview", if s.sliced() { clock(s.result["time"].as_f64().unwrap_or(0.)) } else if s.old().is_some() { "Old".into() } else { "Not sliced".into() }, !s.sliced() && s.old().is_none())
     )
@@ -96,7 +98,7 @@ fn group(id: &str, title: &str, sub: &str, body: &str) -> String {
 pub fn models(s: &State) -> String {
     let slots = s.slots();
     let mut list = String::new();
-    for (i, p) in s.parts().iter().enumerate().filter(|(_, p)| s.here(p)) {
+    for (i, p) in s.parts().iter().enumerate().filter(|(_, p)| s.here(p) || s.nowhere(p)) {
         let size: Vec<String> = p["size"].as_array().map(|a| a.iter().map(|v| number(v.as_f64().unwrap_or(0.), 1)).collect()).unwrap_or_default();
         let e = p["extruder"].as_u64().unwrap_or(0).max(1);
         let slot = if slots.len() > 1 {
@@ -115,7 +117,7 @@ pub fn models(s: &State) -> String {
     let plates = if s.plates() < 2 { String::new() } else {
         format!(r#"<label class="plates">Plate shown<select id="plate" data-do="plate">{}</select></label>"#, (0..s.plates()).map(|i| format!(r#"<option value="{i}"{}>{} of {}</option>"#, if i == s.plate() { " selected" } else { "" }, i + 1, s.plates())).collect::<String>())
     };
-    format!(r#"{plates}{}{open}<p class="q">STL, 3MF or OBJ. It stays on this device, nothing is sent anywhere.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") })
+    format!(r#"{plates}{}{open}<p class="q">STL, 3MF, OBJ, AMF or ZIP. It stays on this device, nothing is sent anywhere.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") })
 }
 
 fn prepare(s: &State) -> String {
@@ -229,9 +231,11 @@ fn preview(s: &State) -> String {
 /// What lies over the 3D view: an invitation while it is empty, tools, warnings.
 pub fn over(s: &State) -> String {
     let mut o = String::new();
+    // the Models page has its own place for all of this
+    if s.tab == Tab::Models { return o }
     if s.phase == Phase::Ready && s.tab == Tab::Prepare {
         if s.parts().is_empty() && s.busy.is_none() {
-            o += &format!(r#"<button class="drop" id="drop" data-do="open">{}<b>Open a model or drop it here</b><small>STL, 3MF, OBJ. It stays on this device.</small></button>"#, icon("onplate"));
+            o += &format!(r#"<button class="drop" id="drop" data-do="open">{}<b>Open a model or drop it here</b><small>STL, 3MF, OBJ, AMF or ZIP. It stays on this device.</small></button>"#, icon("onplate"));
         } else if !s.parts().is_empty() && s.mode() != Mode::Easy {
             o += &crate::tools::bar(s);
             o += &crate::tools::plates(s, "plates", true);
@@ -253,7 +257,7 @@ pub fn over(s: &State) -> String {
     o
 }
 
-fn note(i: usize, n: &Notice, closes: bool) -> String {
+pub fn note(i: usize, n: &Notice, closes: bool) -> String {
     let (class, ic) = match n.tone { Tone::Bad => ("bad", "warn"), Tone::Warn => ("warn", "warn"), Tone::Info => ("info", "info") };
     let fixes: String = n.fixes.iter().enumerate().map(|(k, (does, says))| format!(r#"<button id="fix-{i}-{k}" data-do="{}">{}</button>"#, esc(does), esc(says))).collect();
     format!(
@@ -293,8 +297,9 @@ pub fn dialog(s: &State) -> String {
     let field = |what: &str| format!(r#"<label class="find">{}<input type="search" id="query" data-do="query" value="{}" placeholder="{what}" aria-label="{what}" autocomplete="off" spellcheck="false" aria-controls="hits"></label>"#, icon("search"), esc(&s.query));
     match &s.dialog {
         None => String::new(),
+        Some(Dialog::Arrived(_) | Dialog::Quick | Dialog::Zip(..)) => crate::models::dialog(s).map_or(String::new(), |(t, b)| frame(t, b)),
         Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &if s.phase == Phase::Ready { format!(r#"<p class="q">{} It makes the print file, and you put it on the card.</p>"#, panel::NO_SENDING) } else { String::new() } + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
-        Some(Dialog::Material(_)) => frame("Material", field("Name, kind or maker") + r#"<div id="hits">"# + &material_hits(s) + "</div>"),
+        Some(Dialog::Material(_)) => frame("Material", field("Name, kind or brand") + r#"<div id="hits">"# + &material_hits(s) + "</div>"),
         Some(Dialog::Size) => frame("Size", format!(r#"<label class="line">Percent of what it is now<input id="query" data-do="query" inputmode="decimal" value="{}" placeholder="100" autocomplete="off" aria-controls="hits"></label><div id="hits">{}</div>"#, esc(&s.query), size_hits(s))),
         Some(Dialog::Save(kind)) => frame("Save as a preset of your own", save_preset(s, kind)),
         Some(Dialog::Own) => frame("My presets", own_presets(s)),
@@ -401,23 +406,36 @@ pub fn material_hits(s: &State) -> String {
     let now = s.slots().get(slot).and_then(|f| f["name"].as_str().map(str::to_string)).unwrap_or_default();
     let hits = s.found_materials();
     if hits.is_empty() { return r#"<p class="q" role="status">Nothing with that name fits this printer.</p>"#.into(); }
-    // without a word they stand by maker: the person's own, the printer's maker, plain ones, then the others
-    let grouped = s.query.trim().is_empty();
+    let one = |i: usize| {
+        let m = &hits[i];
+        let name = m["name"].as_str().unwrap_or("");
+        format!(r#"<li><button id="hit-{i}" data-do="take-material" data-name="{}"{}><span>{}</span><small>{}</small></button></li>"#, esc(name), if name == now { r#" aria-current="true""# } else { "" }, esc(short_preset(m["label"].as_str().unwrap_or(name))), esc(m["filament_type"].as_str().unwrap_or("")))
+    };
+    if !s.query.trim().is_empty() { return format!("<ul>{}</ul>", (0..hits.len().min(80)).map(one).collect::<String>()) }
+    // Without a word they stand by maker: the person's own, the printer's maker, plain ones. All other brands are one line each, to be opened.
     let maker = s.presets["printer"]["vendor"].as_str().unwrap_or("").to_lowercase();
     let mut order: Vec<(usize, String, usize)> = hits.iter().enumerate().map(|(i, m)| {
-        let v = m["filament_vendor"].as_str().unwrap_or("");
+        let v = m["filament_vendor"].as_str().filter(|v| !v.is_empty()).unwrap_or("Others");
         let short = v.to_lowercase();
-        if !grouped { (0, String::new(), i) } else if m["user"] == true { (0, "My own".into(), i) } else if !short.is_empty() && (maker.starts_with(short.split(' ').next().unwrap_or("")) || short.starts_with(&maker) && !maker.is_empty()) { (1, v.into(), i) } else if short == "generic" { (2, v.into(), i) } else { (3, v.into(), i) }
+        if m["user"] == true { (0, "My own".into(), i) } else if maker.starts_with(short.split(' ').next().unwrap_or("-")) || short.starts_with(&maker) && !maker.is_empty() { (1, v.into(), i) } else if short == "generic" { (2, v.into(), i) } else { (3, v.into(), i) }
     }).collect();
-    if grouped { order.sort(); }
-    let mut last: Option<&str> = None;
-    format!("<ul>{}</ul>", order.iter().take(if grouped { 2000 } else { 80 }).map(|(_, v, i)| {
-        let m = &hits[*i];
-        let name = m["name"].as_str().unwrap_or("");
-        let head = if grouped && last != Some(v) { format!("</ul><h3>{}</h3><ul>", esc(if v.is_empty() { "Others" } else { v })) } else { String::new() };
-        last = Some(v);
-        head + &format!(r#"<li><button id="hit-{i}" data-do="take-material" data-name="{}"{}><span>{}</span><small>{}</small></button></li>"#, esc(name), if name == now { r#" aria-current="true""# } else { "" }, esc(short_preset(m["label"].as_str().unwrap_or(name))), esc(m["filament_type"].as_str().unwrap_or("")))
-    }).collect::<String>())
+    order.sort_by_key(|(k, v, i)| (*k, v.to_lowercase(), short_preset(hits[*i]["label"].as_str().unwrap_or("")).to_lowercase()));
+    let brand_now = order.iter().find(|x| hits[x.2]["name"] == now.as_str()).map_or("", |x| x.1.as_str());
+    let mut o = String::new();
+    let mut more = false;
+    for g in order.chunk_by(|a, b| (a.0, a.1.to_lowercase()) == (b.0, b.1.to_lowercase())) {
+        let (kind, brand) = (g[0].0, g[0].1.as_str());
+        if kind == 3 {
+            if !std::mem::replace(&mut more, true) { o += "<h3>More brands</h3>"; }
+            let open = s.brand_open == brand || s.brand_open.is_empty() && brand == brand_now;
+            o += &format!(r#"<ul><li><button class="brand-row" id="brand-{0}" data-do="brand:{1}" aria-expanded="{2}"><span>{1}</span><small>{3}</small>{4}</button></li></ul>"#, g[0].2, esc(brand), on(open), g.len(), icon(if open { "up" } else { "down" }));
+            if !open { continue }
+        } else {
+            o += &format!("<h3>{}</h3>", esc(brand));
+        }
+        o += &format!(r#"<ul{}>{}</ul>"#, if kind == 3 { r#" class="of""# } else { "" }, g.iter().map(|x| one(x.2)).collect::<String>());
+    }
+    o
 }
 
 fn about(s: &State) -> String {

@@ -1,6 +1,6 @@
 {
 	"name": "OrcaFilamentLibrary",
-	"version": "02.04.00.36",
+	"version": "02.04.00.37",
 	"force_update": "0",
 	"description": "Orca Filament Library",
 	"filament_list": [
@@ -157,6 +157,14 @@
 			"sub_path": "filament/Generic ABS @System.json"
 		},
 		{
+			"name": "Inland ABS @base",
+			"sub_path": "filament/Inland/Inland ABS @base.json"
+		},
+		{
+			"name": "Inland ABS High Speed @base",
+			"sub_path": "filament/Inland/Inland ABS High Speed @base.json"
+		},
+		{
 			"name": "NIT ABS @base",
 			"sub_path": "filament/NIT/NIT ABS @base.json"
 		},
@@ -231,6 +239,10 @@
 		{
 			"name": "Generic ASA @System",
 			"sub_path": "filament/Generic ASA @System.json"
+		},
+		{
+			"name": "Inland ASA @base",
+			"sub_path": "filament/Inland/Inland ASA @base.json"
 		},
 		{
 			"name": "NOVTAU ASA-CF @base",
@@ -381,6 +393,18 @@
 			"sub_path": "filament/INSLOGIC/INSLOGIC PA6-CF @base.json"
 		},
 		{
+			"name": "Inland Nylon @base",
+			"sub_path": "filament/Inland/Inland Nylon @base.json"
+		},
+		{
+			"name": "Inland Nylon Natural @base",
+			"sub_path": "filament/Inland/Inland Nylon Natural @base.json"
+		},
+		{
+			"name": "Inland Nylon-CF @base",
+			"sub_path": "filament/Inland/Inland Nylon-CF @base.json"
+		},
+		{
 			"name": "Bambu PC @base",
 			"sub_path": "filament/Bambu/Bambu PC @base.json"
 		},
@@ -399,6 +423,10 @@
 		{
 			"name": "Generic PC @System",
 			"sub_path": "filament/Generic PC @System.json"
+		},
+		{
+			"name": "Inland PC @base",
+			"sub_path": "filament/Inland/Inland PC @base.json"
 		},
 		{
 			"name": "3D-Fuel Pro PCTG @base",
@@ -631,6 +659,22 @@
 		{
 			"name": "INSLOGIC PETG Pro @base",
 			"sub_path": "filament/INSLOGIC/INSLOGIC PETG Pro @base.json"
+		},
+		{
+			"name": "Inland PETG @base",
+			"sub_path": "filament/Inland/Inland PETG @base.json"
+		},
+		{
+			"name": "Inland PETG+ @base",
+			"sub_path": "filament/Inland/Inland PETG+ @base.json"
+		},
+		{
+			"name": "Inland PETG+ High Speed @base",
+			"sub_path": "filament/Inland/Inland PETG+ High Speed @base.json"
+		},
+		{
+			"name": "Inland PETG-CF @base",
+			"sub_path": "filament/Inland/Inland PETG-CF @base.json"
 		},
 		{
 			"name": "JAYO PETG @base",
@@ -1027,6 +1071,46 @@
 		{
 			"name": "INSLOGIC PLA Pro @base",
 			"sub_path": "filament/INSLOGIC/INSLOGIC PLA Pro @base.json"
+		},
+		{
+			"name": "Inland PLA @base",
+			"sub_path": "filament/Inland/Inland PLA @base.json"
+		},
+		{
+			"name": "Inland PLA Basic @base",
+			"sub_path": "filament/Inland/Inland PLA Basic @base.json"
+		},
+		{
+			"name": "Inland PLA Glow @base",
+			"sub_path": "filament/Inland/Inland PLA Glow @base.json"
+		},
+		{
+			"name": "Inland PLA High Speed @base",
+			"sub_path": "filament/Inland/Inland PLA High Speed @base.json"
+		},
+		{
+			"name": "Inland PLA Matte @base",
+			"sub_path": "filament/Inland/Inland PLA Matte @base.json"
+		},
+		{
+			"name": "Inland PLA Wood @base",
+			"sub_path": "filament/Inland/Inland PLA Wood @base.json"
+		},
+		{
+			"name": "Inland PLA+ @base",
+			"sub_path": "filament/Inland/Inland PLA+ @base.json"
+		},
+		{
+			"name": "Inland PLA+ High Speed @base",
+			"sub_path": "filament/Inland/Inland PLA+ High Speed @base.json"
+		},
+		{
+			"name": "Inland PLA-CF @base",
+			"sub_path": "filament/Inland/Inland PLA-CF @base.json"
+		},
+		{
+			"name": "Inland Tough PLA @base",
+			"sub_path": "filament/Inland/Inland Tough PLA @base.json"
 		},
 		{
 			"name": "JAYO PLA @base",
@@ -1497,6 +1581,14 @@
 			"sub_path": "filament/Generic TPU @System.json"
 		},
 		{
+			"name": "Inland TPU 95A @base",
+			"sub_path": "filament/Inland/Inland TPU 95A @base.json"
+		},
+		{
+			"name": "Inland TPU for MFS @base",
+			"sub_path": "filament/Inland/Inland TPU for MFS @base.json"
+		},
+		{
 			"name": "Overture TPU @base",
 			"sub_path": "filament/Overture/Overture TPU @base.json"
 		},
@@ -1621,6 +1713,14 @@
 			"sub_path": "filament/Goofoo/Goofoo ABS @base.json"
 		},
 		{
+			"name": "Inland ABS @System",
+			"sub_path": "filament/Inland/Inland ABS @System.json"
+		},
+		{
+			"name": "Inland ABS High Speed @System",
+			"sub_path": "filament/Inland/Inland ABS High Speed @System.json"
+		},
+		{
 			"name": "NIT ABS @System",
 			"sub_path": "filament/NIT/NIT ABS @System.json"
 		},
@@ -1719,6 +1819,10 @@
 		{
 			"name": "Goofoo ASA @base",
 			"sub_path": "filament/Goofoo/Goofoo ASA @base.json"
+		},
+		{
+			"name": "Inland ASA @System",
+			"sub_path": "filament/Inland/Inland ASA @System.json"
 		},
 		{
 			"name": "NOVTAU ASA-CF @System",
@@ -1921,6 +2025,18 @@
 			"sub_path": "filament/INSLOGIC/Prusa/INSLOGIC PA6-CF @Prusa CORE One.json"
 		},
 		{
+			"name": "Inland Nylon @System",
+			"sub_path": "filament/Inland/Inland Nylon @System.json"
+		},
+		{
+			"name": "Inland Nylon Natural @System",
+			"sub_path": "filament/Inland/Inland Nylon Natural @System.json"
+		},
+		{
+			"name": "Inland Nylon-CF @System",
+			"sub_path": "filament/Inland/Inland Nylon-CF @System.json"
+		},
+		{
 			"name": "Bambu PC @System",
 			"sub_path": "filament/Bambu/Bambu PC @System.json"
 		},
@@ -1939,6 +2055,10 @@
 		{
 			"name": "addnorth PC BLend HT LCF",
 			"sub_path": "filament/addnorth/BBL/addnorth PC BLend HT LCF.json"
+		},
+		{
+			"name": "Inland PC @System",
+			"sub_path": "filament/Inland/Inland PC @System.json"
 		},
 		{
 			"name": "3D-Fuel Pro PCTG @System",
@@ -2507,6 +2627,22 @@
 		{
 			"name": "INSLOGIC PETG Pro @Prusa CORE One",
 			"sub_path": "filament/INSLOGIC/Prusa/INSLOGIC PETG Pro @Prusa CORE One.json"
+		},
+		{
+			"name": "Inland PETG @System",
+			"sub_path": "filament/Inland/Inland PETG @System.json"
+		},
+		{
+			"name": "Inland PETG+ @System",
+			"sub_path": "filament/Inland/Inland PETG+ @System.json"
+		},
+		{
+			"name": "Inland PETG+ High Speed @System",
+			"sub_path": "filament/Inland/Inland PETG+ High Speed @System.json"
+		},
+		{
+			"name": "Inland PETG-CF @System",
+			"sub_path": "filament/Inland/Inland PETG-CF @System.json"
 		},
 		{
 			"name": "JAYO PETG @BBL A1 0.4 nozzle",
@@ -3685,6 +3821,46 @@
 			"sub_path": "filament/INSLOGIC/Prusa/INSLOGIC PLA Pro @Prusa CORE One.json"
 		},
 		{
+			"name": "Inland PLA @System",
+			"sub_path": "filament/Inland/Inland PLA @System.json"
+		},
+		{
+			"name": "Inland PLA Basic @System",
+			"sub_path": "filament/Inland/Inland PLA Basic @System.json"
+		},
+		{
+			"name": "Inland PLA Glow @System",
+			"sub_path": "filament/Inland/Inland PLA Glow @System.json"
+		},
+		{
+			"name": "Inland PLA High Speed @System",
+			"sub_path": "filament/Inland/Inland PLA High Speed @System.json"
+		},
+		{
+			"name": "Inland PLA Matte @System",
+			"sub_path": "filament/Inland/Inland PLA Matte @System.json"
+		},
+		{
+			"name": "Inland PLA Wood @System",
+			"sub_path": "filament/Inland/Inland PLA Wood @System.json"
+		},
+		{
+			"name": "Inland PLA+ @System",
+			"sub_path": "filament/Inland/Inland PLA+ @System.json"
+		},
+		{
+			"name": "Inland PLA+ High Speed @System",
+			"sub_path": "filament/Inland/Inland PLA+ High Speed @System.json"
+		},
+		{
+			"name": "Inland PLA-CF @System",
+			"sub_path": "filament/Inland/Inland PLA-CF @System.json"
+		},
+		{
+			"name": "Inland Tough PLA @System",
+			"sub_path": "filament/Inland/Inland Tough PLA @System.json"
+		},
+		{
 			"name": "JAYO PLA @BBL A1 0.4 nozzle",
 			"sub_path": "filament/JAYO/BBL/JAYO PLA @BBL A1 0.4 nozzle.json"
 		},
@@ -4601,6 +4777,14 @@
 			"sub_path": "filament/Generic PLA Silk @System.json"
 		},
 		{
+			"name": "Inland PLA High Speed Silk @base",
+			"sub_path": "filament/Inland/Inland PLA High Speed Silk @base.json"
+		},
+		{
+			"name": "Inland PLA Silk @base",
+			"sub_path": "filament/Inland/Inland PLA Silk @base.json"
+		},
+		{
 			"name": "FILL3D PP @System",
 			"sub_path": "filament/FILL3D/FILL3D PP @System.json"
 		},
@@ -4959,6 +5143,14 @@
 		{
 			"name": "Goofoo 95A TPU @base",
 			"sub_path": "filament/Goofoo/Goofoo 95A TPU @base.json"
+		},
+		{
+			"name": "Inland TPU 95A @System",
+			"sub_path": "filament/Inland/Inland TPU 95A @System.json"
+		},
+		{
+			"name": "Inland TPU for MFS @System",
+			"sub_path": "filament/Inland/Inland TPU for MFS @System.json"
 		},
 		{
 			"name": "Overture TPU @BBL A1",
@@ -6111,6 +6303,14 @@
 		{
 			"name": "Goofoo PLA Silk @base",
 			"sub_path": "filament/Goofoo/Goofoo PLA Silk @base.json"
+		},
+		{
+			"name": "Inland PLA High Speed Silk @System",
+			"sub_path": "filament/Inland/Inland PLA High Speed Silk @System.json"
+		},
+		{
+			"name": "Inland PLA Silk @System",
+			"sub_path": "filament/Inland/Inland PLA Silk @System.json"
 		},
 		{
 			"name": "Goofoo PP @System",

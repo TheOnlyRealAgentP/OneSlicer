@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PETG+ @System",
+	"inherits": "Inland PETG+ @base",
+	"from": "system",
+	"setting_id": "I4g1riLmir3i2122",
+	"instantiation": "true",
+	"compatible_printers": []
+}

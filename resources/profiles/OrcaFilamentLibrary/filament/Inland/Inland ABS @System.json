@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland ABS @System",
+	"inherits": "Inland ABS @base",
+	"from": "system",
+	"setting_id": "B90yyZR7i75lwfGb",
+	"instantiation": "true",
+	"compatible_printers": []
+}

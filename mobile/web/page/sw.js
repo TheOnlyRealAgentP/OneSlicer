@@ -25,7 +25,9 @@ async function answer(req) {
   if (!k) return now;
   return Promise.race([now.then(r => r.ok ? r : k, () => k), new Promise(r => setTimeout(r, 3000, k))]);
 }
+// 3. Nothing is sent: whatever is not a request for a file of this page is refused.
 self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' && e.request.url.startsWith(self.registration.scope)) return e.respondWith(Response.error());
   if (e.request.method === 'GET' && e.request.url.startsWith(self.registration.scope)) e.respondWith(answer(e.request).then(isolated));
 });
 // The page says what it needs once it runs; older versions go when this one is complete.

@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PLA Matte @System",
+	"inherits": "Inland PLA Matte @base",
+	"from": "system",
+	"setting_id": "EeF7utmvMI6ZawZ8",
+	"instantiation": "true",
+	"compatible_printers": []
+}

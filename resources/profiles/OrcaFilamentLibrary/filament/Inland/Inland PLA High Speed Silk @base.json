@@ -1,0 +1,38 @@
+{
+	"type": "filament",
+	"name": "Inland PLA High Speed Silk @base",
+	"inherits": "fdm_filament_pla_silk",
+	"from": "system",
+	"filament_id": "OFsnksU2",
+	"instantiation": "false",
+	"filament_vendor": [
+		"Inland"
+	],
+	"nozzle_temperature": [
+		"220"
+	],
+	"nozzle_temperature_initial_layer": [
+		"220"
+	],
+	"nozzle_temperature_range_low": [
+		"210"
+	],
+	"nozzle_temperature_range_high": [
+		"230"
+	],
+	"hot_plate_temp": [
+		"60"
+	],
+	"hot_plate_temp_initial_layer": [
+		"60"
+	],
+	"textured_plate_temp": [
+		"60"
+	],
+	"textured_plate_temp_initial_layer": [
+		"60"
+	],
+	"filament_notes": [
+		"Temperatures from the product pages of Micro Center, December 2026: nozzle 210 to 230 C, bed 25 to 60 C. Flow and cooling are general values for this material; calibrate them for the best result."
+	]
+}

@@ -8,18 +8,38 @@ pub struct Site {
     pub home: &'static str,
     /// the site itself and its own file servers (the later ones are named in Bambu Studio's and Creality Print's source)
     pub domains: &'static [&'static str],
+    /// the site's own public search page, `{}` stands for the words. Only where somebody has seen that it works.
+    pub search: Option<&'static str>,
+}
+
+impl Site {
+    /// Where to go to look for `words`: the search page of the site, or its start page when there are no words or no address of its search is known.
+    pub fn find(&self, words: &str) -> String {
+        let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+        match self.search {
+            Some(address) if !words.is_empty() => address.replace("{}", &encode(&words)),
+            _ => self.home.into(),
+        }
+    }
+}
+
+/// Everything but letters, digits and a few harmless signs as %XX.
+fn encode(text: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.~".contains(&b);
+    text.bytes().map(|b| if plain(b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 pub const SITES: [Site; 5] = [
-    Site { name: "Printables", home: "https://www.printables.com/model", domains: &["printables.com"] },
+    Site { name: "Printables", home: "https://www.printables.com/model", domains: &["printables.com"], search: Some("https://www.printables.com/search/models?q={}") },
     Site {
         name: "MakerWorld",
         home: "https://makerworld.com/",
         domains: &["makerworld.com", "makerworld.bblmw.com", "public-cdn.bblmw.com"],
+        search: Some("https://makerworld.com/en/search/models?keyword={}"),
     },
-    Site { name: "Thingiverse", home: "https://www.thingiverse.com/", domains: &["thingiverse.com"] },
-    Site { name: "Thangs", home: "https://thangs.com/", domains: &["thangs.com"] },
-    Site { name: "Creality Cloud", home: "https://www.crealitycloud.com/", domains: &["crealitycloud.com", "file-cdn.creality.com"] },
+    Site { name: "Thingiverse", home: "https://www.thingiverse.com/", domains: &["thingiverse.com"], search: None },
+    Site { name: "Thangs", home: "https://thangs.com/", domains: &["thangs.com"], search: Some("https://thangs.com/search/{}?scope=all") },
+    Site { name: "Creality Cloud", home: "https://www.crealitycloud.com/", domains: &["crealitycloud.com", "file-cdn.creality.com"], search: Some("https://www.crealitycloud.com/search/models?q={}") },
 ];
 
 /// The "open in slicer" schemes of the sites.
@@ -155,4 +175,19 @@ pub fn safe_name(name: &str) -> Option<String> {
 /// Marks that turn text around or cannot be seen: they can make "x.gcode" look like another kind of file.
 fn hidden(c: char) -> bool {
     matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn where_to_look() {
+        let at = |name: &str, words: &str| SITES.iter().find(|s| s.name == name).unwrap().find(words);
+        assert_eq!(at("Thangs", " cable   clip "), "https://thangs.com/search/cable%20clip?scope=all");
+        assert_eq!(at("Creality Cloud", "a&b=c#d/\u{fc}"), "https://www.crealitycloud.com/search/models?q=a%26b%3Dc%23d%2F%C3%BC");
+        assert_eq!(at("MakerWorld", "cable clip"), "https://makerworld.com/en/search/models?keyword=cable%20clip");
+        assert_eq!((at("Thangs", " "), at("Thingiverse", "clip")), ("https://thangs.com/".into(), "https://www.thingiverse.com/".into()));
+        for s in SITES { assert!(trusted(&Address::read(&s.find("x y")).unwrap()), "{}", s.name); }
+    }
 }

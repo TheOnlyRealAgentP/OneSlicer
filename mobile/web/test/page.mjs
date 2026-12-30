@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import settings from './settings.mjs';
 import tools from './tools.mjs';
+import models from './models.mjs';
 const model = n => path.join(path.resolve(o.models), n), wait = ms => new Promise(r => setTimeout(r, ms));
 const unzip = (f, n) => execFileSync('unzip', ['-p', f, n], { maxBuffer: 1e9 }).toString();
 const names = f => execFileSync('unzip', ['-Z1', f]).toString().trim().split('\n');
@@ -259,7 +260,7 @@ const T = {
     assert.ok(all.length > 5); for (const [m, u, d] of all) assert.ok(m === 'GET' && !d && (u.startsWith(s.url) || u.startsWith('blob:') || u.startsWith('data:')), `${m} ${u}`); assert.ok(s.asked.every(u => !/testpart/.test(u))); return p;
   },
 };
-const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit));
+const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), models(kit));
 // where every thread of the engine stands (names need a link with --profiling-funcs), and what the page shows
 async function stacks(p) {
   console.log('  page: ' + await Promise.race([wait(3000).then(() => 'does not answer'), p.evaluate(() => JSON.stringify([{ ...document.body.dataset }, document.querySelector('#go').innerText, document.querySelector('dialog').innerText, document.querySelector('.busy')?.innerText, document.querySelector('.notes')?.innerText]))]).catch(e => e.message));
@@ -269,7 +270,7 @@ async function stacks(p) {
 }
 const only = o.only ? o.only.split(',') : Object.keys(T); let failed = 0;
 for (const n of only) {
-  const s = await serve(o.page), b = await browser({ prefs: n.startsWith('blocked') ? { profile: { default_content_setting_values: { cookies: 2 } } } : null }), t = Date.now(); let p;
+  const s = await serve(o.page), b = await browser({ ...(T[n].browser ?? {}), prefs: n.startsWith('blocked') ? { profile: { default_content_setting_values: { cookies: 2 } } } : null }), t = Date.now(); let p;
   const late = o.dump ? setTimeout(async () => { console.log(`after ${o.dump} s:`); const q = (await b.pages())[0]; await stacks(q); await q.screenshot({ path: `${o.shots}/late-${n}-${process.pid}.png` }).catch(() => {}); console.log('  log: ' + (q.log ?? []).slice(-6).join(' | ').slice(0, 800)); }, Number(o.dump) * 1000) : null;
   try { p = await T[n](b, s); const err = p.log.filter(l => /page error|panicked|Uncaught/i.test(l)); assert.deepEqual(err, []); assert.deepEqual(await p.evaluate(() => [scrollY, document.body.scrollTop, document.documentElement.scrollTop, document.querySelector('#head')?.getBoundingClientRect().top]), [0, 0, 0, 0], 'the page as a whole never scrolls'); console.log(`ok   ${n} (${((Date.now() - t) / 1000).toFixed(1)} s, ${(s.sent / 1e6).toFixed(1)} MB sent)`); }
   catch (e) { failed++; p = (await b.pages())[0]; console.log(`FAIL ${n}: ${String(e.message).replace(/\\n' \+\n\s*'/g, ' | ').slice(0, 700)}`); console.log((p?.log ?? []).slice(-4).join('\n').slice(0, 600)); await p?.screenshot({ path: `${o.shots}/fail-${n}.png` }).catch(() => {});

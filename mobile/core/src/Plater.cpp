@@ -16,6 +16,7 @@
 #include "libslic3r/BeltTransform.hpp"
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/Format/bbs_3mf.hpp"
 
 using namespace Slic3r;
 
@@ -220,6 +221,8 @@ void Plater::reset_project()
     pending_published() = {};
     changed();
     dirty = false;   // a new project has nothing to save (up_to_date)
+    // what was closed without saving is not offered again at the next start. The desktop drops it when it ends, but Android ends a program without asking
+    Slic3r::remove_backup(model(), false);
     Host::event("project", state());
 }
 

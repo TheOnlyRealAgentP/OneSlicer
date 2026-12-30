@@ -17,6 +17,7 @@ pub mod middle;
 pub mod order;
 #[cfg(target_arch = "wasm32")]
 mod page;
+pub mod models;
 pub mod panel;
 #[path = "../../../lookkit/src/purge.rs"]
 pub mod purge;
@@ -30,3 +31,5 @@ pub mod view;
 pub mod words;
 
 pub const APP: &str = env!("APP_NAME");
+
+include!(concat!(env!("OUT_DIR"), "/sites.rs"));

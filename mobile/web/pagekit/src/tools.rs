@@ -192,7 +192,7 @@ fn paint(s: &State, tool: &str) -> String {
 /// The parts, plate by plate; each can have settings, a material and a name of its own.
 pub fn list(s: &State) -> String {
     let parts = s.parts();
-    if parts.is_empty() { return format!(r#"<p class="q">Nothing on the plate yet.</p>{}<p class="q">STL, 3MF or OBJ. It stays on this device, nothing is sent anywhere.</p>"#, wide("open", "open", "folder", "Open a model")) }
+    if parts.is_empty() { return format!(r#"<p class="q">Nothing on the plate yet.</p>{}<p class="q">STL, 3MF, OBJ, AMF or ZIP. It stays on this device, nothing is sent anywhere.</p>"#, wide("open", "open", "folder", "Open a model")) }
     let slots = s.slots();
     let slot = |i: usize, v: i64, e: u64, name: &str| -> String {
         if slots.len() < 2 { return String::new() }

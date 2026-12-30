@@ -55,9 +55,15 @@ pub fn short_preset(name: &str) -> &str {
     name.trim_start().trim_start_matches("(modified)").split('@').next().unwrap_or(name).trim()
 }
 
+/// How long ago something was, from two times in milliseconds.
+pub fn ago(now: f64, then: f64) -> String {
+    let m = ((now - then) / 60_000.).max(0.) as u64;
+    match m { 0 => "just now".into(), 1..60 => format!("{m} min ago"), 60..1440 => format!("{} h ago", m / 60), 1440..2880 => "yesterday".into(), _ => format!("{} days ago", m / 1440) }
+}
+
 pub fn file_kind(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
-    ["stl", "3mf", "obj"].into_iter().find(|e| n.ends_with(&format!(".{e}")))
+    ["stl", "3mf", "obj", "amf", "zip"].into_iter().find(|e| n.ends_with(&format!(".{e}")))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,8 +95,8 @@ pub fn before_opening(name: &str, bytes: f64, limit: f64) -> Result<Option<Notic
         let ending = name.rsplit_once('.').map_or("", |x| x.1).to_lowercase();
         return Err(match ending.as_str() {
             "step" | "stp" => Notice::new(Tone::Bad, "STEP files cannot be opened here", "Save the part as STL or 3MF in the program it was drawn with, then open that.", &[]),
-            "gcode" => Notice::new(Tone::Bad, "This is a finished print file", "The page opens models: STL, 3MF and OBJ.", &[]),
-            _ => Notice::new(Tone::Bad, "This kind of file cannot be opened", "The page opens models: STL, 3MF and OBJ.", &[]),
+            "gcode" => Notice::new(Tone::Bad, "This is a finished print file", "The page opens models: STL, 3MF, OBJ, AMF, and ZIP files with such models.", &[]),
+            _ => Notice::new(Tone::Bad, "This kind of file cannot be opened", "The page opens models: STL, 3MF, OBJ, AMF, and ZIP files with such models.", &[]),
         });
     };
     if bytes < 1. {
@@ -98,7 +104,7 @@ pub fn before_opening(name: &str, bytes: f64, limit: f64) -> Result<Option<Notic
     }
     // measured: an open model takes about 8 times the size of its binary STL, slicing it 20 to 40 times, on top of 230 MB for the engine;
     // a 3MF is packed about 5 times, an OBJ is text
-    let mb = bytes / 1e6 * if kind == "3mf" { 5. } else if kind == "obj" { 0.7 } else { 1. };
+    let mb = bytes / 1e6 * if kind == "3mf" { 5. } else if kind == "obj" { 0.7 } else if kind == "amf" { 0.3 } else if kind == "zip" { 0.05 } else { 1. };
     if 230. + mb * 8. > limit {
         return Err(Notice::new(Tone::Bad, "This file is too large here", format!("{} needs more memory than a page gets on this device. Make the model coarser, or use the program on a computer or tablet.", megabytes(bytes)), &[]));
     }
@@ -209,6 +215,12 @@ mod tests {
     fn no_way_to_a_place_that_is_not_here() {
         assert_eq!(for_here("Too hot. Otherwise it may clog. If you still want to print, you can enable the option in Preferences / Control / Slicing."), "Too hot. Otherwise it may clog.");
         assert_eq!(for_here("No layers were detected."), "No layers were detected.");
+    }
+
+    #[test]
+    fn how_long_ago() {
+        let at = |min: f64| ago(1e12, 1e12 - min * 60_000.);
+        assert_eq!([0.5, 5., 125., 1500., 9000., -5.].map(at), ["just now", "5 min ago", "2 h ago", "yesterday", "6 days ago", "just now"].map(String::from));
     }
 
     #[test]

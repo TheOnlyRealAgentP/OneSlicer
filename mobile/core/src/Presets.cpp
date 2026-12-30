@@ -74,12 +74,13 @@ static json list_presets(const json &a)
 {
     PresetCollection &presets = collection(preset_type(str_arg(a, "type")));
     const bool        all     = a.value("all", false);   // incompatible ones too ("Show incompatible presets")
+    const bool        hidden  = a.value("hidden", false);   // instead: what fits the printer but isn't switched on
     json              out     = json::array();
     const size_t sel = presets.get_selected_idx();
     for (size_t i = 0; i < presets.get_presets().size(); ++i) {
         const Preset &p = presets.get_presets()[i];
         const bool selected = i == sel;
-        if (!p.is_visible || (!all && !p.is_compatible && !selected)) continue;
+        if (hidden ? p.is_visible || !p.is_compatible || !p.is_system || p.is_default : !p.is_visible || (!all && !p.is_compatible && !selected)) continue;
         if (p.is_default && presets.size() > presets.num_default_presets() && !selected) continue;
         json j = preset_json(presets, p);
         j["selected"] = selected;
@@ -339,6 +340,16 @@ static void apply_config_from_cache(PresetCollection &presets)
 }
 
 // Tab::select_preset (without the SLA paths and the cloud sync)
+// a filament that fits but isn't switched on: whoever chooses it switches it on, as "Set filaments to use" does
+static void switch_on_filament(const std::string &name)
+{
+    Core   &core = Core::get();
+    Preset *p    = core.preset_bundle->filaments.find_preset(name, false, true);
+    if (!p || p->is_visible || !p->is_system) return;
+    core.app_config->set(AppConfig::SECTION_FILAMENTS, name, "true");
+    p->set_visible_from_appconfig(*core.app_config);
+}
+
 static json select_preset(const json &a)
 {
     Core             &core   = Core::get();
@@ -348,6 +359,7 @@ static json select_preset(const json &a)
     std::string       preset_name = str_arg(a, "name");
     const bool        delete_current = a.value("delete_current", false);
     const bool        force_select   = a.value("force", false);
+    if (type == Preset::TYPE_FILAMENT) switch_on_filament(preset_name);
 
     // the plater's filament combo of slot N (PlaterPresetComboBox::on_select): only that slot changes
     if (type == Preset::TYPE_FILAMENT && a.contains("slot")) {

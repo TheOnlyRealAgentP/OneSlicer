@@ -46,6 +46,10 @@ pub struct Choice {
     pub own_printer: String,
     /// the slot whose material the settings are shown of
     pub edit: usize,
+    /// what a model that comes in is for: "print", "plate", or empty to ask; the site that was last looked at; "no" when the offer to install the page was declined
+    pub arrive: String,
+    pub site: String,
+    pub install: String,
     /// What differs from the presets, for each kind of preset: the engine forgets it when the page is closed.
     pub changed: BTreeMap<String, BTreeMap<String, Value>>,
 }
@@ -62,6 +66,7 @@ pub enum Tab {
     #[default]
     Prepare,
     Preview,
+    Models,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,6 +89,12 @@ pub enum Dialog {
     Code(String, usize),
     /// another name for a part
     Name(usize),
+    /// a model came in: what is it for?
+    Arrived(crate::models::Arrival),
+    /// "Get ready to print": how far it is (`State::quick`)
+    Quick,
+    /// the models in a ZIP file, by their place in it, and whether they are wanted; how many there are that cannot be opened here
+    Zip(String, Vec<(String, bool)>, usize),
     /// a question of the engine: title, text and (id, label) of its buttons
     Ask(String, String, Vec<(i64, String)>),
 }
@@ -149,6 +160,18 @@ pub struct State {
     pub parts_shown: bool,
     /// the name typed for a preset, and what the engine says about it: level and text
     pub name: (String, String, String),
+    /// the Models page: what is looked for, the link that was typed, the browser and what it can do
+    pub words: String,
+    pub link: String,
+    pub browser: crate::models::Browser,
+    pub can_install: bool,
+    pub quick: Option<crate::models::Quick>,
+    /// models that were opened before, and the time of now
+    pub recent: Vec<crate::models::Recent>,
+    pub now: f64,
+    /// what fits the printer but is not switched on, and the brand of it that is open in the list
+    pub more: Value,
+    pub brand_open: String,
     /// the tool that is open (the engine's name of it), and what the engine says about it: "world", "own" (numbers of the part), "cut", "paint"
     pub tool: String,
     pub info: Value,
@@ -306,6 +329,10 @@ impl State {
     pub fn here(&self, part: &Value) -> bool {
         self.plates() < 2 || part["instances"].as_array().is_none_or(|l| l.iter().any(|i| i["plate"].as_i64().is_none_or(|p| p == self.plate() as i64)))
     }
+    /// lies beside all plates: it is too large for one, or was moved off
+    pub fn nowhere(&self, part: &Value) -> bool {
+        part["instances"].as_array().is_some_and(|l| l.iter().all(|i| i["plate"].as_i64() == Some(-1)))
+    }
     pub fn slots(&self) -> Vec<Value> {
         self.presets["filaments"].as_array().cloned().unwrap_or_default()
     }
@@ -372,14 +399,18 @@ impl State {
         find::find(&self.query, &list).into_iter().map(|i| all[i]).collect()
     }
     pub fn found_materials(&self) -> Vec<Value> {
-        let all = self.materials.as_array().cloned().unwrap_or_default();
+        let all: Vec<Value> = [&self.materials, &self.more].iter().flat_map(|l| l.as_array().cloned().unwrap_or_default()).collect();
         if self.query.trim().is_empty() {
             return all;
         }
         let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
         let rows: Vec<[String; 3]> = all.iter().map(|m| [text(m, "label"), text(m, "filament_type"), text(m, "filament_vendor")]).collect();
         let list: Vec<find::Entry> = rows.iter().map(|r| find::Entry { name: &r[0], key: &r[1], place: &r[2], help: "" }).collect();
-        find::find(&self.query, &list).into_iter().map(|i| all[i].clone()).collect()
+        let mut hits = find::find(&self.query, &list);
+        // the search does not mind signs, but "PLA+" is another material than "PLA": the very name comes first, then what has it in its name
+        let q = self.query.trim().to_lowercase();
+        hits.sort_by_key(|&i| { let n = words::short_preset(&rows[i][0]).to_lowercase(); if n == q || n.ends_with(&format!(" {q}")) { 0 } else if n.contains(&q) { 1 } else { 2 } });
+        hits.into_iter().map(|i| all[i].clone()).collect()
     }
     /// what the engine needs to know the colors of the look
     pub fn scene(&self, dark: bool) -> Value {

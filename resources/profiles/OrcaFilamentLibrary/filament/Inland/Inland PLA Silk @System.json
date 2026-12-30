@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PLA Silk @System",
+	"inherits": "Inland PLA Silk @base",
+	"from": "system",
+	"setting_id": "0hYpQ6AYzLp5GT3O",
+	"instantiation": "true",
+	"compatible_printers": []
+}

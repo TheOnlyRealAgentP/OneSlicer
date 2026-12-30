@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland TPU for MFS @System",
+	"inherits": "Inland TPU for MFS @base",
+	"from": "system",
+	"setting_id": "FVa56DjmJSEzFOuq",
+	"instantiation": "true",
+	"compatible_printers": []
+}

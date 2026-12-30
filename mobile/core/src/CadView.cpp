@@ -559,9 +559,12 @@ json open_file(const json &a)
 {
     start();
     const std::string path = str_arg(a, "path");
+    // a flat drawing goes to the design tool as it is
+    if (boost::iends_with(path, ".dxf") || boost::iends_with(path, ".svg"))
+        return say({{"do", "open_drawing"}, {"path", path}, {"name", a.value("name", std::string())}, {"sheet", a.value("sheet", uint64_t(0))}, {"stage", a.value("stage", uint64_t(0))}});
     static const char *const KINDS[] = {".stl", ".obj", ".3mf", ".amf", ".step", ".stp"};
     if (std::none_of(std::begin(KINDS), std::end(KINDS), [&](const char *k) { return boost::iends_with(path, k); }))
-        throw CommandError("This is not a file with a model. It can be an STL, 3MF, OBJ, AMF or STEP file.");
+        throw CommandError("This is not a file one can work on here. It can be a model (STL, 3MF, OBJ, AMF, STEP) or a drawing (DXF, SVG).");
     Model model = read_model(path);
     TriangleMesh mesh = model.mesh();
     if (mesh.empty()) throw CommandError("This file has no surface to work on.");
@@ -631,7 +634,7 @@ bool touch(const Camera &cam, int phase, double px, double py)
 bool box(double low[3], double high[3])
 {
     json s = say({{"do", "show"}});
-    if (s["size"].is_null()) return false;
+    if (s["low"] == s["high"]) return false;   // nothing is there, not even a drawing
     for (int i = 0; i < 3; ++i) { low[i] = s["low"][i]; high[i] = s["high"][i]; }
     return true;
 }

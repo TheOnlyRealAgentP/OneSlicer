@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PC @System",
+	"inherits": "Inland PC @base",
+	"from": "system",
+	"setting_id": "mWXOIkUmcbJbCrmE",
+	"instantiation": "true",
+	"compatible_printers": []
+}
