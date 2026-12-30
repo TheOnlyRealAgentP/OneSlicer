@@ -56,6 +56,9 @@ struct App {
     /// what was asked for while something else was being done: it follows, nothing is dropped
     later: VecDeque<(String, Job)>,
     slice_after: bool,
+    /// the slice is of all plates, and the plates it is done with
+    all: bool,
+    fresh: Vec<usize>,
     /// settings are being put on again: questions about them were answered when they were set
     quiet: bool,
     /// a slider of the settings is held: its area is not drawn anew meanwhile
@@ -221,9 +224,14 @@ fn on_event(event: &str, v: Value) {
         "not_asked" => if v["kind"] == "message" { message(&v) },
         "toast" => with(|a| a.s.notices.push(Notice::new(Tone::Info, v["text"].as_str().unwrap_or(""), "", &[]))),
         "slice" => with(|a| match v["state"].as_str() {
-            Some("progress") => a.s.slicing = Some(v["percent"].as_f64().unwrap_or(0.)),
+            Some("progress") => a.s.slicing = Some(State::progress(&v)),
             Some("warning") | None => {}
-            _ => a.s.result = v.clone(),
+            _ => {
+                let n = v["plate"].as_u64().unwrap_or(0) as usize;
+                a.fresh.push(n);
+                a.s.results.insert(n, v.clone());
+                if !a.all || n == a.s.plate() { a.s.result = v.clone(); }
+            }
         }),
         "slice_finished" => { spawn_local(after_slice()); return }
         _ => return,
@@ -243,6 +251,7 @@ fn died(why: &str) {
         a.s.notices.push(n);
         a.s.project = Value::Null;
         a.s.result = Value::Null;
+        a.s.results.clear();
         a.s.check = Value::Null;
         a.s.tool.clear();
         a.s.scope = None;
@@ -496,7 +505,7 @@ async fn refresh() -> Result<(), String> {
     with(|a| {
         let s = &mut a.s;
         s.scope = scope;
-        s.presets = presets; s.prints = prints; s.values = values; s.project = project; s.check = check; s.conf = conf; s.before = before;
+        s.presets = presets; s.prints = prints; s.values = values; s.project = project; if s.slicing.is_none() { s.show_result(); } s.check = check; s.conf = conf; s.before = before;
         s.choice.slots = s.slots().iter().map(|f| Slot { preset: f["name"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("#888888").into() }).collect();
         s.choice.bed = s.presets["printer"]["bed_type"]["value"].as_i64().unwrap_or(0);
         s.choice.edit = s.choice.edit.min(s.slots().len().saturating_sub(1));
@@ -619,6 +628,7 @@ fn open_files(files: Vec<File>) {
 
 /// After a project was opened with its own settings: the page's choices are the ones the engine has now.
 async fn adopt() -> Result<(), String> {
+    with(|a| { a.s.results.clear(); a.s.result = Value::Null; });
     let st = call("presets.state", json!({})).await?;
     let (model, nozzle) = words::printer_name(st["printer"]["name"].as_str().unwrap_or(""));
     with(|a| {
@@ -647,6 +657,10 @@ fn went_wrong(title: &str, why: &str) {
     if words::out_of_memory(why) { died(why) } else { with(|a| a.s.notices.push(Notice::new(Tone::Bad, title, words::for_here(why), if why.contains("too close") { &[("arrange", "Arrange")] } else { &[] }))) }
 }
 
+fn slice_this() {
+    with(|a| a.all = false);
+    slice();
+}
 fn slice() {
     if with(|a| a.s.busy.is_some()) { return with(|a| a.slice_after = true) }
     close_tool();
@@ -663,12 +677,13 @@ fn slice() {
             Ok(())
         })
     }
-    if !with(|a| a.s.can_slice()) { return }
+    let all = with(|a| a.all && a.s.used_plates().len() > 1);
+    if !with(|a| a.s.can_slice() || all && a.s.phase == Phase::Ready && a.s.slicing.is_none()) { return }
     doing(Some(&with(|a| a.s.parts().iter().map(|p| p["name"].as_str().unwrap_or("a model").to_string()).collect::<Vec<_>>().join(", "))));
-    with(|a| { a.s.slicing = Some(0.); a.s.stopping = false; a.s.preview = Value::Null; a.said = 0; a.s.notices.retain(|n| n.tone != Tone::Bad); });
+    with(|a| { a.s.slicing = Some(0.); a.s.stopping = false; a.s.preview = Value::Null; a.said = 0; a.fresh.clear(); a.all = all; a.s.notices.retain(|n| n.tone != Tone::Bad); });
     render();
-    spawn_local(async {
-        if let Err(e) = call("slice.start", json!({"plate": plate()})).await {
+    spawn_local(async move {
+        if let Err(e) = call("slice.start", json!({"plate": if all { -1 } else { plate() as i64 }})).await {
             with(|a| a.s.slicing = None);
             went_wrong("It could not be sliced", &e);
             render();
@@ -680,17 +695,29 @@ async fn after_slice() {
     with(|a| a.kept = None);
     // without threads the result is here before the command's own answer
     let _ = refresh().await;
-    let ok = with(|a| {
+    let (all, wrong, done) = with(|a| {
+        let (all, fresh, mark) = (std::mem::take(&mut a.all), std::mem::take(&mut a.fresh), a.s.values["#"]["v"].clone());
         a.s.slicing = None;
-        let st = a.s.result["state"].as_str().unwrap_or("").to_string();
-        if st == "done" { a.s.result["mark"] = a.s.values["#"]["v"].clone(); } else if st == "error" || st == "empty" {
-            return Err(a.s.result["text"].as_str().unwrap_or("").to_string());
+        let used: Vec<usize> = a.s.used_plates().iter().map(|p| p.0).collect();
+        let (mut wrong, mut done) = (vec![], vec![]);
+        for n in fresh {
+            let Some(r) = a.s.results.get_mut(&n) else { continue };
+            match r["state"].as_str() {
+                Some("done") => { r["mark"] = mark.clone(); done.push(n) }
+                // a plate with nothing on it is no fault when all are sliced
+                Some("empty") if all && !used.contains(&n) => {}
+                Some("error" | "empty") => wrong.push((n, r["text"].as_str().unwrap_or("").to_string())),
+                _ => {}
+            }
         }
-        Ok(st == "done")
+        a.s.result = a.s.results.get(&a.s.plate()).cloned().unwrap_or(Value::Null);
+        (all, wrong, done)
     });
     doing(None);
-    let ok = ok.unwrap_or_else(|e| { went_wrong("It could not be sliced", &e); false });
-    if ok {
+    for (n, e) in wrong { went_wrong(&if all { format!("Plate {} could not be sliced", n + 1) } else { "It could not be sliced".into() }, &e); }
+    // the plate that is shown, or else the first that worked
+    if let Some(&n) = done.first().filter(|_| !done.contains(&plate())) { let _ = call("plate.select", json!({"plate": n})).await; let _ = refresh().await; }
+    if !done.is_empty() {
         show_tab(Tab::Preview);
         let many = with(|a| a.s.slots().len() > 1);
         look(json!({"do": "preview_set", "set": {"view_type": if many { view::BY_MATERIAL } else { view::BY_LINE }}}));
@@ -712,10 +739,18 @@ fn show_tab(t: Tab) {
     if let Some(e) = el("side").filter(|_| was != t) { e.set_scroll_top(0); }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Save {
+    Print,
+    /// the print files of all plates in one, as Bambu Lab printers read it
+    All,
+    Project,
+}
 /// Saves with the browser's own dialog where there is one (it can write straight to a card), else as a download.
-fn save(project: bool) {
+fn save(what: Save) {
+    let project = what == Save::Project;
     let (model, bambu) = with(|a| (a.s.parts().first().and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default(), a.s.bambu()));
-    let name = if project { file_name(&model, true).replace(".gcode.3mf", ".3mf") } else { file_name(&model, bambu) };
+    let name = if project { file_name(&model, true).replace(".gcode.3mf", ".3mf") } else if what == Save::All { file_name(&format!("{} all plates", file_name(&model, false).trim_end_matches(".gcode")), bambu) } else { file_name(&model, bambu) };
     let packed = project || bambu;
     let w = window();
     let picker: Option<Function> = get(&w, "showSaveFilePicker").dyn_into().ok();
@@ -728,7 +763,7 @@ fn save(project: bool) {
         let to = match promise { Some(p) => match JsFuture::from(p).await { Ok(h) => Some(h), Err(e) if text(&e, "name") == "AbortError" => return Ok(()), Err(_) => None }, None => None };
         let path = "/out/print";
         if project { call("project.save", json!({"path": "/out/print.3mf"})).await?; ask(vec![("type", "rename".into()), ("path", "/out/print.3mf".into()), ("to", path.into())], None).await?; }
-        else if packed { call("project.export_sliced", json!({"path": path, "plate": plate()})).await?; }
+        else if packed { call("project.export_sliced", json!({"path": path, "plate": plate(), "all": what == Save::All})).await?; }
         else { call("slice.export_gcode", json!({"path": path, "plate": plate()})).await?; }
         let data = ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?;
         let bytes = Uint8Array::new(&data).length() as f64;
@@ -837,9 +872,16 @@ fn act(what: &str, value: &str, from: &Element) {
             refresh().await
         }) }
         "delete" => { let l = chosen(); if with(|a| !(0..a.s.parts().len()).any(|i| a.s.chosen(i))) { return with_note(Notice::new(Tone::Info, "Nothing is chosen", "Press a part on the plate or in the list first.", &[])) } job("Removing it", async move { call("selection.delete", json!({})).await?; with(|a| for i in l.iter().rev() { if *i < a.files.len() { a.files.remove(*i); } }); retool().await?; refresh().await }) }
-        "plate-go" => { let v = num(rest); job("", async move { call("plate.select", json!({"plate": v})).await?; refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }) }
+        "plate-go" => { let v = num(rest); job("", async move {
+            call("plate.select", json!({"plate": v})).await?;
+            refresh().await?;
+            // in the preview its own print is shown, when there is one
+            if with(|a| a.s.tab) == Tab::Preview { show_tab(if with(|a| a.s.sliced()) { Tab::Preview } else { Tab::Prepare }); }
+            look(json!({"do": "zoom_to", "name": "plate"}));
+            Ok(())
+        }) }
         "plate-add" => job("", async { call("plate.add", json!({})).await?; refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }),
-        "plate-del" => job("", async { call("plate.delete", json!({"plate": plate()})).await?; refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }),
+        "plate-del" => job("", async { call("plate.delete", json!({"plate": plate()})).await?; with(|a| { a.s.results.clear(); a.s.result = Value::Null; }); refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }),
         "own" => {
             let Some((o, v)) = rest.split_once(':').and_then(|(o, v)| Some((o.parse().ok()?, v.parse().ok()?))) else { return };
             with(|a| { a.s.scope = Some((o, v)); a.s.open.clear(); a.s.search.clear(); a.s.only_changed = false; });
@@ -960,9 +1002,11 @@ fn act(what: &str, value: &str, from: &Element) {
         "own-file" => if let Some((_, name, path)) = own(rest) { job("Writing the file", async move { let data = ask(vec![("type", "read".into()), ("path", format!("{USER}/{path}").into())], None).await?; download(&data, &format!("{name}.json"))?; Ok(()) }) },
         "own-del" => if let Some((kind, name, _)) = own(rest) { dialog(None); job("Deleting the preset", delete_preset(kind, name)) },
         "open" => if let Some(i) = el("file") { i.unchecked_into::<HtmlElement>().click() },
-        "slice" => slice(),
-        "save" => if with(|a| a.s.sliced()) { save(false) },
-        "save-project" => save(true),
+        "slice" => slice_this(),
+        "slice-all" => { with(|a| a.all = true); slice() }
+        "save" => if with(|a| a.s.sliced()) { save(Save::Print) },
+        "save-all" => save(Save::All),
+        "save-project" => save(Save::Project),
         "stop" => if with(|a| a.kind == "mt") { { with(|a| a.s.stopping = true); render(); spawn_local(async { let _ = call("slice.cancel", json!({})).await; }) } } else { restart() },
         "printer" => dialog(Some(Dialog::Printer)),
         "about" => dialog(Some(Dialog::About)),
@@ -1005,7 +1049,7 @@ fn act(what: &str, value: &str, from: &Element) {
         "supports-slice" => {
             show_tab(Tab::Prepare);
             job("Turning on the supports", set_supports(true));
-            slice();
+            slice_this();
         }
         "supports" => { let yes = rest == "on" || value == "true"; job("Changing the supports", set_supports(yes)) }
         "laydown" => job("Laying it flat", async { call("orient", json!({"plate": plate()})).await?; call("arrange", json!({"plate": plate()})).await?; refresh().await }),
@@ -1612,8 +1656,8 @@ pub fn start(base: String, kind: String, threads: u32) {
         let on_view = doc().active_element().is_some_and(|x| x.id() == "view");
         let done = match e.key().as_str() {
             "o" if ctrl => { act("open", "", &doc().document_element().unwrap()); true }
-            "s" if ctrl => { if with(|a| a.s.sliced()) { save(false) } true }
-            "Enter" if ctrl => { if with(|a| a.s.sliced()) { save(false) } else { slice() } true }
+            "s" if ctrl => { if with(|a| a.s.sliced()) { save(Save::Print) } true }
+            "Enter" if ctrl => { if with(|a| a.s.sliced()) { save(Save::Print) } else { slice_this() } true }
             // Enter in a search field takes the first of what was found
             // so does a name for a preset
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "query" && x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#hits button") { b.unchecked_into::<HtmlElement>().click(); } true }

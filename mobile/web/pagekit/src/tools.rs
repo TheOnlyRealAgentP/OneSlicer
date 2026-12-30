@@ -50,14 +50,16 @@ pub fn bar(s: &State) -> String {
     o + "</div></div>"
 }
 
-/// The plates, at the edge of the view.
-pub fn plates(s: &State, id: &str) -> String {
+/// The plates, at the edge of the view and above the list of parts; `change`: with buttons for one more and one less.
+pub fn plates(s: &State, id: &str, change: bool) -> String {
     let l = s.project["plates"].as_array().cloned().unwrap_or_default();
     let mut o = format!(r#"<div class="plates-bar" id="{id}" role="group" aria-label="Plates">"#);
     for (i, p) in l.iter().enumerate() {
         let name = p["name"].as_str().filter(|t| !t.is_empty()).map_or(format!("Plate {}", i + 1), esc);
         let _ = write!(o, r#"<button id="{id}-{i}" data-do="plate-go:{i}" aria-pressed="{}">{name}<small>{}</small></button>"#, i == s.plate(), if p["sliced"] == true { "sliced".into() } else { p["count"].to_string() });
     }
+    if s.used_plates().len() > 1 { let _ = write!(o, r#"<button id="{id}-all" data-do="slice-all"{}>{}Slice all</button>"#, if s.slicing.is_some() || s.used_plates().iter().all(|p| p.1) { " disabled" } else { "" }, icon("slice")); }
+    if !change { return o + "</div>" }
     let _ = write!(o, r#"<button class="square" id="{id}-add" data-do="plate-add" aria-label="Add a plate" title="Add a plate">{}</button>"#, icon("plus"));
     if l.len() > 1 { let _ = write!(o, r#"<button class="square" id="{id}-del" data-do="plate-del" aria-label="Remove this plate" title="Remove this plate">{}</button>"#, icon("trash")); }
     o + "</div>"
@@ -268,7 +270,12 @@ mod tests {
     fn every_tool_has_its_box() {
         let mut s = state();
         sound(&bar(&s));
-        sound(&plates(&s, "plates"));
+        sound(&plates(&s, "plates", true));
+        assert!(!plates(&s, "plates", true).contains("Slice all"), "only one plate has something on it");
+        s.project["plates"][1]["count"] = json!(2);
+        let h = plates(&s, "plates", false);
+        sound(&h);
+        assert!(h.contains("Slice all") && !h.contains("-add"));
         for (t, name, _) in TOOLS {
             s.tool = t.into();
             let h = toolbox(&s);

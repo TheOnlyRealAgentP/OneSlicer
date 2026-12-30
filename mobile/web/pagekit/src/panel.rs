@@ -33,7 +33,7 @@ pub fn panel(s: &State) -> String {
     one("parts", "Parts", s.parts_shown, if n > 0 { format!(" <small>{n}</small>") } else { String::new() });
     what += "</div>";
     if let Some((obj, vol)) = s.scope { return process(s, &crate::tools::scope(s, obj, vol)) }
-    printer(s) + &materials(s) + &if s.parts_shown { format!(r#"<section class="box process" aria-label="Shown below">{what}</section><section class="box">{}{}</section>"#, crate::tools::plates(s, "plate-of"), crate::tools::list(s)) } else { process(s, &what) }
+    printer(s) + &materials(s) + &if s.parts_shown { format!(r#"<section class="box process" aria-label="Shown below">{what}</section><section class="box">{}{}</section>"#, crate::tools::plates(s, "plate-of", true), crate::tools::list(s)) } else { process(s, &what) }
 }
 const DOT: &str = r#" <i class="dot"></i><span class="hide">changed</span>"#;
 

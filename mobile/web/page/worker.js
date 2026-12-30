@@ -76,6 +76,7 @@ function show({ canvas, width, height }) {
 const viewDo = m => { if (m.do === 'zoom_to' && !m.now) view.after = { ...m, now: true }; else if (m.do !== 'redraw') withText(JSON.stringify(m), p => engine._web_view_do(p)); view.due = true; view.wait = 0; };
 
 self.peek = () => ({ queue, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
+self.inside = () => ({ engine, view });   // so that a test can press on the engine harder than a page does
 
 onmessage = async ({ data: m }) => {
   try {

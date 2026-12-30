@@ -1,5 +1,5 @@
 // The tests of the tools, the parts, the plates and the preview of Intermediate and Pro, run by page.mjs.
-import { open, has, idle, text, press, give, o } from './drive.mjs';
+import { open, has, idle, text, press, printer, give, o } from './drive.mjs';
 import { mode, type, group, openSet, set, value, row, say } from './settings.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -16,7 +16,7 @@ const spot = (p, kind) => p.evaluate(kind => { const c = document.querySelector(
 const middle = async p => { const r = await (await p.$('#view')).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
 const drag = async (p, a, b) => { await p.mouse.move(...a); await p.mouse.down(); await new Promise(r => setTimeout(r, 350)); for (let i = 1; i <= 12; i++) { await p.mouse.move(a[0] + (b[0] - a[0]) * i / 12, a[1] + (b[1] - a[1]) * i / 12); await new Promise(r => setTimeout(r, 25)); } await p.mouse.up(); await new Promise(r => setTimeout(r, 350)); await idle(p); };
 
-export default ({ take, slice, conf, notes, ready, gcodeOf, model, wait }) => ({
+export default ({ take, slice, conf, notes, ready, gcodeOf, model, wait, names, unzip }) => ({
   async numbers(b, s) {   // place, angle and size as numbers; back and forth
     const p = await ready(b, s); await give(p, model('testpart.stl')); await mode(p, 'middle'); const was = (await sizes(p))[0];
     await tool(p, 'move'); const at = await xyz(p, 'position'); await type(p, '#give-position-0', '60'); near(await xyz(p, 'position'), [60, at[1], at[2]], 0.02, 'place'); await type(p, '#give-position-0', 'left'); assert.match(await notes(p), /Place: not taken over/); near([(await xyz(p, 'position'))[0]], [60], 0.02);
@@ -69,6 +69,48 @@ export default ({ take, slice, conf, notes, ready, gcodeOf, model, wait }) => ({
   async plates(b, s) {
     const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'middle'); await press(p, '#plates-add'); await idle(p); assert.equal(await p.$eval('#plates [aria-pressed=true]', e => e.id), 'plates-1'); await give(p, model('testpart.stl')); assert.match((await list(p)).join('|'), /cube20.*\|.*testpart/); assert.deepEqual(await p.$$eval('.box > h3', l => l.map(e => e.innerText)), ['Plate 1', 'Plate 2']);
     await slice(p); assert.match(await text(p, '#layer-text'), /of 150/); await press(p, '#tab-prepare'); await press(p, '#plates-0'); await idle(p); assert.equal(await notes(p), null); await slice(p); assert.match(await text(p, '#layer-text'), /of 100/); await press(p, '#tab-prepare'); assert.match(await text(p, '#plates'), /Plate 1\s*sliced\s*Plate 2\s*sliced/); await press(p, '#plates-1'); await idle(p); await press(p, '#plates-del'); await idle(p); assert.equal(await p.$$eval('#plates [aria-pressed]', l => l.length), 1); return p;
+  },
+  async allplates(b, s) {   // all plates at once: each keeps its result, a Bambu printer gets one file with all, what is wrong with one is said of that one
+    const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'middle'); assert.equal(await p.$('#plates-all'), null); await press(p, '#plates-add'); await idle(p); await give(p, model('testpart.stl')); await press(p, '#plates-add'); await idle(p); await press(p, '#plates-0'); await idle(p);
+    await press(p, '#plates-all'); await p.waitForFunction(() => document.body.dataset.tab === 'preview' && !document.querySelector('.main.stop') && document.querySelector('#side .big') && !document.querySelector('#scale[hidden]'), { timeout: 200e3 }); await idle(p); assert.equal(await notes(p), null, 'the empty third plate is no fault'); const one = await text(p, '#side .big'); assert.match(await text(p, '#layer-text'), /of 100/); assert.match(await text(p, '#plate-of'), /Plate 1\s*sliced\s*Plate 2\s*sliced\s*Plate 3\s*0/);
+    await press(p, '#plate-of-1'); await idle(p); await p.waitForFunction(() => /of 150/.test(document.querySelector('#layer-text').innerText), { timeout: 60e3 }); assert.notEqual(await text(p, '#side .big'), one); assert.match(await text(p, '#go'), /Save print file/); const single = await take(b, p); assert.ok(names(single).includes('Metadata/plate_2.gcode') && !names(single).includes('Metadata/plate_1.gcode'));
+    const f = await take(b, p, '#save-all'), l = names(f); assert.equal(path.basename(f), 'cube20 all plates.gcode.3mf'); assert.ok(['Metadata/plate_1.gcode', 'Metadata/plate_2.gcode', 'Metadata/plate_1.gcode.md5'].every(n => l.includes(n)), l.join()); assert.match(unzip(f, 'Metadata/plate_1.gcode'), /^; total layer number: 100$/m); assert.match(unzip(f, 'Metadata/plate_2.gcode'), /^; total layer number: 150$/m); await press(p, '#plate-of-0'); await idle(p); assert.equal(await text(p, '#side .big'), one, 'its own numbers again');
+    // a plate without a slice leads back to its parts; after a change all of them are old
+    await press(p, '#plate-of-2'); await idle(p); assert.equal(await p.evaluate(() => document.body.dataset.tab), 'prepare'); await press(p, '#plates-0'); await idle(p); await set(p, 'walls', 'wall_loops', '3'); assert.equal(await p.$eval('#plates-all', e => e.disabled), false);
+    // one of them cannot be printed: the other is sliced, and it is said which
+    await list(p); await press(p, '#plates-1'); await idle(p); await press(p, '#part-1'); await wait(200); await idle(p); if (!await p.$eval('#part-1', e => e.getAttribute('aria-pressed') === 'true')) { await press(p, '#part-1'); await wait(200); await idle(p); } await tool(p, 'scale'); await press(p, 'label:has(#uniform)'); await type(p, '#give-size-2', '900'); await done(p); await press(p, '#plates-0'); await idle(p); await press(p, '#plates-all'); await p.waitForFunction(() => document.body.dataset.tab === 'preview' && !document.querySelector('.main.stop') && document.querySelector('#side .big') && !document.querySelector('#scale[hidden]'), { timeout: 200e3 }); await idle(p); assert.match(await notes(p), /Plate 2 could not be sliced/); await p.screenshot({ path: `${o.shots}/allplates.png` }); return p;
+  },
+  async allplain(b, s) {   // the same without threads and for a printer that takes plain print files: each plate is a file of its own
+    const p = await open(b, s.url, '?kind=st'); await has(p, 'dialog[open] #query'); await printer(p, 'k1c', 'Creality K1C'); await mode(p, 'middle'); await give(p, model('cube20.stl')); await press(p, '#plates-add'); await idle(p); await give(p, model('testpart.stl')); await press(p, '#plates-all'); await p.waitForFunction(() => document.body.dataset.tab === 'preview' && !document.querySelector('.main.stop') && !document.querySelector('#scale[hidden]'), { timeout: 200e3 }); await idle(p); assert.equal(await notes(p), null);
+    assert.equal(await p.$('#save-all'), null); assert.match(await text(p, '#side'), /Each plate is a print file of its own/); for (const [n, layers] of [[0, 100], [1, 150], [0, 100]]) { await press(p, `#plate-of-${n}`); await idle(p); await p.waitForFunction(() => !document.querySelector('#scale[hidden]'), { timeout: 60e3 }); assert.match(await text(p, '#layer-text'), new RegExp(`${layers} of ${layers}\\b`), 'never the numbers of the other plate'); const f = await take(b, p); assert.match(gcodeOf(f), new RegExp(`^; total layers? (count|number)[:=] ?${layers}$|^;LAYER_COUNT:${layers}$|^; total layer number: ${layers}$`, 'm')); } return p;
+  },
+  async atonce(b, s) {   // Slice at the first moment, while the picture asks for the same plate and another plate is chosen: over and over, each time with an engine that knows none of the plates yet
+    const rounds = Number(o.rounds) || 4, plates = Number(o.plates) || 12, empty = 300; let p = await ready(b, s), n = 0; await mode(p, 'middle'); assert.deepEqual(await p.evaluate(() => crossOriginIsolated), true);
+    // as a person does it: the first model, Slice at once, and while it runs the preview and the plates
+    for (let i = 0; i < rounds; i++) {
+      await p.goto(s.url, { waitUntil: 'load' }); await has(p, '#printer'); await idle(p); await give(p, model('cube5.stl')); await press(p, '#plates-add'); await idle(p); await give(p, model('cube5.stl'));
+      await p.evaluate(() => { const c = s => document.querySelector(s)?.click(); c('#plates-0'); c('#go'); c('#tab-preview'); c('#plates-1'); c('#plates-0'); }); await p.waitForFunction(() => document.body.dataset.busy === '' && !document.querySelector('.main.stop') && document.body.dataset.tab === 'preview' && document.querySelector('#side .big'), { timeout: 90e3 }); assert.equal(await notes(p), null);
+      // and harder than anybody can: the worker's own thread asks for the picture of a new plate as fast as it can while the engine begins to slice it
+      // At last the moment itself: the slicer begins with a new plate and a command asks for the same one, 0 to 6 short commands later. Both have to get
+      // the same entry: when each makes its own, the slicer works in one that was thrown away, and the plate has no print. (Before 0.7.1 about 1 of 60.)
+      const w = p.workers().find(w => /\/worker\.js/.test(w.url())); const bad = await w.evaluate(async (plates, empty) => {
+        const { engine, view } = self.inside(), text = (t, f) => { const p = engine.stringToNewUTF8(t); try { return f(p); } finally { engine._free(p); } }, waiting = new Map(), ends = []; let id = 8e6, out = [];
+        const was = self.postMessage; self.postMessage = (m, t) => { if (m.event === 'result') { const v = JSON.parse(m.data), f = waiting.get(v.id); if (f) { waiting.delete(v.id); return f(v); } } if (m.event === 'slice_finished') ends.shift()?.(); if (m.event === 'died') out.push('died'); return was.call(self, m, t); };
+        const call = (cmd, args) => new Promise(ok => { waiting.set(++id, ok); text(cmd, c => text(JSON.stringify(args), a => engine._web_post(id, c, a))); }), late = ms => new Promise(r => setTimeout(() => r('late'), ms));
+        for (let k = 2; k < plates; k++) { const r = await Promise.race([call('plate.duplicate', { plate: 0 }), late(20e3)]); if (r === 'late' || r.error) return ['no more plates ' + JSON.stringify(r).slice(0, 200)]; }
+        engine.GL.makeContextCurrent(view.gl);
+        for (let k = 2; k < plates; k++) {
+          const end = new Promise(ok => ends.push(ok)); call('plate.select', { plate: k }); const started = call('slice.start', { plate: k });
+          for (const t = performance.now(); performance.now() - t < 60;) { text(JSON.stringify({ do: 'preview', on: true, plate: k }), p => engine._web_view_do(p)); engine._web_view_draw(); }
+          if (await Promise.race([end, late(30e3)]) === 'late') { out.push(`plate ${k + 1}: no end`); break; } await started;
+          const r = await call('slice.export_gcode', { plate: k, path: '/out/at' }), size = r.error ? 0 : engine.FS.readFile('/out/at').length; if (size < 5000) out.push(`plate ${k + 1}: ${r.error ?? size + ' bytes'}`); try { engine.FS.unlink('/out/at'); } catch {}
+        }
+        for (let k = plates; k < plates + empty; k++) await call('plate.add', {}); let two = 0;
+        for (let k = plates; k < plates + empty && !out.length; k++) {
+          const end = new Promise(ok => ends.push(ok)); call('slice.start', { plate: k }); for (let q = Math.floor(Math.random() * 7); q > 0; q--) text('slice.preview_shown', c => text('{}', a => engine._web_post(1, c, a))); call('slice.gcode_name', { plate: k });
+          if (await Promise.race([end, late(30e3)]) === 'late') out.push(`empty plate ${k + 1}: no end`); else if ((await call('slice.gcode_name', { plate: k })).ok === 'plate.gcode') two++; }
+        if (two) out.push(`${two} of ${empty} plates were made twice`); self.postMessage = was; return out; }, plates, empty); n += plates - 2; if (bad.length) console.log(`  round ${i + 1}: ${bad.slice(0, 5).join('; ')}`); assert.deepEqual(bad, []);
+    } console.log(`  ${rounds} fresh engines, ${n} new plates sliced while the picture asked for them, ${rounds * empty} asked for by two at once`); return p;
   },
   async split(b, s) {   // a file with several bodies: apart, or as pieces of one part, each with its own name, material and settings
     const p = await ready(b, s); await give(p, model('every.stl')); await mode(p, 'middle'); assert.equal((await list(p)).length, 1); await press(p, '#part-split'); await idle(p); const n = (await list(p)).length; assert.ok(n > 2, `${n} rows`); await press(p, '#own-set-0-1'); await idle(p); await set(p, 'infill', 'sparse_infill_density', '70'); await press(p, '#own-back'); assert.ok(await p.$('#own-set-0-1 .dot')); await press(p, '#tool-undo'); await idle(p); assert.equal(await p.$('#own-set-0-1 .dot'), null); await press(p, '#tool-undo'); await idle(p); assert.equal((await list(p)).length, 1);

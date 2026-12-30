@@ -357,7 +357,7 @@ json Plater::state()
             vols.push_back({{"name", v->name}, {"type", volume_type(v->type())}, {"extruder", v->extruder_id()},
                             {"settings", v->config.keys().size()}, {"categories", settings_categories(v->config.get())},
                             {"text", v->is_text()}, {"svg", v->is_svg()},
-                            {"errors", v->get_repaired_errors_count()}, {"open_edges", v->mesh().stats().open_edges}});
+                            {"errors", v->get_repaired_errors_count()}, {"open_edges", v->mesh().stats().open_edges}, {"facets", v->mesh().facets_count()}});
         for (int ii = 0; ii < int(o->instances.size()); ++ii) {
             const ModelInstance *in = o->instances[ii];
             int p = plate_of(oi, ii);

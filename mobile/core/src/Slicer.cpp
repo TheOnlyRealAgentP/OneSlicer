@@ -42,6 +42,9 @@ Slicer &Slicer::get()
 PlateSlice *Slicer::slice(int plate)
 {
     if (plate < 0) return nullptr;
+    // The slicing thread, the backup and the 3D view all ask here. Two that asked for a new plate at the same moment both made its
+    // entry, and the first one went on with the one the second had thrown away: a crash at the first slicing.
+    std::lock_guard<std::mutex> l(m_slices_mutex);
     if (size_t(plate) >= m_slices.size()) m_slices.resize(plate + 1);
     if (!m_slices[plate]) m_slices[plate] = std::make_unique<PlateSlice>();
     return m_slices[plate].get();

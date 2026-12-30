@@ -37,6 +37,7 @@ bool on() { return false; }
 bool touch(const Camera &, int, double, double) { return false; }
 void draw(const Camera &, const Eigen::Matrix4f &, const Eigen::Matrix4f &) {}
 void project_closed() {}
+void came_from(const Slic3r::Model &, const Slic3r::Model &, const std::vector<size_t> &) {}
 void project_opened(Slic3r::Model &, const Slic3r::Model &, const std::vector<size_t> &) {}
 bool box(double *, double *) { return false; }
 }

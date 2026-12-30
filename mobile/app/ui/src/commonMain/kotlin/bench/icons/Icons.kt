@@ -52,6 +52,16 @@ object Icons {
     val Cone: ImageVector by icon("cone", "f M12 2.4L3.6 17.6h16.8z", "s M4.4 18c0 1.7 3.4 2.9 7.6 2.9s7.6-1.2 7.6-2.9")
     val Tube: ImageVector by icon("tube", "f M12 2.8c4.6 0 8.3 1.5 8.3 3.3S16.6 9.4 12 9.4 3.7 7.9 3.7 6.1 7.4 2.8 12 2.8z M12 4.8c-2.2 0-3.8.6-3.8 1.3S9.8 7.4 12 7.4s3.8-.6 3.8-1.3S14.2 4.8 12 4.8z", "s M4.6 8.6v9.6c0 1.6 3.3 2.7 7.4 2.7s7.4-1.1 7.4-2.7V8.6")
     val Wedge: ImageVector by icon("wedge", "f M3 20L21 7.4V20z")
+    val Compare: ImageVector by icon("compare", "f M3 4h8v16H3z", "s M13.6 4.6h6.8v14.8h-6.8")
+    val RoundEdge: ImageVector by icon("roundedge", "f M3 21V3h8.4A9.6 9.6 0 0 1 21 12.6V21z")
+    val BevelEdge: ImageVector by icon("beveledge", "f M3 21V3h9.6L21 11.4V21z")
+    val Hollow: ImageVector by icon("hollow", "f M3 3h3.8v14.2h10.4V3H21v18H3z")
+    val Line: ImageVector by icon("line", "s M5.6 18.4L18.4 5.6", "f M3 16h5v5H3z M16 3h5v5h-5z")
+    val Rectangle: ImageVector by icon("rectangle", "s M5.4 6.4h13.2v11.2H5.4z", "f M3 15.2h4.8V20H3z M16.2 4H21v4.8h-4.8z")
+    val Circle: ImageVector by icon("circle", "s M12 3.9a8.1 8.1 0 1 0 0 16.2 8.1 8.1 0 1 0 0-16.2z", "f M10 10h4v4h-4z")
+    val Arc: ImageVector by icon("arc", "s M5.2 16.6a6.8 6.8 0 0 1 13.6 0", "f M2.8 15.2h4.8V20H2.8z M16.4 15.2h4.8V20h-4.8z")
+    val Trim: ImageVector by icon("trim", "s M2.5 12h5.9 M15.6 12h5.9 M8.4 4v16 M15.6 4v16 M10.4 10.4l3.2 3.2 M13.6 10.4l-3.2 3.2")
+    val Pointer: ImageVector by icon("pointer", "f M5 2.6l14.4 8.6-6.6 1.5L9.4 19.4z")
     val Thread: ImageVector by icon("thread", "f M6.6 2.6h10.8v4.2H6.6z M10.2 8h3.6v13h-3.6z", "s M8 10h8 M8 13.2h8 M8 16.4h8")
     val Hook: ImageVector by icon("hook", "s M12 3v5.4a5 5 0 1 1-5 5", "f M8.4 2.6h7.2v2.8H8.4z")
     val Parallel: ImageVector by icon("parallel", "s M5.6 20L12 4 M12 20l6.4-16")
@@ -197,7 +207,14 @@ object Icons {
         "ball" to { Ball },
         "cone" to { Cone },
         "tube" to { Tube },
+        "compare" to { Compare }, "roundedge" to { RoundEdge }, "beveledge" to { BevelEdge }, "hollow" to { Hollow },
         "wedge" to { Wedge },
+        "line" to { Line },
+        "rectangle" to { Rectangle },
+        "circle" to { Circle },
+        "arc" to { Arc },
+        "trim" to { Trim },
+        "pointer" to { Pointer },
         "thread" to { Thread },
         "hook" to { Hook },
         "parallel" to { Parallel },

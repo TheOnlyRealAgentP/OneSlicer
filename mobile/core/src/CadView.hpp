@@ -20,6 +20,8 @@ bool touch(const Camera &cam, int phase, double px, double py);
 void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
 // the designs in the project file: gone with the project, there again when it is opened
 void project_closed();
+// models from a file were added: who made them and what is allowed stays known
+void came_from(const Slic3r::Model &file, const Slic3r::Model &into, const std::vector<size_t> &objects);
 void project_opened(Slic3r::Model &into, const Slic3r::Model &from, const std::vector<size_t> &objects);
 // the box of the design, to look at it; false when there is nothing
 bool box(double low[3], double high[3]);

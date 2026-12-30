@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -33,12 +34,14 @@ namespace {
 
 std::atomic<bool> s_on{false};
 std::atomic<bool> s_started{false};
+std::atomic<int64_t> s_drawn{-1};   // the scene that was drawn last, for the page: it asks until that is the latest one
 // where a design belongs on the plate (engine thread)
 struct Link
 {
     uint32_t    design{0};   // its number on the shelf of the open project, 0: not there yet
     ObjectID    object;      // the object it was made from, and what takes the design to its coordinates
     Transform3d to_object{Transform3d::Identity()};
+    std::vector<ObjectID> volumes;   // the parts of an object that has several, by the number they were opened with
     uint64_t    print{0};    // what the shelf holds of it, to notice when undo on the plate changed that
 };
 std::map<uint32_t, Link> s_links;
@@ -64,7 +67,9 @@ json say(const json &command)
         }
         throw CommandError(m);
     }
-    return j["ok"];
+    json &r = j["ok"];
+    if (r.is_object() && r.contains("scene")) r["drawn"] = s_drawn.load();
+    return r;
 }
 
 void start()
@@ -78,7 +83,9 @@ void start()
 
 // ---- drawing (GL thread) ----
 
-struct Gpu { GLuint vao{0}, vbo{0}, ibo{0}, lines_vao{0}, lines_vbo{0}, marked_vao{0}, marked_ibo{0}; GLsizei triangles{0}, marked{0}, lines{0}; };
+struct Gpu { GLuint vao{0}, vbo{0}, ibo{0}, lines_vao{0}, lines_vbo{0}, marked_vao{0}, marked_ibo{0}; GLsizei triangles{0}, marked{0}, lines{0}; uint32_t tint{0}; };
+// what was added to an opened model and what was taken away; blue and orange can be told apart by everybody (CadPage.kt shows the same)
+const ColorRGBA TINTS[] = {{}, {0.20f, 0.56f, 0.90f, 1.f}, {0.93f, 0.49f, 0.16f, 1.f}};
 std::map<uint64_t, Gpu> s_gpu;
 std::vector<uint64_t>   s_layers;
 std::vector<float>      s_ghost;
@@ -149,6 +156,7 @@ void upload()
             glEnableVertexAttribArray(0);
             glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
             g.triangles = GLsizei(l.triangle_count * 3);
+            g.tint = l.tint;
             g.lines = GLsizei(l.line_points);
         }
         glBindVertexArray(g.marked_vao);
@@ -187,50 +195,159 @@ void lit(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
 
 const char *LINK = "design ";
 
-std::string link_text(uint32_t design, uint32_t body, const Transform3d &t)
+using Moves = std::map<uint32_t, Transform3d>;   // how each part of a design was moved as a whole when its mesh was made
+using Kept  = std::set<uint32_t>;                // parts that are still what was opened: a text stays one that can be typed
+
+void write_matrix(std::ostream &s, const Transform3d &t) { for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) s << ' ' << t.matrix()(r, c); }
+Transform3d read_matrix(std::istream &s)
+{
+    Transform3d t = Transform3d::Identity();
+    for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) s >> t.matrix()(r, c);
+    return t;
+}
+bool usable(const Transform3d &t) { return t.matrix().allFinite() && std::abs(t.matrix().determinant()) > 1e-12; }
+
+std::string link_text(uint32_t design, const std::vector<uint32_t> &bodies, const Transform3d &t, const Moves &moves, const Kept &kept)
 {
     std::ostringstream s;
     s.imbue(std::locale::classic());
     s.precision(17);
-    s << LINK << design << ' ' << body;
-    for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) s << ' ' << t.matrix()(r, c);
+    s << LINK << design << ' ' << (bodies.empty() ? 0 : bodies.front());
+    write_matrix(s, t);
+    // an object of several parts: which body each of them is, in their order
+    if (bodies.size() > 1) { s << " parts"; for (uint32_t b : bodies) s << ' ' << b; }
+    for (const auto &[body, m] : moves) if (std::count(bodies.begin(), bodies.end(), body) && !m.isApprox(Transform3d::Identity(), 1e-9)) { s << " moved " << body; write_matrix(s, m); }
+    if (!kept.empty()) { s << " kept"; for (uint32_t b : kept) s << ' ' << b; }
     return s.str();
 }
-bool read_link(const std::string &text, uint32_t &design, uint32_t &body, Transform3d &t)
+bool read_link(const std::string &text, uint32_t &design, std::vector<uint32_t> &bodies, Transform3d &t, Moves *moves = nullptr, Kept *kept = nullptr)
 {
     if (text.rfind(LINK, 0) != 0) return false;
     std::istringstream s(text.substr(strlen(LINK)));
     s.imbue(std::locale::classic());
+    uint32_t body = 0;
     s >> design >> body;
-    t = Transform3d::Identity();
-    for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) s >> t.matrix()(r, c);
-    return bool(s) && design > 0 && t.matrix().allFinite() && std::abs(t.matrix().determinant()) > 1e-12;
+    t = read_matrix(s);
+    const bool good = bool(s) && design > 0 && usable(t);
+    bodies = {body};
+    std::vector<std::string> words;
+    for (std::string w; s >> w;) words.push_back(w);
+    for (size_t i = 0; i < words.size();) {
+        const std::string kind = words[i++];
+        size_t end = i;
+        while (end < words.size() && words[end] != "parts" && words[end] != "moved" && words[end] != "kept") ++end;
+        std::ostringstream one;
+        for (; i < end; ++i) one << words[i] << ' ';
+        std::istringstream in(one.str());
+        in.imbue(std::locale::classic());
+        if (kind == "parts") { bodies.clear(); for (uint32_t b; in >> b;) bodies.push_back(b); }
+        if (kind == "kept" && kept) for (uint32_t b; in >> b;) kept->insert(b);
+        uint32_t b = 0;
+        if (kind == "moved" && in >> b) { const Transform3d m = read_matrix(in); if (in && usable(m) && moves) (*moves)[b] = m; }
+    }
+    return good && !bodies.empty();
 }
 
-TriangleMesh mesh_of(const CadPlate *plate, uint32_t i, uint32_t &body, std::string &name)
+// one part of the design, on its way to the plate
+struct Piece
 {
-    const char *n = ""; const float *c = nullptr; const uint32_t *t = nullptr; uint64_t cn = 0, tn = 0;
-    cad_plate_part(plate, i, &body, &n, &c, &cn, &t, &tn);
+    uint32_t     body{0}, key{0};
+    bool         same{false};   // nothing was done to it since it was opened
+    std::string  name;
+    TriangleMesh mesh;
+    Transform3d  moved{Transform3d::Identity()};   // as a whole, since it is in the design
+};
+Piece piece_of(const CadPlate *plate, uint32_t i)
+{
+    Piece       piece;
+    const char *n = ""; const float *c = nullptr; const uint32_t *t = nullptr; uint64_t cn = 0, tn = 0; int32_t same = 0;
+    cad_plate_part(plate, i, &piece.body, &n, &c, &cn, &t, &tn, &piece.key, &same);
+    piece.same = same != 0;
     indexed_triangle_set its;
     its.vertices.reserve(cn);
     for (uint64_t k = 0; k < cn; ++k) its.vertices.emplace_back(c[3 * k], c[3 * k + 1], c[3 * k + 2]);
     its.indices.reserve(tn);
     for (uint64_t k = 0; k < tn; ++k) its.indices.emplace_back(int(t[3 * k]), int(t[3 * k + 1]), int(t[3 * k + 2]));
-    name = n;
-    return TriangleMesh(std::move(its));
+    double m[12];
+    cad_plate_moved(plate, i, m);
+    for (int k = 0; k < 12; ++k) piece.moved.matrix()(k / 4, k % 4) = m[k];
+    piece.name = n;
+    piece.mesh = TriangleMesh(std::move(its));
+    return piece;
 }
 
-// gives an object the mesh of the design; its place, colors and settings stay
-void replace_mesh(ModelObject &o, TriangleMesh mesh, const Transform3d &to_object, const std::string &name)
+std::vector<size_t> solid_parts(const ModelObject &o)
 {
-    mesh.transform(to_object, true);
-    ModelVolume *v = o.add_volume(std::move(mesh), false);
-    v->name = name;
-    // the settings and the color of its first solid part
-    for (size_t i = 0; i + 1 < o.volumes.size(); ++i) if (o.volumes[i]->is_model_part()) { v->config.assign_config(o.volumes[i]->config); break; }
-    // supports, modifiers and other extras of the object stay; its solid parts are now this one
-    for (size_t i = o.volumes.size() - 1; i-- > 0;) if (o.volumes[i]->is_model_part()) o.delete_volume(i);
-    o.sort_volumes(true);
+    std::vector<size_t> parts;
+    for (size_t i = 0; i < o.volumes.size(); ++i) if (o.volumes[i]->is_model_part()) parts.push_back(i);
+    return parts;
+}
+
+// How much is painted, in square millimeters, by kind.
+struct Painted
+{
+    double area[4]{};
+    static constexpr const char *NAMES[4] = {"supports", "seam", "color", "fuzzy"};
+    // `larger`: the part was scaled since then, so that its volume is this many times what it was
+    void add(const ModelVolume &v, double larger)
+    {
+        const FacetsAnnotation *facets[4] = {&v.supported_facets, &v.seam_facets, &v.mmu_segmentation_facets, &v.fuzzy_skin_facets};
+        const double            by        = std::pow(std::abs(larger), 2. / 3.);
+        for (int k = 0; k < 4; ++k) {
+            if (facets[k]->empty()) continue;
+            const auto &used = facets[k]->get_data().used_states;
+            for (size_t state = 1; state < used.size(); ++state) if (used[state]) area[k] += by * its_area(facets[k]->get_facets(v, EnforcerBlockerType(state)));
+        }
+    }
+    static double its_area(const indexed_triangle_set &its)
+    {
+        double a = 0;
+        for (const auto &t : its.indices) a += double((its.vertices[t[1]] - its.vertices[t[0]]).cross(its.vertices[t[2]] - its.vertices[t[0]]).norm()) / 2;
+        return a;
+    }
+};
+
+constexpr uint32_t GONE = UINT32_MAX;   // a part whose body is not in the design any more
+
+// Gives the solid parts of an object the meshes of the design. `bodies`: which body each of them is, 0 none of the design.
+// Place, colors and settings stay, and so do supports, modifiers and other extras. `untouched`: the parts are still the
+// ones that were opened, so what nobody changed stays as it is, with everything painted on it.
+// `before`: how the parts were moved when the meshes that are there now were made.
+void put_into(ModelObject &o, std::vector<Piece *> pieces, std::vector<uint32_t> &bodies, const Transform3d &to_object, bool untouched, const Moves &before, Kept &kept, Painted &was, Painted &is)
+{
+    const std::vector<size_t> parts = solid_parts(o);
+    std::vector<size_t>       gone;
+    for (size_t n = 0; n < parts.size(); ++n) {
+        const auto it = std::find_if(pieces.begin(), pieces.end(), [&](const Piece *x) { return x->body == bodies[n]; });
+        if (it == pieces.end()) {
+            if (bodies[n] != 0) gone.push_back(n);
+            continue;
+        }
+        Piece &piece = **it;
+        if (piece.same && (untouched || kept.count(piece.body))) { kept.insert(piece.body); continue; }
+        kept.erase(piece.body);
+        ModelVolume *old = o.volumes[parts[n]];
+        piece.mesh.transform(to_object, true);
+        ModelVolume *v = o.add_volume(std::move(piece.mesh), false);
+        v->name = piece.name;
+        v->config.assign_config(old->config);
+        // painted supports, seams and colors go along with the part, and stay where the surface is still the same
+        if (auto painted = old->save_painting()) {
+            const auto        b    = before.find(piece.body);
+            const Transform3d then = b == before.end() ? Transform3d::Identity() : b->second;
+            painted->mesh.transform(to_object * piece.moved * then.inverse() * to_object.inverse() * old->get_matrix());
+            v->restore_painting(painted);
+            was.add(*old, piece.moved.linear().determinant() / then.linear().determinant());
+            is.add(*v, 1);
+        }
+        std::swap(o.volumes[parts[n]], o.volumes.back());
+        o.delete_volume(o.volumes.size() - 1);
+    }
+    for (size_t k = gone.size(); k-- > 0;) {
+        if (solid_parts(o).size() < 2) break;
+        o.delete_volume(parts[gone[k]]);
+        bodies.erase(bodies.begin() + gone[k]);
+    }
     o.invalidate_bounding_box();
     o.ensure_on_bed();
 }
@@ -257,45 +374,83 @@ json print(const json &a)
         cad_bytes_free(shelf, size);
     }
 
-    int  first = -1;
-    Link last;
-    bool edited = false;
+    std::vector<Piece> pieces;
+    for (uint32_t i = 0; i < cad_plate_parts(plate); ++i) pieces.push_back(piece_of(plate, i));
+    if (original) for (Piece &x : pieces) x.same = true;   // what was never changed is the original already
+    // where each of them belongs: the object that is linked with this design, or the one it was opened from
+    struct Target { int object; Transform3d to_object; std::vector<uint32_t> bodies; bool untouched; std::vector<Piece *> pieces; Moves moves; Kept kept; };
+    Moves   moves;
+    Painted was, is;
+    bool    heights = false;
+    for (const Piece &x : pieces) moves[x.body] = x.moved;
+    std::vector<Target> targets;
+    for (size_t k = 0; k < model.objects.size(); ++k) {
+        const ModelObject          &o = *model.objects[k];
+        const std::vector<size_t>   parts = solid_parts(o);
+        uint32_t d = 0;
+        Target   t{int(k), Transform3d::Identity(), {}, false, {}, {}, {}};
+        if (read_link(o.module_name, d, t.bodies, t.to_object, &t.moves, &t.kept) && own.design && d == own.design) {
+            if (t.bodies.size() != parts.size()) {   // parts were added or taken away on the plate: their names tell
+                std::vector<uint32_t> now(parts.size(), 0);
+                for (size_t n = 0; n < parts.size(); ++n)
+                    for (const Piece &x : pieces) if (x.name == o.volumes[parts[n]]->name && std::count(t.bodies.begin(), t.bodies.end(), x.body)) now[n] = x.body;
+                if (std::all_of(now.begin(), now.end(), [](uint32_t b) { return b == 0; }) && !now.empty()) now[0] = t.bodies.front();
+                t.bodies = now;
+            }
+            targets.push_back(t);
+        } else if (own.object.valid() && o.id() == own.object) {
+            t = {int(k), own.to_object, std::vector<uint32_t>(parts.size(), 0), true, {}, {}, {}};
+            if (own.volumes.size() > 1) {
+                for (size_t n = 0; n < parts.size(); ++n)
+                    for (size_t v = 0; v < own.volumes.size(); ++v) if (o.volumes[parts[n]]->id() == own.volumes[v]) {
+                        t.bodies[n] = GONE;
+                        for (const Piece &x : pieces) if (x.key == v + 1) t.bodies[n] = x.body;
+                    }
+            } else if (!parts.empty()) t.bodies[0] = pieces.front().body;
+            targets.push_back(t);
+        }
+    }
+    int       first = -1;
+    Link      last;
     Instances added;   // new objects
-    for (uint32_t i = 0; i < cad_plate_parts(plate); ++i) {
-        uint32_t     body = 0;
-        std::string  name;
-        TriangleMesh mesh = mesh_of(plate, i, body, name);
-        int          at = -1;
-        Transform3d  to_object = Transform3d::Identity();
-        for (size_t k = 0; k < model.objects.size() && at < 0; ++k) {
-            uint32_t d = 0, b = 0;
-            Transform3d t;
-            if (read_link(model.objects[k]->module_name, d, b, t) && own.design && d == own.design && b == body) { at = int(k); to_object = t; }
+    for (Piece &piece : pieces) {
+        const auto mine = std::find_if(targets.begin(), targets.end(), [&](const Target &t) { return std::count(t.bodies.begin(), t.bodies.end(), piece.body) > 0; });
+        if (mine != targets.end()) { mine->pieces.push_back(&piece); continue; }
+        // as it lies in the design; all new ones together find a free place below
+        const Vec3d low = piece.mesh.bounding_box().min, middle = piece.mesh.bounding_box().center();
+        Model       fresh;
+        ModelObject *o = fresh.add_object();
+        o->name = piece.name;
+        o->add_volume(std::move(piece.mesh))->name = piece.name;
+        o->center_around_origin();
+        o->add_instance()->set_offset(Vec3d(middle.x(), middle.y(), 0));
+        const int at = int(load_model_objects({o}, false, true).front());
+        added.emplace_back(at, 0);
+        Transform3d to_object = Transform3d::Identity();
+        to_object.translate(model.objects[at]->raw_mesh_bounding_box().min - low);
+        model.objects[at]->module_name = original ? std::string() : link_text(own.design, {piece.body}, to_object, moves, {});
+        if (first < 0) { first = at; last = {own.design, original ? model.objects[at]->id() : ObjectID(), to_object, {}, on_shelf(model, own.design)}; }
+    }
+    for (Target &t : targets) {
+        if (t.pieces.empty()) continue;
+        ModelObject &o = *model.objects[t.object];
+        const double high = o.instances.empty() ? 0 : o.instance_bounding_box(0).size().z();
+        put_into(o, t.pieces, t.bodies, t.to_object, t.untouched && !original, t.moves, t.kept, was, is);
+        // layer heights drawn for another height: the slicer would leave them out without a word
+        if (!o.layer_height_profile.empty() && !o.instances.empty() && std::abs(o.instance_bounding_box(0).size().z() - high) > 1e-3) {
+            o.layer_height_profile.clear();
+            heights = true;
         }
-        // the object this design was made from
-        if (at < 0 && !edited && own.object.valid())
-            for (size_t k = 0; k < model.objects.size(); ++k) if (model.objects[k]->id() == own.object) { at = int(k); to_object = own.to_object; }
-        if (at >= 0) {
-            edited = true;
-            replace_mesh(*model.objects[at], std::move(mesh), to_object, name);
-        } else {
-            // as it lies in the design; all of them together find a free place below
-            const Vec3d low = mesh.bounding_box().min, middle = mesh.bounding_box().center();
-            Model       fresh;
-            ModelObject *o = fresh.add_object();
-            o->name = name;
-            o->add_volume(std::move(mesh))->name = name;
-            o->center_around_origin();
-            o->add_instance()->set_offset(Vec3d(middle.x(), middle.y(), 0));
-            at = int(load_model_objects({o}, false, true).front());
-            added.emplace_back(at, 0);
-            to_object = Transform3d::Identity();
-            to_object.translate(model.objects[at]->raw_mesh_bounding_box().min - low);
-        }
-        model.objects[at]->module_name = original ? std::string() : link_text(own.design, body, to_object);
-        if (first < 0) {
-            first = at;
-            last = {own.design, original ? model.objects[at]->id() : ObjectID(), to_object, on_shelf(model, own.design)};
+        o.module_name = original ? std::string() : link_text(own.design, t.bodies, t.to_object, moves, t.kept);
+        if (first < 0 || added.empty() || first == added.front().first) {
+            first = t.object;
+            last = {own.design, original ? o.id() : ObjectID(), t.to_object, {}, on_shelf(model, own.design)};
+            // undo in the design tool leads back to the parts by the number they were opened with
+            const std::vector<size_t> parts = solid_parts(o);
+            if (original && parts.size() > 1) {
+                last.volumes.resize(parts.size());
+                for (const Piece *x : t.pieces) for (size_t n = 0; n < parts.size(); ++n) if (t.bodies[n] == x->body && x->key > 0 && x->key <= parts.size()) last.volumes[x->key - 1] = o.volumes[parts[n]]->id();
+            }
         }
     }
     own = last;
@@ -303,7 +458,35 @@ json print(const json &a)
     if (!added.empty()) place_added({added});
     p.update_plates();
     p.changed();
-    return Core::get().call("selection.set", {{"items", json::array({{{"obj", first}, {"inst", -1}, {"vol", -1}}})}, {"add", false}});
+    json r = Core::get().call("selection.set", {{"items", json::array({{{"obj", first}, {"inst", -1}, {"vol", -1}}})}, {"add", false}});
+    // what went with the surface it was painted on, as a part of all of it
+    json lost = json::object();
+    for (int k = 0; k < 4; ++k) if (was.area[k] > 0 && is.area[k] < 0.98 * was.area[k]) lost[Painted::NAMES[k]] = 1 - is.area[k] / was.area[k];
+    r["paint_lost"] = lost;
+    r["heights_lost"] = heights;
+    return r;
+}
+
+// who made a model and what is allowed, as far as its file says it (3MF files of the model sites do)
+struct Maker { std::string author, license; };
+std::map<size_t, Maker> s_makers;   // by object, for models that were added to a project
+Maker maker_of(const Model &m)
+{
+    Maker maker;
+    if (m.design_info) maker.author = m.design_info->Designer;
+    if (m.model_info) {
+        const auto item = [&](const char *k) { const auto it = m.model_info->metadata_items.find(k); return it == m.model_info->metadata_items.end() ? std::string() : it->second; };
+        maker.license = m.model_info->license;
+        if (maker.license.empty()) maker.license = item("LicenseTerms");
+        if (maker.author.empty()) maker.author = item("Designer");
+    }
+    return maker;
+}
+
+void open_mesh(const TriangleMesh &mesh, const json &about)
+{
+    static_assert(sizeof(stl_vertex) == 12 && sizeof(stl_triangle_vertex_indices) == 12);
+    cad_open(reinterpret_cast<const float *>(mesh.its.vertices.data()), mesh.its.vertices.size(), reinterpret_cast<const uint32_t *>(mesh.its.indices.data()), mesh.its.indices.size(), about.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
 }
 
 // opens the selected object for editing: its design if it has one, else its mesh as it stands on the plate
@@ -314,17 +497,23 @@ json edit(const json &a)
     const int i = a.value("obj", -1);
     if (i < 0 || i >= int(model.objects.size())) throw CommandError("Select a part first.");
     ModelObject &o = *model.objects[i];
-    uint32_t     design = 0, body = 0;
-    Transform3d  t;
-    const bool   linked = read_link(o.module_name, design, body, t);
+    uint32_t              design = 0;
+    std::vector<uint32_t> bodies;
+    Transform3d           t;
+    const bool            linked = read_link(o.module_name, design, bodies, t);
+    // the user may have tapped "New part" since then
+    const uint64_t sheet = a.value("sheet", uint64_t(0));
+    if (sheet && say({{"do", "sheet"}, {"sheet", sheet}}).value("left", false)) return say({{"do", "show"}});
     // it was left in the middle of the work: go on with that
     const Link  &own = link();
     if ((linked ? own.design == design && own.print == on_shelf(model, design) : own.object.valid() && own.object == o.id()) && !say({{"do", "show"}}).value("empty", true)) {
         say({{"do", "disarm"}});
         return say({{"do", "act"}, {"what", "deselect"}});
     }
-    if (linked && cad_unshelve(reinterpret_cast<const uint8_t *>(model.cad_recipe.data()), model.cad_recipe.size(), design)) {
-        link() = Link{design, ObjectID(), Transform3d::Identity(), on_shelf(model, design)};
+    const int found = linked ? cad_unshelve_on(reinterpret_cast<const uint8_t *>(model.cad_recipe.data()), model.cad_recipe.size(), design, sheet) : 0;
+    if (found == 2) return say({{"do", "show"}});
+    if (found == 1) {
+        link() = Link{design, ObjectID(), Transform3d::Identity(), {}, on_shelf(model, design)};
         return say({{"do", "show"}});
     }
     TriangleMesh mesh = o.raw_mesh();
@@ -336,12 +525,32 @@ json edit(const json &a)
     Transform3d place = Transform3d::Identity();
     place.translate(Vec3d(-b.center().x(), -b.center().y(), -b.min.z()));
     mesh.transform(place, true);
-    say({{"do", "new"}});
+    say({{"do", "new"}, {"sheet", sheet}, {"again", true}});
     link() = Link{0, o.id(), (place * turn).inverse()};
-    static_assert(sizeof(stl_vertex) == 12 && sizeof(stl_triangle_vertex_indices) == 12);
-    json about = {{"name", o.name}, {"page", a.value("page", "")}, {"license", a.value("license", "")}, {"unit", "mm"}};
-    for (const char *k : {"repair", "find_faces", "unit", "tolerance"}) if (a.contains(k)) about[k] = a[k];
-    cad_open(reinterpret_cast<const float *>(mesh.its.vertices.data()), mesh.its.vertices.size(), reinterpret_cast<const uint32_t *>(mesh.its.indices.data()), mesh.its.indices.size(), about.dump().c_str());
+    json about = {{"name", o.name}, {"page", a.value("page", "")}, {"license", a.value("license", "")}, {"unit", "mm"}, {"sheet", sheet}};
+    for (const char *k : {"repair", "find_faces", "tolerance"}) if (a.contains(k)) about[k] = a[k];
+    // the file may say who made it and what is allowed
+    const auto   known = s_makers.find(o.id().id);
+    const Maker  maker = known != s_makers.end() ? known->second : maker_of(model);
+    if (about["license"] == "") about["license"] = maker.license;
+    about["author"] = maker.author;
+    const std::vector<size_t> parts = solid_parts(o);
+    if (parts.size() < 2) {
+        open_mesh(mesh, about);
+        return say({{"do", "show"}});
+    }
+    // several solid parts stay several: each at its place, with its name and its number
+    for (size_t n = 0; n < parts.size(); ++n) {
+        const ModelVolume &v = *o.volumes[parts[n]];
+        TriangleMesh       one = v.mesh();
+        one.transform(v.get_matrix(), true);
+        one.transform(turn, true);
+        one.transform(place, true);
+        link().volumes.push_back(v.id());
+        about["part"] = v.name.empty() ? "Part " + std::to_string(n + 1) : v.name;
+        about["key"]  = n + 1;
+        open_mesh(one, about);
+    }
     return say({{"do", "show"}});
 }
 
@@ -359,8 +568,12 @@ json open_file(const json &a)
     const BoundingBoxf3 b = mesh.bounding_box();
     mesh.translate(Vec3f(float(-b.center().x()), float(-b.center().y()), float(-b.min.z())));
     json about = {{"name", a.value("name", std::string("Model"))}};
-    for (const char *k : {"repair", "find_faces", "unit", "tolerance", "page", "license"}) if (a.contains(k)) about[k] = a[k];
-    cad_open(reinterpret_cast<const float *>(mesh.its.vertices.data()), mesh.its.vertices.size(), reinterpret_cast<const uint32_t *>(mesh.its.indices.data()), mesh.its.indices.size(), about.dump().c_str());
+    // sheet, stage: what it was chosen for; the user may be somewhere else when it has been read
+    for (const char *k : {"repair", "find_faces", "unit", "tolerance", "page", "license", "sheet", "stage"}) if (a.contains(k)) about[k] = a[k];
+    const Maker maker = maker_of(model);
+    if (!about.contains("license")) about["license"] = maker.license;
+    about["author"] = maker.author;
+    open_mesh(mesh, about);
     return say({{"do", "show"}});
 }
 
@@ -373,6 +586,7 @@ PureCommands pure({
     {"cad.view", [](const json &a) {
         start();
         const bool on = a.value("on", false);
+        s_drawn = -1;
         if (on != s_on.exchange(on)) Viewport::get().set_design(on);
         return json(nullptr);
     }},
@@ -387,6 +601,13 @@ bool on() { return s_on; }
 void project_closed()
 {
     s_links.clear();
+    s_makers.clear();
+}
+
+void came_from(const Model &file, const Model &into, const std::vector<size_t> &objects)
+{
+    const Maker maker = maker_of(file);
+    if (!maker.author.empty() || !maker.license.empty()) for (size_t i : objects) s_makers[into.objects[i]->id().id] = maker;
 }
 
 void project_opened(Model &into, const Model &from, const std::vector<size_t> &objects)
@@ -436,8 +657,7 @@ void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f 
     glEnable(GL_POLYGON_OFFSET_FILL);
     lit(view, proj);
     glPolygonOffset(1.f, 1.f);
-    color(s_lit, look.model);
-    for (uint64_t k : s_layers) { glBindVertexArray(s_gpu[k].vao); glDrawElements(GL_TRIANGLES, s_gpu[k].triangles, GL_UNSIGNED_INT, nullptr); }
+    for (uint64_t k : s_layers) { const Gpu &g = s_gpu[k]; color(s_lit, g.tint == 1 || g.tint == 2 ? TINTS[g.tint] : look.model); glBindVertexArray(s_gpu[k].vao); glDrawElements(GL_TRIANGLES, s_gpu[k].triangles, GL_UNSIGNED_INT, nullptr); }
     // what is selected, on top of the same surface
     glPolygonOffset(0.5f, 0.5f);
     const ColorRGBA &m = look.model, &s = look.select;
@@ -455,6 +675,7 @@ void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f 
         gl_draw_flat(s_ghost, GL_LINES, vp, look.select, 1.5f * Gizmos::get().ui_scale());
         glEnable(GL_DEPTH_TEST);
     }
+    s_drawn = int64_t(s_scene);
 }
 
 } // namespace cad_view

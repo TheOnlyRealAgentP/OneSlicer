@@ -163,12 +163,15 @@ fn preview(s: &State) -> String {
     let r = &s.result;
     let f = |k: &str| r[k].as_f64().unwrap_or(0.);
     let fact = |name: &str, v: String, unit: &str| format!("<div><dt>{name}</dt><dd>{v}<small> {unit}</small></dd></div>");
-    let mut o = format!(
+    let used = s.used_plates();
+    let several = s.mode() != Mode::Easy && s.plates() > 1;
+    let mut o = if several { format!(r#"<section class="which">{}</section>"#, crate::tools::plates(s, "plate-of", false)) } else { String::new() };
+    o += &format!(
         r#"<section><p class="big{}">{}{}</p><dl class="facts">{}{}{}</dl></section>"#,
         if s.old().is_some() { " was" } else { "" },
         clock(f("time")), if s.old().is_some() { " <small>before the change</small>" } else { "" }, fact("Material", number(f("weight"), 1), "g"), fact("Length", number(f("filament_m"), 2), "m"), fact("Layers", number(f("layers"), 0), "")
     );
-    let roles = s.preview["roles"].as_array().cloned().unwrap_or_default();
+    let roles = s.picture()["roles"].as_array().cloned().unwrap_or_default();
     let all: f64 = roles.iter().filter_map(|x| x["time"].as_f64()).sum();
     let mut rows: Vec<(f64, String)> = roles.iter().filter_map(|x| {
         let (_, name, role) = LINES.iter().find(|l| Some(l.0) == x["role"].as_i64())?;
@@ -177,13 +180,13 @@ fn preview(s: &State) -> String {
         Some((t, format!(r#"<li><button role="switch" aria-checked="{}" id="line-{}" data-do="line:{}"><i style="background:var(--{role})"></i><span>{name}</span><span>{}</span><span>{}</span></button></li>"#, on(on_), x["role"], x["role"], clock(t), if s.mode() == Mode::Easy { format!("{} %", number(if all > 0. { t / all * 100. } else { 0. }, 0)) } else { format!("{} g", number(x["grams"].as_f64().unwrap_or(0.), 1)) })))
     }).collect();
     rows.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let materials = s.preview["view_type"] == BY_MATERIAL;
+    let materials = s.picture()["view_type"] == BY_MATERIAL;
     let more = s.mode() != Mode::Easy;
     if more {
-        let now = s.preview["view_type"].as_i64().unwrap_or(BY_LINE);
+        let now = s.picture()["view_type"].as_i64().unwrap_or(BY_LINE);
         o += &format!(r#"<section><label class="line-num"><span>Colors show</span><select id="view-type" data-do="view-type">{}</select></label>"#, VIEWS.iter().filter(|v| v.0 != 2 || s.slots().len() > 1).map(|(v, n, _)| format!(r#"<option value="{v}"{}>{n}</option>"#, if *v == now { " selected" } else { "" })).collect::<String>());
         let unit = VIEWS.iter().find(|v| v.0 == now).map_or("", |v| v.2);
-        let (values, colors) = (s.preview["range"]["values"].as_array().cloned().unwrap_or_default(), &s.preview["range"]["colors"]);
+        let (values, colors) = (s.picture()["range"]["values"].as_array().cloned().unwrap_or_default(), &s.picture()["range"]["colors"]);
         if !values.is_empty() {
             // the largest on top; two that read the same are one
             let mut last = String::new();
@@ -204,10 +207,10 @@ fn preview(s: &State) -> String {
         o += &format!(r#"<section><div class="seg" role="radiogroup" aria-label="What the colors show">{}{}</div></section>"#, one("materials", "Materials", materials), one("lines", "Kinds of lines", !materials));
     }
     if !rows.is_empty() {
-        o += &group("lines", "Lines", "Press one to hide it", &format!("<ul class=\"lines{}\">{}</ul>", if materials || s.preview["range"].is_object() { " plain" } else { "" }, rows.into_iter().map(|r| r.1).collect::<String>()));
+        o += &group("lines", "Lines", "Press one to hide it", &format!("<ul class=\"lines{}\">{}</ul>", if materials || s.picture()["range"].is_object() { " plain" } else { "" }, rows.into_iter().map(|r| r.1).collect::<String>()));
     }
     if more {
-        let l: String = MARKS.iter().filter_map(|(id, name)| { let x = s.preview["options"].as_array()?.iter().find(|x| x["option"] == *id)?; Some(format!(r#"<li><button role="switch" aria-checked="{}" id="mark-{id}" data-do="mark:{id}"><i></i><span>{name}</span></button></li>"#, on(x["visible"] == true))) }).collect();
+        let l: String = MARKS.iter().filter_map(|(id, name)| { let x = s.picture()["options"].as_array()?.iter().find(|x| x["option"] == *id)?; Some(format!(r#"<li><button role="switch" aria-checked="{}" id="mark-{id}" data-do="mark:{id}"><i></i><span>{name}</span></button></li>"#, on(x["visible"] == true))) }).collect();
         if !l.is_empty() { o += &group("marks", "Also show", "", &format!(r#"<ul class="lines marks">{l}</ul>"#)); }
     }
     let how = if s.bambu() {
@@ -215,7 +218,12 @@ fn preview(s: &State) -> String {
     } else {
         "Save the print file to the card or stick your printer reads, or upload it on the printer's own page."
     };
-    o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2><p class="q">{} {how} The program for tablets and computers can send it over the network.</p><button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button></section>"#, panel::NO_SENDING, icon("folder"))
+    o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2><p class="q">{} {how} The program for tablets and computers can send it over the network.</p>{}<button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button></section>"#, panel::NO_SENDING,
+        if several && used.len() > 1 {
+            if !s.bambu() { r#"<p class="q">Each plate is a print file of its own: choose the plate above, then save.</p>"#.to_string() }
+            else if used.iter().all(|p| p.1) { format!(r#"<button class="wide" id="save-all" data-do="save-all">{}<span>Save all plates in one file</span></button>"#, icon("save")) }
+            else { String::new() }
+        } else { String::new() }, icon("folder"))
 }
 
 /// What lies over the 3D view: an invitation while it is empty, tools, warnings.
@@ -226,7 +234,7 @@ pub fn over(s: &State) -> String {
             o += &format!(r#"<button class="drop" id="drop" data-do="open">{}<b>Open a model or drop it here</b><small>STL, 3MF, OBJ. It stays on this device.</small></button>"#, icon("onplate"));
         } else if !s.parts().is_empty() && s.mode() != Mode::Easy {
             o += &crate::tools::bar(s);
-            o += &crate::tools::plates(s, "plates");
+            o += &crate::tools::plates(s, "plates", true);
         } else if !s.parts().is_empty() {
             let t = |id: &str, name: &str, ic: &str| format!(r#"<button id="tool-{id}" data-do="{id}">{}<span>{name}</span></button>"#, icon(ic));
             o += &format!(r#"<div class="tools" role="toolbar" aria-label="Tools">{}{}{}{}{}{}</div>"#, t("laydown", "Lay flat", "layflat"), t("turn:z", "Turn", "turn"), t("turn:x", "Tip over", "steps"), t("size", "Size", "size"), t("copy", "Copy", "copies"), t("arrange", "Arrange", "arrange"));
@@ -271,10 +279,10 @@ fn line_name(theirs: &str) -> &str {
 }
 /// The slider of the moves: how many there are up to the top layer, how many are shown, and what the nozzle does at the last one.
 pub fn moves(s: &State) -> Option<(i64, i64, i64, String)> {
-    let (full, now) = (&s.preview["full_range"], &s.preview["view_range"]);
+    let (full, now) = (&s.picture()["full_range"], &s.picture()["view_range"]);
     let (from, to, at) = (full[0].as_i64()?, full[1].as_i64()?, now[1].as_i64()?);
     if to <= from { return None }
-    let d = &s.preview["needle"];
+    let d = &s.picture()["needle"];
     let f = |k: &str, digits: usize| number(d[k].as_f64().unwrap_or(0.), digits);
     let text = if d.is_object() { format!("{}, {} mm/s, {} mm\u{b3}/s, {} \u{b0}C", line_name(d["name"].as_str().unwrap_or("")), f("speed", 0), f("flow", 1), f("heat", 0)) } else { "Moves to the next place".into() };
     Some((from, to, at, text))
@@ -462,6 +470,16 @@ pub mod tests {
         sound(&format!("{}{}{}{}", head(&empty), side(&empty), over(&empty), foot(&empty)));
         s = State { phase: Phase::Ready, ..Default::default() };
         sound(&format!("{}{}{}", head(&s), side(&s), over(&s)));
+    }
+
+    #[test]
+    fn the_numbers_of_another_plate_are_not_shown() {
+        let mut s = sample();
+        s.choice.mode = "pro".into();
+        s.preview = serde_json::json!({"plate": 0, "layers": [0.2, 0.4], "layer_range": [0, 1], "full_range": [0, 9], "view_range": [0, 9], "roles": [{"role": 2, "time": 60.0}]});
+        assert!(s.layer_heights().len() == 2 && moves(&s).is_some() && preview(&s).contains("Outer wall"));
+        s.project["current_plate"] = serde_json::json!(1);
+        assert!(s.layer_heights().is_empty() && moves(&s).is_none() && !preview(&s).contains("Outer wall"));
     }
 
     #[test]

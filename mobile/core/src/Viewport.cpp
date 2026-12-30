@@ -1852,6 +1852,11 @@ void Viewport::set_view(const std::string &name)
     else if (name == "left") { m_cam.azimuth = -90; m_cam.elevation = 0; auto_type(true); }
     else if (name == "right") { m_cam.azimuth = 90; m_cam.elevation = 0; auto_type(true); }
     else if (name == "ortho" || name == "perspective") set_type(name == "ortho");   // the user's choice
+    else if (Vec3d d; sscanf(name.c_str(), "along %lf %lf %lf", &d.x(), &d.y(), &d.z()) == 3 && d.norm() > 0.5) {     // straight at a face, from where it points to
+        d.normalize();
+        m_cam.elevation = std::clamp(std::asin(d.z()) * 180. / M_PI, -89.9, 89.9);
+        m_cam.azimuth = std::abs(d.z()) > 0.999 ? 0 : std::atan2(d.x(), -d.y()) * 180. / M_PI;
+    }
     m_dirty = true;
 }
 

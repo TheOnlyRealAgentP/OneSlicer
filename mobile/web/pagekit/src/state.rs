@@ -160,8 +160,10 @@ pub struct State {
     pub scope: Option<(usize, i64)>,
     /// the nozzle a printer with several shows
     pub nozzle: usize,
-    /// the last slice, with "mark": what it was made from
+    /// the last slice of the plate that is shown, with "mark": what it was made from
     pub result: Value,
+    /// the last slice of each plate
+    pub results: BTreeMap<usize, Value>,
 }
 
 /// The names of the lines in the print file, with the role of their color in the scheme.
@@ -323,7 +325,7 @@ impl State {
     }
     /// The last slice does not fit any more, but can still be looked at: says what changed.
     pub fn old(&self) -> Option<&'static str> {
-        if self.sliced() || self.result["state"] != "done" || self.preview["layers"].as_array().is_none_or(Vec::is_empty) || self.slicing.is_some() { return None }
+        if self.sliced() || self.result["state"] != "done" || self.picture()["layers"].as_array().is_none_or(Vec::is_empty) || self.slicing.is_some() { return None }
         if self.result["plate"].as_u64().unwrap_or(0) as usize != self.plate() || !self.parts().iter().any(|p| self.here(p)) { return None }
         Some(if self.result["mark"] != self.values["#"]["v"] { "Settings changed" } else { "The plate changed" })
     }
@@ -334,12 +336,31 @@ impl State {
     pub fn can_slice(&self) -> bool {
         self.phase == Phase::Ready && self.busy.as_deref().is_none_or(str::is_empty) && self.slicing.is_none() && self.parts().iter().any(|p| self.here(p))
     }
+    /// the plates with something on them, and whether each is sliced and still fits
+    pub fn used_plates(&self) -> Vec<(usize, bool)> {
+        self.project["plates"].as_array().into_iter().flatten().enumerate().filter(|(_, p)| p["count"].as_u64().unwrap_or(0) > 0)
+            .map(|(i, p)| (i, p["sliced"] == true && self.results.get(&i).is_some_and(|r| r["state"] == "done" && r["mark"] == self.values["#"]["v"]))).collect()
+    }
+    /// The plate that is shown has the result it had. What was made of a plate stays known while another one is shown.
+    pub fn show_result(&mut self) {
+        if self.result["plate"].as_u64() != Some(self.plate() as u64) { self.result = self.results.get(&self.plate()).cloned().unwrap_or(Value::Null); }
+    }
+    /// How far a slice is: percent of this plate, and of all when there are several.
+    pub fn progress(v: &Value) -> f64 {
+        let (i, n) = (v["index"].as_f64().unwrap_or(0.), v["count"].as_f64().unwrap_or(1.).max(1.));
+        ((i * 100. + v["percent"].as_f64().unwrap_or(0.)) / n).clamp(0., 100.)
+    }
+    /// What the engine says about the picture of the print, as long as it is that of the plate which is shown: after another plate is chosen the
+    /// picture follows a moment later, and until then nothing is said about it.
+    pub fn picture(&self) -> &Value {
+        if self.preview["plate"].as_u64().is_none_or(|p| p == self.plate() as u64) { &self.preview } else { &Value::Null }
+    }
     pub fn layer_heights(&self) -> Vec<f64> {
-        self.preview["layers"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default()
+        self.picture()["layers"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default()
     }
     /// the top layer that is shown, from 0
     pub fn layer(&self) -> usize {
-        self.preview["layer_range"][1].as_u64().unwrap_or(0) as usize
+        self.picture()["layer_range"][1].as_u64().unwrap_or(0) as usize
     }
     /// printers that fit what was typed: (brand, model); without a word all of them
     pub fn printers(&self) -> Vec<(usize, usize)> {

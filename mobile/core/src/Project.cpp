@@ -569,6 +569,7 @@ static json load_files(const json &a)
                 place_added({added});
             }
             obj_idxs.insert(obj_idxs.end(), loaded.begin(), loaded.end());
+            cad_view::came_from(model, p.model(), loaded);
             if (is_project_file) cad_view::project_opened(p.model(), model, loaded);
             if (is_project_file && loaded_published) {
                 // Plater::load_project: a published 3MF is a new project (Save asks where), kept in the recent list

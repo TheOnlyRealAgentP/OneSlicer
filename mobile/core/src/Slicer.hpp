@@ -45,6 +45,7 @@ private:
     void start_over(PlateSlice &ps);
     // the program ends: a thread that is still held here would abort it (std::thread), also one that is long done
     ~Slicer() { if (m_thread.joinable()) m_thread.detach(); }
+    std::mutex        m_slices_mutex;   // for the list itself; an entry stays where it is as long as the program runs
     std::vector<std::unique_ptr<PlateSlice>> m_slices;
     std::thread       m_thread;
     std::atomic<bool> m_running{false};
