@@ -1,0 +1,27 @@
+# A print file made before the last change is never handed out
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+slice
+gcode "first.gcode"
+# another setting, then the old one again: the file fits again
+config.set {"type": "print", "key": "sparse_infill_density", "value": "33%"}
+! slice.export_gcode {"path": "${out}/old.gcode"}
+slice
+gcode "second.gcode"
+# another model on the plate
+project.load {"paths": ["${models}/good/star.stl"]}
+expect {"at": "/plates/0/sliced", "is": false}
+! slice.export_gcode {"path": "${out}/old.gcode"}
+
+# changed while it is being sliced: the result is known to be an old one
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/ball_300k.stl"]}
+slice.start {"plate": 0}
+wait {"event": "slice", "with": {"state": "progress"}}
+project.load {"paths": ["${models}/good/cube.stl"]}
+wait {"event": "slice_finished"}
+project.state
+expect {"at": "/plates/0/sliced", "is": false}
+! slice.export_gcode {"path": "${out}/old.gcode"}
+slice
+gcode "third.gcode"

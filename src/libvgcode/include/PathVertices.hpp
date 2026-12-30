@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -18,6 +19,8 @@ struct toolpaths_store;
 struct toolpaths_marks;
 
 namespace libvgcode {
+
+struct PrintSummary;
 
 //
 // The vertices of a print, held by the compact store of src/toolpaths in about a third of the memory of a
@@ -39,6 +42,7 @@ public:
     //
     enum Column : uint32_t { X, Y, Z, Height, Width, Feedrate, ActualFeedrate, Mm3PerMm, FanSpeed, Temperature, Look, GCodeId,
         LayerId, Time0, Time1, PressureAdvance, Acceleration, Jerk, ColumnsCount };
+    static constexpr const uint32_t ALL_COLUMNS = (1u << ColumnsCount) - 1;
     //
     // What Look packs: role, type, extruder id and color id, from the lowest byte up
     //
@@ -46,10 +50,11 @@ public:
     static EMoveType look_type(uint32_t look) { return static_cast<EMoveType>((look >> 8) & 0xff); }
 
     PathVertices() = default;
-    PathVertices(const PathVertices& other) : m_store(other.m_store), m_size(other.m_size), m_cog(other.m_cog) {}
-    PathVertices(PathVertices&& other) noexcept = default;
-    PathVertices& operator = (const PathVertices& other) { return *this = PathVertices(other); }
-    PathVertices& operator = (PathVertices&& other) noexcept = default;
+    PathVertices(const PathVertices& other) : m_store(other.m_store), m_summary(other.m_summary), m_size(other.m_size), m_cog(other.m_cog),
+        m_finished(other.m_finished) { assert(other.m_finished || other.m_size == 0); }
+    PathVertices(PathVertices&& other) noexcept { swap(other); }
+    PathVertices& operator = (PathVertices other) noexcept { swap(other); return *this; }
+    void swap(PathVertices& other) noexcept;
 
     void push_back(const PathVertex& v);
     void finish();
@@ -68,13 +73,14 @@ public:
     //
     void read_column(Column column, size_t first, size_t count, uint32_t* out) const;
     //
-    // Calls f(size_t id, const PathVertex& v) for the vertices first <= id < last, in order
+    // Calls f(size_t id, const PathVertex& v) for the vertices first <= id < last, in order. Only the members which belong
+    // to columns (one bit each, 1 << Column) are filled in, reading fewer is faster. May be used by several threads at a time.
     //
-    template<class F> void for_each(size_t first, size_t last, F&& f) const {
-        std::vector<PathVertex> block;
+    template<class F> void for_each(size_t first, size_t last, uint32_t columns, F&& f) const {
+        std::vector<PathVertex> block(std::min(last - std::min(first, last), BLOCK));
         while (first < last) {
             const size_t count = std::min(last - first, BLOCK - first % BLOCK);
-            read(first, count, block);
+            read(first, count, columns, block.data());
             for (size_t i = 0; i < count; ++i)
                 f(first + i, static_cast<const PathVertex&>(block[i]));
             first += count;
@@ -85,6 +91,10 @@ public:
     //
     struct CenterOfGravity { double mass{ 0.0 }; std::array<double, 3> moment{ 0.0, 0.0, 0.0 }; };
     const CenterOfGravity& center_of_gravity() const { return m_cog; }
+    //
+    // What follows from all vertices together, after finish(). Not to be called if there are none.
+    //
+    const PrintSummary& summary() const { return *m_summary; }
 
     //
     // Random access iterator which gives the vertices by value
@@ -136,15 +146,17 @@ public:
 private:
     using Row = std::array<uint32_t, ColumnsCount>;
 
-    void read(size_t first, size_t count, std::vector<PathVertex>& out) const;
+    void read(size_t first, size_t count, uint32_t columns, PathVertex* out) const;
     void load_block(size_t block) const;
     void push_waiting();
 
     friend class ShownVertices;
 
     std::shared_ptr<toolpaths_store> m_store;
+    std::shared_ptr<PrintSummary> m_summary;
     size_t m_size{ 0 };
     CenterOfGravity m_cog;
+    bool m_finished{ false };
     std::vector<Row> m_waiting;
     std::array<float, 3> m_last_position{ 0.0f, 0.0f, 0.0f };
 

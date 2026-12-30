@@ -11,7 +11,10 @@
 #include "Menu.hpp"
 #include "Edit.hpp"
 #include "Host.hpp"
+#include "Place.hpp"
 #include "Plater.hpp"
+#include "PrimeTower.hpp"
+#include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/MeshRepair.hpp"
 #include "libslic3r/Orient.hpp"
@@ -364,7 +367,7 @@ json object_menu(const Sel &s)   // create_extra_object_menu + object_menu()
     m.item(_u8L("Fix Model"), "fix", true);
     m.item(_u8L("Simplify Model"), "simplify", mo != nullptr);
     bool smooth_ok = mo && mo->get_object_stl_stats().open_edges == 0;
-    m.item(_u8L("Subdivision mesh") + _u8L("(Lost color)"), "smooth", smooth_ok);
+    m.item(_u8L("Subdivision mesh (Lost color)"), "smooth", smooth_ok);
     m.sep();
     m.item(_u8L("Mesh boolean"), "mesh_boolean", mo && mo->volumes.size() > 1);
     m.item(_u8L("Center"), "center", !at_plate_center(s));
@@ -428,7 +431,7 @@ json part_menu(const Sel &s)   // create_bbl_part_menu + part_menu() (text / svg
     m.item(_u8L("Fix Model"), "fix");
     m.item(_u8L("Simplify Model"), "simplify");
     const ModelVolume *v = object(s.vols[0].first)->volumes[s.vols[0].second];
-    m.item(_u8L("Subdivision mesh") + _u8L("(Lost color)"), "smooth", v->mesh().stats().open_edges == 0);
+    m.item(_u8L("Subdivision mesh (Lost color)"), "smooth", v->mesh().stats().open_edges == 0);
     m.item(_u8L("Center"), "center", !at_plate_center(s));
     align_distribute(m, s);
     m.item(_u8L("Drop"), "drop", can_drop(s));
@@ -515,19 +518,21 @@ ModelVolumeType volume_type(const std::string &t)
     return ModelVolumeType::INVALID;
 }
 
-// GUI_ObjectList.cpp create_mesh
+#include "slic3r/GUI/Arrange.inc.shapes"
+
+// GUI_ObjectList.cpp primitive_size_fields + create_mesh: a shape in its default size
 TriangleMesh create_mesh(const std::string &type_name, const BoundingBoxf3 &bb)
 {
     BoundingBoxf bed = Plater::get().bed_box();
     const double side = 0.1 * std::max(bed.size().x(), bed.size().y());   // get_size_proportional_to_max_bed_size(0.1)
-    if (type_name == "Cube") return TriangleMesh(its_make_cube(side, side, side));
-    if (type_name == "Cylinder") return TriangleMesh(its_make_cylinder(0.5 * side, side));
-    if (type_name == "Sphere") return TriangleMesh(its_make_sphere(0.5 * side, PI / 90));
-    if (type_name == "Slab") return TriangleMesh(its_make_cube(bb.size().x() * 1.5, bb.size().y() * 1.5, bb.size().z() * 0.5));
-    if (type_name == "Cone") return TriangleMesh(its_make_cone(0.5 * side, side));
-    if (type_name == "Disc") return TriangleMesh(its_make_cylinder(0.5 * side, 0.2f));
-    if (type_name == "Torus") return TriangleMesh(its_make_torus(0.5 * side, 0.125 * side, PI / 60));
-    return {};
+    std::vector<double> size;
+    if (type_name == "Cube") size = {side, side, side};
+    else if (type_name == "Cylinder" || type_name == "Cone") size = {side, side};   // diameter, height
+    else if (type_name == "Sphere") size = {side};
+    else if (type_name == "Disc") size = {side, 0.2};
+    else if (type_name == "Torus") size = {0.75 * side, 0.25 * side};   // the hole, the thickness of the ring
+    else if (type_name != "Slab") return {};
+    return make_primitive(type_name, size, bb);
 }
 
 // ObjectList::load_generic_subobject (a part / modifier / ... on the selected object)
@@ -571,8 +576,9 @@ json add_generic_volume(const std::string &type_name, ModelVolumeType type)
 json add_shape_object(const std::string &type_name)
 {
     Plater &p = Plater::get();
-    p.take_snapshot(_u8L("Add Primitive"));
     TriangleMesh mesh = create_mesh(type_name, BoundingBoxf3());
+    if (mesh.empty()) throw CommandError("unknown shape " + type_name);
+    p.take_snapshot(_u8L("Add Primitive"));
     const DynamicPrintConfig &cfg = Core::get().full_config();
     if (type_name != "Cube" && cfg.has("fan_direction") && cfg.has("auxiliary_fan"))
         orientation::orient_for_cooling(mesh, cfg.option<ConfigOptionEnum<FanDirection>>("fan_direction")->value);
@@ -587,11 +593,9 @@ json add_shape_object(const std::string &type_name)
     no->config.set_key_value("extruder", new ConfigOptionInt(1));
     no->invalidate_bounding_box();
     no->translate(-bb.center());
-    // the nearest empty cell from the bed centre (Plater::get_empty_cells)
-    json r = Core::get().call("project.nearest_empty_cell", json::object());
-    Vec2d cell(r.at(0).get<double>(), r.at(1).get<double>());
-    no->instances[0]->set_offset(to_3d(cell, -no->origin_translation.z()));
+    no->instances[0]->set_offset(Vec3d(0, 0, -no->origin_translation.z()));
     no->ensure_on_bed();
+    place_added({{{int(model.objects.size()) - 1, 0}}});
     Geometry::Transformation t = no->instances[0]->get_transformation();
     no->instances[0]->set_assemble_transformation(t);
     p.selection = {{int(model.objects.size()) - 1, -1, -1}};
@@ -607,7 +611,7 @@ json load_handy(const std::string &key)
         json paths = json::array();
         for (const char *f : h.files) paths.push_back((fs::path(resources_dir()) / "handy_models" / f).string());
         json st = Core::get().call("project.load", {{"paths", paths}, {"load_config", false}});
-        if (h.arrange) st = Core::get().call("arrange", {{"plate", Plater::get().current_plate}});
+        if (h.arrange) st = Core::get().call("arrange", json::object());
         return st;
     }
     throw CommandError("unknown model");
@@ -805,15 +809,22 @@ json drop()
     return apply_world(Geometry::translation_transform(Vec3d(0, 0, -b.min.z())), "Drop");
 }
 
+#include "slic3r/GUI/Arrange.inc.free"
+
 // Selection::scale_to_fit_print_volume (rectangular beds)
 json scale_to_fit()
 {
-    Plater &p = Plater::get();
+    // the part of the plate every nozzle reaches, without the excluded areas
+    PlateTower plate(Plater::get().current_plate);
+    const BoundingBoxf3 bed_box = plate.get_build_volume(true);
+    std::vector<BoundingBoxf3> volumes{bed_box};
+    if (const auto excluded = plate.get_exclude_areas(); !excluded.empty()) volumes = free_print_volumes(bed_box, excluded);
     BoundingBoxf3 b = selection_world_box();
-    BoundingBoxf3 pv = p.plate_box(p.current_plate);
-    pv.max.z() = p.printable_height();
-    const Vec3d ps = pv.size(), bs = b.size() + 0.02 * Vec3d::Ones();
-    const double s = std::min({ps.x() / bs.x(), ps.y() / bs.y(), ps.z() / bs.z()});
+    const Vec3d bs = b.size() + 0.02 * Vec3d::Ones();
+    double s = 0.;
+    BoundingBoxf3 pv;
+    for (const BoundingBoxf3 &v : volumes)
+        if (const double fit = std::min({v.size().x() / bs.x(), v.size().y() / bs.y(), v.size().z() / bs.z()}); fit > s) { s = fit; pv = v; }
     if (s <= 0.0 || s == 1.0) return nullptr;
     Transform3d S = Geometry::translation_transform(b.center()) * Geometry::scale_transform(s) * Geometry::translation_transform(-b.center());
     apply_world(S, "Scale To Fit");

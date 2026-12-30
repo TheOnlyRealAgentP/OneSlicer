@@ -387,6 +387,13 @@ void SkeletalTrapezoidation::constructFromPolygons(const Polygons& polys)
     VD voronoi_diagram;
     voronoi_diagram.construct_voronoi(segments.cbegin(), segments.cend());
 
+    // A graph built from a diagram the repair could not fix has edges without twins, and every later
+    // stage dereferences the twin. Leave the graph empty so no toolpaths are generated for this outline.
+    if (!voronoi_diagram.is_valid()) {
+        BOOST_LOG_TRIVIAL(error) << "Arachne: invalid Voronoi diagram, no toolpaths generated for this outline.";
+        return;
+    }
+
 #ifdef ARACHNE_DEBUG_VORONOI
     {
         static int iRun = 0;
@@ -1676,7 +1683,7 @@ SkeletalTrapezoidation::Beading SkeletalTrapezoidation::interpolate(const Beadin
     // TODO: don't use toolpath locations past the middle!
     // TODO: stretch bead widths and locations of the higher bead count beading to fit in the left over space
     coord_t next_inset_idx;
-    for (next_inset_idx = left.toolpath_locations.size() - 1; next_inset_idx >= 0; next_inset_idx--)
+    for (next_inset_idx = coord_t(left.toolpath_locations.size()) - 1; next_inset_idx >= 0; next_inset_idx--)   // cast first: a 32-bit size_t would wrap to 4294967295
     {
         if (switching_radius > left.toolpath_locations[next_inset_idx])
         {
@@ -1928,13 +1935,10 @@ void SkeletalTrapezoidation::addToolpathSegment(const ExtrusionJunction& from, c
     else if (!force_new_path
              && shorter_then(generated_toolpaths[inset_idx].back().junctions.back().p - to.p, scaled<coord_t>(0.010))
              && std::abs(generated_toolpaths[inset_idx].back().junctions.back().w - to.w) < scaled<coord_t>(0.010)
+             && is_odd // even lines have a fixed direction: reversing one joins two contours into a path that cannot be closed
              && ! to_is_3way // force new path at 3way intersection
     )
     {
-        if ( ! is_odd)
-        {
-            BOOST_LOG_TRIVIAL(error) << "Reversing even wall line causes it to be printed CCW instead of CW!";
-        }
         generated_toolpaths[inset_idx].back().junctions.push_back(from);
     }
     else

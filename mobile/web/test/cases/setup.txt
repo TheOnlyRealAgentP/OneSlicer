@@ -1,0 +1,8 @@
+# what a person does once: this printer, its usual nozzle, the usual quality and the maker's plain PLA
+init {"resources":"@RES@","data":"@DATA@","language":"en"}
+guide.open {"page":"printers"}
+guide.message {"message":"{\"command\":\"save_userguide_models\",\"data\":[{\"model\":\"Bambu Lab A1\"}]}"}
+guide.message {"message":"{\"command\":\"user_guide_finish\"}"}
+presets.select {"type":"printer","name":"Bambu Lab A1 0.4 nozzle"}
+presets.select {"type":"print","name":"0.20mm Standard @BBL A1"}
+presets.select {"type":"filament","name":"Bambu PLA Basic @BBL A1"}

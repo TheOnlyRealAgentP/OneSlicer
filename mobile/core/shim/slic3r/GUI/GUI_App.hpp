@@ -68,9 +68,12 @@ public:
     void                             open_terminal_dialog();
     void                             refresh_plugins();
     void                             install_local_plugin();
+    Tab                             *get_tab(Preset::Type type);
+    void                             notify_plugin_permissions_changed(const std::string &plugin_key);
 };
 
 GUI_App &wxGetApp();
+bool is_support_filament(int extruder_id, bool strict_check = true);   // Filaments.cpp
 inline AppConfig *get_app_config() { return wxGetApp().app_config; }
 
 } // namespace GUI

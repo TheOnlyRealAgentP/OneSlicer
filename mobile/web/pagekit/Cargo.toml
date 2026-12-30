@@ -1,0 +1,29 @@
+[package]
+name = "oneslicer-page"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "The page around the slicing engine: what it shows, what it says and what it asks the engine to do"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+miniz_oxide = "0.9.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = "0.1"
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["AddEventListenerOptions", "Blob", "BlobPropertyBag", "CustomEvent", "CssStyleDeclaration", "console", "DataTransfer", "DedicatedWorkerGlobalScope", "Document", "DomRect", "DomTokenList", "DragEvent", "Element", "Event", "EventTarget", "File", "FileList", "HtmlAnchorElement", "HtmlButtonElement", "HtmlCanvasElement", "HtmlDialogElement", "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "InputEvent", "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "MouseEvent", "Navigator", "OffscreenCanvas", "PointerEvent", "Response", "ResizeObserver", "Storage", "Url", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType", "ErrorEvent", "StorageManager", "Performance", "NodeList", "Node"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

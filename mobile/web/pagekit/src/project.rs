@@ -1,0 +1,116 @@
+//! The colors of a project file. When it is for another printer the engine opens only its models, because the printer and
+//! the presets here are the person's own; which color a slot has is worth keeping.
+use serde_json::Value;
+
+const SETTINGS: &str = "Metadata/project_settings.config"; // Bambu Studio, OrcaSlicer: JSON
+const OLDER: &str = "Metadata/Slic3r_PE.config"; // PrusaSlicer: "; key = value"
+/// no settings are longer; what claims to be is not unpacked
+const MOST: usize = 8 << 20;
+
+fn number(d: &[u8], at: usize, n: usize) -> Option<usize> {
+    Some(d.get(at..at + n)?.iter().rev().fold(0, |v, &b| v << 8 | b as usize))
+}
+
+/// One file out of a ZIP, when it is there and sound.
+fn entry(d: &[u8], name: &str) -> Option<Vec<u8>> {
+    // the list of contents is found from the end; a remark of up to 64 KB may follow it
+    let end = (d.len().saturating_sub(22 + 65536)..=d.len().checked_sub(22)?).rev().find(|&i| d[i..].starts_with(b"PK\x05\x06"))?;
+    let mut at = number(d, end + 16, 4)?;
+    for _ in 0..number(d, end + 10, 2)? {
+        if !d.get(at..)?.starts_with(b"PK\x01\x02") { return None }
+        let (method, packed, size) = (number(d, at + 10, 2)?, number(d, at + 20, 4)?, number(d, at + 24, 4)?);
+        let (n, extra, remark, local) = (number(d, at + 28, 2)?, number(d, at + 30, 2)?, number(d, at + 32, 2)?, number(d, at + 42, 4)?);
+        if d.get(at + 46..at + 46 + n)? == name.as_bytes() {
+            if size > MOST { return None }
+            let from = local + 30 + number(d, local + 26, 2)? + number(d, local + 28, 2)?;
+            let data = d.get(from..from.checked_add(packed)?)?;
+            return match method { 0 => Some(data.to_vec()), 8 => miniz_oxide::inflate::decompress_to_vec_with_limit(data, MOST).ok(), _ => None };
+        }
+        at += 46 + n + extra + remark;
+    }
+    None
+}
+
+/// What a project says about itself.
+#[derive(Debug, Default, PartialEq)]
+pub struct Project {
+    /// "#RRGGBB" for every slot, empty where it says nothing
+    pub colors: Vec<String>,
+    /// the model of the printer it was made for
+    pub printer: String,
+}
+
+/// Nothing for a file that holds only models.
+pub fn read(file: &[u8]) -> Option<Project> {
+    let (list, printer): (Vec<String>, String) = if let Some(t) = entry(file, SETTINGS) {
+        let v = serde_json::from_slice::<Value>(&t).unwrap_or_default();
+        (v["filament_colour"].as_array().into_iter().flatten().map(|c| c.as_str().unwrap_or("").to_string()).collect(), v["printer_model"].as_str().unwrap_or("").to_string())
+    } else {
+        let t = entry(file, OLDER)?;
+        let t = String::from_utf8_lossy(&t);
+        let value = |key: &str| t.lines().find_map(|l| l.strip_prefix("; ")?.strip_prefix(key)?.strip_prefix(" = ")).unwrap_or("").to_string();
+        (value("filament_colour").split(';').map(|c| c.trim_matches('"').to_string()).collect(), value("printer_model"))
+    };
+    Some(Project { colors: colors(list), printer })
+}
+
+fn colors(list: Vec<String>) -> Vec<String> {
+    // some have a fourth part for how clear it is
+    list.into_iter().map(|c| c.get(..7).filter(|c| c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())).unwrap_or("").to_uppercase()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// a ZIP with these files, packed or not, with a remark at its end
+    fn zip(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
+        let (mut out, mut list) = (vec![], vec![]);
+        for (name, data, pack) in files {
+            let body = if *pack { miniz_oxide::deflate::compress_to_vec(data, 6) } else { data.to_vec() };
+            let at = out.len() as u32;
+            let mut head = vec![20u8, 0, 0, 0, if *pack { 8 } else { 0 }, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            for v in [body.len(), data.len()] { head.extend((v as u32).to_le_bytes()); }
+            head.extend((name.len() as u16).to_le_bytes());
+            head.extend([0, 0]);
+            out.extend(b"PK\x03\x04");
+            out.extend(&head);
+            out.extend(name.as_bytes());
+            out.extend(&body);
+            list.extend(b"PK\x01\x02\x14\x00");
+            list.extend(&head);
+            list.extend([0; 10]);
+            list.extend(at.to_le_bytes());
+            list.extend(name.as_bytes());
+        }
+        let at = out.len() as u32;
+        out.extend(&list);
+        out.extend(b"PK\x05\x06\0\0\0\0");
+        for _ in 0..2 { out.extend((files.len() as u16).to_le_bytes()); }
+        out.extend((list.len() as u32).to_le_bytes());
+        out.extend(at.to_le_bytes());
+        out.extend([6, 0]);
+        out.extend(b"remark");
+        out
+    }
+
+    #[test]
+    fn colors_of_both_kinds_of_projects() {
+        let json = br##"{"filament_colour": ["#ff0000", "#00FF0080", "white"], "printer_model": "Bambu Lab A1"}"##;
+        for pack in [true, false] {
+            assert_eq!(read(&zip(&[("3D/3dmodel.model", b"<model/>", true), (SETTINGS, json, pack)])).unwrap(), Project { colors: ["#FF0000", "#00FF00", ""].map(String::from).to_vec(), printer: "Bambu Lab A1".into() });
+        }
+        let old = read(&zip(&[(OLDER, b"; a = 1\n; filament_colour = #112233;\"#445566\"\n; printer_model = MK4\n", true)])).unwrap();
+        assert_eq!((old.colors, old.printer.as_str()), (vec!["#112233".to_string(), "#445566".into()], "MK4"));
+        assert_eq!(read(&zip(&[("3D/3dmodel.model", b"<model/>", true)])), None);
+    }
+
+    #[test]
+    fn broken_files_say_nothing() {
+        let good = zip(&[(SETTINGS, br##"{"filament_colour": ["#ff0000"]}"##, true)]);
+        assert_eq!(read(&good).unwrap().colors.len(), 1);
+        for n in 0..good.len() { let _ = read(&good[..n]); }
+        for n in 0..good.len() { for x in [0, 0x7f, 0xff] { let mut b = good.clone(); b[n] = x; let _ = read(&b); } }
+        for other in [&b""[..], b"solid x", &[0xff; 100], &zip(&[(SETTINGS, b"[1,2", true)]), &zip(&[(SETTINGS, br#"{"filament_colour": 3}"#, false)])] { assert!(read(other).is_none_or(|p| p.colors.is_empty())); }
+    }
+}

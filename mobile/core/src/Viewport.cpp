@@ -1,3 +1,4 @@
+#include <thread>
 #include "Viewport.hpp"
 #include <atomic>
 #include "ImexPlate.hpp"
@@ -12,6 +13,7 @@
 #include <cfloat>
 #include <cmath>
 #include <map>
+#include <set>
 
 #include "Core.hpp"
 #include "Shaders.hpp"
@@ -26,6 +28,7 @@
 #include "Preview.hpp"
 #include "ImGuiOverlay.hpp"
 #include "CenterOfMass.hpp"
+#include "LookView.hpp"
 #include "Realistic.hpp"
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Color.hpp"
@@ -33,6 +36,7 @@
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/PNGReadWrite.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "slic3r/GUI/3DScene.hpp"
 #include "nanosvg/nanosvg.h"
 #include "nanosvg/nanosvgrast.h"
 #include <boost/algorithm/string/predicate.hpp>
@@ -77,30 +81,29 @@ Eigen::Matrix4d Camera::view() const
 Eigen::Matrix4d Camera::projection(double n, double f) const
 {
     Eigen::Matrix4d p = Eigen::Matrix4d::Zero();
-    double aspect = double(width) / std::max(1, height);
+    const double kx = span() / std::max(1, width), ky = span() / std::max(1, height), sx = 2 * cx() / std::max(1, width) - 1, sy = 1 - 2 * cy() / std::max(1, height);
     if (ortho) {
-        double h = distance * std::tan(rad(fov) / 2), w = h * aspect;
-        p(0, 0) = 1 / w; p(1, 1) = 1 / h; p(2, 2) = -2 / (f - n); p(2, 3) = -(f + n) / (f - n); p(3, 3) = 1;
+        double h = distance * std::tan(rad(fov) / 2);
+        p(0, 0) = kx / h; p(1, 1) = ky / h; p(0, 3) = sx; p(1, 3) = sy; p(2, 2) = -2 / (f - n); p(2, 3) = -(f + n) / (f - n); p(3, 3) = 1;
     } else {
         double t = 1. / std::tan(rad(fov) / 2);
-        p(0, 0) = t / aspect; p(1, 1) = t; p(2, 2) = -(f + n) / (f - n); p(2, 3) = -2 * f * n / (f - n); p(3, 2) = -1;
+        p(0, 0) = t * kx; p(1, 1) = t * ky; p(0, 2) = -sx; p(1, 2) = -sy; p(2, 2) = -(f + n) / (f - n); p(2, 3) = -2 * f * n / (f - n); p(3, 2) = -1;
     }
     return p;
 }
 
 void Camera::ray(double px, double py, Vec3d &origin, Vec3d &dir) const
 {
-    double aspect = double(width) / std::max(1, height);
-    double nx = 2 * px / width - 1, ny = 1 - 2 * py / height;
+    const double nx = (px - cx()) / (span() / 2), ny = (cy() - py) / (span() / 2);
     Eigen::Matrix4d vinv = view().inverse();
     if (ortho) {
-        double h = distance * std::tan(rad(fov) / 2), w = h * aspect;
-        origin = (vinv * Eigen::Vector4d(nx * w, ny * h, 0, 1)).head<3>();
+        double h = distance * std::tan(rad(fov) / 2);
+        origin = (vinv * Eigen::Vector4d(nx * h, ny * h, 0, 1)).head<3>();
         dir = (vinv.block<3, 3>(0, 0) * Vec3d(0, 0, -1)).normalized();
     } else {
         double t = std::tan(rad(fov) / 2);
         origin = eye();
-        dir = (vinv.block<3, 3>(0, 0) * Vec3d(nx * t * aspect, ny * t, -1)).normalized();
+        dir = (vinv.block<3, 3>(0, 0) * Vec3d(nx * t, ny * t, -1)).normalized();
     }
 }
 
@@ -239,7 +242,7 @@ void Viewport::resize(int w, int h)
     // turning the screen or resizing the window keeps as much of the bed in view: the angle of view is the height's,
     // so an upright window needs more distance (the same rule as in zoom_to)
     auto fit = [](double w, double h) { return w < h ? h / w : 1.0; };
-    if (m_cam.width > 1 && m_cam.height > 1 && w > 1 && h > 1) m_cam.distance *= fit(w, h) / fit(m_cam.width, m_cam.height);
+    if (!m_cam.has_free() && m_cam.width > 1 && m_cam.height > 1 && w > 1 && h > 1) m_cam.distance *= fit(w, h) / fit(m_cam.width, m_cam.height);
     m_cam.width = std::max(1, w);
     m_cam.height = std::max(1, h);
     glViewport(0, 0, w, h);
@@ -267,7 +270,7 @@ void Viewport::snapshot()
     const Model &m = p.model();
     std::vector<ColorRGBA> colors;
     if (auto *fc = core.full_config().option<ConfigOptionStrings>("filament_colour"))
-        for (auto &s : fc->values) { ColorRGBA c; colors.push_back(decode_color(s, c) ? c : ColorRGBA(0.8f, 0.8f, 0.8f, 1.f)); }
+        for (auto &s : fc->values) { ColorRGBA c; colors.push_back(decode_color(s, c) ? look_material(s, c) : ColorRGBA(0.8f, 0.8f, 0.8f, 1.f)); }
     if (colors.empty()) colors.push_back(ColorRGBA(0.8f, 0.8f, 0.8f, 1.f));   // GLVolume::NEUTRAL_COLOR
     std::vector<RenderVolume> out;
     const bool assemble = p.assemble_view;
@@ -400,13 +403,10 @@ static ColorRGBA brighten_color(const ColorRGBA &color)
 // GLVolume::set_render_color (BBS: no outside colour, selection brightened, unprintable dark)
 static ColorRGBA render_color(const RenderVolume &r)
 {
-    const float FULL_BLACK_THRESHOLD = 0.18f, FullyTransparentMaterialThreshold = 0.1f, FullTransparentModdifiedToFixAlpha = 0.3f;
-    ColorRGBA base(r.color[0], r.color[1], r.color[2], r.color[3]);
-    // adjust_color_for_rendering
-    if (base.a() < FullyTransparentMaterialThreshold) base = {1, 1, 1, FullTransparentModdifiedToFixAlpha};
-    else if (base.r() < FULL_BLACK_THRESHOLD && base.g() < FULL_BLACK_THRESHOLD && base.b() < FULL_BLACK_THRESHOLD)
-        base = {FULL_BLACK_THRESHOLD, FULL_BLACK_THRESHOLD, FULL_BLACK_THRESHOLD, base.a()};
-    ColorRGBA c = r.selected ? brighten_color(base) : base;
+    const ColorRGBA base = adjust_color_for_rendering(ColorRGBA(r.color[0], r.color[1], r.color[2], r.color[3]));
+    static thread_local bool look_on = false;
+    look_on = look_colors().on;   // the new screens draw a line around the selection instead
+    ColorRGBA c = r.selected && !look_on ? brighten_color(base) : base;
     if (!r.printable) c = r.selected ? brighten_color(UNPRINTABLE_COLOR) : UNPRINTABLE_COLOR;
     return c;
 }
@@ -654,8 +654,11 @@ static const char *PLATE_ICONS[] = {"plate_close", "plate_orient", "plate_arrang
 // Bed_2D::calculate_grid_step / generate_grid: lines every step from the origin, every 5th bold, clipped to the bed
 static void grid_lines(const ExPolygon &poly, const BoundingBox &bb, Polylines &thin, Polylines &bold)
 {
-    int min_edge = int(std::min(unscale<double>(bb.size().x()), unscale<double>(bb.size().y())));
+    const Vec2d size = unscale(Point(bb.size()));
+    const double min_edge = size.minCoeff();
     double step = scale_(min_edge >= 6000 ? 100 : min_edge >= 1200 ? 50 : min_edge >= 600 ? 20 : 10);
+    // a bed of kilometres in a damaged project: no more than a thousand lines each way, also from the origin to the bed
+    step = std::max(step, scale_(std::max(size.maxCoeff(), unscale(Point(bb.max)).cwiseAbs().cwiseMax(unscale(Point(bb.min)).cwiseAbs()).maxCoeff()) / 1000.));
     int count = 0;
     for (coord_t x = 0; x >= bb.min(0); x -= coord_t(step), ++count) (count % 5 ? thin : bold).push_back(Polyline(Point(x, bb.min(1)), Point(x, bb.max(1))));
     count = 0;
@@ -716,17 +719,20 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         m_current_plate_box = BoundingBoxf3(Vec3d(box.min.x() + origins[current].x(), box.min.y() + origins[current].y(), -1e10),
                                             Vec3d(box.max.x() + origins[current].x(), box.max.y() + origins[current].y(), 1e10));
     const bool dark = dark_mode();
+    const LookColors look = look_colors();
     // GLCanvas3D::_render_bed / _render_platelist(bottom = !camera.is_looking_downward()): seen from below, the bed model,
     // the plate fill, logo, exclude and IDEX areas are skipped (Bed3D::render_system/render_default, PartPlate::render),
     // so the objects show through; only the grid (LINE_BOTTOM_COLOR) and the icons are drawn.
     const bool bottom = m_cam.elevation <= 0.;
     // Bed3D::DEFAULT_MODEL_COLOR(_DARK); the flat fill is 0.8x darker (Bed3D::render_default)
     const float model_col[4] = {dark ? 0.255f : 0.3255f, dark ? 0.255f : 0.337f, dark ? 0.283f : 0.337f, 1.f};
-    const ColorRGBA fill_col(model_col[0] * 0.8f, model_col[1] * 0.8f, model_col[2] * 0.8f, 1.f);
+    const ColorRGBA fill_col = look.on ? look.plate : ColorRGBA(model_col[0] * 0.8f, model_col[1] * 0.8f, model_col[2] * 0.8f, 1.f);
     // PartPlate::LINE_TOP_COLOR / LINE_TOP_SEL_COLOR (and their dark variants)
     const ColorRGBA line_col = dark ? ColorRGBA(0.329f, 0.329f, 0.353f, 1.f) : ColorRGBA(0.89f, 0.89f, 0.89f, 1.f);
     const ColorRGBA line_sel = dark ? ColorRGBA(0.298f, 0.298f, 0.3333f, 1.f) : ColorRGBA(0.5294f, 0.5451f, 0.5333f, 1.f);
     ExPolygon poly;
+    // a bed of more than ten kilometres (a damaged project) does not even fit into the numbers: it is not drawn
+    for (auto &v : shape) if (!v.allFinite() || v.cwiseAbs().maxCoeff() > 1e7) return;
     for (auto &v : shape) poly.contour.append(Point::new_scale(v.x(), v.y()));
     Polylines thin, bold;
     grid_lines(poly, poly.contour.bounding_box(), thin, bold);
@@ -755,7 +761,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         t(0, 3) = float(o.x()); t(1, 3) = float(o.y());
         // bed: the printer's model (Bed3D::render_model) or the flat outline (render_default)
         if (bottom) {
-        } else if (m_bed_model) {
+        } else if (m_bed_model && !look.on) {
             Eigen::Matrix4f m = t;
             m(0, 3) += float(box.center().x()); m(1, 3) += float(box.center().y()); m(2, 3) = -0.41f - 0.03f;
             if (m_bed_model_bbl && shape.size() > 2) { m(0, 3) -= float(shape[2].x() / 2.0); m(1, 3) -= float(shape[2].y() / 2.0); }
@@ -774,7 +780,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
             glDepthMask(GL_TRUE);
         }
         // the logo texture over the printable area (PartPlate::render_logo)
-        if (m_bed_texture && !bottom) {
+        if (m_bed_texture && !bottom && !look.on) {
             float x0 = float(box.min.x() + o.x()), x1 = float(box.max.x() + o.x()), y0 = float(box.min.y() + o.y()), y1 = float(box.max.y() + o.y());
             float q[] = {x0, y0, -0.02f, 0, 1, 0, x1, y0, -0.02f, 1, 1, 0, x1, y1, -0.02f, 1, 0, 0,
                          x0, y0, -0.02f, 0, 1, 0, x1, y1, -0.02f, 1, 0, 0, x0, y1, -0.02f, 0, 0, 0};
@@ -820,7 +826,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         };
         // PartPlate::render_icons
         glDepthMask(GL_FALSE);
-        for (int k = 0; k < 6; ++k) {
+        for (int k = 0; k < 6 && !look.on; ++k) {
             std::string name = PLATE_ICONS[k];
             if (k == 3) name = m_plate_locked.size() > i && m_plate_locked[i] ? "plate_locked" : "plate_unlocked";
             if (k == 4 && m_plate_has_settings.size() > i && m_plate_has_settings[i]) name = "plate_settings_changed";
@@ -831,7 +837,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         }
         {   // the IDEX/IQEX mode icon in slot 6 (PLATE_IMEX_MODE_ID): normal / copy / mirror / custom
             std::lock_guard<std::mutex> il(m_imex_mutex);
-            if (i < m_imex.size() && !m_imex[i].choices.empty()) {
+            if (!look.on && i < m_imex.size() && !m_imex[i].choices.empty()) {
                 std::string name = "plate_imex_" + m_imex_kind[i] + "_mode";
                 if (m_pressed_icon == std::make_pair(int(i), 6)) name += "_hover";
                 if (dark) name += "_dark";
@@ -848,12 +854,12 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         static const ColorRGBA line_bottom(0.8f, 0.8f, 0.8f, 0.4f);   // PartPlate::LINE_BOTTOM_COLOR
         const ColorRGBA &lc = bottom ? line_bottom : int(i) == current ? line_sel : line_col;
         if (m_show_gridlines) {   // GUI_App::show_plate_gridlines
-            draw_flat(lines(thin), GL_LINES, vp, lc, 1.f);
-            draw_flat(lines(bold), GL_LINES, vp, lc, 2.f);
+            draw_flat(lines(thin), GL_LINES, vp, look.on ? look.grid : lc, 1.f);
+            draw_flat(lines(bold), GL_LINES, vp, look.on ? look.grid_bold : lc, look.on ? 1.f : 2.f);
         }
         std::vector<float> edge;
         for (auto &a : shape) edge.insert(edge.end(), {float(a.x() + o.x()), float(a.y() + o.y()), -0.01f});
-        draw_flat(edge, GL_LINE_LOOP, vp, lc, 2.f);
+        draw_flat(edge, GL_LINE_LOOP, vp, !look.on ? lc : int(i) == current ? look.rim : look.grid_bold, 2.f);
         if (exclude.size() >= 3 && !bottom) {
             std::vector<float> ex;
             Vec2d ec(0, 0);
@@ -864,7 +870,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
                 ex.insert(ex.end(), {float(ec.x() + o.x()), float(ec.y() + o.y()), -0.005f, float(a.x() + o.x()), float(a.y() + o.y()), -0.005f,
                                      float(b.x() + o.x()), float(b.y() + o.y()), -0.005f});
             }
-            draw_flat(ex, GL_TRIANGLES, vp, ColorRGBA(0.7f, 0.3f, 0.3f, 0.6f));
+            draw_flat(ex, GL_TRIANGLES, vp, look.on ? ColorRGBA(look.blocked.r(), look.blocked.g(), look.blocked.b(), 0.35f) : ColorRGBA(0.7f, 0.3f, 0.3f, 0.6f));
         }
     }
     glDisable(GL_BLEND);
@@ -874,7 +880,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         const Vec3d at = m_focus_mode && !m_preview && current < int(origins.size()) ? origins[current] : Vec3d::Zero();
         static indexed_triangle_set cyl;
         static float cyl_len = 0;
-        if (cyl_len != len) { cyl = its_make_cylinder(len / 75.f, len, 2. * PI / 16.); cyl_len = len; }
+        if (cyl_len != len) { cyl = its_make_cylinder(len / (look.on ? 60.f : 75.f), len, 2. * PI / 16.); cyl_len = len; }
         auto axis = [&](const Transform3d &t, const ColorRGBA &c) {
             std::vector<float> tri;
             for (const Vec3i32 &f : cyl.indices)
@@ -886,9 +892,9 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         };
         glEnable(GL_DEPTH_TEST);
         const Vec3d origin(at.x(), at.y(), -0.04);   // GROUND_Z
-        axis(Geometry::assemble_transform(origin, {0.0, 0.5 * PI, 0.0}), ColorRGBA::X());
-        axis(Geometry::assemble_transform(origin, {-0.5 * PI, 0.0, 0.0}), ColorRGBA::Y());
-        axis(Geometry::assemble_transform(origin), ColorRGBA::Z());
+        axis(Geometry::assemble_transform(origin, {0.0, 0.5 * PI, 0.0}), look.on ? look.axis_x : ColorRGBA::X());
+        axis(Geometry::assemble_transform(origin, {-0.5 * PI, 0.0, 0.0}), look.on ? look.axis_y : ColorRGBA::Y());
+        axis(Geometry::assemble_transform(origin), look.on ? look.axis_z : ColorRGBA::Z());
     }
 }
 
@@ -927,6 +933,12 @@ void Viewport::draw_shadows(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
             revision = m_volumes_revision;
         }
         const Transform3d gizmo = m_gizmo_drag ? Gizmos::get().drag_transform() : Transform3d::Identity();
+        // clipped as the parts are drawn, so a cut away part casts no shadow
+        Vec3d cut_n;
+        double cut_d;
+        const bool cut_on = clipping_plane(cut_n, cut_d);
+        if (cut_on)
+            for (double v : {cut_n.x(), cut_n.y(), cut_n.z(), cut_d}) combine(std::hash<double>()(v));
         std::vector<std::pair<const RenderVolume *, Transform3d>> list;
         for (const RenderVolume &r : vols) {
             if (!r.printable || !r.model_part || r.wipe_tower) continue;
@@ -940,14 +952,22 @@ void Viewport::draw_shadows(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
         }
         rv.build_shadow_map(false, casters, m_plates_box, view, key,
                             [&](const Eigen::Matrix4f &lv, const Eigen::Matrix4f &lp, const Vec3d &) {
-                                glUseProgram(g_flat);
-                                const GLint u_mvp = glGetUniformLocation(g_flat, "mvp");
+                                const GLuint prog = orca_program("flat_clip");
+                                if (!prog) return;
+                                glUseProgram(prog);
+                                auto U = [prog](const char *n) { return glGetUniformLocation(prog, n); };
+                                glUniformMatrix4fv(U("projection_matrix"), 1, GL_FALSE, lp.data());
+                                glUniform2f(U("z_range"), -FLT_MAX, FLT_MAX);
+                                if (cut_on) glUniform4f(U("clipping_plane"), float(-cut_n.x()), float(-cut_n.y()), float(-cut_n.z()), float(cut_d));
+                                else glUniform4f(U("clipping_plane"), 0.f, 0.f, 1.f, FLT_MAX);
+                                const GLint u_world = U("volume_world_matrix"), u_vm = U("view_model_matrix");
                                 for (auto &[r, m] : list) {
                                     upload_mesh(r->mesh);
                                     auto it = g_meshes.find(r->mesh.get());
                                     if (it == g_meshes.end()) continue;
-                                    const Eigen::Matrix4f mvp = lp * lv * m.matrix().cast<float>();
-                                    glUniformMatrix4fv(u_mvp, 1, GL_FALSE, mvp.data());
+                                    const Eigen::Matrix4f world = m.matrix().cast<float>(), vm = lv * world;
+                                    glUniformMatrix4fv(u_world, 1, GL_FALSE, world.data());
+                                    glUniformMatrix4fv(u_vm, 1, GL_FALSE, vm.data());
                                     glBindVertexArray(it->second.vao);
                                     glDrawArrays(GL_TRIANGLES, 0, it->second.count);
                                 }
@@ -1074,21 +1094,40 @@ void Viewport::draw_volumes(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
     // GLCanvas3D::_is_xray_view_active: X-Ray replaces both shaded passes, except under a painting gizmo / the layer editor
     const bool xray = m_show_xray && !Painter::get().active() && LayersEditing::get().object() < 0;
     // focus mode (GLCanvas3D::_update_inactive_plates_visibility): the objects off the current plate are hidden
+    // (an instance counts as a whole, by its parts: a modifier reaching over another plate does not put it there)
     const bool focus = m_focus_mode;
-    auto hidden_by_focus = [&](const RenderVolume &r) {
-        return focus && !r.selected && !r.wipe_tower &&
-               !(r.bbox.max.x() >= m_current_plate_box.min.x() && r.bbox.min.x() <= m_current_plate_box.max.x() &&
-                 r.bbox.max.y() >= m_current_plate_box.min.y() && r.bbox.min.y() <= m_current_plate_box.max.y());
-    };
+    std::set<std::pair<int, int>> shown;
+    if (focus)
+        for (const RenderVolume &r : vols)
+            if (r.selected || (r.model_part && r.bbox.max.x() >= m_current_plate_box.min.x() && r.bbox.min.x() <= m_current_plate_box.max.x() &&
+                               r.bbox.max.y() >= m_current_plate_box.min.y() && r.bbox.min.y() <= m_current_plate_box.max.y()))
+                shown.insert({r.obj, r.inst});
+    auto hidden_by_focus = [&](const RenderVolume &r) { return focus && !r.wipe_tower && !shown.count({r.obj, r.inst}); };
     // GUI_App::show_outline: the selected volumes get the silhouette pass (Prepare only)
-    const bool  outline   = m_show_outline && !m_preview;
+    const LookColors look = look_colors();
+    const bool  outline   = m_show_outline && !m_preview && !look.on;
     const GLint u_outline = U("is_outline");
     glUniform1i(U("depth_tex"), 5);   // primed off unit 0 every frame, as GLVolumeCollection::render does
+    // GLVolumeCollection::render: a part of a see-through filament is drawn as its print would show, in premultiplied colour
+    const GLint u_see_through = U("translucent_filament");
+    glUniform1i(u_see_through, 0);
+    glUniform1i(U("translucent_gloss"), rv.enabled(m_preview) ? 1 : 0);
+    auto see_through = [](const RenderVolume &r) { return r.model_part && !r.wipe_tower && r.color[3] < 1.f; };
+    // volumes_to_render: the see-through parts are blended from the farthest to the nearest
+    std::vector<const RenderVolume *> order;
+    for (const RenderVolume &r : vols) order.push_back(&r);
     for (int pass = 0; pass < (xray ? 0 : 2); ++pass) {
+        if (pass == 1) {
+            std::map<const RenderVolume *, double> nearest;
+            const Transform3d to_eye(view.cast<double>());
+            for (const RenderVolume *r : order) nearest[r] = r->bbox.transformed(to_eye).max.z();
+            std::stable_sort(order.begin(), order.end(), [&](const RenderVolume *a, const RenderVolume *b) { return nearest[a] < nearest[b]; });
+        }
         if (pass == 1) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDisable(GL_CULL_FACE); }
         const int painted = Painter::get().object();
         const int layers_obj = LayersEditing::get().object();
-        for (const RenderVolume &r : vols) {
+        for (const RenderVolume *volume : order) {
+            const RenderVolume &r = *volume;
             if (r.obj == painted && r.model_part) continue;   // drawn by the painter in its state colours
             if (Simplify::get().hides(r.obj, r.inst, r.vol)) continue;   // the simplify preview replaces it
             if (Gizmos::get().cut_parts_hide(r.obj)) continue;           // the cut's part selection replaces it
@@ -1096,6 +1135,12 @@ void Viewport::draw_volumes(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
             if (hidden_by_focus(r)) continue;
             const ColorRGBA c = render_color(r);
             if ((c.a() < 1.f) != (pass == 1)) continue;
+            if (pass == 1) {
+                const bool filament = see_through(r);
+                glUniform1i(u_see_through, filament ? 1 : 0);
+                glBlendFunc(filament ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                if (filament) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
+            }
             glUniform1i(u_slope, m_show_overhang && r.model_part && !r.wipe_tower ? 1 : 0);
             upload_mesh(r.mesh);
             auto it = g_meshes.find(r.mesh.get());
@@ -1174,10 +1219,49 @@ void Viewport::draw_volumes(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
                 glDrawArrays(GL_TRIANGLES, 0, it->second.count);
         }
     }
+    glUniform1i(u_see_through, 0);
     glFrontFace(GL_CCW);
     glBindVertexArray(0);
     glDisable(GL_BLEND);
     if (!xray) draw_section_caps(vols, revision, gizmo, proj * view);
+    // the new screens: a line of even width around the selection. The selection goes into the stencil, then its flat shape is
+    // drawn around itself, a step to each side, where the stencil is still free
+    if (look.on && !m_preview && !xray) {
+        std::vector<const RenderVolume *> sel;
+        for (const RenderVolume &r : vols) if (r.selected && !r.wipe_tower && g_meshes.count(r.mesh.get())) sel.push_back(&r);
+        if (!sel.empty()) {
+            const Eigen::Matrix4f vp = proj * view;
+            glUseProgram(g_flat);
+            const GLint u_mvp = glGetUniformLocation(g_flat, "mvp"), u_col = glGetUniformLocation(g_flat, "uniform_color");
+            glUniform4f(u_col, look.select.r(), look.select.g(), look.select.b(), 1.f);
+            auto draw = [&](const Eigen::Matrix4f &shift) {
+                for (const RenderVolume *r : sel) {
+                    const Eigen::Matrix4f mvp = shift * vp * drawn_matrix(*r, revision, gizmo).matrix().cast<float>();
+                    const GpuMesh &g = g_meshes[r->mesh.get()];
+                    glUniformMatrix4fv(u_mvp, 1, GL_FALSE, mvp.data());
+                    glBindVertexArray(g.vao);
+                    glDrawArrays(GL_TRIANGLES, 0, g.count);
+                }
+            };
+            glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
+            glEnable(GL_STENCIL_TEST);
+            glStencilMask(0xFF); glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            glStencilFunc(GL_ALWAYS, 1, 0xFF); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+            draw(Eigen::Matrix4f::Identity());
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glStencilFunc(GL_NOTEQUAL, 1, 0xFF); glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP); glStencilMask(0);
+            const float w = 2.f * std::max(1.f, Gizmos::get().ui_scale());
+            for (int k = 0; k < 8; ++k) {
+                Eigen::Matrix4f shift = Eigen::Matrix4f::Identity();
+                shift(0, 3) = 2.f * w * float(std::cos(k * PI / 4)) / float(cam.width);
+                shift(1, 3) = 2.f * w * float(std::sin(k * PI / 4)) / float(cam.height);
+                draw(shift);
+            }
+            glStencilMask(0xFF); glDisable(GL_STENCIL_TEST); glEnable(GL_DEPTH_TEST);
+            glBindVertexArray(0);
+        }
+    }
     // the per-volume matrix of a dragged / pending selection, as in the shaded pass
     auto volume_matrix = [&](const RenderVolume &r) {
         Transform3d m = r.matrix;
@@ -1231,7 +1315,7 @@ void Viewport::draw_volumes(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             for (const RenderVolume &r : vols) {
                 const ColorRGBA c = render_color(r);
-                if (c.a() < 1.f || hidden_by_focus(r) || Simplify::get().hides(r.obj, r.inst, r.vol)) continue;
+                if ((c.a() < 1.f && !see_through(r)) || hidden_by_focus(r) || Simplify::get().hides(r.obj, r.inst, r.vol)) continue;
                 upload_mesh(r.mesh);
                 auto it = g_meshes.find(r.mesh.get());
                 if (it == g_meshes.end()) continue;
@@ -1289,7 +1373,9 @@ bool Viewport::draw()
     Camera cam = camera();
     const bool dark = dark_mode();
     // DEFAULT_BG_LIGHT_COLOR / _DARK (GLCanvas3D.cpp)
-    if (dark) glClearColor(0.329f, 0.329f, 0.353f, 1.f); else glClearColor(0.906f, 0.906f, 0.906f, 1.f);
+    const LookColors look = look_colors();
+    if (look.on) glClearColor(look.ground.r(), look.ground.g(), look.ground.b(), 1.f);
+    else if (dark) glClearColor(0.329f, 0.329f, 0.353f, 1.f); else glClearColor(0.906f, 0.906f, 0.906f, 1.f);
     Realistic::get().begin_scene(m_preview, cam.width, cam.height);   // _render_ssao_pass reads the scene back
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     double far_z = cam.distance * 4 + 2000;
@@ -1318,13 +1404,15 @@ bool Viewport::draw()
         animate |= LayersEditing::get().tick();   // the layer editing timer while the bar is held
     }
     Realistic::get().end_scene(view, proj, float(far_z));
+    // the see-through toolpaths after the occlusion pass, which would shade them as the surface behind them
+    if (m_preview && Preview::get().render_translucent(view, proj)) draw_tool_markers(view, proj);
     CenterOfMass::get().render(cam, m_preview);   // GLCanvas3D::CenterOfMass::render, over the scene
     // GLCanvas3D::_render_overlays: the 3D navigator and the center of mass details (ImGui)
     {
         Camera c = cam;
         bool   ortho = false, persp = false;
         animate |= ImGuiOverlay::get().frame(cam.width, cam.height, Gizmos::get().ui_scale(), [&] {
-            if (m_show_navigator) animate |= navigator_content(c, dark, Gizmos::get().ui_scale(), ortho, persp);
+            if (m_show_navigator && !look.on) animate |= navigator_content(c, dark, Gizmos::get().ui_scale(), ortho, persp);
             CenterOfMass::get().render_details(c, m_preview);
             if (Plater::get().assemble_view) render_assemble_overlay(c, dark);
         });
@@ -1384,6 +1472,7 @@ bool Viewport::center_of_mass_tap(double x, double y)
 
 bool Viewport::navigator_touch(float x, float y, int action)
 {
+    if (look_colors().on) return false;   // no 3D navigator in the new screens
     int h;
     {
         std::lock_guard<std::mutex> l(m_cam_mutex);
@@ -1432,11 +1521,19 @@ void Viewport::orbit(double dx, double dy)
     m_dirty = true;
 }
 
+void Viewport::set_free(double l, double t, double r, double b)
+{
+    std::lock_guard<std::mutex> g(m_cam_mutex);
+    const double v[4] = {l, t, r, b};
+    std::copy(v, v + 4, m_cam.free);
+    m_dirty = true;
+}
+
 void Viewport::pan(double dx, double dy)
 {
     std::lock_guard<std::mutex> l(m_cam_mutex);
     // world units per pixel at the target distance
-    double k = 2 * m_cam.distance * std::tan(rad(m_cam.fov) / 2) / m_cam.height;
+    double k = 2 * m_cam.distance * std::tan(rad(m_cam.fov) / 2) / m_cam.span();
     Eigen::Matrix4d v = m_cam.view();
     Vec3d right = v.block<1, 3>(0, 0).transpose(), up = v.block<1, 3>(1, 0).transpose();
     m_cam.target += (-dx * right + dy * up) * k;
@@ -1447,7 +1544,7 @@ void Viewport::zoom(double factor, double px, double py)
 {
     std::lock_guard<std::mutex> l(m_cam_mutex);
     // the zoom keys (Camera::update_zoom): toward the centre of the view
-    if (px < 0) { px = m_cam.width / 2.0; py = m_cam.height / 2.0; }
+    if (px < 0) { px = m_cam.cx(); py = m_cam.cy(); }
     // zoom toward the fingers: keep the point under them fixed on the plane through the target
     Vec3d o, d;
     m_cam.ray(px, py, o, d);
@@ -1511,6 +1608,7 @@ nlohmann::json Viewport::pick(double px, double py)
                             std::lock_guard<std::mutex> il(m_imex_mutex);
                             if (i >= m_imex.size() || m_imex[i].choices.empty()) continue;
                         }
+                        if (look_colors().on) break;   // no icons on the plate in the new screens
                         BoundingBoxf r = icon_rect(bed, k);
                         if (g.x() >= r.min.x() + po.x() && g.x() <= r.max.x() + po.x() && g.y() >= r.min.y() + po.y() && g.y() <= r.max.y() + po.y())
                             return {{"hit", false}, {"plate", int(i)}, {"plate_icon", k == 6 ? std::string("imex_mode") : std::string(PLATE_ICONS[k]).substr(6)}};
@@ -1734,6 +1832,7 @@ void Viewport::set_view(const std::string &name)
     std::lock_guard<std::mutex> l(m_cam_mutex);
     // Camera::select_view
     if (name == "iso") { m_cam.azimuth = -45; m_cam.elevation = 45; auto_type(false); }          // set_default_orientation
+    else if (name == "bench") { m_cam.azimuth = -28; m_cam.elevation = 31; set_type(false); }      // the new screens: from the front left
     else if (name == "topfront") { m_cam.azimuth = 0; m_cam.elevation = 45; auto_type(false); }
     else if (name == "top") { m_cam.azimuth = 0; m_cam.elevation = 89.9; auto_type(true); }
     else if (name == "bottom") { m_cam.azimuth = 0; m_cam.elevation = -89.9; auto_type(true); }
@@ -1754,15 +1853,19 @@ void Viewport::zoom_to(const std::string &what)
             if (what == "all" || r.selected) box.merge(r.bbox);
     }
     if (!box.defined) {
-        std::unique_lock<std::recursive_mutex> lock(Core::get().mutex);
+        // never wait for a busy engine here: it may itself wait for the answer to a question, which only this thread can bring
+        // in a web page. The next frame tries again.
+        std::unique_lock<std::recursive_mutex> lock(Core::get().mutex, std::try_to_lock);
+        if (!lock.owns_lock()) { m_zoom_to_bed = true; m_dirty = true; return; }
         Plater &p = Plater::get();
         box = p.plate_box(p.current_plate);
         box.max.z() = std::min(box.max.z(), 10.);
     }
+    m_zoom_to_bed = false;   // an earlier wish that still waited is out of date
     std::lock_guard<std::mutex> l(m_cam_mutex);
     m_cam.target = box.center();
     double r = box.radius();
-    m_cam.distance = std::max(10.0, r / std::sin(rad(m_cam.fov) / 2) * (m_cam.width < m_cam.height ? double(m_cam.height) / m_cam.width : 1.0) * 1.05);
+    m_cam.distance = std::max(10.0, r / std::sin(rad(m_cam.fov) / 2) * (!m_cam.has_free() && m_cam.width < m_cam.height ? double(m_cam.height) / m_cam.width : 1.0) * 1.05);
     m_dirty = true;
 }
 

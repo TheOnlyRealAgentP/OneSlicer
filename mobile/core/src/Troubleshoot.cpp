@@ -15,11 +15,11 @@
 #include <boost/log/trivial.hpp>
 #include <miniz.h>
 #include <nlohmann/json.hpp>
-#include <sys/system_properties.h>
 #include <unistd.h>
 
 #include "Core.hpp"
 #include "Host.hpp"
+#include "Platform.hpp"
 #include "Plater.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
@@ -128,17 +128,10 @@ struct TroubleshootDialog
     }
     wxString GetSysInfoAll();
     wxString GetProfilesOverview();
-    wxString GetOStype() { return "Android"; }
-    wxString GetOSinfo()
-    {
-        char release[PROP_VALUE_MAX] = "", sdk[PROP_VALUE_MAX] = "", maker[PROP_VALUE_MAX] = "", model[PROP_VALUE_MAX] = "";
-        __system_property_get("ro.build.version.release", release);
-        __system_property_get("ro.build.version.sdk", sdk);
-        __system_property_get("ro.product.manufacturer", maker);
-        __system_property_get("ro.product.model", model);
-        return wxString::Format("Android %s (API %s) %s %s", release, sdk, maker, model);
-    }
+    wxString GetOStype() { return platform::os_type(); }
+    wxString GetOSinfo() { return platform::os_release() + " " + platform::device_name(); }
     wxString GetPackageType() { return wxString(g_device.package); }
+    wxString GetAppDisplayBackend() { return {}; }   // X11 or Wayland on the desktop
     wxString GetCPUinfo();
     wxString GetGPUinfo();
     wxString GetRAMinfo();

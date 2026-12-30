@@ -25,6 +25,8 @@ public:
     bool phong() const { return m_phong; }
     bool ssao(bool preview) const { return enabled(preview) && m_ssao; }
     int  shadow_mode(bool preview) const { return enabled(preview) ? m_shadows.load() : 0; }
+    // "Glossy toolpaths" of the realistic preview
+    bool gloss() const { return enabled(true) && m_gloss; }
 
     // _render_shadows' map: fits the light frustum to the casters and their shadow on the plate, then draws them
     // through draw(light_view, light_proj, eye) into the depth map. cache_key != 0 keeps a static light's map.
@@ -53,7 +55,7 @@ public:
 
 private:
     static constexpr unsigned SIZE = 2048;
-    std::atomic<bool> m_mode{false}, m_phong{true}, m_preview{false}, m_ssao{false};
+    std::atomic<bool> m_mode{false}, m_phong{true}, m_preview{false}, m_ssao{false}, m_gloss{false};
     std::atomic<int>  m_shadows{0};
 
     unsigned        m_tex{0}, m_fbo{0};

@@ -21,8 +21,11 @@ class Preview
 public:
     static Preview &get();
     void gl_created();
+    void recolor();   // the scheme of the new screens changed (LookView.cpp)
     // GL thread: (re)load when the result changed, then draw. true: needs another frame
     bool render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
+    // GCodeViewer::render_translucent_toolpaths: the toolpaths of see-through filaments, over the finished scene; false: none
+    bool render_translucent(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
     // GL thread: the pending result / changes, loaded before the frame draws anything
     bool update();   // false: a pending load waits for the engine, draw another frame
     // Realistic View: the toolpaths as shadow casters (their box up to the top shown layer, and what changes them)
@@ -42,12 +45,14 @@ public:
     nlohmann::json info();
     // queue a change for the GL thread (the caller requests a frame)
     void set(const nlohmann::json &a);
+    // the rows of Preferences that change how the toolpaths are drawn, for set({"preferences": ...}) (core lock held)
+    static nlohmann::json preferences();
 
     // the G-code window's lines around the current move (GCodeViewer::SequentialView::GCodeWindow)
     nlohmann::json gcode_lines(int count);
     // the 3D scene benchmark (GL thread): what is loaded, and the top of the shown layers as the layer slider moves it
     bool   has_data() const { return m_has_data; }
-    size_t layers_count() const;
+    size_t layers_count() const;   // CenterOfMass reads it too
     size_t vertices_count() const;
     void   set_top_layer(size_t top);
     // the slider follows (a "preview" event)
@@ -69,6 +74,7 @@ private:
         std::vector<Slic3r::CustomGCode::Item> custom_gcodes;
         size_t extruders_count{1};
         int nozzles{1};
+        bool high_precision{false};   // high_precision_gcode: one more decimal in the position window
         std::string filename;
         std::vector<size_t> lines_ends;
     };
@@ -76,6 +82,8 @@ private:
     LegendData m_legend;
     void load();
     void apply(const nlohmann::json &a);
+    void apply_preferences(const nlohmann::json &p);
+    bool bind_shadow_map(bool bind) const;   // GLCanvas3D::_bind_gcode_shadow_map
     std::unique_ptr<libvgcode::Viewer> m_viewer;
     std::mutex                         m_mutex;
     std::atomic<bool>                  m_pending{false};
@@ -85,6 +93,7 @@ private:
     bool                               m_has_data{false};
     bool                               m_show_marker{false};
     float                              m_z_offset{0.f};
+    bool                               m_belt{false};   // tilted layers: their heights do not bound the toolpaths
     nlohmann::json                     m_pending_set;
 };
 

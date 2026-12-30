@@ -1,0 +1,599 @@
+//! Runs the steps.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::{Duration, Instant};
+
+use core_api::Engine;
+use serde_json::{Map, Value, json};
+
+use crate::host::{Event, Rule, Shared, Talk, TalkKind, short};
+use crate::script::{self, Step};
+use crate::view::{Frame, ViewThread, write_png};
+use crate::watch::Watch;
+
+/// Why a step failed. `hangs`: something never came; the core may be stuck, so nothing more is tried.
+#[derive(Debug)]
+pub struct Failure {
+    pub text: String,
+    pub hangs: bool,
+}
+
+impl<T: ToString> From<T> for Failure {
+    fn from(e: T) -> Failure {
+        Failure { text: e.to_string(), hangs: false }
+    }
+}
+
+type Outcome = Result<Value, Failure>;
+
+pub struct Settings {
+    /// longest time for one step
+    pub limit: Duration,
+    pub picture: (u32, u32),
+    /// where files with a relative name go
+    pub out: PathBuf,
+    pub verbose: bool,
+    pub quiet: bool,
+    pub keep_going: bool,
+}
+
+pub struct Runner<'a> {
+    engine: &'a Engine,
+    shared: Arc<Shared>,
+    settings: &'a Settings,
+    watch: &'a Watch,
+    view: Option<ViewThread>,
+    vars: BTreeMap<String, Value>,
+    /// the result of the last step
+    last: Value,
+    /// the events since the last step that is no `wait`
+    seen: Vec<Event>,
+    record: Option<Box<dyn Write>>,
+    pub failed: u32,
+    pub done: u32,
+}
+
+fn text(args: &Value, key: &str) -> Option<String> {
+    match args {
+        Value::String(s) => Some(s.clone()), // `gcode "a.gcode"`: the text is the one that matters most
+        _ => args[key].as_str().map(str::to_owned),
+    }
+}
+
+fn need(args: &Value, key: &str) -> Result<String, Failure> {
+    text(args, key).ok_or_else(|| format!("this step needs \"{key}\"").into())
+}
+
+impl<'a> Runner<'a> {
+    pub fn new(engine: &'a Engine, shared: Arc<Shared>, settings: &'a Settings, watch: &'a Watch, vars: BTreeMap<String, Value>, record: Option<Box<dyn Write>>) -> Self {
+        Runner { engine, shared, settings, watch, view: None, vars, last: Value::Null, seen: Vec::new(), record, failed: 0, done: 0 }
+    }
+
+    pub fn set(&mut self, name: &str, value: Value) {
+        self.vars.insert(name.to_owned(), value);
+    }
+
+    /// Runs the steps of one script. `false`: one failed (the rest is left out unless --keep-going).
+    pub fn run(&mut self, name: &str, steps: &[Step]) -> bool {
+        for step in steps {
+            let place = format!("{name}:{}", step.line);
+            let start = Instant::now();
+            self.watch.begin(&format!("{place} {}", step.name), self.settings.limit);
+            let outcome = script::fill(&step.args, &self.vars).map_err(Failure::from).and_then(|args| self.step(step, &args));
+            self.watch.end();
+            let ms = start.elapsed().as_secs_f64() * 1000.;
+            let talks = self.shared.take_talks();
+            let outcome = judge(step, outcome, &talks);
+            self.done += 1;
+            self.write_record(&place, step, ms, &outcome, &talks);
+            match outcome {
+                Ok(v) => {
+                    if !self.settings.quiet {
+                        println!("ok    {place} {}  {ms:.0} ms{}", step.name, if self.settings.verbose { format!("  {}", short(&v, 400)) } else { String::new() });
+                    }
+                    self.last = v;
+                }
+                Err(e) => {
+                    self.failed += 1;
+                    println!("FAILED {place} {} {}\n      {}", step.name, short(&step.args, 300), e.text.replace('\n', "\n      "));
+                    if e.hangs {
+                        crate::end(crate::HANGS);
+                    }
+                    if !self.settings.keep_going {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn write_record(&mut self, place: &str, step: &Step, ms: f64, outcome: &Outcome, talks: &[Talk]) {
+        let Some(out) = &mut self.record else { return };
+        let mut line = json!({"at": place, "step": step.name, "args": step.args, "ms": (ms * 10.).round() / 10.});
+        match outcome {
+            Ok(v) => line["result"] = v.clone(),
+            Err(e) => line["error"] = json!(e.text),
+        }
+        if !talks.is_empty() {
+            line["dialogs"] = talks.iter().map(|t| json!({"request": t.request, "reply": t.reply})).collect();
+        }
+        line["memory_peak_mb"] = json!(crate::watch::peak_memory_mb());
+        let _ = writeln!(out, "{line}").and_then(|_| out.flush());
+    }
+
+    fn step(&mut self, step: &Step, args: &Value) -> Outcome {
+        // events that came between two steps still count for a `wait` that follows
+        if step.name != "wait" && step.name != "expect" && step.name != "keep" && step.name != "show" && step.name != "write" {
+            self.pump(Duration::ZERO);
+            self.seen.clear();
+        }
+        if step.is_command() {
+            let args = if args.is_null() { json!({}) } else { args.clone() };
+            let result = self.engine.call(&step.name, &args).map_err(Failure::from);
+            self.pump(Duration::ZERO);
+            return result;
+        }
+        match step.name.as_str() {
+            "printer" => self.printer(args),
+            "slice" => self.slice(args),
+            "gcode" => self.gcode(args),
+            "preview" => self.preview(args),
+            "layers" => {
+                let one = |k: &str| args[k].as_u64().or_else(|| args.as_u64());
+                let to = one("to").ok_or("this step needs \"to\", the top layer")?;
+                self.preview_set(json!({"layer_range": [args["from"].as_u64().unwrap_or(0), to]}))
+            }
+            "picture" => self.picture(args),
+            "touch" => {
+                let action = need(args, "do")?;
+                Ok(self.engine.core().view(&action, &if args.is_object() { args.clone() } else { json!({}) })?)
+            }
+            "wait" => self.wait(args),
+            "answer" => self.answer(args),
+            "try" => self.try_file(args),
+            "expect" => self.expect(args),
+            "keep" => {
+                let (name, at) = (need(args, "name")?, args["at"].as_str().unwrap_or(""));
+                let v = script::at(&self.last, at).ok_or_else(|| format!("the last result has nothing at \"{at}\""))?.clone();
+                self.vars.insert(name, v);
+                Ok(std::mem::take(&mut self.last))
+            }
+            "show" | "write" => {
+                let at = if step.name == "show" { text(args, "at") } else { args["at"].as_str().map(str::to_owned) }.unwrap_or_default();
+                let v = script::at(&self.last, &at).ok_or_else(|| format!("the last result has nothing at \"{at}\""))?;
+                let out = serde_json::to_string_pretty(v)?;
+                match step.name.as_str() {
+                    "show" => println!("{out}"),
+                    _ => std::fs::write(self.file(&need(args, "file")?), out + "\n")?,
+                }
+                Ok(std::mem::take(&mut self.last))
+            }
+            "idle" => {
+                let quiet = Duration::from_millis(args["ms"].as_u64().unwrap_or(200));
+                let end = Instant::now() + self.settings.limit;
+                while self.pump(quiet) {
+                    if Instant::now() > end {
+                        return Err(Failure { text: "the core never became quiet".into(), hangs: true });
+                    }
+                }
+                Ok(Value::Null)
+            }
+            "copy" => {
+                std::fs::copy(need(args, "file")?, need(args, "to")?)?;
+                Ok(Value::Null)
+            }
+            "same" => {
+                let (a, b) = (need(args, "file")?, need(args, "as")?);
+                if std::fs::read(&a)? != std::fs::read(&b)? { return Err(format!("{a} is no longer the same as {b}").into()) }
+                Ok(Value::Null)
+            }
+            "sleep" => {
+                std::thread::sleep(Duration::from_millis(args["ms"].as_u64().or(args.as_u64()).unwrap_or(100)));
+                Ok(Value::Null)
+            }
+            other => Err(format!("there is no step \"{other}\" (core_cli --help lists them)").into()),
+        }
+    }
+
+    fn file(&self, name: &str) -> PathBuf {
+        self.settings.out.join(name)
+    }
+
+    /// Takes the events that came, runs what the core wants to be run on this thread. `false`: nothing came in time.
+    fn pump(&mut self, limit: Duration) -> bool {
+        let events = self.shared.take_events(limit);
+        let any = !events.is_empty();
+        for e in events {
+            if e.kind == "call_after" {
+                if let Err(e) = self.engine.call("core.call_after", &json!({})) {
+                    eprintln!("  core.call_after: {e}");
+                }
+            } else {
+                self.seen.push(e);
+            }
+        }
+        any
+    }
+
+    /// Waits until an event fits; it is taken out of the list.
+    fn wait_for(&mut self, what: &str, limit: Duration, fits: impl Fn(&Event) -> bool) -> Result<Event, Failure> {
+        let end = Instant::now() + limit;
+        loop {
+            self.pump(Duration::ZERO);
+            if let Some(i) = self.seen.iter().position(&fits) {
+                return Ok(self.seen.remove(i));
+            }
+            let now = Instant::now();
+            if now >= end {
+                return Err(Failure { text: format!("{what} did not come within {:.0} s", limit.as_secs_f64()), hangs: true });
+            }
+            self.pump((end - now).min(Duration::from_millis(200)));
+        }
+    }
+
+    fn wait(&mut self, args: &Value) -> Outcome {
+        let kind = need(args, "event")?;
+        let limit = args["limit"].as_f64().map_or(self.settings.limit, Duration::from_secs_f64);
+        let with = args["with"].clone();
+        let e = self.wait_for(&format!("the event \"{kind}\""), limit, |e| e.kind == kind && includes(&e.data, &with))?;
+        Ok(e.data)
+    }
+
+    /// Adds the printer through the setup wizard's own commands when it is not there yet, and chooses it.
+    fn printer(&mut self, args: &Value) -> Outcome {
+        let name = need(args, "name")?;
+        let call = |c: &str, a: Value| self.engine.call(c, &a);
+        let is_there = |list: &Value| list.as_array().is_some_and(|l| l.iter().any(|p| p["name"] == name.as_str()));
+        if !is_there(&call("presets.list", json!({"type": "printer", "all": true}))?) {
+            call("guide.open", json!({"page": "models_only"}))?;
+            let say = |m: Value| call("guide.message", json!({"message": m.to_string()}));
+            let answer = say(json!({"command": "request_userguide_profile"}))?;
+            let script = answer["scripts"][0].as_str().unwrap_or_default();
+            let profile: Value = serde_json::from_str(script.trim_start_matches("HandleStudio(").trim_end_matches(')'))?;
+            let profile = &profile["response"];
+            let model = profile["machine"][&name]["model"].as_str().ok_or_else(|| format!("no printer is called \"{name}\""))?;
+            // the page sends every chosen model, the ones from before too
+            let mut models: Vec<Value> = profile["model"].as_array().into_iter().flatten()
+                .filter(|m| m["nozzle_selected"].as_str().is_some_and(|s| !s.is_empty())).map(|m| json!({"model": m["model"]})).collect();
+            models.push(json!({"model": model}));
+            say(json!({"command": "save_userguide_models", "data": models}))?;
+            if say(json!({"command": "user_guide_finish"}))?["close"] != "ok" {
+                return Err(format!("the printer \"{name}\" could not be added").into());
+            }
+        }
+        let mut state = call("presets.select", json!({"type": "printer", "name": name}))?;
+        if state["printer"]["name"] != name.as_str() {
+            return Err(format!("\"{}\" is chosen instead of \"{name}\"", state["printer"]["name"].as_str().unwrap_or_default()).into());
+        }
+        if let Some(process) = args["process"].as_str() {
+            state = call("presets.select", json!({"type": "print", "name": process}))?;
+            if state["print"]["name"] != process {
+                return Err(format!("\"{}\" is chosen instead of \"{process}\"", state["print"]["name"].as_str().unwrap_or_default()).into());
+            }
+        }
+        for (slot, filament) in args["filaments"].as_array().into_iter().flatten().enumerate() {
+            while state["filaments"].as_array().is_some_and(|f| f.len() <= slot) {
+                state = call("presets.filament_count", json!({"delta": 1}))?;
+            }
+            state = call("presets.select", json!({"type": "filament", "slot": slot, "name": filament}))?;
+            if state["filaments"][slot]["name"] != *filament {
+                return Err(format!("filament {} is \"{}\" instead of {filament}", slot + 1, state["filaments"][slot]["name"].as_str().unwrap_or_default()).into());
+            }
+        }
+        self.pump(Duration::ZERO);
+        Ok(state)
+    }
+
+    fn slice(&mut self, args: &Value) -> Outcome {
+        let expected = args["expect"].as_str().unwrap_or("done");
+        let start = Instant::now();
+        let events = self.slice_events(args)?;
+        let end = events.last().map(|e| e.data["canceled"].clone()).unwrap_or_default();
+        let states = |s: &str| events.iter().filter(|e| e.kind == "slice" && e.data["state"] == s).map(|e| e.data.clone()).collect::<Vec<_>>();
+        let mut plates: Vec<Value> = ["done", "error", "empty", "canceled"].iter().flat_map(|s| states(s)).collect();
+        plates.sort_by_key(|p| p["plate"].as_i64());
+        let mut warnings: Vec<Value> = Vec::new();
+        for w in states("warning").into_iter().map(|w| w["text"].clone()).chain(plates.iter().flat_map(|p| p["warnings"].as_array().cloned().unwrap_or_default())) {
+            if w.as_str().is_some_and(|t| !t.is_empty()) && !warnings.contains(&w) {
+                warnings.push(w);
+            }
+        }
+        for p in &plates {
+            let state = p["state"].as_str().unwrap_or_default();
+            if state != expected {
+                return Err(format!("plate {}: {state} instead of {expected}: {}", p["plate"], p["text"].as_str().unwrap_or("no reason was given")).into());
+            }
+        }
+        if plates.is_empty() && expected != "canceled" {
+            return Err("slicing ended without a result".into());
+        }
+        Ok(json!({"plates": plates, "warnings": warnings, "canceled": end, "progress_events": states("progress").len(),
+                  "seconds": (start.elapsed().as_secs_f64() * 1000.).round() / 1000.}))
+    }
+
+    /// Slices and gives every event up to the end.
+    fn slice_events(&mut self, args: &Value) -> Result<Vec<Event>, Failure> {
+        let mut request = json!({});
+        if let Some(p) = args.get("plate") {
+            request["plate"] = p.clone();
+        }
+        let started = self.engine.call("slice.start", &request)?;
+        if started != true {
+            return Err(format!("slicing did not start: {started}").into());
+        }
+        if let Some(ms) = args["cancel_after_ms"].as_u64() {
+            let end = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < end && !self.seen.iter().any(|e| e.kind == "slice_finished") {
+                self.pump(end.saturating_duration_since(Instant::now()));
+            }
+            self.engine.call("slice.cancel", &json!({}))?;
+        }
+        let end = self.wait_for("the end of slicing", self.settings.limit, |e| e.kind == "slice_finished")?;
+        let mut events = std::mem::take(&mut self.seen);
+        events.push(end);
+        Ok(events)
+    }
+
+    fn gcode(&mut self, args: &Value) -> Outcome {
+        let path = self.file(&need(args, "file")?);
+        let mut request = json!({"path": path});
+        if let Some(p) = args.get("plate") {
+            request["plate"] = p.clone();
+        }
+        self.engine.call("slice.export_gcode", &request)?;
+        let bytes = std::fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?.len();
+        if bytes == 0 {
+            return Err(format!("{} is empty", path.display()).into());
+        }
+        Ok(json!({"path": path, "bytes": bytes}))
+    }
+
+    /// Lets the view thread draw until the picture stays the same; the engine's calls go on meanwhile.
+    fn draw(&mut self, size: (u32, u32)) -> Result<Frame, Failure> {
+        let core = self.engine.core().clone();
+        let answer = self.view.get_or_insert_with(|| ViewThread::start(core)).draw(size, self.settings.limit);
+        loop {
+            match answer.recv_timeout(Duration::from_millis(20)) {
+                Ok(r) => return Ok(r?),
+                Err(RecvTimeoutError::Timeout) => _ = self.pump(Duration::ZERO),
+                Err(RecvTimeoutError::Disconnected) => return Err("the view thread ended".into()),
+            }
+        }
+    }
+
+    /// Shows the sliced plate and gives what the legend and the sliders show (Preview.cpp: info).
+    fn preview(&mut self, args: &Value) -> Outcome {
+        let plate = args["plate"].as_u64().or(args.as_u64()).unwrap_or(0);
+        self.engine.core().view("preview", &json!({"on": true, "plate": plate}))?;
+        let mut set = args.as_object().cloned().unwrap_or_default();
+        set.remove("plate");
+        let info = self.preview_set(Value::Object(set))?;
+        if info["plate"] != plate {
+            return Err(format!("the preview shows plate {} instead of {plate}", info["plate"]).into());
+        }
+        Ok(info)
+    }
+
+    fn preview_set(&mut self, set: Value) -> Outcome {
+        self.pump(Duration::ZERO);
+        self.seen.retain(|e| e.kind != "preview");
+        self.engine.core().view("preview_set", &set)?;
+        self.draw(self.settings.picture)?;
+        self.pump(Duration::ZERO);
+        let info = self.seen.iter().rev().find(|e| e.kind == "preview").map(|e| e.data.clone());
+        match info {
+            Some(i) if i["loaded"] == true => Ok(i),
+            Some(_) => Err("the preview is empty: the plate is not sliced".into()),
+            None => Err("the preview said nothing".into()),
+        }
+    }
+
+    fn picture(&mut self, args: &Value) -> Outcome {
+        let path = self.file(&need(args, "file")?);
+        let core = self.engine.core().clone();
+        if let Some(on) = args.get("preview") {
+            let plate = on.as_u64().or(args["plate"].as_u64()).unwrap_or(0);
+            core.view("preview", &json!({"on": on.as_bool().unwrap_or(true), "plate": plate}))?;
+        }
+        let side = |k: &str, d: u32| args[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(d);
+        let size = (side("width", self.settings.picture.0), side("height", self.settings.picture.1));
+        self.draw(size)?; // the camera's commands need to know the window's size and the bed
+        for (key, action, arg) in [("view", "view", "name"), ("zoom_to", "zoom_to", "what")] {
+            if let Some(v) = args.get(key) {
+                core.view(action, &json!({arg: v}))?;
+            }
+        }
+        if let Some(camera) = args.get("camera") {
+            core.view("camera", camera)?;
+        }
+        let frame = self.draw(size)?;
+        write_png(&path, &frame)?;
+        let first = &frame.rgba[..3];
+        if frame.rgba.chunks_exact(4).all(|p| &p[..3] == first) {
+            return Err(format!("the picture {} is empty: every pixel has the color {first:?}", path.display()).into());
+        }
+        Ok(json!({"path": path, "width": frame.width, "height": frame.height, "renderer": frame.renderer, "frames": frame.frames,
+                  "frame_ms": (frame.last_ms * 10.).round() / 10.}))
+    }
+
+    /// Opens a file nobody vouches for, the way the app does it, slices and draws what came of it. Refusing the file with
+    /// words is a good result; the step only fails when the core hangs. Every dialog is closed as if nobody was there.
+    fn try_file(&mut self, args: &Value) -> Outcome {
+        let file = need(args, "file")?;
+        let ending = file.rsplit('.').next().unwrap_or_default().to_lowercase();
+        self.engine.call("project.new", &json!({"skip_confirm": true}))?;
+        let opened = match ending.as_str() {
+            "zip" => self.engine.call("zip.list", &json!({"path": file})).and_then(|l| self.engine.call("zip.extract", &json!({"path": file, "entries": l["entries"]}))),
+            "svg" => self.engine.call("svg.open", &json!({"path": file, "type": "part"})),
+            _ => self.engine.call("project.load", &json!({"paths": [file], "new_project": ending == "3mf"})),
+        };
+        self.pump(Duration::ZERO);
+        let mut out = json!({"said": self.shared.peek_messages()});
+        let state = match opened {
+            Ok(state) => state,
+            Err(e) => {
+                out["refused"] = json!(e.to_string());
+                return Ok(out);
+            }
+        };
+        if let Some(e) = state["error"].as_str() {
+            out["refused"] = json!(e);
+        }
+        let objects = state["objects"].as_array().map_or(0, Vec::len);
+        out["objects"] = json!(objects);
+        if objects == 0 && state["only_gcode"] != true {
+            return Ok(out);
+        }
+        for k in ["facets", "size", "open_edges", "repaired_errors"] {
+            out[k] = json!(state["objects"][0][k]);
+        }
+        if objects > 0 {
+            out["slicing"] = match self.slice_events(&json!({"plate": 0})) {
+                Ok(events) => {
+                    let done = events.iter().rev().find(|e| e.kind == "slice" && ["done", "error", "empty", "canceled"].iter().any(|s| e.data["state"] == *s));
+                    done.map_or(Value::Null, |e| json!({"state": e.data["state"], "text": e.data["text"], "time": e.data["time"]}))
+                }
+                Err(e) if e.hangs => return Err(e),
+                Err(e) => json!({"state": "not started", "text": e.text}),
+            };
+        }
+        self.engine.core().view("preview", &json!({"on": objects == 0, "plate": 0}))?;
+        let size = self.settings.picture;
+        self.draw(size)?;
+        out["said"] = json!(self.shared.peek_messages());
+        Ok(out)
+    }
+
+    fn answer(&mut self, args: &Value) -> Outcome {
+        if args == "forget" {
+            self.shared.clear_rules();
+            return Ok(Value::Null);
+        }
+        let reply = args["reply"].as_object().cloned().unwrap_or_else(Map::new);
+        let button = args.get("button").cloned();
+        if reply.is_empty() && button.is_none() {
+            return Err("this step needs \"button\" or \"reply\"".into());
+        }
+        let times = args["times"].as_u64().filter(|n| *n > 0);
+        self.shared.add_rule(Rule { needle: need(args, "if")?, button, reply, times });
+        Ok(Value::Null)
+    }
+
+    fn expect(&mut self, args: &Value) -> Outcome {
+        let at = args["at"].as_str().unwrap_or("");
+        let found = script::at(&self.last, at);
+        let all = args.as_object().ok_or("this step needs {\"at\": ..., \"is\": ...}")?;
+        if let Some(e) = args.get("exists") {
+            if found.is_some() != (*e != false) {
+                return Err(format!("\"{at}\" is {}there", if found.is_some() { "" } else { "not " }).into());
+            }
+            return Ok(std::mem::take(&mut self.last));
+        }
+        let found = found.ok_or_else(|| format!("the last result has nothing at \"{at}\": {}", short(&self.last, 500)))?;
+        for (test, want) in all.iter().filter(|(k, _)| *k != "at") {
+            if !holds(found, test, want)? {
+                return Err(format!("\"{at}\" is {}, expected: {test} {want}", short(found, 500)).into());
+            }
+        }
+        Ok(std::mem::take(&mut self.last))
+    }
+}
+
+/// Dialogs decide too: an error box or a question without an answer makes the step fail. `!` turns it around.
+fn judge(step: &Step, outcome: Outcome, talks: &[Talk]) -> Outcome {
+    if step.name == "try" {
+        return outcome;
+    }
+    let words = |t: &Talk| {
+        let m = t.request["message"].as_str().map(str::to_owned);
+        m.unwrap_or_else(|| short(&t.request, 500))
+    };
+    let outcome = match outcome {
+        Err(e) if e.hangs => return Err(e),
+        Err(mut e) => {
+            for t in talks.iter().filter(|t| t.kind == TalkKind::Error) {
+                e.text.push_str(&format!("\nit said: {}", words(t)));
+            }
+            Err(e)
+        }
+        Ok(v) => match talks.iter().find(|t| matches!(t.kind, TalkKind::Error | TalkKind::Open)) {
+            Some(t) if t.kind == TalkKind::Error => Err(words(t).into()),
+            Some(t) => return Err(format!("the core asks, and no `answer` step fits: {}", short(&t.request, 1500)).into()),
+            None => Ok(v),
+        },
+    };
+    if !step.must_fail {
+        return outcome;
+    }
+    match outcome {
+        Ok(v) => Err(format!("this should have failed, but it gave {}", short(&v, 300)).into()),
+        Err(e) => Ok(json!({"error": e.text})),
+    }
+}
+
+/// `want` is in `have`: the same value, or an object with at least these fields.
+fn includes(have: &Value, want: &Value) -> bool {
+    match (have, want) {
+        (_, Value::Null) => true,
+        (Value::Object(h), Value::Object(w)) => w.iter().all(|(k, v)| h.get(k).is_some_and(|x| includes(x, v))),
+        _ => have == want,
+    }
+}
+
+fn holds(found: &Value, test: &str, want: &Value) -> Result<bool, Failure> {
+    let number = |v: &Value| v.as_f64().ok_or_else(|| Failure::from(format!("{} is not a number", short(v, 100))));
+    let count = |v: &Value| match v {
+        Value::Array(a) => a.len(),
+        Value::Object(o) => o.len(),
+        Value::String(s) => s.chars().count(),
+        _ => 0,
+    };
+    Ok(match test {
+        "is" => found == want || found.as_f64().zip(want.as_f64()).is_some_and(|(a, b)| a == b),
+        "not" => found != want,
+        "min" => number(found)? >= number(want)?,
+        "max" => number(found)? <= number(want)?,
+        "count" => count(found) as u64 == want.as_u64().unwrap_or(u64::MAX),
+        "count_min" => count(found) as u64 >= want.as_u64().unwrap_or(u64::MAX),
+        "has" => match found {
+            Value::String(s) => want.as_str().is_some_and(|w| s.contains(w)),
+            Value::Array(a) => a.iter().any(|x| includes(x, want)),
+            other => includes(other, want),
+        },
+        other => return Err(format!("\"{other}\" is no test: is, not, min, max, count, count_min, has, exists").into()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tests_of_values() {
+        let v = json!({"a": [1, 2.5, "x"], "s": "hello world"});
+        let ok = |at: &str, t: &str, w: Value| holds(v.pointer(at).unwrap(), t, &w).unwrap();
+        assert!(ok("/a/0", "is", json!(1.0)) && !ok("/a/0", "is", json!(2)));
+        assert!(ok("/a/1", "min", json!(2.5)) && ok("/a/1", "max", json!(2.5)) && !ok("/a/1", "min", json!(3)));
+        assert!(ok("/a", "count", json!(3)) && ok("/a", "has", json!("x")) && !ok("/a", "has", json!("y")));
+        assert!(ok("/s", "has", json!("o w")) && ok("", "has", json!({"s": "hello world"})) && ok("/s", "not", json!("")));
+        assert!(holds(&v["s"], "min", &json!(1)).is_err() && holds(&v, "bigger", &json!(1)).is_err());
+    }
+
+    #[test]
+    fn dialogs_decide() {
+        let step = |must_fail| Step { line: 1, name: "a.b".into(), args: Value::Null, must_fail };
+        let talk = |kind| Talk { request: json!({"message": "broken file"}), reply: json!({}), kind };
+        assert!(judge(&step(false), Ok(json!(1)), &[talk(TalkKind::Note)]).is_ok());
+        assert_eq!(judge(&step(false), Ok(json!(1)), &[talk(TalkKind::Error)]).unwrap_err().text, "broken file");
+        assert_eq!(judge(&step(true), Ok(json!(1)), &[talk(TalkKind::Error)]).unwrap(), json!({"error": "broken file"}));
+        assert!(judge(&step(true), Ok(json!(1)), &[]).is_err());
+        // an unexpected question is never what a step "should fail" with
+        assert!(judge(&step(true), Ok(json!(1)), &[talk(TalkKind::Open)]).is_err());
+        assert!(judge(&step(true), Err(Failure { text: "x".into(), hangs: true }), &[]).unwrap_err().hangs);
+    }
+}

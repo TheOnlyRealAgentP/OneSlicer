@@ -9,6 +9,7 @@
 #include "Edit.hpp"
 #include "Host.hpp"
 #include "I18n.hpp"
+#include "Place.hpp"
 #include "Plater.hpp"
 #include "Settings.hpp"
 #include "Slicer.hpp"
@@ -21,6 +22,8 @@
 #include "libslic3r/ParameterUtils.hpp"
 #include "libslic3r/FilamentMixer.hpp"
 #include "libslic3r/Print.hpp"
+#include "libslic3r/AppConfig.hpp"
+#include "libslic3r/miniz_extension.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r_version.h"
@@ -40,7 +43,7 @@ static const std::regex pattern_any_amf(".*[.](amf|amf[.]xml|zip[.]amf)", std::r
 static void progress(const std::string &msg, int percent) { Host::event("progress", {{"text", msg}, {"percent", percent}}); }
 
 // GLCanvas3D::get_empty_cells / get_nearest_empty_cell: free spots on the current plate, nearest to start_point first
-Vec2f nearest_empty_cell(Plater &p, Vec2f start_point, Vec2f step = {10, 10})
+Vec2f nearest_empty_cell(Plater &p, Vec2f start_point, Vec2f step)
 {
     BoundingBoxf3 bv = p.plate_box(p.current_plate);
     BoundingBoxf  bbox(Vec2d(bv.min.x(), bv.min.y()), Vec2d(bv.max.x(), bv.max.y()));
@@ -69,18 +72,17 @@ std::vector<size_t> load_model_objects(const ModelObjectPtrs &model_objects, boo
     Model  &model = p.model();
     const BoundingBoxf bed = p.bed_box();
     const Vec3d bed_size = Slic3r::to_3d(bed.size(), 1.0) - 2.0 * Vec3d::Ones();
-    const Vec3d origin = p.plate_origin(p.current_plate);
-    const Vec2d bed_center = bed.center() + Vec2d(origin.x(), origin.y());
     std::vector<size_t> obj_idxs;
     size_t obj_count = model.objects.size();
-    ModelInstancePtrs new_instances;
+    std::vector<Instances> new_instances;
     for (ModelObject *model_object : model_objects) {
         auto *object = model.add_object(*model_object);
         object->sort_volumes(true);
         obj_idxs.push_back(obj_count++);
         if (model_object->instances.empty()) {
             object->center_around_origin();
-            new_instances.emplace_back(object->add_instance());
+            object->add_instance();
+            new_instances.push_back({{int(obj_count) - 1, 0}});
         }
         for (size_t i = 0; i < object->instances.size(); ++i) {
             ModelInstance *instance = object->instances[i];
@@ -109,14 +111,8 @@ std::vector<size_t> load_model_objects(const ModelObjectPtrs &model_objects, boo
             for (ModelInstance *mi : mo->instances)
                 if (!mi->is_assemble_initialized()) mi->set_assemble_transformation(mi->get_transformation());
     }
-    // AUTOPLACEMENT_ON_LOAD: new instances go to the bed centre, or the nearest free cell of a non-empty plate
-    for (ModelInstance *instance : new_instances) {
-        Vec3d offset = instance->get_offset();
-        bool plate_empty = p.plates[p.current_plate].instances.empty();
-        Vec2f cell = plate_empty ? Vec2f(bed_center.x(), bed_center.y()) : nearest_empty_cell(p, Vec2f(bed_center.x(), bed_center.y()));
-        instance->set_offset(Vec3d(cell.x(), cell.y(), offset(2)));
-        p.update_plates();
-    }
+    // AUTOPLACEMENT_ON_LOAD: new instances go to the bed centre, or where there is room for all of them on a plate in use
+    if (!new_instances.empty()) place_added(std::move(new_instances));
     return obj_idxs;
 }
 
@@ -138,10 +134,20 @@ static void load_plates(PlateDataPtrs &plate_data)
 
 // Plater::priv::load_files
 
+// A list of the settings has a value for each filament, nozzle or corner. A damaged file with a million of them would make
+// as many presets and take all the memory.
+static void refuse_endless_lists(const DynamicPrintConfig &config)
+{
+    for (const std::string &key : config.keys())
+        if (auto *list = dynamic_cast<const ConfigOptionVectorBase *>(config.option(key)); list && list->size() > (key == "flush_volumes_matrix" ? 1000000 : 10000))
+            throw CommandError("This file is damaged: its setting \"" + key + "\" has " + std::to_string(list->size()) + " values.");
+}
+
 // Plater::load_gcode: a G-code file shown in the preview only (the G-code viewer mode), with the settings it was sliced
 // with loaded like a project's
 static json load_gcode(const std::string &path, const std::string &name)
 {
+    if (!fs::exists(path)) throw CommandError("no file " + name);   // the reader does not check
     Core &core = Core::get();
     Plater &p = Plater::get();
     PresetBundle &preset_bundle = *core.preset_bundle;
@@ -156,6 +162,7 @@ static json load_gcode(const std::string &path, const std::string &name)
     p.only_gcode = true;
     if (file_config) {
         try {
+            refuse_endless_lists(*file_config);
             preset_bundle.load_config_model(path, std::move(*file_config));
             presets_changed();
         } catch (const std::exception &ex) {
@@ -222,6 +229,38 @@ int close_with_confirm();
 void reset_calib_params();
 bool texture_import(Slic3r::Model &model);   // Filaments.cpp
 
+// whether a 3MF brings a printer, filaments and plates of its own; a plain one from a CAD program holds only models
+static bool has_project_settings(const std::string &path)
+{
+    mz_zip_archive archive;
+    mz_zip_zero_struct(&archive);
+    if (!open_zip_reader(&archive, path)) return true;   // unreadable here: the loader says what is wrong with it
+    bool found = false;
+    for (const char *name : {"Metadata/project_settings.config", "Metadata/Slic3r_PE.config"})
+        found = found || mz_zip_reader_locate_file(&archive, name, nullptr, 0) >= 0;
+    close_zip_reader(&archive);
+    return found;
+}
+
+// Plater::open_3mf_file and determine_load_type: open the file as the project, which replaces the printer, the filaments and
+// the plates, or add its models to what is open?
+enum class ProjectOr { Project, Models, Cancel };
+static ProjectOr project_or_models(const std::string &path, const std::string &name)
+{
+    const std::string setting = Core::get().app_config->get(SETTING_PROJECT_LOAD_BEHAVIOUR);
+    const bool        empty   = Plater::get().model().objects.empty();
+    if (setting == OPTION_PROJECT_LOAD_BEHAVIOUR_LOAD_GEOMETRY) return ProjectOr::Models;
+    if (!has_project_settings(path)) return empty ? ProjectOr::Project : ProjectOr::Models;
+    if (setting == OPTION_PROJECT_LOAD_BEHAVIOUR_LOAD_ALL || (empty && setting != OPTION_PROJECT_LOAD_BEHAVIOUR_ALWAYS_ASK)) return ProjectOr::Project;
+    std::string text = name + "\n\n" + _u8L("This file is a project with its own printer, filaments and plates.");
+    if (!empty) text += "\n" + _u8L("Add only its models to your plate, or close what is open and open the project?");
+    MessageDialog dlg(nullptr, text, _u8L("Open a project file"), wxYES_NO | wxCANCEL | wxYES_DEFAULT | wxICON_QUESTION);
+    dlg.SetButtonLabel(wxID_YES, _u8L("Add the models"), true);
+    dlg.SetButtonLabel(wxID_NO, _L("Open as project"));
+    const int answer = dlg.ShowModal();
+    return answer == wxID_YES ? ProjectOr::Models : answer == wxID_NO ? ProjectOr::Project : ProjectOr::Cancel;
+}
+
 static json load_files(const json &a)
 {
     Core   &core = Core::get();
@@ -229,13 +268,22 @@ static json load_files(const json &a)
     std::vector<std::string> input_files;
     for (auto &f : a.at("paths")) input_files.push_back(f.get<std::string>());
     if (input_files.empty()) return p.state();
+    const auto canceled = [&p] { json st = p.state(); st["canceled"] = true; return st; };
+    bool new_project = a.value("new_project", false), with_settings = a.value("load_config", true);
+    if (!new_project && with_settings && !a.contains("restore_origin")) {
+        const auto name_of = [&a, &input_files](size_t i) { return a.contains("names") && i < a["names"].size() ? a["names"][i].get<std::string>() : fs::path(input_files[i]).filename().string(); };
+        if (input_files.size() == 1) {
+            if (boost::iends_with(name_of(0), ".3mf")) switch (project_or_models(input_files[0], name_of(0))) {
+                case ProjectOr::Cancel: return canceled();
+                case ProjectOr::Models: with_settings = false; break;
+                case ProjectOr::Project: new_project = !p.model().objects.empty(); break;
+            }
+        } else if (!p.model().objects.empty())
+            with_settings = false;   // several files at once are added; none of them takes the place of the open project
+    }
     // Plater::load_project (Open Project, a recent project): a new project first, saving the open one when wanted
-    if (a.value("new_project", false)) {
-        if (close_with_confirm() == wxID_CANCEL) {
-            json st = p.state();
-            st["canceled"] = true;
-            return st;
-        }
+    if (new_project) {
+        if (close_with_confirm() == wxID_CANCEL) return canceled();
         p.reset_project();
         reset_calib_params();
     }
@@ -243,12 +291,14 @@ static json load_files(const json &a)
     if (input_files.size() == 1 && boost::iends_with(a.contains("names") && !a["names"].empty() ? a["names"][0].get<std::string>() : input_files[0], ".gcode"))
         return load_gcode(input_files[0], a.contains("names") && !a["names"].empty() ? a["names"][0].get<std::string>() : fs::path(input_files[0]).filename().string());
     LoadStrategy strategy = LoadStrategy::LoadModel;
-    if (a.value("load_config", true)) strategy = strategy | LoadStrategy::LoadConfig;
+    if (with_settings) strategy = strategy | LoadStrategy::LoadConfig;
     // Plater::load_project(last_backup, originfile): the backup of an unsaved project
     const bool restore = a.contains("restore_origin");
     if (restore) strategy = strategy | LoadStrategy::Restore;
     bool load_model = strategy & LoadStrategy::LoadModel;
     bool opened_project = false;
+    // a project added to what is already on the plates is not the open document: its file must never be written over by Save
+    const bool nothing_open = p.model().objects.empty();
     bool load_config = strategy & LoadStrategy::LoadConfig;
     bool imperial_units = false;
     const bool ask_multi = a.value("ask_multi", true);
@@ -284,6 +334,37 @@ static json load_files(const json &a)
                 // a "published" 3MF: the user's presets stay, only the author-selected keys are overlaid; its values travel
                 // in the metadata payload, which fills config_loaded before the version / fallback chain below
                 PublishedConfig published_config = read_published(model, config_loaded, config_substitutions);
+                Semver app_version = *Semver::parse(SoftFever_VERSION);
+                const bool is_bambu_studio_project = en_3mf_file_type == En3mfType::From_BBS && file_version > Semver(2, 3, 2);
+                auto info = [&](const std::string &text, const std::string &title) {
+                    MessageDialog(nullptr, text, title, wxICON_INFORMATION | wxOK).ShowModal();
+                };
+                // geometry only: the settings of the objects themselves stay
+                auto skip_project_config = [&](const std::string &geometry_msg) {
+                    this_load_config = false;
+                    if (!geometry_msg.empty()) info(geometry_msg, _u8L("Load 3MF"));
+                };
+                if (en_3mf_file_type == En3mfType::From_Prusa)
+                    skip_project_config(this_load_config ? _u8L("The 3MF is not supported by OrcaSlicer, loading geometry data only.") : std::string());
+                else if (en_3mf_file_type == En3mfType::From_Orca) {
+                    if (this_load_config && file_version > app_version) {
+                        if (!config_substitutions.unrecogized_keys.empty()) {
+                            std::string text = GUI::format(_u8L("The 3MF file version %s is newer than %s's version %s, found the following unrecognized keys:"),
+                                                           file_version.to_string_sf(), std::string("OneSlicer"), app_version.to_string_sf());
+                            info(text + "\n" + boost::algorithm::join(config_substitutions.unrecogized_keys, ", ") + "\n\n" + _u8L("You should update your software.\n"),
+                                 _u8L("Newer 3MF version"));
+                        } else if (file_version.min() != app_version.min())
+                            info(GUI::format(_u8L("The 3MF file version %s is newer than %s's version %s, we suggest to upgrade your software."),
+                                             file_version.to_string_sf(), std::string("OneSlicer"), app_version.to_string_sf()), _u8L("Newer 3MF version"));
+                        if (config_loaded.empty()) skip_project_config("");
+                    } else if (this_load_config && config_loaded.empty())
+                        skip_project_config(file_version < app_version ? _u8L("The 3MF file was generated by an old OrcaSlicer version, loading geometry data only.") : std::string());
+                } else if (en_3mf_file_type == En3mfType::From_BBS) {
+                    if (this_load_config && config_loaded.empty())
+                        skip_project_config(is_bambu_studio_project ? _u8L("The 3MF file was generated by BambuStudio, loading geometry data only.")
+                                                                    : _u8L("The 3MF file was generated by an older version, loading geometry data only."));
+                } else if (this_load_config && config_loaded.empty())
+                    skip_project_config("");
                 if (en_3mf_file_type == En3mfType::From_Prusa || (load_model && !this_load_config)) {
                     // add filaments for the extruders the objects use
                     std::set<int> extruder_ids;
@@ -298,48 +379,6 @@ static json load_files(const json &a)
                     while (int(preset_bundle.filament_presets.size()) < std::min(size, int(MAXIMUM_EXTRUDER_NUMBER)))
                         preset_bundle.set_num_filaments(unsigned(preset_bundle.filament_presets.size() + 1));
                 }
-                Semver app_version = *Semver::parse(SoftFever_VERSION);
-                const bool is_bambu_studio_project = en_3mf_file_type == En3mfType::From_BBS && file_version > Semver(2, 3, 2);
-                auto info = [&](const std::string &text, const std::string &title) {
-                    MessageDialog(nullptr, text, title, wxICON_INFORMATION | wxOK).ShowModal();
-                };
-                if (en_3mf_file_type == En3mfType::From_Prusa) {
-                    this_load_config = false;
-                    info(_u8L("The 3MF is not supported by OrcaSlicer, loading geometry data only."), _u8L("Load 3MF"));
-                } else if (en_3mf_file_type == En3mfType::From_Orca) {
-                    if (this_load_config && file_version > app_version) {
-                        if (!config_substitutions.unrecogized_keys.empty()) {
-                            std::string text = GUI::format(_u8L("The 3MF file version %s is newer than %s's version %s, found the following unrecognized keys:"),
-                                                           file_version.to_string_sf(), std::string("OneSlicer"), app_version.to_string_sf());
-                            info(text + "\n\n" + _u8L("You should update your software.\n"), _u8L("Newer 3MF version"));
-                        } else if (file_version.min() != app_version.min())
-                            info(GUI::format(_u8L("The 3MF file version %s is newer than %s's version %s, we suggest to upgrade your software."),
-                                             file_version.to_string_sf(), std::string("OneSlicer"), app_version.to_string_sf()), _u8L("Newer 3MF version"));
-                    } else if (this_load_config && config_loaded.empty()) {
-                        this_load_config = false;
-                        info(_u8L("The 3MF file was generated by an old OrcaSlicer version, loading geometry data only."), _u8L("Load 3MF"));
-                    }
-                } else if (en_3mf_file_type == En3mfType::From_BBS) {
-                    if (this_load_config && config_loaded.empty()) {
-                        this_load_config = false;
-                        info(is_bambu_studio_project ? _u8L("The 3MF file was generated by BambuStudio, loading geometry data only.")
-                                                     : _u8L("The 3MF file was generated by an older version, loading geometry data only."), _u8L("Load 3MF"));
-                    }
-                } else if (en_3mf_file_type == En3mfType::From_Other) {
-                    if (this_load_config && config_loaded.empty()) this_load_config = false;
-                } else if (this_load_config && config_loaded.empty()) {
-                    this_load_config = false;
-                    info(_u8L("The 3MF file was generated by an old OrcaSlicer version, loading geometry data only."), _u8L("Load 3MF"));
-                }
-                if (!this_load_config)   // keep only the extruder assignment of objects and volumes
-                    for (ModelObject *mo : model.objects) {
-                        auto keep = [](ModelConfigObject &c) {
-                            bool has = c.has("extruder"); int e = has ? c.extruder() : -1;
-                            c.reset(); if (has) c.set("extruder", e);
-                        };
-                        keep(mo->config);
-                        for (ModelVolume *mv : mo->volumes) keep(mv->config);
-                    }
                 if (!plate_data.empty()) {
                     if (this_load_config) load_plates(plate_data);
                     release_PlateData_list(plate_data);
@@ -385,6 +424,7 @@ static json load_files(const json &a)
                             if (dlg.get_checkbox_state()) core.app_config->set("no_warn_when_modified_gcodes", "true");
                         }
                     }
+                    refuse_endless_lists(config);
                     std::optional<ConfigOptionFloats> file_wipe_tower_x, file_wipe_tower_y;
                     if (auto *o = config.opt<ConfigOptionFloats>("wipe_tower_x")) file_wipe_tower_x = *o;
                     if (auto *o = config.opt<ConfigOptionFloats>("wipe_tower_y")) file_wipe_tower_y = *o;
@@ -404,7 +444,8 @@ static json load_files(const json &a)
                         Host::event("toast", {{"text", message}});
                     }
                     // the Publish dialog starts from the file's selection
-                    if (published_config.published) pending_published() = {true, published_config.published_keys, published_config.material_keys};
+                    if (published_config.published) pending_published() = {true, published_config.published_keys, published_config.material_keys,
+                                                                                        published_config.print_layout.extruder_ids.empty()};
                     DynamicConfig &proj_cfg = preset_bundle.project_config;
                     if (file_wipe_tower_x) *proj_cfg.opt<ConfigOptionFloats>("wipe_tower_x") = *file_wipe_tower_x;
                     if (file_wipe_tower_y) *proj_cfg.opt<ConfigOptionFloats>("wipe_tower_y") = *file_wipe_tower_y;
@@ -426,7 +467,7 @@ static json load_files(const json &a)
                         [&](int, int, int, bool &cancel) { cancel = false; },
                         [&](int is_utf8) {
                             if (!is_utf8 && !core.app_config->get_bool("step_not_utf8_no_warn")) {
-                                MessageDialog dlg(nullptr, _u8L("Component name(s) inside step file not in UTF-8 format!") + "\n\n" +
+                                MessageDialog dlg(nullptr, _u8L("Component name(s) inside STEP file not in UTF-8 format!") + "\n\n" +
                                                   _u8L("Because of unsupported text encoding, garbage characters may appear!"),
                                                   std::string("OneSlicer - ") + _u8L("Attention!"), wxOK | wxICON_INFORMATION);
                                 dlg.show_dsa_button();
@@ -492,7 +533,7 @@ static json load_files(const json &a)
                 }
             }
             if (!is_project_file && model.looks_like_multipart_object()) {
-                MessageDialog dlg(nullptr, _u8L("This file contains several objects positioned at multiple heights.\nInstead of considering them as multiple objects, should \nthe file be loaded as a single object having multiple parts?"),
+                MessageDialog dlg(nullptr, _u8L("This file contains several objects positioned at multiple heights.\nInstead of considering them as multiple objects, should the file be loaded as a single object with multiple parts?"),
                                   _u8L("Multi-part object detected"), wxICON_WARNING | wxYES | wxNO);
                 if (dlg.ShowModal() == wxID_YES) model.convert_multipart_object(filaments_cnt);
             }
@@ -514,16 +555,27 @@ static json load_files(const json &a)
                 return st;
             }
             auto loaded = load_model_objects(model.objects, is_project_file);
+            // models of a 3MF that is added to the open project: together, beside what is there
+            if (type_3mf && !nothing_open && !this_load_config && !restore) {
+                Instances added;
+                for (size_t o : loaded)
+                    for (int ii = 0; ii < int(p.model().objects[o]->instances.size()); ++ii) added.emplace_back(int(o), ii);
+                place_added({added});
+            }
             obj_idxs.insert(obj_idxs.end(), loaded.begin(), loaded.end());
             if (is_project_file && loaded_published) {
                 // Plater::load_project: a published 3MF is a new project (Save asks where), kept in the recent list
-                p.project_name = _u8L("Untitled");
-                p.project_path.clear();
+                if (nothing_open) {
+                    p.project_name = _u8L("Untitled");
+                    p.project_path.clear();
+                }
                 opened_project = true;
                 if (!restore) add_to_recent_projects(path.string());
             } else if (is_project_file) {
-                p.project_name = fs::path(filename).stem().string();
-                p.project_path = path.string();
+                if (nothing_open) {
+                    p.project_name = fs::path(filename).stem().string();
+                    p.project_path = path.string();
+                }
                 opened_project = true;
                 if (!restore) add_to_recent_projects(path.string());
             }
@@ -563,11 +615,18 @@ static json load_files(const json &a)
         return p.state();
     }
     // an opened project starts unmodified (Plater::load_project: the dirty state is reset after loading)
-    if (opened_project && input_files.size() == 1) {
+    json state = p.state();
+    if (opened_project && input_files.size() == 1 && nothing_open) {
         p.dirty = false;
-        Host::event("project", p.state());
+        state = p.state();
+        state["opened_document"] = !p.project_path.empty();   // Save writes back into this file
+        Host::event("project", state);
+    } else if (opened_project) {
+        p.dirty = true;
+        state = p.state();
+        Host::event("project", state);
     }
-    return p.state();
+    return state;
 }
 
 // -------------------------------------------------------------------------------------------------------------------
@@ -732,19 +791,24 @@ static json clone(const json &a)
     Model &m = p.model();
     std::vector<int> objs = selected_objects();
     std::set<SelItem> new_sel;
+    std::vector<Instances> added;
+    std::vector<Vec2d>     beside;
     for (int o : objs) {
         ModelObject *src = m.objects[o];
+        BoundingBoxf3 bb;
+        for (size_t i = 0; i < src->instances.size(); ++i) bb.merge(src->instance_bounding_box(i));
         for (int c = 0; c < copies; ++c) {
             ModelObject *mo = m.add_object(*src);
             mo->name = src->name;
-            ModelInstance *mi = mo->instances[0];
-            BoundingBoxf3 bb = src->instance_bounding_box(0);
-            Vec2f cell = nearest_empty_cell(p, Vec2f(mi->get_offset().x(), mi->get_offset().y()), Vec2f(float(bb.size().x() + 1), float(bb.size().y() + 1)));
-            for (ModelInstance *inst : mo->instances) inst->set_offset(Vec3d(cell.x(), cell.y(), inst->get_offset().z()));
-            new_sel.insert({int(m.objects.size()) - 1, -1, -1});
-            p.update_plates();
+            const int copy = int(m.objects.size()) - 1;
+            Instances all;
+            for (int i = 0; i < int(mo->instances.size()); ++i) all.emplace_back(copy, i);
+            added.push_back(std::move(all));
+            beside.emplace_back(bb.center().x(), bb.center().y());
+            new_sel.insert({copy, -1, -1});
         }
     }
+    place_added(std::move(added), std::move(beside));
     p.selection = new_sel;
     p.changed();
     return p.state();
@@ -759,21 +823,23 @@ static json instances(const json &a)
     if (objs.empty()) return p.state();
     p.take_snapshot(delta > 0 ? "Add Instances" : "Delete Instances");
     Model &m = p.model();
+    std::vector<Instances> added;
+    std::vector<Vec2d>     beside;
     for (int o : objs) {
         ModelObject *mo = m.objects[o];
         if (delta > 0) {
             ModelInstance *last = mo->instances.back();
             BoundingBoxf3 bb = mo->instance_bounding_box(mo->instances.size() - 1);
             for (int c = 0; c < delta; ++c) {
-                Vec2f cell = nearest_empty_cell(p, Vec2f(last->get_offset().x(), last->get_offset().y()), Vec2f(float(bb.size().x() + 1), float(bb.size().y() + 1)));
-                ModelInstance *ni = mo->add_instance(*last);
-                ni->set_offset(Vec3d(cell.x(), cell.y(), last->get_offset().z()));
-                p.update_plates();
+                mo->add_instance(*last);
+                added.push_back({{o, int(mo->instances.size()) - 1}});
+                beside.emplace_back(bb.center().x(), bb.center().y());
             }
         } else
             for (int c = 0; c < -delta && mo->instances.size() > 1; ++c) mo->delete_instance(mo->instances.size() - 1);
         mo->invalidate_bounding_box();
     }
+    place_added(std::move(added), std::move(beside));
     p.changed();
     return p.state();
 }
@@ -930,6 +996,24 @@ static json plate_duplicate(const json &a)
     return p.state();
 }
 
+// PartPlateList::remap_custom_gcodes and the prime tower positions, both kept by plate index: they follow their plates
+// (old_index[k]: where plate k was)
+static void plates_reordered(const std::vector<int> &old_index)
+{
+    Model &m = Plater::get().model();
+    std::map<int, CustomGCode::Info> gcodes;
+    for (size_t k = 0; k < old_index.size(); ++k)
+        if (auto it = m.plates_custom_gcodes.find(old_index[k]); it != m.plates_custom_gcodes.end()) gcodes[int(k)] = std::move(it->second);
+    m.plates_custom_gcodes = std::move(gcodes);
+    for (const char *key : {"wipe_tower_x", "wipe_tower_y"})
+        if (auto *opt = Core::get().preset_bundle->project_config.opt<ConfigOptionFloats>(key); opt && !opt->empty()) {
+            std::vector<double> values;
+            for (int old : old_index) values.push_back(opt->get_at(size_t(old)));   // the first one past the end
+            opt->values = std::move(values);
+        }
+    Core::get().invalidate_full_config();
+}
+
 static json plate_delete(const json &a)
 {
     Plater &p = Plater::get();
@@ -955,6 +1039,9 @@ static json plate_delete(const json &a)
             for (auto &[o, inst] : members[k]) m.objects[o]->instances[inst]->set_offset(m.objects[o]->instances[inst]->get_offset() + d);
     }
     for (int o : objs) m.delete_object(size_t(o));
+    std::vector<int> old_index;
+    for (int k = 0; k <= int(p.plates.size()); ++k) if (k != i) old_index.push_back(k);
+    plates_reordered(old_index);
     p.selection.clear();
     p.current_plate = std::min(i, int(p.plates.size()) - 1);
     p.changed();
@@ -1164,6 +1251,7 @@ static json plate_move_front(const json &a)
     }
     for (ModelObject *mo : m.objects) mo->invalidate_bounding_box();
     p.plates = order;
+    plates_reordered(old_index);
     p.current_plate = 0;
     p.changed();
     return p.state();
@@ -1187,7 +1275,7 @@ static Commands reg({
     {"project.nearest_empty_cell", [](const json &) {
         Plater &p = Plater::get();
         Vec2d c = p.bed_box().center() + Vec2d(p.plate_origin(p.current_plate).x(), p.plate_origin(p.current_plate).y());
-        Vec2f cell = nearest_empty_cell(p, c.cast<float>());
+        Vec2f cell = nearest_empty_cell(p, c.cast<float>(), {10, 10});
         return json::array({cell.x(), cell.y()});
     }},
     {"object.transform_get", transform_get},

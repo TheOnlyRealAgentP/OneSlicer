@@ -2,6 +2,7 @@
 // (Shortcuts.cpp, KeyChord.cpp), the key presses the app forwards matched per context (the main frame's and the
 // canvases' key handlers), and KBShortcutsDialog's pages, editing and reset.
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -136,9 +137,8 @@ public:
     {
         const bool     global = (shortcut_info(shortcut).contexts & context_bit(ShortcutContext::Global)) != 0;
         const wxString advice = global_key_advice();
-        const wxString typing = _L("Global shortcuts also apply while typing.");
         const wxString rule   = _L("A key that types a character cannot be a global shortcut.");
-        m_hint                = global ? typing + "\n" + advice : _L("Esc cancels, Enter confirms.");
+        m_hint                = global ? advice : _L("Esc cancels, Enter confirms.");
         m_rejection           = rule + "\n" + advice;
         m_status->text        = m_hint;
     }
@@ -220,6 +220,13 @@ orca::json match(const orca::json &a)
     return {{"key", info.key}, {"step_modifiers", m->step_modifiers}, {"repeatable", info.repeatable}};
 }
 
+// the shortcuts for things this app does not have
+bool not_here(Shortcut s)
+{
+    static const std::set<std::string> keys = {"quit", "show_collision_volumes", "go_to_multi_device", "go_to_design"};
+    return keys.count(shortcut_info(s).key) > 0;
+}
+
 // every chord that matches in each context, as ShortcutRegistry::match finds it: the bindings, plus Shift / Ctrl on the
 // stepping ones ("key,mods" -> shortcut key, step modifiers, repeatable), so the app matches key presses as they come
 orca::json table()
@@ -237,7 +244,8 @@ orca::json table()
                 if (t.contains(k)) continue;
                 if (const std::optional<ShortcutRegistry::Match> m = reg.match(context, chord)) {
                     const ShortcutInfo &info = shortcut_info(m->shortcut);
-                    t[k] = {{"key", info.key}, {"step", m->step_modifiers}, {"repeat", info.repeatable}};
+                    // text: a chord a text field acts on goes to a focused one first
+                    t[k] = {{"key", info.key}, {"step", m->step_modifiers}, {"repeat", info.repeatable}, {"text", chord.edits_text()}};
                 }
             }
         }
@@ -268,6 +276,7 @@ orca::Commands reg({
              for (const KbDialog::Row &row : page.rows) {
                  orca::json r = {{"section", _(section_name(row.section)).ToStdString()}};
                  if (const Shortcut *s = std::get_if<Shortcut>(&row.content)) {
+                     if (not_here(*s)) continue;
                      r["kind"]        = "shortcut";
                      r["shortcut"]    = int(*s);
                      r["description"] = _(shortcut_info(*s).name).ToStdString();

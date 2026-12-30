@@ -247,10 +247,10 @@ json state()
              {{"add", _u8L("Add Mode")},
               {"help", _u8L("Each mode names the tool heads that take part and the role each one plays. "
                             "Click a tool button to cycle its role — hover a color below for what each role does.")},
-              {"mode", _u8L("Mode")}, {"tools", _u8L("Tools")}, {"gcode", _u8L("G-code")},
+              {"mode", _u8L("Mode")}, {"tools", _u8L_CONTEXT("Tools", "IDEX/IQEX modes")}, {"gcode", _u8L("G-code")},
               {"mode_tip", _u8L("How the mode is labeled in the plate's IDEX/IQEX mode selector. Required — a mode with no name cannot be selected.")},
               {"tools_tip", _u8L("Which tool heads take part in the mode and what role each one plays. Click a tile to cycle its role.")},
-              {"gcode_tip", _u8L("G-code run at print start to put the printer into this mode (for example a Klipper SET_PRINT_MODE call). "
+              {"gcode_tip", _u8L("G-code run at print start to put the printer into this mode (for example a Klipper SET_PRINT_MODE call).\n\n"
                                  "The slicer only emits the Primary tool's paths; the firmware drives the others.")},
               {"name_hint", _u8L("Mode name (required)")},
               {"edit_tip", _u8L("Edit G-code / browse placeholders")},

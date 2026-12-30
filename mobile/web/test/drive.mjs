@@ -1,0 +1,72 @@
+// What the page tests share: a plain web server like GitHub Pages (no special headers, gzip, a path below the top) and a browser with helpers.
+import puppeteer from 'puppeteer-core';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+export const o = {}; for (let i = 2; i < process.argv.length; i++) { const k = process.argv[i].slice(2); o[k] = process.argv[i + 1]?.startsWith('--') || i + 1 === process.argv.length ? true : process.argv[++i]; }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+export const PREFIX = '/OneSlicer/app/';
+export async function serve(dir) {
+  const zip = new Map(), s = { sent: 0, asked: [], down: false, dir: path.resolve(dir) };
+  const server = http.createServer((q, r) => {
+    const u = decodeURIComponent(new URL(q.url, 'http://x').pathname);
+    if (s.down) return q.socket.destroy();
+    s.asked.push(u);
+    const p = path.join(s.dir, u.startsWith(PREFIX) ? u.slice(PREFIX.length - 1).replace(/\/$/, '/index.html') : '/no');
+    if (!p.startsWith(s.dir) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.statusCode = 404; return r.end('404'); }
+    const plain = /\.(pack|png|woff2)$/.test(p), key = p + fs.statSync(p).mtimeMs;
+    if (!plain && !zip.has(key)) zip.set(key, zlib.gzipSync(fs.readFileSync(p), { level: 6 }));
+    const body = plain ? fs.readFileSync(p) : zip.get(key); s.sent += body.length;
+    r.setHeader('Content-Type', types[path.extname(p)] ?? 'application/octet-stream'); r.setHeader('Cache-Control', 'max-age=600');
+    if (!plain) r.setHeader('Content-Encoding', 'gzip');
+    r.end(body);
+  }).listen(0, '127.0.0.1');
+  await new Promise(r => server.on('listening', r));
+  s.url = `http://127.0.0.1:${server.address().port}${PREFIX}`; s.stop = () => { server.closeAllConnections(); server.close(); };
+  return s;
+}
+export async function browser({ width = 1366, height = 768, touch = false, args = [], profile, prefs } = {}) {
+  const dir = profile ?? fs.mkdtempSync(path.join(o.tmp, 'profile-')), down = fs.mkdtempSync(path.join(o.tmp, 'down-'));
+  if (prefs) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify(prefs)); }
+  const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, userDataDir: dir, protocolTimeout: 900e3, defaultViewport: { width, height, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 },
+    args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', ...args] });
+  const c = await b.target().createCDPSession(); await c.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: down, eventsEnabled: true });
+  b.down = down; b.dir = dir; b.end = async () => { await b.close(); if (!profile) fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(down, { recursive: true, force: true }); };
+  return b;
+}
+export async function open(b, url, q = '') {
+  const p = (await b.pages())[0] ?? await b.newPage(); p.log = [];
+  p.on('console', m => p.log.push(m.text())); p.on('pageerror', e => p.log.push('page error: ' + e.message));
+  await p.evaluateOnNewDocument(() => { delete window.showSaveFilePicker; });   // the dialog of the system cannot be used by a test
+  await p.goto(url + q, { waitUntil: 'load' });
+  return p;
+}
+export const has = (p, sel, t = 120e3) => p.waitForSelector(sel, { timeout: t, visible: true });
+export const idle = (p, t = 300e3) => p.waitForFunction(() => document.body.dataset.busy === '' && !document.querySelector('.main.stop') && !document.querySelector('#side .wait[aria-busy]'), { timeout: t, polling: 50 });
+export const text = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => null);
+// One real click in the middle of a control, when it is in sight and nothing covers it. (The page draws its areas anew when something changes;
+// puppeteer's own click can then fail after it has clicked, and a second one would press what is there by then.)
+export const press = async (p, sel) => {
+  for (let i = 0; ; i++) {
+    await has(p, sel);
+    const at = await p.evaluate(sel => { const e = document.querySelector(sel); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, on = document.elementFromPoint(x, y); return on && (e.contains(on) || on.contains(e)) ? [x, y] : { by: on ? `${on.tagName} ${on.id} ${on.className} "${(on.innerText ?? '').slice(0, 60)}"` : 'nothing', at: [r.x, r.y, r.width, r.height].map(Math.round), panel: [document.querySelector('#side').scrollTop, innerHeight], tab: document.body.dataset.tab, busy: document.body.dataset.busy, dialog: document.querySelector('dialog').open }; }, sel);
+    if (Array.isArray(at)) return p.mouse.click(...at);
+    if (i > 40) throw new Error(`${sel} is covered or out of sight: ${JSON.stringify(at)}`);
+    await new Promise(r => setTimeout(r, 50));
+  }
+};
+export async function printer(p, word, name) {
+  if (!await p.$('dialog[open] #query')) await press(p, '#side [data-do=printer]');
+  await has(p, '#query'); await p.$eval('#query', e => e.select()); await p.type('#query', word);
+  await p.waitForFunction(n => [...document.querySelectorAll('#hits button span')].some(e => e.textContent === n), { timeout: 30e3 }, name);
+  await (await p.evaluateHandle(n => [...document.querySelectorAll('#hits button')].find(e => e.querySelector('span').textContent === n), name)).click();
+  await p.waitForFunction(() => !document.querySelector('dialog[open]')); await idle(p);
+}
+// files are handed over in the browser's own time: the page has dealt with them when one more job is done
+const done = p => p.evaluate(() => Number(document.body.dataset.done ?? 0));
+export async function give(p, ...files) { const n = await done(p); await (await p.$('#file')).uploadFile(...files); await p.waitForFunction(n => Number(document.body.dataset.done) > n, { timeout: 600e3, polling: 50 }, n); await idle(p); }
+export async function saved(b, t = Number(o.patience) || 120e3) {
+  for (const end = Date.now() + t; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { const f = fs.readdirSync(b.down).filter(x => !x.endsWith('.crdownload')); if (f.length) return path.join(b.down, f[0]); }
+  throw new Error('nothing was saved');
+}

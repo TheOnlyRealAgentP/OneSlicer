@@ -22,6 +22,8 @@ struct PlateSlice
     std::string                     gcode_path;   // temporary file of the last export
     bool                            valid{false};
     unsigned                        result_id{0};
+    size_t                          settings{0};  // Core::settings_mark of what it was made with
+    unsigned                        layers{0};    // the moves go to the preview, so their number is kept here
 };
 
 class Slicer
@@ -33,11 +35,16 @@ public:
     void cancel();
     bool running() const { return m_running; }
     PlateSlice *slice(int plate);
-    void invalidate_all();
+    // the plate's slice if it stands for the plate and the settings as they are now, otherwise nullptr. Everything that sends or
+    // saves a print file asks here: a file made before the last change must not reach a printer.
+    PlateSlice *current(int plate);
     std::mutex result_mutex;   // guards PlateSlice::result against the preview
 
 private:
     void run(std::vector<int> plates);
+    void start_over(PlateSlice &ps);
+    // the program ends: a thread that is still held here would abort it (std::thread), also one that is long done
+    ~Slicer() { if (m_thread.joinable()) m_thread.detach(); }
     std::vector<std::unique_ptr<PlateSlice>> m_slices;
     std::thread       m_thread;
     std::atomic<bool> m_running{false};

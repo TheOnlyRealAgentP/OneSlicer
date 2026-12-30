@@ -4,6 +4,7 @@
 #include <boost/algorithm/string.hpp>
 #include <boost/log/trivial.hpp>
 #include <cfloat>
+#include <limits>
 #include <boost/format.hpp>
 
 #include "Core.hpp"
@@ -15,6 +16,7 @@
 #include "slic3r/plugin/PluginConfig.hpp"
 #include "libslic3r/BeltTransform.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/ParameterUtils.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/PublishSettings.hpp"
@@ -25,7 +27,12 @@
 
 using namespace Slic3r;
 
+#include "slic3r/GUI/ProcessColumns.inc"   // Tab.cpp: add_selected_process_columns_for_new_tools
+
 namespace orca {
+
+// Tab::load_current_preset of the process: columns for the tools its profile has none for
+void settings_process_columns(PresetBundle &bundle) { add_selected_process_columns_for_new_tools(bundle); }
 
 static const char *type_str(ConfigOptionType t)
 {
@@ -116,8 +123,8 @@ struct Toggles
 static GUI::ConfigManipulation make_manipulation(Toggles &t, DynamicPrintConfig *config)
 {
     return GUI::ConfigManipulation(
-        nullptr, [&t](const std::string &k, bool on, int idx) { t.field(k, on, idx); },
-        [&t](const std::string &k, bool on, int idx) { t.line(k, on, idx); }, nullptr, nullptr, nullptr,
+        nullptr, [&t](const std::string &k, bool on, int idx, const wxString &) { t.field(k, on, idx); },
+        [&t](const std::string &k, bool on, int idx, const wxString &) { t.line(k, on, idx); }, nullptr, nullptr, nullptr,
         [&t](const std::string &k, const wxString &label, int) { t.labels[k] = std::string(label); });
 }
 
@@ -211,6 +218,13 @@ static void toggle_filament(Toggles &t, DynamicPrintConfig *m_config)
 
     // Multimaterial
     toggle_option("filament_minimal_purge_on_wipe_tower", !is_BBL_printer, 256 + variant_index);
+    // only the Type 1 prime tower reads these; the hotend change volume needs an extruder that holds several nozzles
+    const bool type1_tower = is_BBL_printer || printer_cfg.opt_enum<WipeTowerType>("wipe_tower_type") == WipeTowerType::Type1;
+    const auto *max_nozzle_counts = printer_cfg.option<ConfigOptionIntsNullable>("extruder_max_nozzle_count");
+    const bool has_multiple_nozzle = max_nozzle_counts && std::any_of(max_nozzle_counts->values.begin(), max_nozzle_counts->values.end(),
+                                                                      [](int v) { return v > 1 && v != ConfigOptionIntsNullable::nil_value(); });
+    toggle_line("filament_prime_volume", type1_tower);
+    toggle_line("filament_prime_volume_nc", type1_tower && has_multiple_nozzle);
     for (auto el : {"filament_loading_speed_start", "filament_loading_speed", "filament_unloading_speed_start", "filament_unloading_speed",
                     "filament_toolchange_delay", "filament_cooling_moves", "filament_cooling_initial_speed", "filament_cooling_final_speed"})
         toggle_option(el, !is_BBL_printer);
@@ -254,6 +268,10 @@ static void toggle_printer(Toggles &t, DynamicPrintConfig *m_config, int mode)
         toggle_line("belt_frame_tilt_angle", is_belt && expert_or_above && m_config->opt_bool("belt_frame_tilt_decouple"));
         toggle_line("belt_support_floor_offset", is_belt);
         toggle_line("parallel_printheads_count", printer_cfg.opt_bool("support_parallel_printheads"));
+        const size_t exclusion_extruder_count = bundle->get_printer_extruder_count();
+        const auto   exclusion_mode = m_config->opt_enum<BedExcludeVolumeMode>("bed_exclude_volume_mode");
+        toggle_line("bed_exclude_volume_mode", exclusion_extruder_count > 1);
+        toggle_line("bed_exclude_volumes", exclusion_extruder_count <= 1 || exclusion_mode != BedExcludeVolumeMode::PerExtruder);
         toggle_line("fan_direction", m_config->opt_bool("auxiliary_fan"));
         toggle_line("support_air_filtration", !m_config->opt_bool("support_cooling_filter"));
         toggle_line("cooling_filter_enabled", m_config->opt_bool("support_cooling_filter"));
@@ -293,6 +311,8 @@ static void toggle_printer(Toggles &t, DynamicPrintConfig *m_config, int mode)
         bool have_retract_length = m_config->opt_float("retraction_length", variant_index) > 0;
         toggle_option("extruder_printable_area", false, i);
         toggle_line("extruder_printable_area", bundle->get_printer_extruder_count() == 2, i);
+        toggle_line("extruder_bed_exclude_volumes", bundle->get_printer_extruder_count() > 1 &&
+                    m_config->opt_enum<BedExcludeVolumeMode>("bed_exclude_volume_mode") == BedExcludeVolumeMode::PerExtruder, i);
         toggle_option("extruder_printable_height", false, i);
         toggle_line("extruder_printable_height", bundle->get_printer_extruder_count() == 2, i);
         bool use_firmware_retraction = m_config->opt_bool("use_firmware_retraction");
@@ -337,19 +357,14 @@ static void toggle_printer(Toggles &t, DynamicPrintConfig *m_config, int mode)
         auto gcf = m_config->option<ConfigOptionEnum<GCodeFlavor>>("gcode_flavor")->value;
         const bool gcf_is_marlin_legacy = gcf == GCodeFlavor::gcfMarlinLegacy, gcf_is_marlin_firmware = gcf == GCodeFlavor::gcfMarlinFirmware;
         const bool gcf_is_klipper = gcf == GCodeFlavor::gcfKlipper, gcf_is_reprap_firmware = gcf == GCodeFlavor::gcfRepRapFirmware;
-        bool silent_mode = m_config->opt_bool("silent_mode");
-        int  max_field   = silent_mode ? 2 : 1;
-        for (int i = 0; i < max_field; ++i) toggle_option("machine_max_acceleration_travel", !gcf_is_marlin_legacy && !gcf_is_klipper, i);
-        toggle_line("machine_max_acceleration_travel", !gcf_is_marlin_legacy && !gcf_is_klipper);
-        for (int i = 0; i < max_field; ++i) toggle_option("machine_max_junction_deviation", gcf_is_marlin_firmware, i);
-        toggle_line("machine_max_junction_deviation", gcf_is_marlin_firmware);
+        toggle_option("machine_max_acceleration_travel", !gcf_is_marlin_legacy && !gcf_is_klipper, 0);
+        toggle_option("machine_max_junction_deviation", gcf_is_marlin_firmware, 0);
         bool enable_jerk = !gcf_is_marlin_firmware;
         if (gcf_is_marlin_firmware) {
             const auto *jd = m_config->option<ConfigOptionFloats>("machine_max_junction_deviation");
             enable_jerk = !jd || std::all_of(jd->values.begin(), jd->values.end(), [](double v) { return v == 0.0; });
         }
-        for (int i = 0; i < max_field; ++i)
-            for (auto el : {"machine_max_jerk_x", "machine_max_jerk_y", "machine_max_jerk_z", "machine_max_jerk_e"}) toggle_option(el, enable_jerk, i);
+        for (auto el : {"machine_max_jerk_x", "machine_max_jerk_y", "machine_max_jerk_z", "machine_max_jerk_e"}) toggle_option(el, enable_jerk, 0);
         toggle_option("emit_machine_limits_to_gcode", gcf_is_marlin_legacy || gcf_is_marlin_firmware || gcf_is_reprap_firmware);
         bool resonance_avoidance = m_config->opt_bool("resonance_avoidance");
         toggle_option("min_resonance_avoidance_speed", resonance_avoidance);
@@ -512,6 +527,7 @@ static json config_set(const json &a)
         PresetBundle &bundle = *core.preset_bundle;
         if (n != int(m_config->option<ConfigOptionFloats>("nozzle_diameter")->values.size())) {
             bundle.on_extruders_count_changed(n);
+            add_selected_process_columns_for_new_tools(bundle);
             Plater::get().changed();
         } else if (n == 1 && bundle.project_config.option<ConfigOptionFloats>("flush_volumes_matrix")->values.size() > 1)
             bundle.update_multi_material_filament_presets();
@@ -531,7 +547,38 @@ static json config_set(const json &a)
         Host::event("presets", presets_state());
         return config_state(type);
     }
+    // TextCtrl::get_value_by_opt_type: the text of a collision volume is checked before it is taken over
+    const bool is_volume_text = key == "bed_exclude_volumes" || key == "extruder_bed_exclude_volumes";
+    const char *bad_volume = "Invalid collision volume format. Use XxY, XxY, ... or ZMIN..ZMAX;XxY, XxY, ... and separate multiple volumes with |.";
+    if (is_volume_text && a["value"].is_string() && !is_valid_bed_exclude_volumes_string(a["value"].get<std::string>(), std::numeric_limits<double>::max()))
+        throw CommandError(translate(bad_volume));
+    // Tab::on_value_change: the bed area cannot hold collision volumes; offer to add the text to those instead
+    if (type == Preset::TYPE_PRINTER && key == "bed_exclude_area" && a["value"].is_string() && is_bed_exclusion_volume_syntax(a["value"].get<std::string>())) {
+        const std::string definition = a["value"].get<std::string>();
+        if (!is_valid_bed_exclude_volumes_string(definition, m_config->opt_float("printable_height"))) throw CommandError(translate(bad_volume));
+        GUI::MessageDialog dlg(nullptr, _L("This definition contains collision-volume syntax. Add it to the toolhead collision volumes for G-code checking and travel avoidance? The existing excluded bed area will be preserved."),
+                               _L("Add collision volumes"), wxICON_QUESTION | wxYES | wxNO);
+        if (dlg.ShowModal() == wxID_YES) {
+            append_bed_exclude_volumes(*m_config, definition);
+            presets.update_dirty();
+            presets_changed();
+        }
+        return config_state(type);
+    }
     set_value(*m_config, key, a["value"], idx);
+    // volumes per extruder start as copies of the shared ones
+    if (type == Preset::TYPE_PRINTER && key == "bed_exclude_volume_mode" &&
+        m_config->opt_enum<BedExcludeVolumeMode>("bed_exclude_volume_mode") == BedExcludeVolumeMode::PerExtruder) {
+        const auto *per_extruder = m_config->option<ConfigOptionStrings>("extruder_bed_exclude_volumes");
+        const auto *shared       = m_config->option<ConfigOptionString>("bed_exclude_volumes");
+        const size_t extruder_count = m_config->option<ConfigOptionFloats>("nozzle_diameter")->size();
+        const bool none = !per_extruder || std::all_of(per_extruder->values.begin(), per_extruder->values.end(), [](const std::string &s) { return s.empty(); });
+        if (none && shared && extruder_count > 0) {
+            const bool valid = is_valid_bed_exclude_volumes_string(shared->value, std::numeric_limits<double>::max());
+            m_config->set_key_value("extruder_bed_exclude_volumes",
+                                    new ConfigOptionStrings(std::vector<std::string>(extruder_count, valid ? shared->value : std::string())));
+        }
+    }
 
     Toggles t;
     auto cm = make_manipulation(t, m_config);
@@ -605,7 +652,7 @@ static json config_set(const json &a)
         if (key == "chamber_temperatures" || key == "chamber_temperature")
             cm.check_chamber_temperature(m_config);
         if (key == "adaptive_pressure_advance_model")
-            cm.check_adaptive_pressure_advance_model(m_config);
+            cm.check_adaptive_pressure_advance_model(m_config, unsigned(std::max(idx, 0)));
     } else
         update_printer_fff(m_config);
 

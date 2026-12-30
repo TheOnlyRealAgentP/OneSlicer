@@ -25,6 +25,13 @@ struct Camera
     double        fov{30};
     bool          ortho{true};      // Orthographic by default on mobile (app config use_perspective_camera)
     int           width{1}, height{1};
+    // the part of the picture no panel covers (pixels: left, top, right, bottom); what the camera looks at sits in its
+    // middle. All 0: the whole picture, the angle of view is the height's
+    double        free[4]{0, 0, 0, 0};
+    bool          has_free() const { return free[2] - free[0] > 8 && free[3] - free[1] > 8; }
+    double        span() const { return has_free() ? std::min(free[2] - free[0], free[3] - free[1]) : double(height); }   // pixels of the angle of view
+    double        cx() const { return has_free() ? (free[0] + free[2]) / 2 : width / 2.; }
+    double        cy() const { return has_free() ? (free[1] + free[3]) / 2 : height / 2.; }
 
     Eigen::Matrix4d view() const;
     Eigen::Matrix4d projection(double near_z, double far_z) const;
@@ -79,6 +86,7 @@ public:
     void zoom_to(const std::string &what);   // plate, selection, all
     void set_preview(bool on);
     nlohmann::json overlay();
+    void set_free(double l, double t, double r, double b);
     void set_pressed_icon(int plate, int icon);
     bool preview() const { return m_preview; }
     // the canvas menu / View menu toggles (GLCanvas3D, Plater::priv: overhang slope, labels, wireframe, X-Ray; the rest

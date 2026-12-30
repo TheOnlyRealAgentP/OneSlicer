@@ -1,0 +1,6 @@
+# A bridge, round walls, a cone, a star, a tall thin tower
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/bridge.stl", "${models}/good/pipe.stl", "${models}/good/cone_tip.stl", "${models}/good/star.stl", "${models}/good/tall.stl"], "ask_multi": false}
+arrange {}
+slice
+gcode "shapes.gcode"

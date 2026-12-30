@@ -77,6 +77,7 @@ json zip_extract(const json &a)
         }
     }
     close_zip_reader(&archive);
+    if (a.value("paths_only", false)) return project_paths;   // QuickPrint.cpp opens them
     if (project_paths.empty()) return Plater::get().state();
     return Core::get().call("project.load", {{"paths", project_paths}});
 }

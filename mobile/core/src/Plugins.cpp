@@ -7,6 +7,8 @@
 
 #include "Core.hpp"
 #include "Host.hpp"
+#include "Plater.hpp"
+#include "PluginMaker.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "slic3r/plugin/PluginManager.hpp"
 #include <pybind11/embed.h>
@@ -41,14 +43,19 @@ static void init_plugin_gui_wiring()
     // GUI_App: m_plugins_dlg->update_plugin_dialog_ui() on the UI thread
     auto refresh_plugins_dialog = [] { Core::call_after([] { refresh_open_plugins_dialog(); }); };
     plugin_mgr.subscribe_on_unload_callback(PluginHostUi::close_windows_for_plugin);
-    plugin_mgr.subscribe_on_load_callback([refresh_plugins_dialog](const std::string &) { refresh_plugins_dialog(); });
-    plugin_mgr.subscribe_on_unload_callback([refresh_plugins_dialog](const std::string &) { refresh_plugins_dialog(); });
+    // "plugins": the app's own list (maker.installed) changed
+    plugin_mgr.subscribe_on_load_callback([refresh_plugins_dialog](const std::string &key) { refresh_plugins_dialog(); Host::event("plugins", {{"key", key}}); });
+    plugin_mgr.subscribe_on_unload_callback([refresh_plugins_dialog](const std::string &key) { plugins_unloaded(key); refresh_plugins_dialog(); Host::event("plugins", {{"key", key}}); });
     plugin_mgr.subscribe_on_load_callback([](const std::string &plugin_key) { plugin_pages().on_plugin_register(plugin_key); });
     plugin_mgr.subscribe_on_unload_callback([](const std::string &plugin_key) { plugin_pages().on_plugin_deregister(plugin_key); });
-    plugin_mgr.subscribe_on_capability_load_callback([refresh_plugins_dialog](const PluginCapabilityId &capability) {
+    // a plugin that is ready, or gone, may answer or raise the plate's missing-plugin notice
+    auto refresh_plate = [] { Core::call_after([] { Host::event("project", Plater::get().state()); }); };
+    plugin_mgr.subscribe_on_load_callback([refresh_plate](const std::string &) { refresh_plate(); });
+    plugin_mgr.subscribe_on_unload_callback([refresh_plate](const std::string &) { refresh_plate(); });
+    plugin_mgr.subscribe_on_capability_unload_callback([refresh_plate](const PluginCapabilityId &) { refresh_plate(); });
+    plugin_mgr.subscribe_on_capability_load_callback([refresh_plugins_dialog, refresh_plate](const PluginCapabilityId &capability) {
         refresh_plugins_dialog();
-        // a newly loaded capability may satisfy a missing-plugin notification of the plate
-        Core::call_after([] { Host::event("project", json::object()); });
+        refresh_plate();
         if (capability.type == PluginCapabilityType::Pages) plugin_pages().on_cap_register(capability);
     });
     plugin_mgr.subscribe_on_capability_unload_callback([refresh_plugins_dialog](const PluginCapabilityId &capability) {
@@ -118,6 +125,7 @@ void plugins_init()
     Core::call_after([] {
         try {
             PluginManager &plugin_mgr = PluginManager::instance();
+            plugins_before_python();
             plugin_mgr.initialize();
             // pybind11 creates its internals on the first thread that needs them and stores that thread's state in
             // them; created under a temporary PyGILState state, the slot keeps a freed thread state, and the next
@@ -127,6 +135,7 @@ void plugins_init()
                 const PyGILState_STATE gil = PyGILState_Ensure();
                 pybind11::detail::get_internals().tstate.reset();
                 PyGILState_Release(gil);
+                plugins_after_python();
             }
             // the cloud plugins of the last session's account are found before the network agent is ready
             const std::string preset_folder = Core::get().app_config->get("preset_folder");
@@ -150,6 +159,7 @@ void plugins_init()
         } catch (const std::exception &e) {
             BOOST_LOG_TRIVIAL(error) << "plugins: " << e.what();
         }
+        Host::event("plugins", {{"ready", true}});
     });
 }
 
@@ -345,6 +355,11 @@ void Slic3r::GUI::desktop_open_any_folder(const std::string &path) { orca::Host:
 void refresh_open_plugins_dialog()
 {
     if (auto *d = dynamic_cast<Slic3r::GUI::PluginsDialog *>(orca::webdlg::open_gui_dialog("plugins"))) d->update_plugin_dialog_ui();
+}
+// a permission a plugin asked for was stored while the dialog is open
+void Slic3r::GUI::GUI_App::notify_plugin_permissions_changed(const std::string &)
+{
+    if (auto *d = dynamic_cast<Slic3r::GUI::PluginsDialog *>(orca::webdlg::open_gui_dialog("plugins"))) d->refresh_permissions_if_visible();
 }
 
 

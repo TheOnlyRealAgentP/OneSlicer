@@ -20,7 +20,7 @@ if (SLIC3R_GUI)
         add_subdirectory(glad)
     endif ()
     # imgui, imguizmo, and hidapi are now included from deps_src
-    add_subdirectory(toolpaths)
+    add_subdirectory(oneslicer-rs)
     add_subdirectory(libvgcode)
 
     if(WIN32)
@@ -132,8 +132,8 @@ if (SLIC3R_GUI)
     add_subdirectory(slic3r)
 endif()
 
-if (ANDROID)
-    # Android: libslic3r (+ libslic3r_gui when SLIC3R_GUI) only. The application itself is the Qt/Android
+if (ORCA_NO_DESKTOP_GL)
+    # Android, or the native app on Linux: libslic3r (+ libslic3r_gui when SLIC3R_GUI) only. The application itself is the Qt/Android
     # shared module defined in android/ (OrcaSlicer.cpp is the desktop CLI/GUI entry point).
     return()
 endif ()

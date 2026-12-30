@@ -1,0 +1,21 @@
+# Very small, large, too large
+printer {"name": "Creality K1C 0.4 nozzle"}
+# half a millimetre: asked whether it was drawn in metres, and kept as it is
+answer {"if": "too small", "button": "No"}
+project.load {"paths": ["${models}/good/tiny.stl"], "ask_multi": false}
+answer "forget"
+slice
+gcode "tiny.gcode"
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/large.stl"], "ask_multi": false}
+slice
+gcode "large.gcode"
+project.new {"skip_confirm": true}
+answer {"if": "too large", "button": "Yes"}
+project.load {"paths": ["${models}/odd/enormous.stl"], "ask_multi": false}
+expect {"at": "/objects/0/size/0", "max": 221}
+answer "forget"
+project.new {"skip_confirm": true}
+answer {"if": "too small", "button": "No"}
+project.load {"paths": ["${models}/odd/meters.stl"], "ask_multi": false}
+expect {"at": "/objects/0/size/0", "max": 1}

@@ -41,6 +41,7 @@
 #include "slic3r/GUI/HttpServer.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/Utils/CloudDeleteQueue.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
 #include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
@@ -164,7 +165,6 @@ struct PluginsDialog { void update_plugin_dialog_ui() {} };
 enum ActionButtons { KEEP = 1, SAVE = 2 };
 
 static std::mutex conflict_ids_mutex;
-static std::mutex mutex_delete_cache_presets;
 
 // the GUI_App the extracted bodies run on
 struct CloudApp
@@ -197,7 +197,8 @@ struct CloudApp
     bool                                               m_show_http_error_msgdlg{false};
     std::atomic<bool>                                  m_migration_retry_pending{false};
     bool                                               m_legacy_filament_check_due{false};
-    std::map<std::string, std::string>                 need_delete_presets;
+    CloudDeleteQueue                                   m_cloud_delete_queue;
+    boost::thread                                      m_startup_cloud_plugin_fetch_thread;   // the app fetches after the login instead
     std::map<std::string, std::map<std::string, std::set<std::string>>> need_add_vendors;
     std::map<std::string, std::string>                 need_add_filaments;
     struct { std::string version_str, description, url; bool force_upgrade{false}; } privacy_version_info;
@@ -245,12 +246,8 @@ struct CloudApp
     void stop_sync_user_preset();
     void restart_sync_user_preset();
     void force_push_conflicting_preset(const std::string &setting_id);
-    std::map<std::string, std::string> &get_delete_cache_presets();
-    std::map<std::string, std::string>  get_delete_cache_presets_lock();
     void process_delete_presets();
-    void delete_preset_from_cloud(std::string setting_id, std::string preset_file_path);
-    void preset_deleted_from_cloud(std::string setting_id);
-    std::string extract_setting_id_from_info(const std::string &info_file_path);
+    void delete_preset_from_cloud(const Preset &preset);
     void scan_orphaned_info_files();
     void request_user_logout(const std::string &provider = ORCA_CLOUD_PROVIDER, bool user_initiated = false);
     void get_login_info(const std::string &provider = ORCA_CLOUD_PROVIDER);
@@ -392,7 +389,9 @@ namespace Slic3r { namespace GUI {
 static void on_user_login_handle(int online_login, const std::string &provider)
 {
     cloud::CloudApp &a = app();
-    if (!g_agent || a.app_config->get_stealth_mode()) return;
+    if (!g_agent) return;
+    a.app_config->set_cloud_logged_in(g_agent->is_user_login(ORCA_CLOUD_PROVIDER));   // before the stealth check
+    if (a.app_config->get_stealth_mode()) return;
     a.m_last_401_error_time = std::chrono::steady_clock::now();
     g_agent->connect_server();
     if (online_login && provider == ORCA_CLOUD_PROVIDER) {
@@ -496,6 +495,7 @@ void cloud_init()
     });
     g_agent->set_country_code(a.app_config->get_country_code());
     g_agent->start();
+    a.app_config->set_cloud_logged_in(g_agent->is_user_login(ORCA_CLOUD_PROVIDER));   // a restored session
     if (g_agent->is_user_login()) a.enable_user_preset_folder(true);
     else a.enable_user_preset_folder(false);
     // GUI_App::on_init_inner: the sync starts after startup
@@ -613,7 +613,7 @@ static json cloud_pane_message(const json &a)
 }
 
 // GUI_App::delete_preset_from_cloud: queued for the sync thread
-void cloud_delete_preset(const std::string &setting_id, const std::string &file) { app().delete_preset_from_cloud(setting_id, file); }
+void cloud_delete_preset(const Preset &preset) { app().delete_preset_from_cloud(preset); }
 
 // GUI_App::get_login_info: what the home page's account row shows
 std::vector<std::string> cloud_login_info_scripts()
@@ -654,11 +654,6 @@ static Commands reg({
          const bool done = a.value("action", 0) == 0 ? it->second.first(nullptr) : it->second.second(nullptr);
          if (done) m.erase(it);
          return done;
-     }},
-    // a preset deleted while logged in leaves the cloud too (Tab::delete_preset -> delete_preset_from_cloud)
-    {"cloud.delete_preset", [](const json &a) -> json {
-         if (g_agent && g_agent->is_user_login()) app().delete_preset_from_cloud(str_arg(a, "setting_id"), str_arg(a, "file"));
-         return nullptr;
      }},
 });
 

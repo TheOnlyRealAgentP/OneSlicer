@@ -29,6 +29,7 @@ json about(const json &)
 {
     CopyrightsDialog c;
     c.fill_entries();
+    c.m_entries.emplace_back("Ruff's Python parser", "Copyright (c) 2022 Charles Marsh, MIT", "https://github.com/astral-sh/ruff");   // the plugin maker
     json libs = json::array();
     for (auto &e : c.m_entries) libs.push_back({{"name", e.lib_name}, {"link", e.link}});
     const bool dark = Core::get().app_config->get("dark_color_mode") == "1";

@@ -1,4 +1,4 @@
-// Stand-in for wx/mstream.h: a growing memory buffer wxImage::SaveFile writes into.
+// Stand-in for wx/mstream.h: a growing memory buffer wxImage::SaveFile writes into, and one wxImage::LoadFile reads.
 #pragma once
 #include <algorithm>
 #include <cstring>
@@ -24,4 +24,14 @@ public:
         std::memcpy(buffer, m_data.data(), n);
         return n;
     }
+};
+
+class wxMemoryInputStream
+{
+public:
+    wxMemoryInputStream(const void *data, size_t size) : m_data(static_cast<const unsigned char *>(data), static_cast<const unsigned char *>(data) + size) {}
+    const std::vector<unsigned char> &data() const { return m_data; }
+
+private:
+    std::vector<unsigned char> m_data;
 };

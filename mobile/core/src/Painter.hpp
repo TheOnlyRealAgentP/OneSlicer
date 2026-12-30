@@ -54,10 +54,11 @@ public:
     // a part's selector edited directly (GLGizmoTextureDisplacement::select_visible_faces), its drawing rebuilt
     int            parts_count() { std::lock_guard<std::mutex> l(m_mutex); return int(m_parts.size()); }
     void           edit_part(int part, const std::function<void(Slic3r::TriangleSelector &)> &fn);
-    // texture displacement: the displaced preview of a model part drawn instead of its selector (null: none), with
-    // its triangles' colours as runs (first index, count, colour); `drawing` is while a stroke is on
+    // texture displacement: the displaced previews of the painted model parts, each drawn instead of its selector (empty:
+    // none), with its triangles' colours as runs (first index, count, colour); `drawing` is while a stroke is on
     struct PreviewRun { size_t first, count; Slic3r::ColorRGBA color; };
-    void           set_preview(int vol, std::shared_ptr<const Slic3r::TriangleMesh> mesh, std::vector<PreviewRun> runs);
+    struct PartPreview { int vol; std::shared_ptr<const Slic3r::TriangleMesh> mesh; std::vector<PreviewRun> runs; };
+    void           set_previews(std::vector<PartPreview> previews);
     bool           stroking() { std::lock_guard<std::mutex> l(m_mutex); return m_stroking; }
     // the mesh edges over the painted parts (GLGizmoTextureDisplacement's Wireframe, GLGizmoPainterBase's Alt+Shift+Enter)
     void           set_wireframe(bool on);
@@ -119,6 +120,8 @@ private:
     int                 m_extruder{0};    // MMU: the selected filament (0 based)
     bool                m_overhangs_only{false};
     float               m_highlight_angle{0.f};
+    // GLGizmoPainterBase::get_highlight_angle_limit_deg: +1 makes the threshold inclusive, as for the generated supports
+    float               highlight_angle_limit() const { return m_highlight_angle > 0.f ? std::min(m_highlight_angle + 1.f, 90.f) : 0.f; }
     bool                m_vertical_only{false}, m_horizontal_only{false};
     bool                m_stroking{false};
     Slic3r::Vec3f       m_up{0, 0, 1};    // build_plate_tilt_up_direction
@@ -143,9 +146,7 @@ private:
     std::vector<unsigned>             m_dead_textures;
     void draw_shader_mesh(const std::string &key, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj, const Slic3r::Transform3d &part);
     unsigned            m_overlay_vao{0}, m_overlay_vbo{0};        // texture: the active layer's slot
-    int                 m_preview_vol{-1};
-    std::shared_ptr<const Slic3r::TriangleMesh> m_preview;
-    std::vector<PreviewRun> m_preview_runs;
+    std::vector<PartPreview> m_previews;
 };
 
 } // namespace orca

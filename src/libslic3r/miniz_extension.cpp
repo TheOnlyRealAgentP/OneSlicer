@@ -116,9 +116,33 @@ size_t mz_write_to_cfile(void *opaque, mz_uint64 /*file_ofs*/, const void *buffe
 #endif
 }
 
+// Whether an entry claims to unpack to far more than any real one: a few kilobytes made to fill the memory, or a damaged
+// size. The importers unpack entries into memory, so this is looked at once, before anything is unpacked.
+// Deflate reaches about 1000:1 on nothing but zeros; the biggest real entries, a mesh as XML, stay below 50:1.
+static bool has_flooding_entry(mz_zip_archive *zip)
+{
+    constexpr mz_uint64 harmless_size = mz_uint64(256) << 20;
+    constexpr mz_uint64 max_ratio     = 200;
+    mz_zip_archive_file_stat stat;
+    for (mz_uint i = 0; i < mz_zip_reader_get_num_files(zip); ++i)
+        if (mz_zip_reader_file_stat(zip, i, &stat) && stat.m_uncomp_size > harmless_size && stat.m_uncomp_size / max_ratio > stat.m_comp_size) {
+            BOOST_LOG_TRIVIAL(error) << "archive refused: " << stat.m_filename << " would unpack from " << stat.m_comp_size << " to "
+                                     << stat.m_uncomp_size << " bytes";
+            return true;
+        }
+    return false;
+}
+
 bool open_zip_reader(mz_zip_archive *zip, const std::string &fname)
 {
-    return open_zip(zip, fname.c_str(), true);
+    if (!open_zip(zip, fname.c_str(), true))
+        return false;
+    if (has_flooding_entry(zip)) {
+        close_zip(zip, true);
+        zip->m_last_error = MZ_ZIP_FILE_TOO_LARGE;
+        return false;
+    }
+    return true;
 }
 
 bool open_zip_writer(mz_zip_archive *zip, const std::string &fname)

@@ -7,6 +7,7 @@
 #include "Core.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
+#include "Preview.hpp"
 #include "I18n.hpp"
 #include "Viewport.hpp"
 #include "libslic3r/AppConfig.hpp"
@@ -31,7 +32,15 @@ namespace {
 const std::set<std::string> hidden_keys = {"single_instance", "show_splash_screen", "window_buttons_on_left", "camera_navigation_style",
                                            "enable_speed_dial", "speed_dial_recent_count",
                                            "opengl_antialiasing_samples", "opengl_fxaa_enabled", "opengl_fps_cap", "opengl_show_render_timings",
-                                           "use_encrypted_token_file", "enable_multi_machine",
+                                           "use_encrypted_token_file", "enable_multi_machine", "prefer_discrete_gpu",
+                                           "enable_primitive_size_dialog",   // shapes are added in their default size
+                                           // nothing in this app reads these (the switches of the desktop's own windows and of Bambu's cloud)
+                                           "default_page", "recent_models", "group_filament_presets", "show_shared_profiles_notification",
+                                           "enable_cad_feature", "pop_up_filament_map_dialog", "auto_arrange", "remember_print_action",
+                                           "use_free_camera", "design_connector_face_glyph", "auto_close_sketch_loops",
+                                           "opengl_phong_smooth_normals", "opengl_skip_identical_frames", "opengl_show_fps_overlay",
+                                           "sync_ams_filament_mode", "sync_system_preset", "skip_ams_blacklist_check",
+                                           "show_unsupported_presets", "allow_abnormal_storage",
                                            "installed_networking"};   // the Bambu network plug-in has no Android build (#17)
 const std::set<std::string> hidden_vars = {"item_downloads"};
 const std::set<std::string> hidden_kinds = {"link_association", "network_plugin_version", "bambu_cloud", "region"};
@@ -184,6 +193,7 @@ json prefs_set(const json &a)
     }
     cfg.save();
     Viewport::get().update_view_presets();   // the Graphics rows (realistic view) apply at once
+    Preview::get().set({{"preferences", Preview::preferences()}});
     return prefs_get(a);
 }
 

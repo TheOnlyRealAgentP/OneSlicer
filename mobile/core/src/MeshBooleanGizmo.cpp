@@ -204,9 +204,11 @@ void generate_new_volume(bool delete_input, TriangleMesh &mesh_result, const std
     Plater &p = Plater::get();
     p.take_snapshot("Mesh Boolean");
     ModelObject *curr_model_object = p.model().objects[g.obj];
-    ModelVolume *new_volume = curr_model_object->add_volume(std::move(mesh_result));
-    for (const auto &saved_painting : saved_paintings) new_volume->restore_painting(saved_painting, true);
+    const bool was_sinking = curr_model_object->min_z() < SINKING_Z_THRESHOLD;
+    // the result is in the object's coordinates: the new part keeps its place
     ModelVolume *old_volume = g.src.mv;
+    ModelVolume *new_volume = curr_model_object->add_volume_from_object_mesh(*old_volume, std::move(mesh_result));
+    for (const auto &saved_painting : saved_paintings) new_volume->restore_painting(saved_painting, true);
     std::string suffix;
     switch (g.mode) {
     case Operation::Union: suffix = "union"; break;
@@ -215,11 +217,6 @@ void generate_new_volume(bool delete_input, TriangleMesh &mesh_result, const std
     default: break;
     }
     new_volume->name = old_volume->name + " - " + suffix;
-    new_volume->set_new_unique_id();
-    new_volume->config.apply(old_volume->config);
-    new_volume->set_type(old_volume->type());
-    new_volume->set_material_id(old_volume->material_id());
-    new_volume->set_offset(old_volume->get_transformation().get_offset());
     // delete old_volume
     std::swap(curr_model_object->volumes[g.src.volume_idx], curr_model_object->volumes.back());
     curr_model_object->delete_volume(curr_model_object->volumes.size() - 1);
@@ -229,6 +226,9 @@ void generate_new_volume(bool delete_input, TriangleMesh &mesh_result, const std
         ModelVolume *tv = curr_model_object->volumes[g.tool.volume_idx];
         if (!(tv->is_model_part() && parts <= 1)) curr_model_object->delete_volume(g.tool.volume_idx);
     }
+    // back on the bed, unless the object was sinking and still is
+    curr_model_object->invalidate_bounding_box();
+    if (!was_sinking || curr_model_object->min_z() >= SINKING_Z_THRESHOLD) curr_model_object->ensure_on_bed();
     // reorder_volumes_and_get_selection: sort, select the new part
     if (curr_model_object->volumes.size() > 1) curr_model_object->sort_volumes(true);
     p.selection.clear();

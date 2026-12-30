@@ -98,7 +98,7 @@ json home_message(const json &a)
     }
     // the OrcaCloud account row (GUI_App::handle_web_request): the login page, sign out, the account info
     else if (cmd == "homepage_login_or_register" || cmd == "homepage_orca_login_or_register") {
-        if (Core::get().app_config->get_stealth_mode()) out["notice"] = _u8L("Stealth mode is enabled. Login is disabled.");
+        if (Core::get().app_config->get_stealth_mode_setting()) out["notice"] = _u8L("Stealth mode is enabled. Login is disabled.");
         else out["action"] = "login";
     } else if (cmd == "homepage_logout" || cmd == "homepage_orca_logout") {
         Core::get().call("cloud.logout", json::object());

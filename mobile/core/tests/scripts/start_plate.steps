@@ -1,0 +1,7 @@
+# A new printer starts on the plate it comes with; the user's own choice is kept
+printer {"name": "Bambu Lab A1 0.4 nozzle"}
+presets.state
+expect {"at": "/printer/bed_type/value", "is": 4}
+printer {"name": "Creality K2 Plus 0.4 nozzle"}
+presets.state
+expect {"at": "/printer/bed_type/value", "is": 4}

@@ -29,6 +29,7 @@
 #include "libslic3r/PublishSettings.hpp"
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/ConfigValueFormatter.hpp"
+#include "slic3r/GUI/DeviceCore/DevConfigUtil.h"
 #include "slic3r/GUI/Field.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/I18N.hpp"
@@ -146,6 +147,22 @@ struct TabPrinter : Tab
     }
 };
 
+// the process tab: its extruder switch (one entry per extruder, two for a hybrid one) and the variant column of each
+struct TabPrint : Tab
+{
+    PresetBundle       *m_preset_bundle{Core::get().preset_bundle.get()};
+    DynamicPrintConfig *m_config{&Core::get().preset_bundle->prints.get_edited_preset().config};
+    std::vector<wxString> generate_extruder_options();
+    void             parse_extruder_selection(int selection, int &extruder_id, NozzleVolumeType &nozzle_type);
+    int              extruder_variant_index(int extruder_id, NozzleVolumeType nozzle_type);
+    // Tab::get_actual_nozzle_volume_type of a printer with one extruder
+    NozzleVolumeType get_actual_nozzle_volume_type(int extruder_id) const
+    {
+        const auto *volumes = m_preset_bundle->project_config.option<ConfigOptionEnumsGeneric>("nozzle_volume_type");
+        return volumes && extruder_id >= 0 && extruder_id < int(volumes->size()) ? NozzleVolumeType(volumes->values[extruder_id]) : nvtStandard;
+    }
+};
+
 struct PubPlater
 {
     Model &model() { return Plater::get().model(); }
@@ -154,6 +171,11 @@ struct PubApp
 {
     PresetBundle      *preset_bundle{nullptr};
     std::vector<Tab *> tabs_list;
+    Tab               *get_tab(Preset::Type type)
+    {
+        for (Tab *t : tabs_list) if (t->m_type == type) return t;
+        return nullptr;
+    }
     PubPlater          plater_;
     PubPlater         *plater() { return &plater_; }
 };
@@ -164,7 +186,26 @@ PubApp &wxGetApp()
     return app;
 }
 
+#include "slic3r/GUI/PublishDialog.inc.tabfn"
 #include "slic3r/GUI/PublishDialog.inc.tab"
+#include "slic3r/GUI/PublishDialog.inc.tabsel"
+#include "slic3r/GUI/PublishDialog.inc.tabvar"
+// Tab::generate_extruder_options of the process tab
+std::vector<wxString> TabPrint::generate_extruder_options()
+{
+    std::vector<wxString> options;
+    const auto *nozzle_volumes = m_preset_bundle->project_config.option<ConfigOptionEnumsGeneric>("nozzle_volume_type");
+    const int   extruder_nums  = m_preset_bundle->get_printer_extruder_count();
+    if (!nozzle_volumes || extruder_nums <= 0) return options;
+    for (int i = 0; i < extruder_nums; ++i) {
+        const wxString name = extruder_display_name(*m_preset_bundle, i, ToolHeadNameCase::TitleCase, true);
+        const NozzleVolumeType type = NozzleVolumeType(nozzle_volumes->values[i]);
+        const std::vector<NozzleVolumeType> types = type == nvtHybrid ? std::vector<NozzleVolumeType>{nvtStandard, nvtHighFlow} : std::vector<NozzleVolumeType>{type};
+        for (NozzleVolumeType t : types)
+            options.push_back(wxString::Format("%s %s", name, short_nozzle_volume_name(get_nozzle_volume_type_string(t))));
+    }
+    return options;
+}
 #include "slic3r/GUI/PublishDialog.inc.types"
 #include "slic3r/GUI/PublishDialog.inc.fn"
 
@@ -223,9 +264,11 @@ public:
         wxString            title;
         Section             kind{Section::Print};
         std::string         icon_name;
-        W                  *page{nullptr}, *tabs{nullptr}, *variant_switch{nullptr}, *mixed_tabs{nullptr}, *page_host_sizer{nullptr};
+        W                  *page{nullptr}, *tabs{nullptr}, *variant_switch{nullptr}, *page_tabs{nullptr}, *mixed_tabs{nullptr}, *page_host_sizer{nullptr};
         int                 selected_inner{-1}, selected_mixed{-1};
         std::vector<size_t> categories, mixed_categories;
+        // positions in categories: the extruders (on the switch), and the pages of the visible strip (Process)
+        std::vector<size_t> variant_inners, page_inners;
     };
     enum class FilterMode { Text, SelectedOnly, UnselectedOnly };
 
@@ -239,7 +282,10 @@ public:
     FilterMode                m_filter_mode{FilterMode::Text};
     wxString                  m_info_nonsel, m_info_allsel, m_info_empty, m_info_mix;
 
-    PubDialog(const std::vector<std::string> *published_keys, const std::vector<PublishedMaterialEntry> *material_keys)
+    bool                      m_legacy_process_selection{false};   // a file without the process extruder layout
+
+    PubDialog(const std::vector<std::string> *published_keys, const std::vector<PublishedMaterialEntry> *material_keys, bool legacy_process_selection = false)
+        : m_legacy_process_selection(legacy_process_selection)
     {
         m_outer_tabs = w(); m_outer_host_sizer = w(); m_fb_sizer = w(); m_pseudo_chip = w(false);
         build_option_model();
@@ -282,13 +328,14 @@ public:
         case Section::Material: section.title = _L("Filament"); section.icon_name = "filament"; break;
         case Section::Print: section.title = _L("Process"); section.icon_name = "process"; break;
         }
-        section.page = w(false); section.tabs = w(); section.page_host_sizer = w();
+        section.page = w(false); section.tabs = w(kind != Section::Print); section.page_host_sizer = w();
+        if (kind == Section::Print) section.page_tabs = w();
         if (kind == Section::Material) section.mixed_tabs = w(false);
         m_sections.push_back(std::move(section));
         return m_sections.size() - 1;
     }
     size_t category_index_for(const wxString &title, Section section, size_t group, size_t source_index,
-                              const PublishMaterialIdentity &identity = PublishMaterialIdentity(), bool is_mixed = false)
+                              const PublishMaterialIdentity &identity = PublishMaterialIdentity(), bool is_mixed = false, bool is_variant = false)
     {
         auto match = [&](const Category &existing) {
             return existing.title == title && existing.section == section && existing.source_index == source_index &&
@@ -318,6 +365,8 @@ public:
             m_sections[group].mixed_tabs->Show();
         } else {
             m_sections[group].categories.push_back(index);
+            if (is_variant) m_sections[group].variant_inners.push_back(m_sections[group].categories.size() - 1);
+            else if (section == Section::Print) m_sections[group].page_inners.push_back(m_sections[group].categories.size() - 1);
             if (m_sections[group].selected_inner < 0) m_sections[group].selected_inner = 0;
         }
         return index;
@@ -400,8 +449,8 @@ public:
     {
         SectionGroup &section = m_sections[section_index];
         section.variant_switch = w();
-        for (size_t category : section.categories) section.variant_switch->options.push_back(m_categories[category].title);
-        section.variant_switch->selection = section.selected_inner;
+        for (size_t inner : section.variant_inners) section.variant_switch->options.push_back(m_categories[section.categories[inner]].title);
+        section.variant_switch->selection = position_of(section.variant_inners, section.selected_inner);
         section.tabs->Hide();
     }
     void bind_tab_events() {}
@@ -481,7 +530,9 @@ json PubDialog::state() const
             json opts = json::array();
             for (const wxString &o : sec.variant_switch->options) opts.push_back(o.ToStdString());
             js["switch"] = opts;
+            js["switch_inner"] = sec.variant_inners;
         }
+        if (sec.page_tabs != nullptr) js["pages"] = sec.page_inners;
         sections.push_back(js);
     }
     return {{"sections", sections},
@@ -522,11 +573,11 @@ void load_tabs(const json &a)
     auto filament    = std::make_unique<Tab>();
     filament->m_type = Preset::TYPE_FILAMENT;
     pages(*filament, a.value("filament", json::array()));
-    auto print    = std::make_unique<Tab>();
+    auto print    = std::make_unique<TabPrint>();
     print->m_type = Preset::TYPE_PRINT;
     pages(*print, a.value("print", json::array()));
     // GUI_App::tabs_list: print, filament, printer
-    for (auto *t : {print.get(), filament.get(), static_cast<Tab *>(printer.get())}) app.tabs_list.push_back(t);
+    for (auto *t : {static_cast<Tab *>(print.get()), filament.get(), static_cast<Tab *>(printer.get())}) app.tabs_list.push_back(t);
     g_tabs.push_back(std::move(print));
     g_tabs.push_back(std::move(filament));
     g_tabs.push_back(std::move(printer));
@@ -563,8 +614,24 @@ json export_published(const std::string &path, const std::vector<std::string> &p
 {
     json j = json::array();
     for (const std::string &key : published_keys) j.push_back(key);
+    // a variant-bearing material key names a file column: the column each slot prints with, before the metadata is built
+    std::vector<PublishedMaterialEntry> material_entries = material_keys;
+    std::vector<std::string>            publish_notices;
+    DynamicPrintConfig                  full_cfg;
+    auto failed = [] {
+        MessageDialog(nullptr, _u8L("Failed to export the published 3MF file.\nPlease check whether the folder exists online or if other programs have the file open."),
+                      _u8L("Publish"), wxOK | wxICON_WARNING).ShowModal();
+        return false;
+    };
+    try {
+        full_cfg = Core::get().preset_bundle->full_config_secure();
+        publish_normalize_material_entries(material_entries, full_cfg, &publish_notices);
+    } catch (...) {
+        return failed();
+    }
+    for (const std::string &notice : publish_notices) BOOST_LOG_TRIVIAL(warning) << "publish: " << notice;
     json jm = json::array();
-    for (const PublishedMaterialEntry &e : material_keys)
+    for (const PublishedMaterialEntry &e : material_entries)
         jm.push_back({{"material",
                        {{"filament_type", e.filament_type},
                         {"filament_vendor", e.filament_vendor},
@@ -588,8 +655,7 @@ json export_published(const std::string &path, const std::vector<std::string> &p
     model.model_info->metadata_items[ORCA_PUBLISHED_MATERIAL_TAG] = jm.dump();
     bool ok = false;
     try {
-        DynamicPrintConfig full_cfg     = Core::get().preset_bundle->full_config_secure();
-        DynamicPrintConfig filtered_cfg = filter_published_config(full_cfg, published_keys, material_keys);
+        DynamicPrintConfig filtered_cfg = filter_published_config(full_cfg, published_keys, material_entries);
         std::string payload;
         for (const std::string &key : filtered_cfg.keys()) {
             std::string value = filtered_cfg.opt_serialize(key);
@@ -600,6 +666,14 @@ json export_published(const std::string &path, const std::vector<std::string> &p
             payload += key + " = " + value + "\n";
         }
         model.model_info->metadata_items[ORCA_PUBLISHED_CONFIG_TAG] = std::move(payload);
+        // the author's extruder layouts, so the receiver puts each per-extruder key on the extruder with the same number
+        const auto *layout_ids      = full_cfg.option<ConfigOptionInts>("printer_extruder_id");
+        const auto *layout_variants = full_cfg.option<ConfigOptionStrings>("printer_extruder_variant");
+        const auto *print_ids       = full_cfg.option<ConfigOptionInts>("print_extruder_id");
+        const auto *print_variants  = full_cfg.option<ConfigOptionStrings>("print_extruder_variant");
+        if (layout_ids && layout_variants && print_ids && print_variants)
+            model.model_info->metadata_items[ORCA_PUBLISHED_LAYOUT_TAG] = json{{"extruder_ids", layout_ids->values}, {"variants", layout_variants->values},
+                                                                               {"print_extruder_ids", print_ids->values}, {"print_variants", print_variants->values}}.dump();
         SaveStrategy strategy = SaveStrategy::SplitModel | SaveStrategy::ShareMesh | SaveStrategy::Silence | SaveStrategy::MinimalPublished;
         if (Core::get().app_config->get_bool("export_sources_full_pathnames")) strategy = strategy | SaveStrategy::FullPathSources;
         write_3mf(path, strategy, -1);
@@ -608,12 +682,7 @@ json export_published(const std::string &path, const std::vector<std::string> &p
         BOOST_LOG_TRIVIAL(error) << "publish: " << e.what();
     }
     model.model_info = prev_info;
-    if (!ok) {
-        MessageDialog(nullptr, _u8L("Failed to export the published 3MF file.\nPlease check whether the folder exists online or if other programs have the file open."),
-                      _u8L("Publish"), wxOK | wxICON_WARNING).ShowModal();
-        return false;
-    }
-    return true;
+    return ok || failed();
 }
 
 Commands reg({
@@ -621,7 +690,7 @@ Commands reg({
     {"publish.open", [](const json &a) -> json {
          load_tabs(a);
          const PendingPublished &pending = pending_published();
-         g_dlg = std::make_unique<PubDialog>(pending.has ? &pending.keys : nullptr, pending.has ? &pending.material_keys : nullptr);
+         g_dlg = std::make_unique<PubDialog>(pending.has ? &pending.keys : nullptr, pending.has ? &pending.material_keys : nullptr, pending.legacy_process);
          json st = g_dlg->state();
          st["strings"] = {{"title", _u8L("Publish 3MF...")},
                           {"message", _u8L("Select which settings to be published in the 3MF file")},

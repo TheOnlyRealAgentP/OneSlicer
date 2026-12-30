@@ -1,0 +1,11 @@
+# Prusa CORE One 0.4 nozzle: the profile's own print file, with supports, a bridge and a round shape
+printer {"name": "Prusa CORE One 0.4 nozzle"}
+project.load {"paths": ["${models}/good/pipe.stl"]}
+project.load {"paths": ["${models}/good/bridge.stl"]}
+project.load {"paths": ["${models}/good/table.stl"]}
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+arrange {}
+slice
+gcode "prusa_core_one.gcode"
+preview {"plate": 0}
+write {"file": "legend.json", "at": "/legend"}

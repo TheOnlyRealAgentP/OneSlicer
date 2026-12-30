@@ -1,0 +1,38 @@
+# New models go where there is room for them, and on a new plate only when the user wants one
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+expect {"at": "/objects/0/instances/0/offset/0", "min": 109.99, "max": 110.01}
+expect {"at": "/objects/0/instances/0/offset/1", "min": 109.99, "max": 110.01}
+# two cubes of 20 mm with 5 mm between them
+project.load {"paths": ["${models}/good/cube.stl"]}
+expect {"at": "/objects/1/instances/0/offset/0", "min": 109.99, "max": 110.01}
+expect {"at": "/objects/1/instances/0/offset/1", "min": 134.99, "max": 135.01}
+
+# no room for the large one beside them (200 x 180 on 220 x 220): it is asked, and stays when that is the answer
+answer {"if": "no room left", "button": "Leave it here"}
+project.load {"paths": ["${models}/good/large.stl"]}
+expect {"at": "/plates", "count": 1}
+expect {"at": "/objects", "count": 3}
+project.undo
+answer "forget"
+answer {"if": "no room left", "button": "New plate"}
+project.load {"paths": ["${models}/good/large.stl"]}
+expect {"at": "/plates", "count": 2}
+expect {"at": "/current_plate", "is": 1}
+expect {"at": "/objects/2/instances/0/plate", "is": 1}
+expect {"at": "/objects/2/instances/0/outside", "is": false}
+expect {"at": "/objects/0/instances/0/plate", "is": 0}
+answer "forget"
+
+# models of another project come beside the open ones, together
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"]}
+project.load {"paths": ["${models}/good/star.stl"]}
+project.save {"path": "${out}/two.3mf"}
+answer {"if": "Add only its models", "button": "Add the models"}
+project.load {"paths": ["${out}/two.3mf"]}
+expect {"at": "/objects", "count": 4}
+expect {"at": "/plates", "count": 1}
+expect {"at": "/plates/0/count", "is": 4}
+expect {"at": "/plates/0/outside", "is": false}
+slice

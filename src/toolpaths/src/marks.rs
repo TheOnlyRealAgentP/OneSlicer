@@ -66,7 +66,7 @@ impl Store {
         let rule = Rule { column, kinds: kinds.into(), valid: valid.into() };
         let blocks = self.blocks();
         let rows = |index: usize| (self.len() - index * BLOCK).min(BLOCK);
-        let threads = thread::available_parallelism().map_or(1, |n| n.get().min(8)).min(blocks.len().div_ceil(64)).max(1);
+        let threads = crate::cores().min(blocks.len().div_ceil(64)).max(1);
         let share = blocks.len().div_ceil(threads).max(1);
 
         // count, then fill lists of exactly the right size
@@ -79,8 +79,13 @@ impl Store {
             part.iter().enumerate().map(one).collect()
         };
         let counts: Vec<[u32; KINDS]> = thread::scope(|scope| {
-            let workers: Vec<_> = blocks.chunks(share).enumerate().map(|(t, part)| scope.spawn(move || count(t * share, part))).collect();
-            workers.into_iter().flat_map(|worker| worker.join().expect("counting rows")).collect()
+            // the first part is done here, the others by a thread each: with one part none is started
+            let workers: Vec<_> = blocks.chunks(share).enumerate().skip(1).map(|(t, part)| scope.spawn(move || count(t * share, part))).collect();
+            let mut counts = blocks.chunks(share).next().map_or(Vec::new(), |part| count(0, part));
+            for worker in workers {
+                counts.extend(worker.join().expect("counting rows"));
+            }
+            counts
         });
         let mut before = Vec::with_capacity(blocks.len() + 1);
         let mut sum = [0; KINDS];
@@ -94,6 +99,7 @@ impl Store {
 
         let mut lists = sum.map(|n| vec![0; n as usize]);
         thread::scope(|scope| {
+            let mut here = None;
             let [mut segments, mut options] = lists.each_mut().map(|list| &mut list[..]);
             for (t, part) in blocks.chunks(share).enumerate() {
                 let (from, to) = (before[t * share], before[t * share + part.len()]);
@@ -102,14 +108,22 @@ impl Store {
                 let (mine2, rest) = options.split_at_mut((to[1] - from[1]) as usize);
                 options = rest;
                 let rule = &rule;
-                scope.spawn(move || {
+                let work = move || {
                     let mut places = [mine.iter_mut(), mine2.iter_mut()];
                     for (k, block) in part.iter().enumerate() {
                         rule.apply(block, t * share + k, rows(t * share + k), |kind, row| {
                             *places[kind].next().expect("as many rows as counted") = row;
                         });
                     }
-                });
+                };
+                if t == 0 {
+                    here = Some(work);
+                } else {
+                    scope.spawn(work);
+                }
+            }
+            if let Some(mut work) = here {
+                work();
             }
         });
         Marks { lists, before, rule }

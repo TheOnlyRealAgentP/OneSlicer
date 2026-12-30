@@ -11,6 +11,7 @@
 #include "libslic3r/Format/STL.hpp"
 #include "test_utils.hpp"
 #include <boost/nowide/fstream.hpp>
+#include <boost/filesystem.hpp>
 
 using namespace Slic3r;
 
@@ -85,4 +86,23 @@ TEST_CASE("A binary STL whose facet bytes never exceed 127 is read as binary", "
     Model model;
     REQUIRE(load_stl(file.string().c_str(), &model));
     REQUIRE(is_approx(model.objects.front()->volumes.front()->mesh().size(), Vec3d(10, 10, 10)));
+}
+
+// OneSlicer: a facet with a coordinate that is no number was skipped, but its place stayed in the mesh with undefined content.
+TEST_CASE("Facets of an STL without valid coordinates are left out", "[stl]")
+{
+    const auto facet = [](const std::string &corner) {
+        return "facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex " + corner + "\nendloop\nendfacet\n";
+    };
+    const auto write = [](const char *name, const std::string &facets) {
+        const std::string     path = (boost::filesystem::temp_directory_path() / name).string();
+        boost::nowide::ofstream(path) << "solid x\n" << facets << "endsolid x\n";
+        return path;
+    };
+    TriangleMesh mesh;
+    REQUIRE(mesh.ReadSTLFile(write("some_nan.stl", facet("0 10 0") + facet("nan 10 0") + facet("0 inf 0") + facet("5 10 0")).c_str(), false));
+    CHECK(mesh.facets_count() == 2);
+    CHECK(is_approx(mesh.size(), Vec3d(10, 10, 0)));
+    TriangleMesh none;
+    CHECK_FALSE(none.ReadSTLFile(write("all_nan.stl", facet("nan 0 0") + facet("0 0 -inf")).c_str(), false));
 }

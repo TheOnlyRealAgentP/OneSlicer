@@ -14,14 +14,22 @@
 #include "PrimeTower.hpp"
 #include "I18n.hpp"
 #include "Settings.hpp"
+#include "PresetName.hpp"
+#include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/I18N.hpp"
 #include "libslic3r/PresetBundle.hpp"
 
 using namespace Slic3r;
 namespace fs = boost::filesystem;
 
+namespace Slic3r { namespace GUI {
+#include "slic3r/GUI/PresetName.inc"   // check_preset_name, compiled from upstream (SavePresetDialog.cpp)
+}}
+
 namespace orca {
 
-void cloud_delete_preset(const std::string &setting_id, const std::string &file);   // Cloud.cpp
+void cloud_delete_preset(const Preset &preset);   // Cloud.cpp
+void settings_process_columns(PresetBundle &bundle);   // Settings.cpp
 
 static const char *type_name(Preset::Type t)
 {
@@ -250,6 +258,7 @@ json presets_state()
 void presets_changed()
 {
     Core &core = Core::get();
+    settings_process_columns(*core.preset_bundle);
     core.invalidate_full_config();
     core.preset_bundle->export_selections(*core.app_config);
     core.app_config->save();
@@ -407,8 +416,7 @@ static json select_preset(const json &a)
     if (!canceled && delete_current) {
         try {
             // Tab::delete_preset: a synced preset leaves OrcaCloud too (GUI_App::delete_preset_from_cloud)
-            const Preset &current = presets.get_selected_preset();
-            if (!current.setting_id.empty()) cloud_delete_preset(current.setting_id, current.file);
+            cloud_delete_preset(presets.get_selected_preset());
             presets.delete_current_preset();
         } catch (const std::exception &ex) {
             canceled = true;
@@ -451,32 +459,11 @@ static json validate_name(const json &a)
 {
     PresetCollection &presets = collection(preset_type(str_arg(a, "type")));
     const std::string name    = str_arg(a, "name");
-    const char *unusable_symbols = "<>[]:/\\|?*\"";
-    std::string info, level = "ok";
-    for (const char *c = unusable_symbols; *c; ++c)
-        if (name.find(*c) != std::string::npos) {
-            info = translate("Name is invalid;") + "\n" + translate("illegal characters:") + " " + unusable_symbols;
-            level = "error";
-            break;
-        }
-    if (level == "ok" && name.find(PresetCollection::get_suffix_modified()) != std::string::npos)
-        info = translate("Name is invalid;") + "\n" + translate("illegal suffix:") + "\n\t" + PresetCollection::get_suffix_modified(), level = "error";
-    if (level == "ok" && (name == "Default Setting" || name == PresetBundle::ORCA_DEFAULT_FILAMENT_PLACEHOLDER || name == "Default Printer"))
-        info = translate("Name is unavailable."), level = "error";
+    wxString info;
+    const GUI::PresetNameStatus status = GUI::check_preset_name(presets, name, info);
+    const char *level = status == GUI::PresetNameStatus::Invalid ? "error" : status == GUI::PresetNameStatus::Warning ? "warning" : "ok";
     const Preset *existing = presets.find_preset(name, false);
-    if (level == "ok" && existing && !existing->can_overwrite())
-        info = translate("Overwriting a system profile is not allowed."), level = "error";
-    if (level == "ok" && existing && name != presets.get_selected_preset_name()) {
-        info = (boost::format(existing->is_compatible ? translate("Preset \"%1%\" already exists.")
-                                                      : translate("Preset \"%1%\" already exists and is incompatible with the current printer.")) % name).str();
-        info += "\n" + translate("Please note that saving will overwrite the current preset.");
-        level = "warning";
-    }
-    if (level == "ok" && name.empty()) info = translate("The name field is not allowed to be empty."), level = "error";
-    if (level == "ok" && name.find_first_of(' ') == 0) info = translate("The name is not allowed to start with a space."), level = "error";
-    if (level == "ok" && name.find_last_of(' ') == name.length() - 1) info = translate("The name is not allowed to end with a space."), level = "error";
-    if (level == "ok" && presets.get_preset_name_by_alias(name) != name) info = translate("The name cannot be the same as a preset alias name."), level = "error";
-    return {{"level", level}, {"info", info}, {"existing_project", existing && existing->is_project_embedded}};
+    return {{"level", level}, {"info", info.ToStdString()}, {"existing_project", existing && existing->is_project_embedded}};
 }
 
 // SavePresetDialog::Item::Item: the proposed name
@@ -501,16 +488,12 @@ static json save_preset(const json &a)
     const std::string name    = str_arg(a, "name");
     const bool detach = a.value("detach", false), save_to_project = a.value("to_project", false);
 
-    Preset *existing = presets.find_preset(name, false);
-    if (existing && existing->name != presets.get_selected_preset_name() && existing->can_overwrite()) {
-        // SavePresetDialog::Item::accept (overwrite warning confirmed); the overwritten one leaves OrcaCloud too
-        if (!existing->setting_id.empty()) cloud_delete_preset(existing->setting_id, existing->file);
-        presets.delete_preset(name);
-    }
-    existing = presets.find_preset(name, false);
-
+    const bool existing = presets.find_preset(name, false) != nullptr;
     Preset &edited = presets.get_edited_preset();
-    if (type == Preset::TYPE_FILAMENT && !existing && edited.is_system) {
+    // Saving under the name of another existing preset replaces it with a preset made afresh, as a new name does
+    // (save_current_preset, which also takes over the replaced preset's cloud profile).
+    const bool made_afresh = !existing || name != edited.name;
+    if (type == Preset::TYPE_FILAMENT && made_afresh && edited.is_system) {
         const Preset *printer = &core.preset_bundle->printers.get_selected_preset_base();
         auto *compatible_printers = edited.config.option<ConfigOptionStrings>("compatible_printers");
         if (printer && compatible_printers && compatible_printers->values.empty())

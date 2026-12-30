@@ -1,5 +1,6 @@
 // The project being edited: the model, its plates (desktop PartPlateList), the selection and the undo history.
 #pragma once
+#include <array>
 #include <atomic>
 #include <set>
 #include <string>
@@ -15,6 +16,20 @@ namespace orca {
 
 using json = nlohmann::json;
 
+// Whether a plate's slice stands for the plate as it is now. Every change gets a number of its own, so that a slice that was
+// running during a change is not taken for current when it ends (Slicer::run), even if plates were added or removed.
+class SliceValid
+{
+public:
+    SliceValid &operator=(bool v) { m_valid = v; if (!v) m_change = next(); return *this; }
+    operator bool() const { return m_valid; }
+    unsigned change() const { return m_change; }
+private:
+    static unsigned next() { static std::atomic<unsigned> n{0}; return ++n; }
+    bool     m_valid{false};
+    unsigned m_change{next()};
+};
+
 struct Plate
 {
     std::string                  name;
@@ -22,7 +37,7 @@ struct Plate
     Slic3r::DynamicPrintConfig   config;            // plate settings (bed type, print sequence, spiral mode ...)
     std::set<std::pair<int, int>> instances;        // (object, instance) on this plate
     std::set<std::pair<int, int>> outside;          // ... partly outside the printable area
-    bool                         slice_valid{false};
+    SliceValid                   slice_valid;
 };
 
 struct SelItem
@@ -91,7 +106,10 @@ private:
         std::vector<Plate>      plates;
         int                     current_plate;
         std::set<SelItem>       selection;
+        std::array<std::vector<double>, 2> towers;   // where the prime tower stands on each plate
     };
+    Snapshot snapshot(const std::string &name);
+    void     restore(Snapshot &&s);
     std::vector<Snapshot> m_undo, m_redo;
 };
 

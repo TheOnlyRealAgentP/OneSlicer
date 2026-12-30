@@ -1,0 +1,5 @@
+add_library(Qhull::qhullcpp STATIC IMPORTED GLOBAL)
+set_target_properties(Qhull::qhullcpp PROPERTIES IMPORTED_LOCATION "${DEPS}/lib/libqhullcpp.a")
+add_library(Qhull::qhullstatic_r STATIC IMPORTED GLOBAL)
+set_target_properties(Qhull::qhullstatic_r PROPERTIES IMPORTED_LOCATION "${DEPS}/lib/libqhullstatic_r.a")
+set(Qhull_FOUND TRUE)

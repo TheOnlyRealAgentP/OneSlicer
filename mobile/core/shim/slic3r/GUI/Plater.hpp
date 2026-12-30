@@ -3,6 +3,7 @@
 #pragma once
 #include <functional>
 #include <string>
+#include <vector>
 #include <boost/filesystem/path.hpp>
 #include "libslic3r/PrintConfig.hpp"
 #include "wx/string.h"
@@ -15,11 +16,16 @@ namespace GUI {
 
 class NotificationManager;
 class DockPanel;
+class PlaterPresetComboBox;
 
 class Sidebar
 {
 public:
     void update_all_preset_comboboxes();
+    // a plugin gives a filament slot another preset (PluginPresets.cpp)
+    std::vector<PlaterPresetComboBox *> &combos_filament();
+    void update_dynamic_filament_list() {}
+    void auto_calc_flushing_volumes(int filament_idx);
 };
 
 class Plater : public wxWindow
@@ -32,6 +38,8 @@ public:
     Model               &model();
     bool                 is_project_dirty() const;
     bool                 is_presets_dirty() const;
+    void                 update_project_dirty_from_presets();
+    void                 on_filament_change(size_t) {}   // nothing on the desktop either
     bool                 inside_snapshot_capture();
     wxString             get_project_filename(const wxString &extension = wxString()) const;
     bool                 export_3mf_copy(const boost::filesystem::path &path);
@@ -42,6 +50,7 @@ public:
                        std::function<void()> on_close);
     void show_dock_pane(DockPanel *panel, bool show);
     void revalidate_current_plate_if_plugins_missing();
+    void refresh_missing_plugin_notifications() { revalidate_current_plate_if_plugins_missing(); }
 
 private:
     const DynamicPrintConfig *m_config{nullptr};

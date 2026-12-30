@@ -1,0 +1,13 @@
+# Overhangs with every kind of support
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/table.stl", "${models}/good/leaning.stl"], "ask_multi": false}
+arrange {}
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+config.set {"type": "print", "key": "support_type", "value": "normal(auto)"}
+slice
+gcode "normal.gcode"
+config.set {"type": "print", "key": "support_type", "value": "tree(auto)"}
+slice
+gcode "tree.gcode"
+preview {"plate": 0}
+picture {"file": "tree.png", "view": "iso", "zoom_to": "all"}

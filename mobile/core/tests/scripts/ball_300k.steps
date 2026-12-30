@@ -1,0 +1,10 @@
+# A ball of 300,000 triangles: time and memory
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/ball_300k.stl"], "ask_multi": false}
+expect {"at": "/objects/0/facets", "is": 300000}
+slice
+gcode "ball.gcode"
+preview {"plate": 0}
+expect {"at": "/layers", "count_min": 200}
+layers {"to": 100}
+picture {"file": "ball.png", "view": "iso", "zoom_to": "all"}

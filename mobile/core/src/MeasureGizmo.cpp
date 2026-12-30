@@ -112,7 +112,7 @@ bool MeasureGizmo::active()
 }
 
 // register_single_mesh_pick: every selected part (GLVolume) with its world matrix and a Measuring of its mesh
-void MeasureGizmo::update_volumes()
+void MeasureGizmo::update_volumes(bool moved)
 {
     Plater &p = Plater::get();
     const Model &m = p.model();
@@ -124,10 +124,20 @@ void MeasureGizmo::update_volumes()
             if (s.inst >= 0 && s.inst != i) continue;
             for (int v = 0; v < int(mo->volumes.size()); ++v) {
                 if (s.vol >= 0 && s.vol != v) continue;
-                Vol vol{s.obj, i, v, mo->instances[i]->get_matrix() * mo->volumes[v]->get_matrix(), nullptr, mo->volumes[v]->mesh_ptr()};
+                Vol vol{s.obj, i, v, mo->instances[i]->get_matrix() * mo->volumes[v]->get_matrix(), Transform3d::Identity(), nullptr, mo->volumes[v]->mesh_ptr()};
+                vol.base.linear() = vol.world.linear();
                 for (const Vol &old : m_vols)   // keep the Measuring of an unchanged mesh
-                    if (old.mesh == vol.mesh) vol.measuring = old.measuring;
-                if (!vol.measuring) vol.measuring = std::make_shared<Measuring>(vol.mesh->its);
+                    if (old.mesh == vol.mesh &&
+                        (moved ? old.obj == vol.obj && old.inst == vol.inst && old.vol == vol.vol : old.base.isApprox(vol.base, 1e-9))) {
+                        vol.base = old.base;
+                        vol.measuring = old.measuring;
+                    }
+                if (!vol.measuring) {
+                    indexed_triangle_set its = vol.mesh->its;
+                    for (Vec3f &vertex : its.vertices) vertex = (vol.base * vertex.cast<double>()).cast<float>();
+                    if (vol.base.linear().determinant() < 0.) its_flip_triangles(its);
+                    vol.measuring = std::make_shared<Measuring>(its);
+                }
                 vols.push_back(std::move(vol));
             }
         }
@@ -245,8 +255,9 @@ bool MeasureGizmo::same_model_object() const
     return m_hit_different_volumes.size() == 2 && m_vols[m_hit_different_volumes[0]].obj == m_vols[m_hit_different_volumes[1]].obj;
 }
 
-void MeasureGizmo::update_world_plane_features(Measuring *cur_measuring, SurfaceFeature &feautre)
+void MeasureGizmo::update_world_plane_features(int vi, SurfaceFeature &feautre)
 {
+    Measuring *cur_measuring = m_vols[vi].measuring.get();
     if (!cur_measuring) return;
     const auto &[idx, normal, pt] = feautre.get_plane();
     feautre.plane_indices = const_cast<std::vector<int> *>(&cur_measuring->get_plane_triangle_indices(idx));
@@ -255,7 +266,7 @@ void MeasureGizmo::update_world_plane_features(Measuring *cur_measuring, Surface
     feautre.world_plane_features->clear();
     for (size_t i = 0; i < cur_plane_features->size(); i++) {
         SurfaceFeature temp(cur_plane_features->at(i));
-        temp.translate(feautre.world_tran);
+        temp.translate(feautre.world_tran * m_vols[vi].base.inverse());
         feautre.world_plane_features->push_back(std::move(temp));
     }
 }
@@ -268,8 +279,8 @@ void MeasureGizmo::update_feature_by_tran(SurfaceFeature &feature)
     if (vi < 0 || vi >= int(m_vols.size())) return;
     feature.world_tran = m_vols[vi].world;
     feature.clone(*feature.origin_surface_feature);
-    feature.translate(feature.world_tran);
-    if (feature.get_type() == SurfaceFeatureType::Plane) update_world_plane_features(m_vols[vi].measuring.get(), feature);
+    feature.translate(feature.world_tran * m_vols[vi].base.inverse());
+    if (feature.get_type() == SurfaceFeatureType::Plane) update_world_plane_features(vi, feature);
 }
 
 nlohmann::json MeasureGizmo::tap(const Camera &cam, double px, double py)
@@ -325,7 +336,8 @@ nlohmann::json MeasureGizmo::tap(const Camera &cam, double px, double py)
     std::optional<SurfaceFeature> curr_feature;
     if (hover_id == NONE && hit_vol >= 0) {
         const bool only_select_plane = m_assembly && m_assembly_mode == AssemblyMode::FACE_FACE;
-        curr_feature = m_vols[hit_vol].measuring->get_feature(hit_facet, hit_local, m_vols[hit_vol].world, only_select_plane);
+        const Vol &hv = m_vols[hit_vol];
+        curr_feature = hv.measuring->get_feature(hit_facet, hv.base * hit_local, hv.world * hv.base.inverse(), only_select_plane);
         if (m_assembly && curr_feature.has_value()) {
             if (m_assembly_mode == AssemblyMode::FACE_FACE) {
                 if (curr_feature->get_type() != SurfaceFeatureType::Plane) curr_feature.reset();
@@ -336,7 +348,7 @@ nlohmann::json MeasureGizmo::tap(const Camera &cam, double px, double py)
         if (curr_feature.has_value()) {
             curr_feature->volume = vol_key(hit_vol);
             curr_feature->world_tran = m_vols[hit_vol].world;
-            if (curr_feature->get_type() == SurfaceFeatureType::Plane) update_world_plane_features(m_vols[hit_vol].measuring.get(), *curr_feature);
+            if (curr_feature->get_type() == SurfaceFeatureType::Plane) update_world_plane_features(hit_vol, *curr_feature);
             hover_id = FEATURE;
         }
     }
@@ -386,7 +398,7 @@ nlohmann::json MeasureGizmo::tap(const Camera &cam, double px, double py)
             item = {false, curr_feature, curr_feature};
         else {
             item = {false, curr_feature, SurfaceFeature(*point_on_feature)};
-            auto local_pt = curr_feature->world_tran.inverse() * (*point_on_feature);
+            auto local_pt = m_vols[hit_vol].base * curr_feature->world_tran.inverse() * (*point_on_feature);
             item.feature->origin_surface_feature = std::make_shared<SurfaceFeature>(local_pt);
             item.feature->world_tran = curr_feature->world_tran;
             item.feature->volume = curr_feature->volume;
@@ -474,7 +486,7 @@ void MeasureGizmo::move_volume(int vi, const Transform3d &T, const std::string &
 // register_single_mesh_pick + update_feature_by_tran after a change made here
 void MeasureGizmo::after_transform()
 {
-    update_volumes();
+    update_volumes(true);
     m_known_revision = Plater::get().revision;
     // the desktop updates only .feature; .source of a whole-feature selection follows it here, or the item would read as
     // a "Point on ..." afterwards
@@ -606,8 +618,8 @@ nlohmann::json MeasureGizmo::state()
     json labels = {{"modes", {_u8L("Face and face assembly"), _u8L("Point and point assembly")}}, {"mode", _u8L("Mode")},
                    {"point_selection", _u8L("Select point")}, {"done", _u8L("Done")}, {"measure", _u8L("Measure")}};
     if (m_assembly)
-        labels["tip"] = face_face ? _u8L("Select 2 faces on objects and \n make objects assemble together.")
-                                  : _u8L("Select 2 points or circles on objects and \n specify distance between them.");
+        labels["tip"] = face_face ? _u8L("Select 2 faces on objects and\nmake objects assemble together.")
+                                  : _u8L("Select 2 points or circles on objects and\nspecify distance between them.");
     labels["sel1"] = m_assembly ? (face_face ? _u8L("Face 1 (Fixed)") : _u8L("Point 1 (Fixed)")) : _u8L("Selection 1");
     labels["sel2"] = m_assembly ? (face_face ? _u8L("Face 2 (Moving)") : _u8L("Point 2 (Moving)")) : _u8L("Selection 2");
     st["sel1"] = format_item_text(m_first);
@@ -670,7 +682,7 @@ nlohmann::json MeasureGizmo::state()
             warnings.push_back(face_face ? _u8L("Warning: please select Plane's feature.") : _u8L("Warning: please select Point's or Circle's feature."));
         if (m_hit_different_volumes.size() == 2 && !same_model_object())
             warnings.push_back(_u8L("Warning") + ": " +
-                               _u8L("It is recommended to assemble objects first,\nbecause they are restricted to the bed \nand only parts can be lifted."));
+                               _u8L("It is recommended to assemble objects first,\nbecause they are restricted to the bed\nand only parts can be lifted."));
     }
     st["warnings"] = warnings;
     st["labels"] = labels;

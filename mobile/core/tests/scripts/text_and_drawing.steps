@@ -1,0 +1,13 @@
+# Raised text and a drawing
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+selection.set {"items": [{"obj": 0}]}
+text.open {"type": "part"}
+text.set {"text": "Hallo 123", "final": true}
+slice
+gcode "text.gcode"
+project.new {"skip_confirm": true}
+svg.open {"path": "${models}/good/drawing.svg", "type": "invalid"}
+expect {"at": "/objects", "count": 1}
+slice
+gcode "drawing.gcode"

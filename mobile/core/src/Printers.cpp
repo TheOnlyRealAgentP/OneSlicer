@@ -1,0 +1,181 @@
+// Printers in the local network: hands the commands and events of the Rust library (src/printers, see PRINTERS.md)
+// through, and makes the file that is sent.
+#include "AppName.h"
+#include "Core.hpp"
+#include "Host.hpp"
+#include "Plater.hpp"
+#include "PluginMaker.hpp"
+#include "Slicer.hpp"
+
+#include <boost/filesystem.hpp>
+#include <boost/log/trivial.hpp>
+#include <map>
+#include <mutex>
+
+#include "libslic3r/Format/bbs_3mf.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Print.hpp"
+#include "libslic3r/Utils.hpp"
+#include "libslic3r_version.h"
+#include "slic3r/Utils/ASCIIFolding.hpp"
+#include "I18n.hpp"
+#include "printers.h"
+
+namespace fs = boost::filesystem;
+using namespace Slic3r;
+
+namespace orca {
+
+void export_3mf_file(const std::string &path, SaveStrategy strategy, int export_plate_idx);   // ProjectIO.cpp
+
+static const std::string COPY_PREFIX = "." SLIC3R_APP_KEY ".print.";
+static std::mutex                    s_copies_mutex;
+static std::map<uint64_t, fs::path>  s_copies;   // job -> the copy it sends, deleted when the job has ended
+
+static void on_event(void *, const char *kind, const char *data)
+{
+    json d = json::parse(data, nullptr, false);
+    if (d.is_discarded()) return;
+    if (std::string(kind) == "printer_send") {
+        const std::string state = d.value("state", "");
+        if (state == "done" || state == "error" || state == "canceled") {
+            std::lock_guard<std::mutex> l(s_copies_mutex);
+            if (auto it = s_copies.find(d.value("job", uint64_t(0))); it != s_copies.end()) {
+                boost::system::error_code ec;
+                fs::remove(it->second, ec);
+                s_copies.erase(it);
+            }
+        }
+    }
+    Host::event(kind, d);
+}
+
+static printers *hub()
+{
+    // lives as long as the process
+    static printers *const hub = [] {
+        const json config = {{"client", APP_NAME "/" SoftFever_VERSION}, {"trust_file", (fs::path(data_dir()) / "printers.json").string()}};
+        return printers_new(config.dump().c_str(), on_event, nullptr, nullptr);
+    }();
+    return hub;
+}
+
+// These need nothing of the engine and never wait for it: a print has to be stoppable while something is being sliced.
+static json pass(const char *cmd, const json &a)
+{
+    // a job's end may be told before its number is known here, so both happen under the lock
+    std::unique_lock<std::mutex> l(s_copies_mutex, std::defer_lock);
+    const bool send = std::string(cmd) == "printers.send";
+    if (send) l.lock();
+    char *text = printers_call(hub(), cmd, a.dump().c_str());
+    json  out  = json::parse(text ? text : "", nullptr, false);
+    printers_free_text(text);
+    if (out.is_object() && out.contains("ok")) {
+        const fs::path file(a.is_object() ? a.value("file", "") : std::string());
+        if (send && file.filename().string().rfind(COPY_PREFIX, 0) == 0) s_copies[out["ok"].value("job", uint64_t(0))] = file;
+        return out["ok"];
+    }
+    // the screen shows text and hint, so the whole error is passed on
+    return {{"failed", out.is_object() ? out.value("error", json::object()) : json::object()}};
+}
+
+static PlateSlice &sliced_plate(int plate)
+{
+    PlateSlice *ps = Slicer::get().current(plate);
+    if (!ps) throw CommandError(_u8L("The plate is not sliced"));
+    return *ps;
+}
+
+// what the plate needs: a name for the file, the time, and every filament of the project with whether this plate uses it
+static json print_info(const json &a)
+{
+    Plater     &p     = Plater::get();
+    const int   plate = a.value("plate", p.current_plate);
+    PlateSlice &ps    = sliced_plate(plate);
+    std::string name;
+    try {
+        name = fs::path(ps.print->output_filepath("", p.project_name.empty() ? std::string("Untitled") : p.project_name)).filename().string();
+    } catch (const std::exception &ex) {
+        throw CommandError(ex.what());
+    }
+    DynamicPrintConfig cfg = Core::get().preset_bundle->full_config();
+    const auto *colors = cfg.option<ConfigOptionStrings>("filament_colour");
+    const auto *types  = cfg.option<ConfigOptionStrings>("filament_type");
+    json filaments = json::array();
+    for (size_t i = 0; types != nullptr && i < types->values.size(); ++i)
+        filaments.push_back({{"material", types->values[i]}, {"color", colors != nullptr && i < colors->values.size() ? colors->values[i] : std::string()}, {"used", false}});
+    PlateData d;
+    d.parse_filament_info(&ps.result);
+    for (const FilamentInfo &f : d.slice_filaments_info)
+        if (f.id >= 0 && size_t(f.id) < filaments.size()) {
+            filaments[f.id]["used"]  = true;
+            filaments[f.id]["grams"] = f.used_g;
+        }
+    return {{"plate", plate}, {"name", fold_utf8_to_ascii(name)}, {"model", cfg.opt_string("printer_model")}, {"seconds", ps.result.print_statistics.modes[0].time}, {"filaments", filaments}};
+}
+
+// a copy of the plate's G-code, or the plate as a .gcode.3mf ("project": Bambu Lab printers want that)
+static json print_file(const json &a)
+{
+    const int   plate = a.value("plate", Plater::get().current_plate);
+    PlateSlice &ps    = sliced_plate(plate);
+    fs::path    file  = fs::path(temporary_dir()) / fs::unique_path(COPY_PREFIX + "%%%%-%%%%-%%%%");
+    if (a.value("project", false)) {
+        file += ".gcode.3mf";
+        export_3mf_file(file.string(), SaveStrategy::Silence | SaveStrategy::SkipModel | SaveStrategy::WithGcode | SaveStrategy::SkipAuxiliary, plate);
+    } else {
+        file += ".gcode";
+        std::string error;
+        if (copy_file(ps.gcode_path, file.string(), error) != SUCCESS)
+            throw CommandError(_u8L("Copying of the temporary G-code to the output G-code failed."));
+        // scripts and plugins work on this copy
+        std::string name = a.value("name", std::string("print.gcode"));
+        try {
+            finish_copy(ps, file.string(), "Printer", name);
+        } catch (...) {
+            boost::system::error_code ec;
+            fs::remove(file, ec);
+            throw;
+        }
+    }
+    return {{"file", file.string()}};
+}
+
+#define PASS(name) {"printers." name, [](const json &a) { return pass("printers." name, a); }}
+static PureCommands pure({
+    PASS("families"), PASS("scan"), PASS("probe"), PASS("connect"), PASS("disconnect"), PASS("list"), PASS("status"), PASS("act"), PASS("send"), PASS("cancel"),
+    PASS("match"), PASS("presets"), PASS("camera"), PASS("camera_stop"), PASS("camera_greet"), PASS("trust"), PASS("forget"), PASS("certificates"), PASS("wake"), PASS("sleep"),
+});
+#undef PASS
+
+// the filaments in the slots of the printer become those of the project, in their order; surplus ones of the project stay
+static json take_slots(const json &a)
+{
+    Core         &core   = Core::get();
+    PresetBundle &bundle = *core.preset_bundle;
+    json known = json::array();
+    for (const Preset &f : bundle.filaments.get_presets())
+        if (f.is_visible && f.is_compatible && !f.is_default)
+            known.push_back({{"name", f.name}, {"material", f.config.opt_string("filament_type", 0u)}});
+    const json slots = pass("printers.presets", {{"id", a.at("id")}, {"presets", known}});
+    if (!slots.is_array()) return slots;   // "failed"
+    if (slots.empty()) throw CommandError(_u8L("No filament is loaded in the printer."));
+    json left = json::array();             // materials the slicer has no filament for
+    for (size_t i = 0; i < slots.size(); ++i) {
+        if (i >= bundle.filament_presets.size()) {
+            core.call("filaments.add", json::object());
+            if (i >= bundle.filament_presets.size()) break;
+        }
+        if (slots[i]["preset"].is_string()) core.call("presets.select", {{"type", "filament"}, {"slot", i}, {"name", slots[i]["preset"]}});
+        else left.push_back(slots[i].value("material", ""));
+        if (slots[i]["color"].is_string()) core.call("presets.filament_color", {{"slot", i}, {"color", slots[i]["color"]}});
+    }
+    return {{"presets", core.call("presets.state", json::object())}, {"count", slots.size()}, {"unknown", left}};
+}
+
+static Commands reg({{"printers.take_slots", take_slots},
+    {"printers.print_info", print_info},
+    {"printers.print_file", print_file},
+});
+
+} // namespace orca

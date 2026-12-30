@@ -1,0 +1,75 @@
+# The one-tap print without a screen (QuickPrint.cpp). Files: one_tap_files.py DIR PATH/TO/orca
+# run: core_cli --set files=DIR one_tap_print.steps
+printer {"name": "Creality K2 Plus 0.4 nozzle"}
+config.set {"type": "print", "key": "layer_height", "value": "0.18"}
+# three STL parts: apart from each other, own settings, nothing to save afterwards
+quick.open {"paths": ["${files}/box.stl", "${files}/table.stl", "${files}/box2.stl"], "names": ["box.stl", "table.stl", "box2.stl"], "title": "Parts"}
+expect {"at": "/own_file", "is": false}
+expect {"at": "/project/objects", "count": 3}
+expect {"at": "/project/dirty", "is": false}
+expect {"at": "/project/project", "is": "Parts"}
+quick.facts {}
+expect {"at": "/parts", "count": 3}
+expect {"at": "/printer", "is": "Creality K2 Plus"}
+slice {}
+expect {"at": "/plates/0/warnings", "count": 0}
+# too tall, too wide
+quick.open {"paths": ["${files}/tall.stl"], "names": ["tall.stl"]}
+quick.facts {}
+expect {"at": "/parts/0/outside", "is": true}
+expect {"at": "/parts/0/height", "is": 400.0}
+quick.open {"paths": ["${files}/huge.stl"], "names": ["huge.stl"]}
+quick.facts {}
+# a project for this printer keeps its settings, colors and places
+quick.open {"paths": ["${files}/own.3mf"], "names": ["own.3mf"], "title": "own"}
+expect {"at": "/own_file", "is": true}
+slice {}
+config.get {"type": "print"}
+expect {"at": "/values/layer_height", "is": "0.24"}
+expect {"at": "/values/wall_loops", "is": "4"}
+expect {"at": "/values/enable_support", "is": "0"}
+# one for another printer: colors stay, settings are the present ones
+quick.open {"paths": ["${files}/other.3mf"], "names": ["other.3mf"], "title": "other"}
+expect {"at": "/own_file", "is": false}
+expect {"at": "/made_for", "is": "Bambu Lab A1"}
+slice {}
+config.get {"type": "print"}
+expect {"at": "/values/layer_height", "is": "0.18"}
+expect {"at": "/values/wall_loops", "is": "2"}
+expect {"at": "/values/enable_support", "is": "0"}
+# afterwards the owner's settings are back: one filament, 0.18 mm
+quick.open {"paths": ["${files}/table.stl"], "names": ["table.stl"], "title": "table"}
+quick.supports {}
+slice {}
+config.get {"type": "print"}
+expect {"at": "/values/layer_height", "is": "0.18"}
+expect {"at": "/values/wall_loops", "is": "2"}
+expect {"at": "/values/enable_support", "is": "1"}
+quick.open {"paths": ["${files}/box.stl"], "names": ["box.stl"], "title": "box"}
+slice {}
+config.get {"type": "print"}
+expect {"at": "/values/layer_height", "is": "0.18"}
+expect {"at": "/values/wall_loops", "is": "2"}
+expect {"at": "/values/enable_support", "is": "0"}
+# but not over something the owner has changed
+quick.open {"paths": ["${files}/own.3mf"], "names": ["own.3mf"], "title": "own"}
+config.set {"type": "print", "key": "wall_loops", "value": "5"}
+quick.open {"paths": ["${files}/box.stl"], "names": ["box.stl"], "title": "box"}
+slice {}
+config.get {"type": "print"}
+expect {"at": "/values/layer_height", "is": "0.24"}
+expect {"at": "/values/wall_loops", "is": "5"}
+expect {"at": "/values/enable_support", "is": "0"}
+# damaged files fail and leave no crash
+! quick.open {"paths": ["${files}/broken.stl"], "names": ["broken.stl"]}
+! quick.open {"paths": ["${files}/broken.3mf"], "names": ["broken.3mf"]}
+! quick.open {"paths": []}
+zip.list {"path": "${files}/parts.zip"}
+expect {"at": "/entries", "count": 4}
+! zip.list {"path": "${files}/broken.zip"}
+# every part has its own place, also with a large one in the middle
+project.new {}
+project.load {"paths": ["${files}/box.stl", "${files}/plank.stl", "${files}/box2.stl"], "names": ["box.stl", "plank.stl", "box2.stl"], "ask_multi": false}
+arrange {"plate": 0, "distance": 10}
+slice {}
+expect {"at": "/plates/0/warnings", "count": 0}

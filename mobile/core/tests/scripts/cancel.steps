@@ -1,0 +1,9 @@
+# Slicing stopped again and again, then done
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/ball_300k.stl"], "ask_multi": false}
+slice {"cancel_after_ms": 0, "expect": "canceled"}
+slice {"cancel_after_ms": 50, "expect": "canceled"}
+slice {"cancel_after_ms": 200, "expect": "canceled"}
+slice {"cancel_after_ms": 120, "expect": "canceled"}
+slice
+gcode "after_canceling.gcode"

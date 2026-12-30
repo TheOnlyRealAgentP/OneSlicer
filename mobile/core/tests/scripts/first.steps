@@ -1,0 +1,25 @@
+# Once through the app's usual way: a printer, a model, slicing, the layers, saving, opening again.
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/size/0", "is": 20}
+picture {"file": "model.png", "view": "iso", "zoom_to": "plate"}
+
+config.set {"type": "print", "key": "sparse_infill_density", "value": "30%"}
+slice
+expect {"at": "/plates/0/time", "min": 300}
+gcode "cube.gcode"
+
+preview {"plate": 0}
+expect {"at": "/layers", "count": 100}
+write {"file": "preview.json"}
+layers {"to": 40}
+expect {"at": "/layer_range/1", "is": 40}
+picture {"file": "layers.png", "view": "iso", "zoom_to": "all"}
+
+project.save {"path": "${out}/cube.3mf"}
+expect {"at": "/dirty", "is": false}
+project.load {"paths": ["${out}/cube.3mf"], "new_project": true}
+expect {"at": "/objects/0/name", "is": "cube.stl"}
+slice
+gcode "cube_again.gcode"

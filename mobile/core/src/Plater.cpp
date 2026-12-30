@@ -4,12 +4,16 @@
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 #include <cmath>
+#include <optional>
 
 #include "Core.hpp"
 #include "Host.hpp"
 #include "PrimeTower.hpp"
+#include "Slicer.hpp"
 #include "I18n.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "libslic3r/BeltTransform.hpp"
+#include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 
 using namespace Slic3r;
@@ -87,39 +91,69 @@ void Plater::update_plates()
     Model &m = model();
     std::vector<std::set<std::pair<int, int>>> old(plates.size());
     for (size_t i = 0; i < plates.size(); ++i) old[i] = plates[i].instances, plates[i].instances.clear(), plates[i].outside.clear();
-    Polygons exclude;
-    if (auto *ex = printer_config().option<ConfigOptionPoints>("bed_exclude_area"); ex && ex->values.size() >= 3) {
-        Polygon p;
-        for (auto &v : ex->values) p.points.push_back(Point::new_scale(v.x(), v.y()));
-        exclude.push_back(p);
-    }
+    // the bed-level areas and shared toolhead volumes; volumes of a single nozzle are checked while slicing
+    const std::vector<std::vector<BedExcludeRegion>> regions_by_extruder = get_bed_excluded_regions_by_extruder(printer_config());
+    const BedExcludeVolumeMode exclude_mode = active_bed_exclude_volume_mode(printer_config());
+    // PartPlate::open_belt_edge: an infinite belt carries the part past this edge of the plate
+    const std::optional<BedOpenEdge> belt_edge = BeltTransformPipeline::infinite_axis_edge(printer_config());
+    auto open_plate_box = [&](int p) { BoundingBoxf3 box = plate_box(p); BuildVolume::open_edge(box, belt_edge); return box; };
     for (int oi = 0; oi < int(m.objects.size()); ++oi)
         for (int ii = 0; ii < int(m.objects[oi]->instances.size()); ++ii) {
             BoundingBoxf3 box = m.objects[oi]->instance_convex_hull_bounding_box(ii);
             int found = -1;
             for (size_t p = 0; p < plates.size() && found < 0; ++p)
-                if (old[p].count({oi, ii}) && plate_box(int(p)).intersects(box)) found = int(p);
+                if (old[p].count({oi, ii}) && open_plate_box(int(p)).intersects(box)) found = int(p);
             for (size_t p = 0; p < plates.size() && found < 0; ++p)
-                if (plate_box(int(p)).intersects(box)) found = int(p);
+                if (open_plate_box(int(p)).intersects(box)) found = int(p);
             if (found < 0) continue;
             Plate &plate = plates[found];
             plate.instances.insert({oi, ii});
-            BoundingBoxf3 pb = plate_box(found);
+            BoundingBoxf3 pb = open_plate_box(found);
             if (box.min.z() < 0) pb.min.z() = box.min.z();   // sinking objects: the part below the bed is not "outside"
             bool outside = !pb.contains(box);
-            if (!outside && !exclude.empty()) {
-                Vec3d o = plate_origin(found);
-                Polygon hull = m.objects[oi]->instances[ii]->convex_hull_2d();
-                hull.translate(Point::new_scale(-o.x(), -o.y()));
-                outside = !intersection(exclude, Polygons{hull}).empty();
+            if (!outside && !regions_by_extruder.empty()) {
+                const Vec3d o = plate_origin(found);
+                ModelInstance &instance = *m.objects[oi]->instances[ii];
+                std::optional<Polygon> hull;
+                for (BedExcludeRegion region : regions_by_extruder.front()) {
+                    if (exclude_mode != BedExcludeVolumeMode::Shared && region.is_collision_volume()) continue;
+                    region.polygon.translate(Point::new_scale(o.x(), o.y()));
+                    region.polygon.make_counter_clockwise();
+                    if (!hull) hull = instance.convex_hull_2d();
+                    if (intersection(Polygons{region.polygon}, Polygons{*hull}).empty()) continue;
+                    if (box.max.z() < region.z_min || box.min.z() > region.z_max) continue;
+                    if (instance.intersects_bed_exclude_region(region)) { outside = true; break; }
+                }
             }
             if (outside) plate.outside.insert({oi, ii});
         }
 }
 
+static const char *const TOWER_KEYS[] = {"wipe_tower_x", "wipe_tower_y"};
+
+Plater::Snapshot Plater::snapshot(const std::string &name)
+{
+    Snapshot s{name, Model::make_copy(model()), plates, current_plate, selection, {}};
+    for (size_t i = 0; i < s.towers.size(); ++i)
+        if (auto *o = Core::get().preset_bundle->project_config.option<ConfigOptionFloats>(TOWER_KEYS[i])) s.towers[i] = o->values;
+    return s;
+}
+
+void Plater::restore(Snapshot &&s)
+{
+    model().assign_copy(std::move(s.model));
+    plates = std::move(s.plates); current_plate = s.current_plate; selection = std::move(s.selection);
+    // Plater::priv::undo_redo_to: every plate's prime tower goes back too, deleting or moving a plate shifts them
+    for (size_t i = 0; i < s.towers.size(); ++i)
+        if (auto *o = Core::get().preset_bundle->project_config.option<ConfigOptionFloats>(TOWER_KEYS[i]); o && !s.towers[i].empty())
+            o->values = std::move(s.towers[i]);
+    Core::get().invalidate_full_config();
+    changed();
+}
+
 void Plater::take_snapshot(const std::string &name)
 {
-    m_undo.push_back({name, Model::make_copy(model()), plates, current_plate, selection});
+    m_undo.push_back(snapshot(name));
     if (m_undo.size() > MAX_UNDO) m_undo.erase(m_undo.begin());
     m_redo.clear();
 }
@@ -129,10 +163,8 @@ bool Plater::undo()
     if (m_undo.empty()) return false;
     Snapshot s = std::move(m_undo.back());
     m_undo.pop_back();
-    m_redo.push_back({s.name, Model::make_copy(model()), plates, current_plate, selection});
-    model().assign_copy(std::move(s.model));
-    plates = std::move(s.plates); current_plate = s.current_plate; selection = std::move(s.selection);
-    changed();
+    m_redo.push_back(snapshot(s.name));
+    restore(std::move(s));
     return true;
 }
 
@@ -141,10 +173,8 @@ bool Plater::redo()
     if (m_redo.empty()) return false;
     Snapshot s = std::move(m_redo.back());
     m_redo.pop_back();
-    m_undo.push_back({s.name, Model::make_copy(model()), plates, current_plate, selection});
-    model().assign_copy(std::move(s.model));
-    plates = std::move(s.plates); current_plate = s.current_plate; selection = std::move(s.selection);
-    changed();
+    m_undo.push_back(snapshot(s.name));
+    restore(std::move(s));
     return true;
 }
 
@@ -172,6 +202,7 @@ void Plater::resize_plates(size_t n)
 
 void Plater::reset_project()
 {
+    Slicer::get().cancel();   // Plater::priv::reset: a slice of the old project must not end up in the new one
     model().clear_objects();
     model().clear_materials();
     plates.assign(1, Plate());
@@ -358,7 +389,7 @@ json Plater::state()
     json pl = json::array();
     for (size_t i = 0; i < plates.size(); ++i)
         pl.push_back({{"name", plates[i].name}, {"locked", plates[i].locked}, {"count", plates[i].instances.size()},
-                      {"outside", !plates[i].outside.empty()}, {"sliced", plates[i].slice_valid}});
+                      {"outside", !plates[i].outside.empty()}, {"sliced", bool(plates[i].slice_valid)}});
     json sel = json::array();
     for (auto &s : selection) sel.push_back({{"obj", s.obj}, {"inst", s.inst}, {"vol", s.vol}});
     return {{"objects", objects},

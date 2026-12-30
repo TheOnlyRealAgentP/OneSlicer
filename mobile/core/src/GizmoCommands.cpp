@@ -318,6 +318,7 @@ void update_groove();
 void reset_cut_by_contours();
 bool cut_parts_stale(const Gizmos::CutPlane &c);
 json cut_parts_json();
+void sync_edit(ModelObject *mo, bool editing, std::vector<bool> selected = {});
 
 json cut_info(const json &)
 {
@@ -341,7 +342,16 @@ json cut_info(const json &)
 json cut_set(const json &a)
 {
     Gizmos &g = Gizmos::get();
-    if (a.value("reset", false)) g.reset_cut_plane();
+    if (a.value("reset", false)) {   // the plane, the connectors and the sides the parts were put on
+        g.reset_cut_plane();
+        reset_cut_by_contours();
+        const Gizmos::CutPlane c = g.cut_plane();
+        Model &m = Plater::get().model();
+        if (c.valid && c.obj >= 0 && c.obj < int(m.objects.size()) && !m.objects[c.obj]->cut_connectors.empty()) {
+            m.objects[c.obj]->cut_connectors.clear();
+            sync_edit(m.objects[c.obj], false);
+        }
+    }
     if (a.contains("cut_line")) g.set_cut_line_mode(a["cut_line"]);
     else {
         Gizmos::CutPlane c = g.cut_plane();
@@ -379,7 +389,7 @@ ModelObject *cut_object(Gizmos::CutPlane &c)
 }
 
 // keeps the drawn copy in step with ModelObject::cut_connectors
-void sync_edit(ModelObject *mo, bool editing, std::vector<bool> selected = {})
+void sync_edit(ModelObject *mo, bool editing, std::vector<bool> selected)
 {
     Gizmos::CutEdit e = Gizmos::get().cut_edit();
     e.editing = editing;
@@ -550,7 +560,7 @@ void init_groove(const Gizmos::CutPlane &c)
     g_groove.m_radius = c.radius;
     g_groove.m_bounding_box = c.box;
     const Camera cam = Viewport::get().camera();
-    const double inv_zoom = 2 * cam.distance * std::tan(cam.fov * M_PI / 360.) / std::max(1, cam.height);
+    const double inv_zoom = 2 * cam.distance * std::tan(cam.fov * M_PI / 360.) / std::max(1., cam.span());
     const float mean = float(32. * inv_zoom);   // get_grabber_mean_size (ENABLE_FIXED_GRABBER)
     g_groove.m_groove.depth = g_groove.m_groove.depth_init = std::max(1.f, 0.5f * mean);
     g_groove.m_groove.width = g_groove.m_groove.width_init = 4.0f * g_groove.m_groove.depth;
@@ -800,7 +810,8 @@ json cut_part_toggle(const json &a)
 {
     Gizmos::CutPlane c = Gizmos::get().cut_plane();
     if (!c.valid || g_groove_mode || Gizmos::get().cut_edit().editing) return cut_info(a);
-    if (!g_parts.valid || g_parts.obj != c.obj || !g_parts.center.isApprox(c.center) || !g_parts.rotation.isApprox(c.rotation)) process_contours();
+    const bool had_parts = g_parts.valid && g_parts.obj == c.obj && g_parts.center.isApprox(c.center) && g_parts.rotation.isApprox(c.rotation);
+    if (!had_parts) process_contours();
     const Camera cam = Viewport::get().camera();
     Vec3d o, d;
     cam.ray(a.at("x").get<double>(), a.at("y").get<double>(), o, d);
@@ -830,7 +841,8 @@ json cut_part_toggle(const json &a)
             }
             ++cont_id;
         }
-    }
+    } else if (!had_parts)
+        reset_cut_by_contours();   // a tap beside the object does not start cutting by contour
     publish_parts();
     return cut_info(a);
 }

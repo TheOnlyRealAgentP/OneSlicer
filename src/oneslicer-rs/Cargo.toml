@@ -1,0 +1,36 @@
+[package]
+name = "oneslicer-rs"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "All Rust parts of the program as one library: a program can only hold one Rust runtime"
+publish = false
+
+[lib]
+name = "oneslicer_rs"
+crate-type = ["staticlib"]
+
+[features]
+default = ["printers", "plugins"]
+# needs sockets and threads, so a build for browsers leaves it out
+printers = ["dep:printers"]
+# around the Python plugins, which a build for browsers has not
+plugins = ["dep:pluginkit"]
+
+[dependencies]
+modelsites = { path = "../modelsites" }
+platekit = { path = "../platekit" }
+toolpaths = { path = "../toolpaths" }
+printers = { path = "../printers", optional = true }
+pluginkit = { path = "../pluginkit", optional = true }
+
+[profile.release]
+lto = true
+codegen-units = 1
+debug = 1
+
+# reads small texts: size matters more than speed
+[profile.release.package]
+pluginkit = { opt-level = "s" }
+ruff_python_parser = { opt-level = "s" }
+ruff_python_ast = { opt-level = "s" }

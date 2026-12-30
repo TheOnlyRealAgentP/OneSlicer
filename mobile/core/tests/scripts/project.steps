@@ -1,0 +1,25 @@
+# A project saved, opened, changed, undone, saved again
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/star.stl"], "ask_multi": false}
+arrange {}
+config.set {"type": "print", "key": "wall_loops", "value": "4"}
+plate.set {"plate": 0, "name": "First plate"}
+project.save {"path": "${out}/one.3mf"}
+slice
+gcode "one.gcode"
+project.load {"paths": ["${out}/one.3mf"], "new_project": true}
+expect {"at": "/plates/0/name", "is": "First plate"}
+expect {"at": "/objects", "count": 2}
+slice
+gcode "two.gcode"
+selection.set {"items": [{"obj": 0}]}
+selection.delete
+expect {"at": "/objects", "count": 1}
+project.undo
+expect {"at": "/objects", "count": 2}
+project.redo
+expect {"at": "/objects", "count": 1}
+project.undo
+project.save {"path": "${out}/two.3mf"}
+export.stl {"path": "${out}/all.stl"}
+export.generic_3mf {"path": "${out}/generic.3mf"}

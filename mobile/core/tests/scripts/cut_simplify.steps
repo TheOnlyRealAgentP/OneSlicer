@@ -1,0 +1,10 @@
+# Cutting in two, making the mesh simpler
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+selection.set {"items": [{"obj": 0}]}
+gizmo.set {"name": "Cut"}
+gizmo.cut_set {"z": 8}
+gizmo.cut_perform {}
+expect {"at": "/objects", "count": 2}
+slice
+gcode "cut.gcode"

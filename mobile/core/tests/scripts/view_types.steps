@@ -1,0 +1,66 @@
+# Every way to color the layers, light and dark, all standard views
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/pipe.stl"], "ask_multi": false}
+slice
+preview {"plate": 0, "view_type": 0}
+write {"file": "type_0.json"}
+picture {"file": "type_0.png"}
+preview {"plate": 0, "view_type": 1}
+write {"file": "type_1.json"}
+picture {"file": "type_1.png"}
+preview {"plate": 0, "view_type": 2}
+write {"file": "type_2.json"}
+picture {"file": "type_2.png"}
+preview {"plate": 0, "view_type": 3}
+write {"file": "type_3.json"}
+picture {"file": "type_3.png"}
+preview {"plate": 0, "view_type": 4}
+write {"file": "type_4.json"}
+picture {"file": "type_4.png"}
+preview {"plate": 0, "view_type": 5}
+write {"file": "type_5.json"}
+picture {"file": "type_5.png"}
+preview {"plate": 0, "view_type": 6}
+write {"file": "type_6.json"}
+picture {"file": "type_6.png"}
+preview {"plate": 0, "view_type": 7}
+write {"file": "type_7.json"}
+picture {"file": "type_7.png"}
+preview {"plate": 0, "view_type": 8}
+write {"file": "type_8.json"}
+picture {"file": "type_8.png"}
+preview {"plate": 0, "view_type": 9}
+write {"file": "type_9.json"}
+picture {"file": "type_9.png"}
+preview {"plate": 0, "view_type": 10}
+write {"file": "type_10.json"}
+picture {"file": "type_10.png"}
+preview {"plate": 0, "view_type": 11}
+write {"file": "type_11.json"}
+picture {"file": "type_11.png"}
+preview {"plate": 0, "view_type": 12}
+write {"file": "type_12.json"}
+picture {"file": "type_12.png"}
+preview {"plate": 0, "view_type": 13}
+write {"file": "type_13.json"}
+picture {"file": "type_13.png"}
+preview {"plate": 0, "view_type": 14}
+write {"file": "type_14.json"}
+picture {"file": "type_14.png"}
+preview {"plate": 0, "view_type": 15}
+write {"file": "type_15.json"}
+picture {"file": "type_15.png"}
+preview {"plate": 0, "view_type": 16}
+write {"file": "type_16.json"}
+picture {"file": "type_16.png"}
+picture {"file": "iso.png", "view": "iso", "zoom_to": "all", "preview": false}
+picture {"file": "top.png", "view": "top", "zoom_to": "all", "preview": false}
+picture {"file": "bottom.png", "view": "bottom", "zoom_to": "all", "preview": false}
+picture {"file": "front.png", "view": "front", "zoom_to": "all", "preview": false}
+picture {"file": "rear.png", "view": "rear", "zoom_to": "all", "preview": false}
+picture {"file": "left.png", "view": "left", "zoom_to": "all", "preview": false}
+picture {"file": "right.png", "view": "right", "zoom_to": "all", "preview": false}
+app.set {"key": "dark_color_mode", "value": "1"}
+picture {"file": "dark.png", "view": "iso"}
+app.set {"key": "opengl_realistic_mode", "value": "1"}
+picture {"file": "dark_realistic.png", "view": "iso"}

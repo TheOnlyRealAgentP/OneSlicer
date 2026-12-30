@@ -1,0 +1,9 @@
+# STEP files, flat and with an assembly
+printer {"name": "Creality K1C 0.4 nozzle"}
+app.set {"key": "enable_step_mesh_setting", "value": "false"}
+project.load {"paths": ["${models}/orca/utf8_part_names.step"], "ask_multi": false}
+project.load {"paths": ["${models}/orca/security_classification.step"], "ask_multi": false}
+project.load {"paths": ["${models}/orca/cone_tilted_seam_pcurve.step"], "ask_multi": false}
+arrange {}
+slice
+gcode "step.gcode"

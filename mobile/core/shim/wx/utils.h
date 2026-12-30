@@ -4,6 +4,8 @@
 
 enum { wxBROWSER_NEW_WINDOW = 0x0001, wxBROWSER_NOBUSYCURSOR = 0x0002 };
 bool wxLaunchDefaultBrowser(const wxString &url, int flags = 0);
+// lets the calls queued for the engine thread run while it waits (PluginsUi.cpp)
+bool wxYield();
 
 // the system's name and kernel version (NetworkTestDialog::get_os_info)
 wxString wxGetOsDescription();

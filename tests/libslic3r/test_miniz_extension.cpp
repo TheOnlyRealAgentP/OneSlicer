@@ -252,3 +252,28 @@ TEST_CASE("Confined extraction replaces a symlink at the destination instead of 
     }
 }
 #endif
+
+TEST_CASE("An archive with an entry that would flood the memory is refused", "[MinizExtension][Regression]")
+{
+    ScopedTemporaryDir tmp;
+    const fs::path     zip_file = tmp.path() / "bundle.zip";
+    const std::string  zeros(4 << 20, '\0');
+    write_zip(zip_file, {{"zeros.config", zeros}});
+
+    mz_zip_archive zip;
+    mz_zip_zero_struct(&zip);
+    // Much smaller packed than unpacked, but no harm in it.
+    REQUIRE(open_zip_reader(&zip, zip_file.string()));
+    REQUIRE(close_zip_reader(&zip));
+
+    // The same few kilobytes claim to hold two gigabytes: the size in the entry's central directory record.
+    std::string bytes = read_file(zip_file);
+    const size_t record = bytes.find("PK\x01\x02");
+    REQUIRE(record != std::string::npos);
+    bytes.replace(record + 24, 4, std::string("\x00\x00\x00\x80", 4));
+    std::ofstream(zip_file.string(), std::ios::binary | std::ios::trunc) << bytes;
+
+    mz_zip_zero_struct(&zip);
+    CHECK_FALSE(open_zip_reader(&zip, zip_file.string()));
+    CHECK(mz_zip_get_last_error(&zip) == MZ_ZIP_FILE_TOO_LARGE);
+}

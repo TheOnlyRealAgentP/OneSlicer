@@ -1,6 +1,7 @@
 #include <atomic>
 #include <cfloat>
 #include "Gizmos.hpp"
+#include "LookView.hpp"
 
 #include <GLES3/gl3.h>
 #include <cmath>
@@ -25,7 +26,10 @@ static const ColorRGBA AXES_HOVER_COLOR[3] = {
     {ColorRGBA::Y().r() * 1.2f, ColorRGBA::Y().g() * 1.2f, ColorRGBA::Y().b() * 1.2f, 1.0f},
     {ColorRGBA::Z().r() * 1.2f, ColorRGBA::Z().g() * 1.2f, ColorRGBA::Z().b() * 1.2f, 1.0f}};
 static const ColorRGBA DEFAULT_DRAG_COLOR = {1.0f, 1.0f, 1.0f, 1.0f};
+// the new screens: the axes and the handles in the colors of the scheme
+static ColorRGBA axes_color(int i) { const LookColors l = look_colors(); return !l.on ? AXES_COLOR[i] : i == 0 ? l.axis_x : i == 1 ? l.axis_y : l.axis_z; }
 static const ColorRGBA GRABBER_UNIFORM_COL = {0, 1.0, 1.0, 1.0f};
+static ColorRGBA uniform_color() { const LookColors l = look_colors(); return l.on ? l.select : GRABBER_UNIFORM_COL; }
 static const ColorRGBA GRABBER_UNIFORM_HOVER_COL = {0, 0.7, 0.7, 1.0f};
 static const ColorRGBA CONSTRAINED_COLOR = {0.5f, 0.5f, 0.5f, 1.0f};   // GLGizmoBase::CONSTRAINED_COLOR
 static const ColorRGBA FLATTEN_COLOR = {0.96f, 0.93f, 0.93f, 0.5f};
@@ -121,7 +125,7 @@ std::string Gizmos::active()
 
 double Gizmos::inv_zoom(const Camera &cam) const
 {
-    return 2 * cam.distance * std::tan(cam.fov * M_PI / 360.) / std::max(1, cam.height);
+    return 2 * cam.distance * std::tan(cam.fov * M_PI / 360.) / std::max(1., cam.span());
 }
 
 Gizmos::SelBox Gizmos::selection_box(const std::vector<RenderVolume> &vols, unsigned revision)
@@ -271,7 +275,7 @@ void Gizmos::render(const std::vector<RenderVolume> &vols, unsigned revision, co
         glEnable(GL_DEPTH_TEST);
         const double iz = inv_zoom(cam);
         const Matrix3d rot = m_ring.frame.linear();
-        render_rotate_ring(dr, m_ring.frame.translation(), rot.col(0), rot.col(1), rot.col(2), m_ring.radius, AXES_COLOR[2],
+        render_rotate_ring(dr, m_ring.frame.translation(), rot.col(0), rot.col(1), rot.col(2), m_ring.radius, axes_color(2),
                            ColorRGBA(.6f, .6f, .6f, .3f), m_ring.dragging, 0.5 * PI, m_ring.value, grabber_px() * iz, 0.75 * grabber_px() * iz);
     }
     if (m_active.empty()) return;
@@ -432,10 +436,10 @@ void Gizmos::render(const std::vector<RenderVolume> &vols, unsigned revision, co
         for (int i = 0; i < 3; ++i) {
             if (dragging && m_drag.grabber != i) continue;
             Vec3d axis = Vec3d::Unit(i), g = c + axis * (half[i] + MOVE_SPACE * iz);
-            dr.lines({c, g}, AXES_COLOR[i]);
+            dr.lines({c, g}, axes_color(i));
             static const Vec3d angles[3] = {{0, 0.5 * PI, 0}, {-0.5 * PI, 0, 0}, {0, 0, 0}};
             Transform3d m = Geometry::assemble_transform(g, angles[i], Vec3d(0.75 * ext, 0.75 * ext, 2.0 * ext));
-            dr.mesh(cone_mesh(), m, dragging ? AXES_HOVER_COLOR[i] : AXES_COLOR[i]);
+            dr.mesh(cone_mesh(), m, dragging ? AXES_HOVER_COLOR[i] : axes_color(i));
         }
     } else if (m_active == "rotate") {
         // GLGizmoRotate3D::on_render: the three circles; while dragging only the dragged one, with its scale
@@ -444,7 +448,7 @@ void Gizmos::render(const std::vector<RenderVolume> &vols, unsigned revision, co
             if (dragging && m_drag.grabber != i) continue;
             Vec3d u, v, n;
             rotate_basis(i, u, v, n);
-            render_rotate_ring(dr, box.center, u, v, n, R, AXES_COLOR[i], AXES_HOVER_COLOR[i], dragging, 0, m_drag.value, grabber, ext);
+            render_rotate_ring(dr, box.center, u, v, n, R, axes_color(i), AXES_HOVER_COLOR[i], dragging, 0, m_drag.value, grabber, ext);
         }
     } else if (m_active == "scale") {
         // GLGizmoScale3D::update_grabbers_data / on_render: the bottom rectangle, axis and corner grabbers
@@ -453,12 +457,12 @@ void Gizmos::render(const std::vector<RenderVolume> &vols, unsigned revision, co
         for (int i = 0; i < 10; ++i) pts[i] = scale_grabber_pos(b, i);
         // on_render: with Ctrl the grabber that stays in place is grey
         const int constrained = dragging && m_drag.single_sided ? scale_constraint_id(m_drag.grabber) : -1;
-        dr.lines({pts[6], pts[7], pts[7], pts[8]}, AXES_COLOR[1]);
-        dr.lines({pts[8], pts[9], pts[9], pts[6]}, AXES_COLOR[0]);
+        dr.lines({pts[6], pts[7], pts[7], pts[8]}, axes_color(1));
+        dr.lines({pts[8], pts[9], pts[9], pts[6]}, axes_color(0));
         for (int i = 0; i < 10; ++i) {
             if (i == 4) continue;   // BBS: the bottom Z grabber is disabled
             bool hover = dragging && m_drag.grabber == i;
-            ColorRGBA col = i < 6 ? (hover ? AXES_HOVER_COLOR[i / 2] : AXES_COLOR[i / 2]) : (hover ? GRABBER_UNIFORM_HOVER_COL : GRABBER_UNIFORM_COL);
+            ColorRGBA col = i < 6 ? (hover ? AXES_HOVER_COLOR[i / 2] : axes_color(i / 2)) : (hover ? GRABBER_UNIFORM_HOVER_COL : uniform_color());
             if (i == constrained) col = CONSTRAINED_COLOR;
             dr.mesh(cube_mesh(), Geometry::translation_transform(pts[i]) * Geometry::scale_transform(grabber), col);
         }

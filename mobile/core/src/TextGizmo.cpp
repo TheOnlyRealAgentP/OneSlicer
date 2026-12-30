@@ -1,7 +1,7 @@
 // The Text gizmo (GLGizmoEmboss + its StyleManager): a text volume embossed from a TrueType font, edited in the panel
 // (text, style list, font, height, depth, advanced: surface, per glyph, alignment, gaps, boldness, skew, distance,
 // rotation, collection, face the camera), moved over the object's surface by a drag, created from the toolbar or the
-// context menus. Fonts are the device's (/system/fonts) and Orca's own (resources/fonts).
+// context menus. Fonts are the system's (platform::font_dirs) and Orca's own (resources/fonts).
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -16,6 +16,7 @@
 #include "EmbossCommon.hpp"
 #include "EmbossPlace.hpp"
 #include "Plater.hpp"
+#include "Platform.hpp"
 #include "TextGizmo.hpp"
 #include "Viewport.hpp"
 #include "libslic3r/AppConfig.hpp"
@@ -132,7 +133,8 @@ bool read_names(std::ifstream &f, uint32_t offset, std::string &family, std::str
 std::vector<Face> scan_fonts()
 {
     std::vector<Face> out;
-    std::vector<std::string> dirs{"/system/fonts", "/product/fonts", resources_dir() + "/fonts"};
+    std::vector<std::string> dirs = platform::font_dirs();
+    dirs.push_back(resources_dir() + "/fonts");
     for (const std::string &dir : dirs) {
         boost::system::error_code ec;
         if (!fs::is_directory(dir, ec)) continue;
@@ -236,6 +238,7 @@ private:
     void init_styles();
     void store_styles(bool store_active_index);
     bool load_font(const Style &style);
+    bool can_write(const Style &style, const std::string &text);
     const Face *face_of(const std::string &name);
     ModelVolume *volume();
     void select_volume(int obj, int inst, int vol);
@@ -293,6 +296,17 @@ bool TextGizmo::load_font(const Style &style)
     return true;
 }
 
+// GLGizmoEmboss.cpp: the default text, and whether a font has a glyph for every character of a text
+static const char *const DEFAULT_TEXT = L("Embossed text");
+
+bool TextGizmo::can_write(const Style &style, const std::string &text)
+{
+    if (!load_font(style) || !m_font.has_value()) return false;
+    bool exist_unknown = false;
+    create_range_text(text, *m_font.font_file, style.prop.collection_number.value_or(0), &exist_unknown);
+    return !exist_unknown;
+}
+
 // GLGizmoEmboss::create_default_styles: the wx default fonts on the desktop, the device's sans / serif / mono here
 std::vector<Style> TextGizmo::default_styles()
 {
@@ -317,13 +331,19 @@ std::vector<Style> TextGizmo::default_styles()
                    make(_u8L("ITALIC"), {"Noto Serif Italic", "Roboto Italic"}, 10.f), make(_u8L("SWISS"), {"Noto Sans", "Roboto", "Droid Sans"}, 10.f),
                    make(_u8L("MODERN"), {"Droid Sans Mono", "Cutive Mono", "Roboto Mono"}, 10.f, true)})
         if (s) out.push_back(*s);
-    if (out.empty()) {   // the font shipped with the slicer
+    // the fonts shipped with the slicer
+    auto shipped = [](const char *file) {
         Style s;
         s.name = _u8L("Default font");
-        s.path = resources_dir() + "/fonts/NotoSansKR-Regular.ttf";
+        s.path = resources_dir() + "/fonts/" + file;
         s.type = EmbossStyle::Type::file_path;
-        out.push_back(s);
-    }
+        return s;
+    };
+    if (out.empty()) out.push_back(shipped("HarmonyOS_Sans_SC_Regular.ttf"));
+    // add_style_for_default_text: the device's fonts can lack the script of the translated default text, so first a style that has it
+    if (const std::string text = _u8L(DEFAULT_TEXT); text != DEFAULT_TEXT && !can_write(out.front(), text))
+        for (const char *file : {"HarmonyOS_Sans_SC_Regular.ttf", "NanumGothic-Regular.ttf", "Sarabun-Medium.ttf"})
+            if (Style s = shipped(file); can_write(s, text)) { out.insert(out.begin(), s); break; }
     return out;
 }
 
@@ -554,8 +574,9 @@ json TextGizmo::create(ModelVolumeType volume_type, std::optional<Vec2d> screen)
 {
     init_styles();
     m_style = m_style_index < m_styles.size() ? m_styles[m_style_index] : m_style;   // discard_style_changes
-    load_font(m_style);
-    m_text = _u8L("Embossed text");   // init_create
+    // init_create: in English when the font cannot write the translation
+    m_text = _u8L(DEFAULT_TEXT);
+    if (!can_write(m_style, m_text)) m_text = DEFAULT_TEXT;
     m_text_lines.clear();
     m_error.clear();
     std::unique_ptr<DataBase> base = data_base(volume_type);

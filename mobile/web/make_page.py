@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Puts the page together: static files only, ready for any web space, also below an address like /OneSlicer/app/.
+usage: make_page.py OUT [--mt DIR] [--st DIR] [--caches DIR] --kit DIR     the page (wasm-bindgen's output in DIR), all brands
+       make_page.py OUT ... --trial [--vendors BBL,...]                    the bare page for measuring (test/trial)
+The start page and the service worker lie at the top; everything else is in a folder named after its contents and never changes.
+Needs fonttools and brotli for the font. OUT is only replaced when nothing in it tells who built it (private.py)."""
+import sys
+sys.dont_write_bytecode = True   # such files hold the path they were made at
+import private
+import argparse, gzip, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile
+from pathlib import Path
+
+W = Path(__file__).resolve().parent
+ORCA = next(p for p in (W / '../../work/orca', W / '../..') if (p / 'version.inc').is_file()).resolve()   # the second one in the public repository
+RES = ORCA / 'resources'
+
+
+def pack(files, out):
+    """One file out of many: JSON list of [path, size], then the contents; gzip, because every Chrome can open that by itself."""
+    index, body = [], []
+    for name, data in files:
+        index.append([name, len(data)])
+        body.append(data)
+    head = json.dumps(index, separators=(',', ':')).encode()
+    raw = struct.pack('<I', len(head)) + head + b''.join(body)
+    out.write_bytes(gzip.compress(raw, 9, mtime=0))
+    return len(raw), out.stat().st_size
+
+
+def tree(folder, base, keep=lambda p: True):
+    return [(str(p.relative_to(base)), p.read_bytes()) for p in sorted((base / folder).rglob('*')) if p.is_file() and keep(p)]
+
+
+def stamp():
+    """What the fast preset files are made from: the presets and the engine's version. Old ones would be read without a word and give other values."""
+    h = hashlib.sha256((ORCA / 'version.inc').read_bytes() + (ORCA / 'src/libslic3r/PresetCacheFormat.cpp').read_bytes())
+    for p in sorted((RES / 'profiles').rglob('*.json')):
+        h.update(str(p.relative_to(RES)).encode() + b'\0' + p.read_bytes())
+    return h.hexdigest()[:16]
+
+
+a = argparse.ArgumentParser()
+a.add_argument('out')
+a.add_argument('--mt'); a.add_argument('--st'); a.add_argument('--vendors', default='BBL'); a.add_argument('--caches')
+a.add_argument('--kit'); a.add_argument('--source', help='the public address of the source; the license asks for it as soon as the page is public'); a.add_argument('--trial', action='store_true')
+o = a.parse_args()
+if not o.trial:
+    o.vendors = 'all'
+made = Path(o.caches) / 'stamp' if o.caches else None
+assert not made or made.exists() and made.read_text() == stamp(), 'the fast preset files are older than the presets: test/caches.mjs'
+if o.vendors == 'all':
+    o.vendors = ','.join(sorted(p.stem for p in (RES / 'profiles').glob('*.json') if p.stem not in ('blacklist', 'OrcaFilamentLibrary')))
+goal = Path(o.out)
+out = goal.with_name(goal.name + '.part')
+shutil.rmtree(out, ignore_errors=True)
+top, out = out, out if o.trial else out / 'v'
+(out / 'res').mkdir(parents=True)
+if o.trial:
+    for f in [*(W / 'test/trial').iterdir(), W / 'page/worker.js']:
+        shutil.copy(f, out / f.name)
+sizes = {}
+base = []
+for d in ('info', 'flush', 'filament_mixing', 'shaders/ES'):
+    base += tree(d, RES)
+base.append(('printers/bambu_filament_ids.json', (RES / 'printers/bambu_filament_ids.json').read_bytes()))   # Bambu's numbers of the filaments, for print files
+sizes['base'] = pack(base, out / 'res/base.pack')
+lib = 'OrcaFilamentLibrary'
+for v in [lib] + o.vendors.split(','):
+    cache = Path(o.caches) / f'{v}.opc' if o.caches else None
+    if cache and cache.exists():
+        files = [(f'profiles/{v}.opc', cache.read_bytes())]
+    else:
+        files = [(f'profiles/{v}.json', (RES / f'profiles/{v}.json').read_bytes())] + tree(f'profiles/{v}', RES, lambda p: p.suffix == '.json')
+    sizes[v] = pack(files, out / f'res/{v}.pack')
+for kind in ('mt', 'st'):
+    src = getattr(o, kind)
+    if src:
+        (out / kind).mkdir()
+        for f in ('engine.mjs', 'engine.wasm'):
+            shutil.copy(Path(src) / f, out / kind / f)
+if o.trial:
+    (out / 'version.json').write_text(json.dumps({'kinds': [k for k in ('mt', 'st') if getattr(o, k)], 'vendors': o.vendors.split(','), 'stamp': stamp()}))
+
+
+def brands():
+    """What the printer search knows before any preset is loaded: brand, printers, nozzles."""
+    l = []
+    for v in o.vendors.split(','):
+        d = json.loads((RES / f'profiles/{v}.json').read_text())
+        models = []
+        for m in d.get('machine_model_list', []):
+            x = json.loads((RES / f'profiles/{v}' / m['sub_path']).read_text())
+            models.append([x['name'], [n for n in x.get('nozzle_diameter', '').split(';') if n]])
+        if models:
+            l.append({'id': v, 'name': d.get('name', v), 'bytes': sizes[v][1], 'models': models})
+    return l
+
+
+def app_name():
+    return re.search(r'"([^"]+)"', (W / '../core/src/AppName.h').read_text()).group(1)
+
+
+if not o.trial:
+    name = app_name()
+    for f in ('worker.js', 'start.js', 'app.css'):
+        shutil.copy(W / 'page' / f, out / f)
+    for f in ('page.js', 'page_bg.wasm'):
+        shutil.copy(Path(o.kit) / f, out / f)
+    b = brands()
+    (out / 'brands.json').write_text(json.dumps(b, separators=(',', ':'), ensure_ascii=False))
+    # Latin, Greek and Cyrillic letters, all weights; the widths are not used here
+    ttf = W / '../app/ui/src/commonMain/composeResources/font/plex_sans.ttf'
+    with tempfile.TemporaryDirectory() as t:
+        subprocess.run([sys.executable, '-m', 'fontTools.varLib.instancer', '-q', str(ttf), 'wdth=100', '-o', f'{t}/f.ttf'], check=True)
+        subprocess.run([sys.executable, '-m', 'fontTools.subset', f'{t}/f.ttf', '--unicodes=U+20-17F,U+2B0-2FF,U+370-45F,U+2010-2044,U+20AC,U+2122,U+2190-2193,U+2212,U+2264-2265',
+                        '--layout-features=*', '--flavor=woff2', f'--output-file={out}/sans.woff2'], check=True)
+    h = hashlib.sha256()
+    for p in sorted(out.rglob('*')):
+        if p.is_file():
+            h.update(str(p.relative_to(out)).encode() + b'\0' + p.read_bytes())
+    version = h.hexdigest()[:12]
+    out = out.rename(top / f'v-{version}')
+    subprocess.run([sys.executable, str(W / 'page/icon.py'), str(top)], check=True)
+    source = f'The complete source, with everything needed to build it: <a href="{o.source}">{o.source}</a>' if o.source else '<strong>This is a test copy that is not public.</strong> Before it becomes public, the address of the source has to stand here.'
+    for f in ('index.html', 'sw.js', 'manifest.webmanifest', 'source.html'):
+        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@SOURCE@', source)
+        assert not re.search('@[A-Z]+@', t), f
+        (top / f).write_text(t)
+    shutil.copy(ORCA / 'LICENSE.txt', top / 'LICENSE.txt')
+    subprocess.run([sys.executable, str(W / 'licenses.py'), str(top / 'licenses.txt'), str(Path(os.environ['SLICERS']) / 'build/web-deps-mt/src')], check=True)
+    (top / '.nojekyll').write_text('')
+    print(f'{name}, version {version}: {len(b)} brands, {sum(len(x["models"]) for x in b)} printers')
+big = [p for p in top.rglob('*') if p.is_file() and p.stat().st_size >= 100_000_000]
+assert not big, f'too large for GitHub Pages: {big}'
+raw, gz = map(sum, zip(*sizes.values()))
+print(f'presets: {raw / 1e6:.2f} MB, {gz / 1e6:.2f} MB to download; largest: ' + ', '.join(f'{k} {v[1] / 1e6:.2f}' for k, v in sorted(sizes.items(), key=lambda x: -x[1][1])[:4]))
+for p in sorted(out.rglob('*')):
+    if p.is_file() and p.stat().st_size > 20_000 and p.suffix != '.pack':
+        print(f'{p.relative_to(out)}: {p.stat().st_size / 1e6:.2f} MB, {len(gzip.compress(p.read_bytes(), 9)) / 1e6:.2f} MB with gzip')
+print(f'all files: {sum(p.stat().st_size for p in top.rglob("*") if p.is_file()) / 1e6:.1f} MB')
+bad = private.traces(top)
+for f, what in bad:
+    print(f'NOT for the public: {f} holds {what}', file=sys.stderr)
+if bad:
+    sys.exit(f'refused: {len(bad)} traces of who built it. {goal} stays as it was, look at {top}')
+shutil.rmtree(goal, ignore_errors=True)
+top.rename(goal)

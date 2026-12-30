@@ -1,0 +1,29 @@
+# A project added to an open one: the open one stays the document, the added file is never written, the work counts as unsaved
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/star.stl"]}
+project.save {"path": "${out}/added.3mf"}
+copy {"file": "${out}/added.3mf", "to": "${out}/added_before.3mf"}
+project.load {"paths": ["${models}/good/cube.stl"], "new_project": true}
+project.save {"path": "${out}/open.3mf"}
+expect {"at": "/dirty", "is": false}
+project.load {"paths": ["${out}/open.3mf"], "new_project": true}
+expect {"at": "/project", "is": "open"}
+expect {"at": "/dirty", "is": false}
+expect {"at": "/objects", "count": 1}
+
+answer {"if": "Add only its models", "button": "Add the models"}
+project.load {"paths": ["${out}/added.3mf"]}
+expect {"at": "/objects", "count": 2}
+expect {"at": "/project", "is": "open"}
+expect {"at": "/dirty", "is": true}
+same {"file": "${out}/added.3mf", "as": "${out}/added_before.3mf"}
+
+project.save {"path": "${out}/open.3mf"}
+expect {"at": "/dirty", "is": false}
+expect {"at": "/project", "is": "open"}
+same {"file": "${out}/added.3mf", "as": "${out}/added_before.3mf"}
+project.load {"paths": ["${out}/added.3mf"], "new_project": true}
+expect {"at": "/project", "is": "added"}
+expect {"at": "/objects", "count": 1}
+project.load {"paths": ["${out}/open.3mf"], "new_project": true}
+expect {"at": "/objects", "count": 2}

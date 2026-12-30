@@ -76,18 +76,16 @@ json export_choices(ExportConfigs &e, const std::string &type)
 {
     json items = json::array();
     if (type == "preset_bundle" || type == "printer_preset") {
-        for (auto &[name, preset] : e.m_printer_presets) {
-            if (type == "preset_bundle" && e.m_filament_presets.find(name) == e.m_filament_presets.end() &&
-                e.m_process_presets.find(name) == e.m_process_presets.end() && preset->is_system) continue;
-            if (type == "printer_preset" && preset->is_system) continue;
-            items.push_back(name);
-        }
+        for (auto &[name, preset] : e.m_printer_presets) items.push_back(name);   // the user's own printers
     } else if (type == "filament_bundle" || type == "filament_preset") {
         for (auto &[name, presets] : e.m_filament_name_to_presets)
             if (!presets.empty()) items.push_back(name);
     } else if (type == "process_preset") {
-        for (auto &[name, presets] : e.m_process_presets)
-            if (!presets.empty()) items.push_back(name);
+        const PresetCollection &printers = Core::get().preset_bundle->printers;
+        for (auto &[name, presets] : e.m_process_presets) {   // grouped by system printer
+            const Preset *printer = printers.find_preset(name, false);
+            if (!presets.empty() && printer && printer->is_system && printers.get_preset_base(*printer) == printer) items.push_back(name);
+        }
     }
     std::vector<std::string> sorted = items.get<std::vector<std::string>>();
     std::sort(sorted.begin(), sorted.end());
@@ -110,7 +108,7 @@ json bundle_state(const json &a)
     return {{"title", _u8L("Export Preset Bundle")}, {"types", types}, {"presets_label", _u8L("Presets")},
             {"include_bed", _u8L("Include custom bed texture and model")},
             {"none_selected", _u8L("Please select at least one printer or filament.")},
-            {"hint_bundle", _u8L("Only display printers with changes to printer, filament, and process presets are displayed.")},
+            {"hint_bundle", _u8L("User presets")},
             {"hint_filament", _u8L("Only display the filament names with changes to filament presets.")},
             {"hint_process", _u8L("Only printers with changed process presets are displayed.")}};
 }

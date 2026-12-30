@@ -15,8 +15,10 @@
 
 #include "Core.hpp"
 #include "Plater.hpp"
+#include "Platform.hpp"
 #include "Shaders.hpp"
 #include "libslic3r/BuildVolume.hpp"
+#include "slic3r/GUI/3DScene.hpp"
 
 using namespace Slic3r;
 
@@ -79,7 +81,10 @@ EGLSurface g_surf = EGL_NO_SURFACE;
 bool egl_begin()
 {
     if (g_ctx == EGL_NO_CONTEXT) {
-        g_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        g_dpy = (EGLDisplay) platform::offscreen_display();
+#ifndef __EMSCRIPTEN__   // a web page has only this one
+        eglBindAPI(EGL_OPENGL_ES_API);
+#endif
         if (g_dpy == EGL_NO_DISPLAY || !eglInitialize(g_dpy, nullptr, nullptr)) { TLOG("no EGL display"); return false; }
         const EGLint attrs[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
                                 EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_NONE};
@@ -164,16 +169,6 @@ std::vector<Vec3d> corners(const BoundingBoxf3 &b)
             {b.min.x(), b.min.y(), b.max.z()}, {b.max.x(), b.min.y(), b.max.z()}, b.max, {b.min.x(), b.max.y(), b.max.z()}};
 }
 
-// GLCanvas3D::adjust_color_for_rendering
-ColorRGBA adjust_color(const ColorRGBA &c)
-{
-    const float FULL_BLACK_THRESHOLD = 0.18f, FullyTransparentMaterialThreshold = 0.1f, FullTransparentModdifiedToFixAlpha = 0.3f;
-    if (c.a() < FullyTransparentMaterialThreshold) return {1, 1, 1, FullTransparentModdifiedToFixAlpha};
-    if (c.r() < FULL_BLACK_THRESHOLD && c.g() < FULL_BLACK_THRESHOLD && c.b() < FULL_BLACK_THRESHOLD)
-        return {FULL_BLACK_THRESHOLD, FULL_BLACK_THRESHOLD, FULL_BLACK_THRESHOLD, c.a()};
-    return c;
-}
-
 void render_into(Meshes &meshes, const ThumbScene &scene, ThumbnailData &out, ThumbView view, bool for_picking, bool ban_light)
 {
     const unsigned w = out.width, h = out.height;
@@ -251,7 +246,7 @@ void render_into(Meshes &meshes, const ThumbScene &scene, ThumbnailData &out, Th
             unsigned id = it.object_id;
             c = ColorRGBA(float(id & 0xFF) / 255.f, float((id >> 8) & 0xFF) / 255.f, float((id >> 16) & 0xFF) / 255.f, 1.f);
         } else {
-            c = adjust_color(it.color);
+            c = adjust_color_for_rendering(it.color);
             if (ban_light) c.a((255 - (it.extruder - 1)) / 255.0f);
         }
         glUniform4f(u_c, c.r(), c.g(), c.b(), c.a());
@@ -327,6 +322,10 @@ public:
     static GLWorker &get() { static GLWorker w; return w; }
     template<class F> auto run(F &&f) -> decltype(f())
     {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        egl_begin();   // a web page without shared memory has one thread
+        return f();
+#endif
         std::packaged_task<decltype(f())()> task(std::forward<F>(f));
         auto fut = task.get_future();
         {
@@ -338,7 +337,11 @@ public:
     }
 
 private:
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    GLWorker() {}
+#else
     GLWorker() : m_thread([this] { loop(); }) { m_thread.detach(); }
+#endif
     void loop()
     {
         bool ok = egl_begin();

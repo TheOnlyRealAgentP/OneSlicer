@@ -81,9 +81,7 @@ void Painter::set_kind(const std::string &kind)
     std::lock_guard<std::mutex> l(m_mutex);
     m_kind = kind;
     m_parts.clear();
-    m_preview.reset();
-    m_preview_runs.clear();
-    m_preview_vol = -1;
+    m_previews.clear();
     m_obj = -1;
     m_stroking = false;
     // GLGizmoMmuSegmentation / FuzzySkin / Seam: the tools they offer, the brush as the default
@@ -319,7 +317,7 @@ void Painter::apply(const Camera &cam, double px, double py, bool first)
     Vec3d cut_n;
     double cut_d;
     const bool cut_on = Viewport::get().clipping_plane(cut_n, cut_d);
-    const float highlight = m_overhangs_only ? m_highlight_angle : 0.f;
+    const float highlight = m_overhangs_only ? highlight_angle_limit() : 0.f;
     std::set<int> touched;
     for (size_t i = 0; i < hits.size(); ++i) {
         Part &p = m_parts[hits[i].part];
@@ -611,13 +609,11 @@ void Painter::edit_part(int part, const std::function<void(TriangleSelector &)> 
     Viewport::get().request_redraw();
 }
 
-void Painter::set_preview(int vol, std::shared_ptr<const TriangleMesh> mesh, std::vector<PreviewRun> runs)
+void Painter::set_previews(std::vector<PartPreview> previews)
 {
     {
         std::lock_guard<std::mutex> l(m_mutex);
-        m_preview_vol = vol;
-        m_preview = std::move(mesh);
-        m_preview_runs = std::move(runs);
+        m_previews = std::move(previews);
     }
     Viewport::get().request_redraw();
     Host::event("redraw", json::object());
@@ -671,7 +667,7 @@ void Painter::render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
     glUniform1i(U("show_wireframe"), m_wireframe ? 1 : 0);
     // GLGizmoFdmSupports uses the canvas slope while open; the other painters do not
     glUniform1i(U("slope.actived"), m_kind == "support" ? 1 : 0);
-    glUniform1f(U("slope.normal_z"), -std::cos(float(Geometry::deg2rad(double(m_highlight_angle)))));
+    glUniform1f(U("slope.normal_z"), -std::cos(float(Geometry::deg2rad(double(highlight_angle_limit())))));
     glUniform3f(U("slope.up_direction"), m_up.x(), m_up.y(), m_up.z());
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
@@ -733,11 +729,14 @@ void Painter::render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
         // GLGizmoTextureDisplacement::render_painter_gizmo: the displaced preview in place of the part; the selector's
         // highlight over it (depth biased) only while a stroke is on
         // under the checker / distortion overlay the undisplaced part is drawn (render_painter_gizmo: use_true_preview)
-        const bool preview = m_preview && part.vol == m_preview_vol && !m_shader_meshes.count("uvcheck");
+        const PartPreview *preview = nullptr;
+        if (!m_shader_meshes.count("uvcheck"))
+            for (const PartPreview &p : m_previews)
+                if (p.vol == part.vol && p.mesh) preview = &p;
         if (preview) {
-            Gpu &g = upload(m_preview);
+            Gpu &g = upload(preview->mesh);
             glBindVertexArray(g.vao);
-            for (const PreviewRun &r : m_preview_runs) {
+            for (const PreviewRun &r : preview->runs) {
                 glUniform4f(U("uniform_color"), r.color.r(), r.color.g(), r.color.b(), r.color.a());
                 glDrawArrays(GL_TRIANGLES, GLint(r.first * 3), GLsizei(r.count * 3));
             }

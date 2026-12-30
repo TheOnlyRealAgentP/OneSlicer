@@ -27,6 +27,7 @@ public:
     void           render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);   // GL thread
 
 private:
+    ~Simplify() { if (m_worker.joinable()) m_worker.detach(); }   // like ~Slicer
     struct Configuration
     {
         bool     use_count      = false;

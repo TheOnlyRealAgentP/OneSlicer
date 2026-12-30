@@ -91,6 +91,25 @@ PublishedConfig read_published(const Model &model, DynamicPrintConfig &config_lo
                 }
             }
 
+            auto layout_it = model.model_info->metadata_items.find(ORCA_PUBLISHED_LAYOUT_TAG);
+            if (layout_it != model.model_info->metadata_items.end()) {
+                try {
+                    auto jl = nlohmann::json::parse(layout_it->second);
+                    PublishedExtruderLayout layout;
+                    layout.extruder_ids = jl.at("extruder_ids").get<std::vector<int>>();
+                    layout.variants     = jl.at("variants").get<std::vector<std::string>>();
+                    published_config.printer_layout = std::move(layout);
+                    if (jl.contains("print_extruder_ids") && jl.contains("print_variants")) {
+                        PublishedExtruderLayout print_layout;
+                        print_layout.extruder_ids = jl.at("print_extruder_ids").get<std::vector<int>>();
+                        print_layout.variants     = jl.at("print_variants").get<std::vector<std::string>>();
+                        published_config.print_layout = std::move(print_layout);
+                    }
+                } catch (const nlohmann::json::exception&) {
+                    // Malformed layout: the keys without a parsed layout fall back to the positional import.
+                }
+            }
+
             // Rebuild the published values from the metadata payload: a published
             // file carries no project_settings.config, so config_loaded is filled
             // from here; a missing or malformed payload leaves it empty and the
@@ -119,6 +138,7 @@ void strip_published(Model &model)
     model.model_info->metadata_items.erase(ORCA_PUBLISHED_KEYS_TAG);
     model.model_info->metadata_items.erase(ORCA_PUBLISHED_MATERIAL_TAG);
     model.model_info->metadata_items.erase(ORCA_PUBLISHED_CONFIG_TAG);
+    model.model_info->metadata_items.erase(ORCA_PUBLISHED_LAYOUT_TAG);
 }
 
 PendingPublished &pending_published()

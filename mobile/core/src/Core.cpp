@@ -4,13 +4,11 @@
 #include "slic3r/GUI/MainFrame.hpp"
 
 #include <cctype>
-#include <cstdlib>
-#include <fstream>
-#include <iterator>
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 
 #include "Host.hpp"
+#include "Platform.hpp"
 #include "Viewport.hpp"
 #include "I18n.hpp"
 #include "libslic3r/Thread.hpp"
@@ -139,26 +137,6 @@ static void check_installed_vendor_profiles(AppConfig &app_config)
         install_vendor_bundles_from_resources(std::vector<std::string>(bundles.begin(), bundles.end()));
 }
 
-// libcurl wants one PEM bundle (the desktop's distro file); Android keeps its trust store as a directory of PEM files
-// (the updatable APEX one first). Concatenated at each start; Http hands it to curl as SSL_CERT_FILE.
-static void build_ca_bundle(const fs::path &out)
-{
-    for (const char *d : {"/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"}) {
-        boost::system::error_code ec;
-        if (!fs::is_directory(d, ec)) continue;
-        std::string pem;
-        for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec)) {
-            std::ifstream in(it->path().string(), std::ios::binary);
-            if (in) pem += std::string(std::istreambuf_iterator<char>(in), {}) + "\n";
-        }
-        if (pem.empty()) continue;
-        std::ofstream(out.string(), std::ios::binary | std::ios::trunc) << pem;
-        ::setenv("SSL_CERT_FILE", out.string().c_str(), 1);
-        return;
-    }
-    BOOST_LOG_TRIVIAL(error) << "no system CA store: HTTPS with certificate checks will fail";
-}
-
 void backup_init();
 void cloud_init();
 void plugins_init();
@@ -180,13 +158,8 @@ json Core::init(const std::string &resources, const std::string &data, const std
     fs::create_directories(fs::path(data) / "tmp");
     set_temporary_dir((fs::path(data) / "tmp").string());
     fs::create_directories(fs::path(data) / "log");
-    // Android gives the app no usable home: Python plugins expanding "~" landed in /data (Permission denied on
-    // ~/Downloads, #18). Home is the data folder, which the "Orca Slicer" files root shows, so downloads can be found.
-    fs::create_directories(fs::path(data) / "Downloads");
-    ::setenv("HOME", data.c_str(), 1);
-    ::setenv("TMPDIR", (fs::path(data) / "tmp").string().c_str(), 1);
     set_log_path_and_level("debug", 3);
-    build_ca_bundle(fs::path(data) / "cacert.pem");
+    platform::prepare_environment(data);
 
     app_config = std::make_unique<AppConfig>();
     const bool app_conf_exists = app_config->exists();
@@ -211,8 +184,8 @@ json Core::init(const std::string &resources, const std::string &data, const std
     if (!lang.empty() && lang != "en")
         load_catalog(resources + "/i18n/" + lang + "/OrcaSlicer_" + lang + ".po", lang);
     // GUI_App: the default download folder is the user's Downloads (empty here, nothing would pick it)
-    if (app_config->get("download_path").empty())
-        app_config->set("download_path", (fs::path(data) / "Downloads").string());
+    if (const std::string downloads = platform::downloads_dir(data); app_config->get("download_path").empty())
+        app_config->set("download_path", downloads);
     // the mobile app opens with the orthographic camera; the user's later choice (View menu) is kept in Orca's own key
     if (app_config->get("mobile_camera_default").empty()) {
         app_config->set_bool("use_perspective_camera", false);
@@ -249,6 +222,13 @@ json Core::init(const std::string &resources, const std::string &data, const std
             {"first_run", !app_conf_exists || preset_bundle->printers.only_default_printers()},
             {"error", load_error},
             {"language", current_language().empty() ? std::string("en") : current_language()}};
+}
+
+size_t Core::settings_mark(const DynamicPrintConfig &full)
+{
+    size_t mark = 0;
+    for (const std::string &k : full.keys()) mark = mark * 1000003u ^ std::hash<std::string>()(k + "=" + full.opt_serialize(k));
+    return mark;
 }
 
 const DynamicPrintConfig &Core::full_config()

@@ -13,6 +13,7 @@
 #include "Core.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
+#include "PluginMaker.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Thread.hpp"
@@ -32,6 +33,7 @@
 #include "wx/msgdlg.h"
 #include "wx/thread.h"
 #include "wx/timer.h"
+#include "wx/utils.h"
 #include "wx/evtloop.h"
 #include "wx/filedlg.h"
 
@@ -48,6 +50,12 @@ void write_3mf(const std::string &path, Slic3r::SaveStrategy strategy, int expor
 bool wxIsMainThread() { return Slic3r::is_main_thread_active(); }
 
 wxApp *wxApp::GetInstance() { return &Slic3r::GUI::wxGetApp(); }
+
+bool wxYield()
+{
+    orca::Core::pump_call_after(0);
+    return true;
+}
 
 struct wxTimer::State
 {
@@ -258,6 +266,7 @@ bool WebDialog::Show(bool show)
 // a modal loop on the engine thread: the page's messages and the plugin's marshaled calls arrive as queued calls
 int WebDialog::ShowModal()
 {
+    orca::PluginPause waiting;
     m_modal        = true;
     m_modal_result = -1;
     Show();
@@ -693,6 +702,7 @@ void wx_call_after(std::function<void()> fn) { orca::Core::call_after(std::move(
 // wxEventLoop::Run on the engine thread: the queued calls run until one of them ends the loop
 int wxEventLoop::Run()
 {
+    orca::PluginPause waiting;
     m_running = true;
     while (m_running) orca::Core::pump_call_after(100);
     return 0;

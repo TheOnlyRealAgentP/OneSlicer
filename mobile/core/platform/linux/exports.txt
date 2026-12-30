@@ -1,0 +1,4 @@
+{
+  global: core_*; JNI_OnLoad; Java_*;
+  local: *;
+};

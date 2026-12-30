@@ -10,10 +10,14 @@
 #include "PrimeTower.hpp"
 #include "Slicer.hpp"
 #include "libslic3r/Arrange.hpp"
+#include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/ExclusionVolumeGeometry.hpp"
+#include "libslic3r/GCode/WipeTower.hpp"
 #include "libslic3r/ModelArrange.hpp"
 #include "libslic3r/Orient.hpp"
 #include "libslic3r/Print.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/format.hpp"
 
@@ -25,6 +29,47 @@ namespace orca {
 static constexpr int MAX_PLATES = 36;   // PartPlateList::MAX_PLATES_COUNT
 
 static void notify(const std::string &text) { Host::event("toast", {{"text", text}}); }
+
+namespace {
+
+using GUI::wxGetApp;
+
+// PartPlateList and Plater, as far as arranging reads them: their functions are compiled from upstream (Arrange.inc)
+struct ArrangePlates
+{
+    struct PartPlate { std::vector<BoundingBoxf3> m_exclude_bounding_box; };
+    Pointfs                  m_exclude_areas, m_wrapping_exclude_areas;
+    PartPlate                m_first_plate;   // the excluded boxes, in the coordinates of a plate
+    std::vector<PartPlate *> m_plate_list{&m_first_plate};
+    std::vector<PlateTower>  m_plates;
+    int                      m_current_plate{0};
+
+    explicit ArrangePlates(int current_plate) : m_current_plate(current_plate)
+    {
+        const DynamicPrintConfig &printer = Core::get().preset_bundle->printers.get_edited_preset().config;
+        if (auto *o = printer.option<ConfigOptionPoints>("bed_exclude_area")) m_exclude_areas = o->values;
+        if (auto *o = printer.option<ConfigOptionPoints>("wrapping_exclude_area")) m_wrapping_exclude_areas = o->values;
+        m_first_plate.m_exclude_bounding_box = exclude_boxes(Vec3d::Zero());
+        for (int i = 0; i < int(Plater::get().plates.size()); ++i) m_plates.emplace_back(i);
+    }
+    ArrangePlates(const ArrangePlates &) = delete;
+    ArrangePlates &operator=(const ArrangePlates &) = delete;
+
+    int               get_plate_count() const { return int(m_plates.size()); }
+    const PlateTower *get_plate(int i) const { return &m_plates[i]; }
+    PlateTower       *get_curr_plate() { return &m_plates[m_current_plate]; }
+
+    bool preprocess_exclude_areas(arrangement::ArrangePolygons &unselected, const DynamicPrintConfig &config, bool enable_wrapping_detect,
+                                  int num_plates, float inflation = 0);
+    bool preprocess_nonprefered_areas(arrangement::ArrangePolygons &regions, int num_plates, float inflation = 0);
+    std::vector<Vec2f> get_empty_cells(const Vec2f step, const std::vector<BoundingBoxf> &local_exclude_boxes, bool include_plate_exclude_areas);
+};
+
+#include "slic3r/GUI/Arrange.inc.areas"
+#include "slic3r/GUI/Arrange.inc.cells"
+#include "slic3r/GUI/Arrange.inc"
+
+} // namespace
 
 // GLCanvas3D::ArrangeSettings, kept in the app config ("arrange" section, as the desktop's arrange dialog does)
 static ArrangeParams init_arrange_params(const DynamicPrintConfig &full, bool only_plate, int plate)
@@ -41,6 +86,7 @@ static ArrangeParams init_arrange_params(const DynamicPrintConfig &full, bool on
         object_skirt_offset = std::get<0>(ps->print->object_skirt_offset());
     params.clearance_height_to_rod = pc.extruder_clearance_height_to_rod.value;
     params.clearance_height_to_lid = pc.extruder_clearance_height_to_lid.value;
+    params.clearance_dist_to_rod = pc.extruder_clearance_dist_to_rod.value;
     params.clearance_radius = pc.extruder_clearance_radius.value + object_skirt_offset * 2;
     params.object_skirt_offset = object_skirt_offset;
     params.printable_height = pc.printable_height.value;
@@ -61,29 +107,21 @@ static ArrangeParams init_arrange_params(const DynamicPrintConfig &full, bool on
         }
     }
     if (params.is_seq_print) { params.bed_shrink_x = BED_SHRINK_SEQ_PRINT; params.bed_shrink_y = BED_SHRINK_SEQ_PRINT; }
+    // the slicer's clearance check for a prime tower that "No sparse layers" keeps low
+    params.compacted_tower = !params.is_seq_print && wipe_tower_sparse_layers_skipped(pc);
     return params;
 }
 
-// PartPlateList::preprocess_exclude_areas: the excluded bed areas as fixed items on every plate
-static void exclude_areas(ArrangePolygons &unselected, int num_plates, float inflation = 0)
+static bool wrapping_detection(const DynamicPrintConfig &config)
 {
-    auto *ex = Core::get().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionPoints>("bed_exclude_area");
-    if (!ex || ex->values.size() < 3) return;
-    BoundingBoxf bb(ex->values);
-    Polygon ap({{scaled(bb.min.x()), scaled(bb.min.y())}, {scaled(bb.max.x()), scaled(bb.min.y())},
-                {scaled(bb.max.x()), scaled(bb.max.y())}, {scaled(bb.min.x()), scaled(bb.max.y())}});
-    for (int j = 0; j < num_plates; j++) {
-        ArrangePolygon ret;
-        ret.poly.contour = ap;
-        ret.translation = Vec2crd(0, 0);
-        ret.rotation = 0.f;
-        ret.is_virt_object = true;
-        ret.bed_idx = j;
-        ret.height = 1;
-        ret.name = "ExcludedRegion0";
-        ret.inflation = inflation;
-        unselected.emplace_back(std::move(ret));
-    }
+    auto *o = config.option<ConfigOptionBool>("enable_wrapping_detection");
+    return o && o->value;
+}
+
+// the corner a Bambu printer scans on the first layer is used last (preprocess_nonprefered_areas)
+static bool keep_scan_corner_free(const DynamicPrintConfig &config, const ArrangeParams &params)
+{
+    return Core::get().preset_bundle->is_bbl_vendor() && params.avoid_extrusion_cali_region && config.opt_bool("scan_first_layer");
 }
 
 // PartPlateList::preprocess_arrange_polygon: an item's plate as the arranger's bed index, in plate-local coordinates
@@ -117,13 +155,16 @@ static json arrange(const json &a)
     Model::setExtruderParams(config, int(core.preset_bundle->filament_presets.size()));
     { PrintConfig pc; pc.apply(config, true); Model::setPrintSpeedTable(config, pc); }
     ArrangeParams params = init_arrange_params(config, only_plate, cur);
+    if (params.min_obj_distance == 0) params.min_obj_distance = scaled(a.value("distance", 0.));   // instead of the automatic one
+    ArrangePlates plates(cur);
 
-    int lockplate_cnt = 0;
     for (int oi = 0; oi < int(model.objects.size()); ++oi) {
         ModelObject *mo = model.objects[oi];
         for (int ii = 0; ii < int(mo->instances.size()); ++ii) {
             ModelInstance *mi = mo->instances[ii];
             ArrangePolygon ap = get_instance_arrange_poly(mi, config);
+            if (only_plate) set_arrange_polygon_bed_exclusion_extruders(ap, *mo, *plates.get_plate(cur), config);
+            else set_arrange_polygon_bed_exclusion_extruders_for_all_plates(ap, *mo, plates, config);
             int plate = p.plate_of(oi, ii);
             if (only_plate) {
                 // ArrangeJob::prepare_partplate + preprocess_arrange_polygon_other_locked
@@ -156,17 +197,16 @@ static json arrange(const json &a)
             }
         }
     }
-    (void) lockplate_cnt;
     if (selected.empty()) {
         notify(_u8L("No arrangeable objects are selected."));
         return p.state();
     }
-    exclude_areas(unselected, only_plate ? 1 : MAX_PLATES);
+    plates.preprocess_exclude_areas(unselected, config, wrapping_detection(config), only_plate ? 1 : MAX_PLATES);
     add_wipe_towers_for_arrange(unselected, selected, only_plate, cur, params);   // ArrangeJob::prepare_wipe_tower
 
     // ArrangeJob::check_unprintable
     for (size_t k = 0; k < selected.size();) {
-        if (selected[k].poly.area() < 0.001 || selected[k].height > params.printable_height) {
+        if (selected[k].poly.area() < 0.001 || selected[k].height > params.printable_height + BuildVolume::SceneEpsilon) {
             if (selected[k].poly.area() < 0.001) notify((boost::format(_u8L("Object %s has zero size and can't be arranged.")) % selected[k].name).str());
             unprintable.push_back(selected[k]);
             unprint_inst.push_back(sel_inst[k]);
@@ -178,24 +218,30 @@ static json arrange(const json &a)
     for (size_t k = 0; k < selected.size(); ++k) selected[k].itemid = int(k);
     // ArrangeJob::process
     const DynamicPrintConfig *cfg = &config;
-    update_arrange_params(params, cfg, selected);
-    update_selected_items_inflation(selected, cfg, params);
-    update_unselected_items_inflation(unselected, cfg, params);
-    update_selected_items_axis_align(selected, cfg, params);
+    if (keep_scan_corner_free(config, params)) plates.preprocess_nonprefered_areas(unselected, MAX_PLATES);
+    update_arrange_items(selected, unselected, cfg, params);
     Points bedpts = get_shrink_bedpts(cfg, params);
+    plates.preprocess_exclude_areas(params.excluded_regions, config, wrapping_detection(config), 1, scale_(1));
     const size_t total = selected.size();
     params.progressind = [total](unsigned n, std::string name) {
         Host::event("progress", {{"text", GUI::format(_u8L("Arranging %1%"), name)}, {"percent", total ? int(n * 100 / total) : 100}});
     };
     arrangement::arrange(selected, unselected, bedpts, params);
     std::vector<std::pair<ArrangePolygon, ModelInstance *>> sel;
-    for (auto &ap : selected) sel.push_back({ap, sel_inst[ap.itemid]});
+    // arrange() keeps the places in the list and turns itemid into the order of packing: the instance goes by the place
+    for (size_t k = 0; k < selected.size(); ++k) sel.push_back({selected[k], sel_inst[k]});
     std::sort(sel.begin(), sel.end(), [](auto &x, auto &y) { return x.first.itemid < y.first.itemid; });
 
-    // ArrangeJob::finalize: bed index -> plate (skipping locked plates, creating plates as needed), then plate offsets
+    // ArrangeJob::finalize. Nothing could be placed: the plates and the objects stay exactly as they were
+    const std::string unpackable_text = _u8L("Arranging complete, but some items were not able to be arranged. Reduce spacing and try again.");
+    if (!sel.empty() && std::all_of(sel.begin(), sel.end(), [](const auto &x) { return !x.first.is_arranged(); })) {
+        Host::event("progress", {{"text", ""}, {"percent", 100}});
+        notify(unpackable_text);
+        return p.state();
+    }
+    // bed index -> plate (skipping locked plates, creating plates as needed), then plate offsets
     int beds = 0;
     bool unpackable = false;
-    std::vector<int> plate_of_bed;
     for (auto &[ap, mi] : sel) {
         if (ap.bed_idx < 0) { unpackable = true; continue; }
         if (only_plate) {
@@ -214,24 +260,16 @@ static json arrange(const json &a)
     if (beds >= int(p.plates.size())) p.resize_plates(std::min(beds + 1, MAX_PLATES));
     const int cols = p.plate_cols();
     auto post = [&](ArrangePolygon &ap) {   // PartPlateList::postprocess_arrange_polygon
-        if (ap.bed_idx == -1) {
-            ap.bed_idx = int(p.plates.size());
-            BoundingBox apbox = get_extents(ap.transformed_poly());
-            ap.translation(X) = 0.5 * apbox.size()[0];
-            ap.translation(Y) = scaled<double>(p.bed_box().size().y()) - 0.5 * apbox.size()[1];
-        }
         ap.row = ap.bed_idx / cols;
         ap.col = ap.bed_idx % cols;
         ap.translation(X) += scaled<double>(p.plate_stride_x() * ap.col);
         ap.translation(Y) -= scaled<double>(p.plate_stride_y() * ap.row);
     };
     for (auto &[ap, mi] : sel) {
-        post(ap);
-        int bed = ap.bed_idx;
-        ap.bed_idx = 0;   // the translation already holds the plate offset
-        mi->apply_arrange_result(ap.translation.cast<double>(), ap.rotation);   // scaled, it unscales
         mi->arrange_order = ap.itemid;
-        (void) bed;
+        if (!ap.is_arranged()) continue;   // it could not be placed: it stays where it is
+        post(ap);
+        mi->apply_arrange_result(ap.translation.cast<double>(), ap.rotation);   // scaled, it unscales
     }
     // unprintable items go past the last plate
     for (size_t k = 0; k < unprintable.size(); ++k) {
@@ -241,12 +279,10 @@ static json arrange(const json &a)
         unprint_inst[k]->apply_arrange_result(ap.translation.cast<double>(), ap.rotation);
     }
     for (ModelObject *mo : model.objects) { mo->invalidate_bounding_box(); mo->ensure_on_bed(); }
-    // rebuild_plates_after_arrangement: drop trailing empty, unlocked plates
+    // rebuild_plates_after_arrangement: a plate the user made stays, even when it is empty now
     p.update_plates();
-    if (!only_plate)
-        while (p.plates.size() > 1 && p.plates.back().instances.empty() && !p.plates.back().locked) p.resize_plates(p.plates.size() - 1);
     Host::event("progress", {{"text", ""}, {"percent", 100}});
-    if (unpackable) notify(_u8L("Arranging complete, but some items were not able to be arranged. Reduce spacing and try again."));
+    if (unpackable) notify(unpackable_text);
     p.changed();
     return p.state();
 }
@@ -341,6 +377,9 @@ static json fill_bed(const json &a)
     const BoundingBoxf3 pb3 = p.plate_box(cur_plate);
     const BoundingBox plate_bb(Point(scaled(pb3.min.x()), scaled(pb3.min.y())), Point(scaled(pb3.max.x()), scaled(pb3.max.y())));
 
+    ArrangePlates plates(cur_plate);
+    const bool enable_wrapping = wrapping_detection(global_config);
+
     ArrangePolygons m_selected, m_unselected, m_locked;
     std::vector<ModelInstance *> sel_inst;
     for (size_t oidx = 0; oidx < model.objects.size(); ++oidx) {
@@ -348,6 +387,7 @@ static json fill_bed(const json &a)
         for (size_t inst_idx = 0; inst_idx < mo->instances.size(); ++inst_idx) {
             const bool selected = int(oidx) == obj_idx;
             ArrangePolygon ap = get_instance_arrange_poly(mo->instances[inst_idx], global_config);
+            set_arrange_polygon_bed_exclusion_extruders(ap, *mo, *plates.get_plate(cur_plate), global_config);
             const BoundingBox ap_bb = ap.transformed_poly().contour.bounding_box();
             ap.name = mo->name;
             if (selected && mo->instances[inst_idx]->printable) {
@@ -368,8 +408,8 @@ static json fill_bed(const json &a)
         }
     }
     if (m_selected.empty()) return p.state();
-    exclude_areas(params.excluded_regions, 1, 0);
-    exclude_areas(m_unselected, 1);
+    plates.preprocess_exclude_areas(params.excluded_regions, global_config, enable_wrapping, 1, scale_(1));
+    plates.preprocess_exclude_areas(m_unselected, global_config, enable_wrapping, MAX_PLATES);
     add_wipe_towers_for_arrange(m_unselected, m_selected, true, cur_plate, params);
     Points bedpts = get_bed_shape(global_config);
 
@@ -377,12 +417,16 @@ static json fill_bed(const json &a)
     auto polys = offset_ex(m_selected.front().poly, params.min_obj_distance / 2);
     ExPolygon poly = polys.empty() ? m_selected.front().poly : polys.front();
     const double poly_area = poly.area() / sc;
-    const double unsel_area = std::accumulate(m_unselected.begin(), m_unselected.end(), 0.,
-                                              [](double s, const auto &ap) { return s + (ap.bed_idx == 0) * ap.poly.area(); }) / sc;
+    const ArrangePolygon &fill_template = m_selected.front();
+    const double unsel_area = std::accumulate(m_unselected.begin(), m_unselected.end(), 0., [&fill_template](double s, const auto &ap) {
+                                  const bool exclusion_applies = !ap.is_bed_exclusion || bed_exclusion_applies(fill_template, ap);
+                                  return s + (ap.bed_idx == 0 && exclusion_applies) * ap.poly.area();
+                              }) / sc;
     const double fixed_area = unsel_area + m_selected.size() * poly_area;
     const double bed_area = Slic3r::Polygon{bedpts}.area() / sc;
     const int needed_items = poly_area > 0 ? int((bed_area - fixed_area) / poly_area) : 0;
     ArrangePolygon template_ap = get_instance_arrange_poly(model_object->instances[sel_id], global_config);
+    set_arrange_polygon_bed_exclusion_extruders(template_ap, *model_object, *plates.get_plate(cur_plate), global_config);
     for (int i = 0; i < needed_items; ++i) {
         ArrangePolygon ap = template_ap;
         ap.poly = m_selected.front().poly;
@@ -394,9 +438,10 @@ static json fill_bed(const json &a)
 
     // process
     update_arrange_params(params, &global_config, m_selected);
-    bedpts = get_shrink_bedpts(&global_config, params);
+    if (keep_scan_corner_free(global_config, params)) plates.preprocess_nonprefered_areas(m_unselected, MAX_PLATES);
     update_selected_items_inflation(m_selected, &global_config, params);
     update_unselected_items_inflation(m_unselected, &global_config, params);
+    bedpts = get_shrink_bedpts(&global_config, params);   // after the inflation, which may give back part of the bed margin
     bool do_stop = false;
     params.stopcondition = [&do_stop]() { return do_stop; };
     const size_t status_range = m_selected.size();
@@ -405,37 +450,62 @@ static json fill_bed(const json &a)
     };
     params.on_packed = [&do_stop](const ArrangePolygon &ap) { do_stop = ap.bed_idx > 0 && ap.priority == 0; };
     params.do_final_align = !core.preset_bundle->is_bbl_vendor();
-    arrangement::arrange(m_selected, m_unselected, bedpts, params);
+    const bool in_grid = m_selected.size() > 100;
+    if (in_grid) {
+        // too many items to nest: the copies go into the free cells of a grid, what is on the plate stays there
+        std::vector<BoundingBoxf> occupied_boxes;
+        for (const ArrangePolygon &fixed : m_unselected) {
+            if (fixed.bed_idx != 0 || fixed.is_extrusion_cali_object) continue;
+            if (fixed.is_bed_exclusion &&
+                std::none_of(m_selected.begin(), m_selected.end(), [&fixed](const ArrangePolygon &item) { return bed_exclusion_applies(item, fixed); }))
+                continue;
+            BoundingBox bbox = get_extents(fixed.transformed_poly());
+            bbox.offset(std::max<coord_t>(0, fixed.inflation));
+            occupied_boxes.emplace_back(unscale(bbox.min), unscale(bbox.max));
+        }
+        const Vec3d plate_origin = plates.get_curr_plate()->get_origin();
+        for (const ArrangePolygon &existing : m_selected) {
+            if (existing.priority == 0 || existing.bed_idx != 0) continue;
+            BoundingBox bbox = get_extents(existing.transformed_poly());
+            bbox.offset(std::max<coord_t>(0, existing.inflation));
+            BoundingBoxf local_box(unscale(bbox.min), unscale(bbox.max));
+            local_box.translate(Vec2d(-plate_origin.x(), -plate_origin.y()));
+            occupied_boxes.emplace_back(std::move(local_box));
+        }
+        const Vec2f step = unscaled<float>(get_extents(m_selected.front().poly).size()) + Vec2f(m_selected.front().brim_width, m_selected.front().brim_width);
+        const std::vector<Vec2f> empty_cells = plates.get_empty_cells(step, occupied_boxes, !has_bed_exclusion_regions(m_unselected));
+        size_t cell_index = 0;
+        for (ArrangePolygon &item : m_selected) {
+            if (item.priority != 0) continue;
+            if (cell_index < empty_cells.size()) {
+                item.translation = scaled<coord_t>(empty_cells[cell_index++]);
+                item.bed_idx = 0;
+            } else
+                item.bed_idx = arrangement::UNARRANGED;
+        }
+    } else
+        arrangement::arrange(m_selected, m_unselected, bedpts, params);
 
     // finalize: the copies that found room become instances
     const int added_cnt = std::accumulate(m_selected.begin(), m_selected.end(), 0, [](int s, auto &ap) { return s + int(ap.priority == 0 && ap.bed_idx == 0); });
     if (added_cnt > 0) {
         const int cols = p.plate_cols();
-        const double offset_base = 0.05 * std::max(p.bed_box().size().x(), p.bed_box().size().y());   // get_size_proportional_to_max_bed_size
-        double offset = offset_base;
-        for (ArrangePolygon &ap : m_selected) {
+        ModelInstance *mi = model_object->instances[sel_id];
+        for (size_t k = 0; k < m_selected.size(); ++k) {
+            ArrangePolygon &ap = m_selected[k];
             if (ap.bed_idx != 0) continue;
             ap.bed_idx = cur_plate;
-            ap.row = ap.bed_idx / cols;
-            ap.col = ap.bed_idx % cols;
-            ap.translation(X) += scaled<double>(p.plate_stride_x() * ap.col);
-            ap.translation(Y) -= scaled<double>(p.plate_stride_y() * ap.row);
-            if (ap.itemid >= 0 && ap.priority > 0) {
-                sel_inst[ap.itemid]->apply_arrange_result(ap.translation.cast<double>(), ap.rotation);
-            } else {
-                ModelInstance *model_instance = model_object->instances.back();
-                const Vec3d offset_vec = model_instance->get_offset() + Vec3d(offset, offset, 0.0);
-                ModelInstance *ni = model_object->add_instance(offset_vec, model_instance->get_scaling_factor(), model_instance->get_rotation(),
-                                                               model_instance->get_mirror());
-                ni->apply_arrange_result(ap.translation.cast<double>(), ap.rotation);
-                offset += offset_base;
+            if (!in_grid) {
+                ap.row = ap.bed_idx / cols;
+                ap.col = ap.bed_idx % cols;
+                ap.translation(X) += scaled<double>(p.plate_stride_x() * ap.col);
+                ap.translation(Y) -= scaled<double>(p.plate_stride_y() * ap.row);
             }
+            ModelInstance *target = k < sel_inst.size() && ap.priority > 0 ? sel_inst[k] : model_object->add_instance(*mi);
+            target->apply_arrange_result(ap.translation.cast<double>(), ap.rotation);
         }
         model_object->invalidate_bounding_box();
         model_object->ensure_on_bed();
-        p.changed();
-        Host::event("progress", {{"text", ""}, {"percent", 100}});
-        return arrange({{"plate", cur_plate}});   // m_plater->arrange() with PREPARE_STATE_MENU
     }
     Host::event("progress", {{"text", ""}, {"percent", 100}});
     p.changed();

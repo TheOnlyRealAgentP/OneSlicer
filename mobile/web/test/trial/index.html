@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slicer in a web page (trial)</title>
+<style>
+  :root { color-scheme: light dark; --a: #ffc400; }
+  body { font: 16px/1.45 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; } fieldset { border: 1px solid #8886; border-radius: .6rem; margin: 1rem 0; padding: 1rem; } legend { padding: 0 .4rem; font-weight: 600; }
+  label { display: block; margin: .5rem 0; } select, input[type=file] { font: inherit; width: 100%; box-sizing: border-box; padding: .4rem; }
+  button { font: inherit; font-weight: 600; padding: .6rem 1.2rem; border: 0; border-radius: .5rem; background: var(--a); color: #111; cursor: pointer; } button:disabled { opacity: .45; cursor: default; }
+  progress { width: 100%; height: 1rem; accent-color: var(--a); } table { border-collapse: collapse; } td { padding: .15rem 1rem .15rem 0; } #log { font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; color: #888; }
+  #view { width: 100%; height: 26rem; border-radius: .6rem; touch-action: none; display: block; background: #8882; } #layerRow { display: flex; gap: .6rem; align-items: center; } #layerRow input { flex: 1; }
+  .drop { outline: 3px dashed var(--a); }
+</style>
+<h1>Slicer in a web page <small>(trial)</small></h1>
+<p id="state">Starting…</p>
+<fieldset><legend>1. Model</legend><label>STL, 3MF or OBJ <input id="file" type="file" accept=".stl,.3mf,.obj" disabled></label><div id="model"></div></fieldset>
+<fieldset><legend>2. Print</legend>
+  <label>Printer <select id="printer" disabled></select></label>
+  <label>Quality <select id="print" disabled></select></label>
+  <label>Material <select id="filament" disabled></select></label></fieldset>
+<fieldset><legend>3. Slice</legend><p><button id="slice" disabled>Slice</button> <button id="stop" hidden>Stop</button></p><progress id="bar" max="100" value="0" hidden></progress>
+  <table id="result" hidden><tr><td>Time<td id="time"><tr><td>Weight<td id="weight"><tr><td>Layers<td id="layers"></table>
+  <p><button id="save" disabled>Save the print file</button></p></fieldset>
+<canvas id="view"></canvas>
+<div id="layerRow" hidden><button id="mode">Show the model</button><input id="layer" type="range" min="0" value="0"><span id="layerText"></span></div>
+<details><summary>Numbers</summary><div id="log"></div></details>
+<script type="module" src="page.js"></script>

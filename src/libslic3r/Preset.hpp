@@ -88,6 +88,7 @@
 #define BBL_JSON_KEY_MIDDLE_TEXTURE_RECT        "middle_texture_rect"
 
 #define BBL_JSON_KEY_HOTEND_MODEL               "hotend_model"
+#define BBL_JSON_KEY_DEFAULT_BED_TYPE           "default_bed_type"
 #define BBL_JSON_KEY_DEFAULT_MATERIALS          "default_materials"
 #define BBL_JSON_KEY_NOT_SUPPORT_BED_TYPE       "not_support_bed_type"
 #define BBL_JSON_KEY_MODEL_ID                   "model_id"
@@ -170,6 +171,7 @@ public:
         std::string                 bottom_texture_rect_longer;
         std::string                 middle_texture_rect;
         std::string                 hotend_model;
+        std::string                 default_bed_type;   // the plate the printer comes with
         PrinterVariant*       variant(const std::string &name) {
             for (auto &v : this->variants)
                 if (v.name == name)
@@ -187,7 +189,7 @@ public:
                not_support_bed_types, bed_model, bed_texture, image_bed_type,
                bottom_texture_end_name, use_double_extruder_default_texture,
                bottom_texture_rect, bottom_texture_rect_longer, middle_texture_rect,
-               hotend_model);
+               hotend_model, default_bed_type);
         }
     };
     std::vector<PrinterModel>          models;
@@ -490,6 +492,9 @@ bool is_compatible_with_printer(const PresetWithVendorProfile &preset, const Pre
 bool is_compatible_with_printer(const DynamicPrintConfig &preset_config, Preset::Type preset_type,
                                 const DynamicPrintConfig &printer_config, const std::string &printer_name);
 
+// True for a list option the settings tab edits as one value, so a change to it is reported for the whole list.
+bool is_edited_as_whole_list(const ConfigDef *def, const std::string &opt_key);
+
 // Where a preset is being loaded from. `Auto` lets load_presets() infer from the directory path.
 struct PresetOrigin {
     enum class Kind { Auto, User, LocalBundle, SubscribedBundle };
@@ -659,6 +664,12 @@ public:
                                     const std::string &       compatible_printers,
                                     bool                      force_rewritten = false);
 
+    // User presets made for one printer alone, as clone_presets_for_printer() makes them: every entry of
+    // their compatible_printers is that printer. They are deleted together with that printer. Presets
+    // that also list other printers, or are not limited by printer name, are shared and kept, and so is
+    // every preset a kept preset inherits from.
+    std::vector<Preset const *> get_user_presets_for_printer(const std::string &printer_name) const;
+
     std::map<std::string, std::vector<Preset const *>> get_filament_presets() const;
 
     // Returns a loaded preset, returns true if an existing preset was selected AND modified from config.
@@ -756,7 +767,14 @@ public:
     Preset&         get_edited_preset()         { return m_edited_preset; }
     const Preset&   get_edited_preset() const   { return m_edited_preset; }
 
-    const Preset& get_selected_preset_base() const { return *get_preset_base(m_presets[m_idx_selected]); }
+    // The root of the selected preset's inherits chain, or the selected preset itself when
+    // the chain names a preset that is not loaded (e.g. a vendor that is not installed).
+    const Preset& get_selected_preset_base() const
+    {
+        const Preset &selected = m_presets[m_idx_selected];
+        const Preset *base     = get_preset_base(selected);
+        return base ? *base : selected;
+    }
 
     // Return the last saved preset.
 //  const Preset&   get_saved_preset() const { return m_saved_preset; }
@@ -809,9 +827,9 @@ public:
     
     size_t first_visible_idx() const;
     // Return the index of the first visible, compatible, system base preset
-    // matching the given filament_type.  Falls back to base type, then any visible.
+    // matching the given filament_type, falling back to its base type; size_t(-1) when neither is found.
     size_t first_visible_idx_by_type(const std::string& filament_type) const;
-    // Return the filament_id of the best-matching visible preset for the given filament type.
+    // Return the filament_id of the best-matching visible preset for the given filament type; empty when none.
     std::string filament_id_by_type(const std::string& filament_type) const;
     // Return index of the first compatible preset. Certainly at least the '- default -' preset shall be compatible.
     // If one of the prefered_alternates is compatible, select it.
@@ -965,29 +983,32 @@ private:
     struct UserPresetLoad
     {
         Preset      preset;
-        // Joins the collection. A file that threw partway still joins it, without
-        // the steps that did not run.
+        // Joins the collection. A file that threw partway does not.
         bool        install { false };
         // The whole of the load ran, so the preset is ready to be aliased.
         bool        complete { false };
         // A filament preset that named no compatible printer and was given one from
         // its name, which commit writes back to its file.
         bool        save_compatible_printers { false };
-        // Unreadable, so commit removes it and its .info file.
-        bool        discard_file { false };
         // The .info file read beside the preset, which commit logs.
         std::string info_file;
         // Both files as they were before the preset was read from them. Resolve runs
         // without the instance lock, so commit compares this with the disk under it.
         PresetFilesOnDisk on_disk;
-        // Counted and logged by commit, in the order the directory listed the files.
+        // Counted and logged by commit. A missing parent is reported only once the retry in
+        // load_presets() gives up, so these no longer follow the order of the files.
         std::vector<std::string>   errors;
         PresetsConfigSubstitutions substitutions;
+        // ORCA: the named parent was not in the collection. It may still be a sibling of
+        // this pass, so load_presets() publishes the pass and retries, for as many passes as
+        // keep resolving something.
+        bool        missing_parent { false };
     };
 
     // Read and flatten one preset file. It reads only, and resolves against the presets
     // loaded before this pass, never another file of the same pass, so the files of a
-    // pass are independent of each other.
+    // pass are independent of each other. A file whose parent is a sibling is retried by
+    // load_presets() in a later pass, once that parent has joined the collection.
     UserPresetLoad  resolve_user_preset(const boost::filesystem::path &file, const std::string &canonical_name,
                                         const PresetOrigin &load_origin, ForwardCompatibilitySubstitutionRule substitution_rule,
                                         const std::string &extruder_id_name, const std::string &extruder_variant_name,

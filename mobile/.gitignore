@@ -1,7 +1,11 @@
+app/data/src/
 build/
 .gradle/
 *.jks
-*.keystore
-local.properties
 keys/
-app/data/src/
+*.keystore
+.kotlin/
+local.properties
+target/
+web/test/node_modules
+__pycache__/

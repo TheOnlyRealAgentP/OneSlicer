@@ -294,7 +294,7 @@ impl Store {
         assert_eq!(self.blocks.len() * BLOCK + self.pending.len() / self.kinds.len(), self.len, "rows after a short block");
         let kinds = &*self.kinds;
         let blocks: Vec<&[u32]> = self.pending.chunks(BLOCK * kinds.len()).collect();
-        let threads = thread::available_parallelism().map_or(1, |n| n.get().min(8)).min(blocks.len().div_ceil(4));
+        let threads = crate::cores().min(blocks.len().div_ceil(4));
         let encode = |part: &[&[u32]]| {
             let mut lister = Lister::new();
             part.iter().map(|rows| encode_block(kinds, rows, &mut lister)).collect::<Vec<_>>()

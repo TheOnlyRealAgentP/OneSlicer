@@ -1,0 +1,10 @@
+# A finished print file opened again
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+slice
+gcode "cube.gcode"
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/cube.gcode"], "new_project": true}
+expect {"at": "/only_gcode", "is": true}
+preview {"plate": 0}
+expect {"at": "/layers", "count": 100}

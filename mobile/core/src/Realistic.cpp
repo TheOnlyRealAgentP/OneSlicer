@@ -33,6 +33,7 @@ void Realistic::update()
     m_phong   = cfg.get_bool(SETTING_OPENGL_REALISTIC_PHONG);
     m_preview = cfg.get_bool(SETTING_OPENGL_REALISTIC_PREVIEW);
     m_ssao    = cfg.get_bool(SETTING_OPENGL_PHONG_SSAO);
+    m_gloss   = cfg.get_bool(SETTING_OPENGL_REALISTIC_GLOSS);
     const std::string mode = cfg.get(SETTING_OPENGL_REALISTIC_SHADOWS);
     m_shadows = mode == "static" ? 1 : mode == "orbit" ? 2 : 0;
     m_key     = 0;

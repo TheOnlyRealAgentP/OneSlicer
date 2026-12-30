@@ -2,6 +2,7 @@
 ///|/
 #include "../include/PathVertices.hpp"
 
+#include "PrintSummary.hpp"
 #include "../../toolpaths/include/toolpaths.h"
 
 #include <algorithm>
@@ -20,14 +21,30 @@ static void check(bool ok)
         throw std::runtime_error("LibVGCode: the toolpaths could not be stored or read.");
 }
 
+void PathVertices::swap(PathVertices& other) noexcept
+{
+    m_store.swap(other.m_store);
+    m_summary.swap(other.m_summary);
+    std::swap(m_size, other.m_size);
+    std::swap(m_cog, other.m_cog);
+    std::swap(m_finished, other.m_finished);
+    m_waiting.swap(other.m_waiting);
+    std::swap(m_last_position, other.m_last_position);
+    m_cache.swap(other.m_cache);
+    std::swap(m_cached_block, other.m_cached_block);
+}
+
 void PathVertices::push_back(const PathVertex& v)
 {
+    assert(!m_finished);
     if (m_store == nullptr) {
         static constexpr const uint32_t NOT_FLOATS = 1u << Look | 1u << GCodeId | 1u << LayerId;
         m_store = std::shared_ptr<toolpaths_store>(toolpaths_new(ColumnsCount, ((1u << ColumnsCount) - 1) & ~NOT_FLOATS), toolpaths_free);
         check(m_store != nullptr);
         m_waiting.reserve(BLOCK);
+        m_summary = std::make_shared<PrintSummary>();
     }
+    m_summary->add(static_cast<uint32_t>(m_size), v);
 
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
     if (m_size > 0 && v.type == EMoveType::Extrude && v.role != EGCodeExtrusionRole::Skirt && v.role != EGCodeExtrusionRole::SupportMaterial &&
@@ -60,12 +77,14 @@ void PathVertices::push_waiting()
 
 void PathVertices::finish()
 {
-    if (m_store == nullptr)
+    if (m_store == nullptr || m_finished)
         return;
+    m_finished = true;
     push_waiting();
     std::vector<Row>().swap(m_waiting);
     check(toolpaths_finish(m_store.get()));
     assert(toolpaths_len(m_store.get()) == m_size);
+    m_summary->finish(static_cast<uint32_t>(m_size));
 }
 
 size_t PathVertices::size_in_bytes_cpu() const
@@ -79,38 +98,41 @@ void PathVertices::read_column(Column column, size_t first, size_t count, uint32
         check(toolpaths_read_column(m_store.get(), column, first, count, out));
 }
 
-void PathVertices::read(size_t first, size_t count, std::vector<PathVertex>& out) const
+void PathVertices::read(size_t first, size_t count, uint32_t columns, PathVertex* out) const
 {
-    std::array<Row, BLOCK> rows;
     assert(count <= BLOCK);
-    if (count > 0) {
-        // the store asks for initialized memory
-        std::memset(rows.data(), 0, count * sizeof(Row));
-        check(toolpaths_read(m_store.get(), first, count, rows.front().data()));
-    }
-    out.resize(count);
-    for (size_t i = 0; i < count; ++i) {
-        const Row& r = rows[i];
-        PathVertex& v = out[i];
-        v.position         = { number(r[X]), number(r[Y]), number(r[Z]) };
-        v.height           = number(r[Height]);
-        v.width            = number(r[Width]);
-        v.feedrate         = number(r[Feedrate]);
-        v.actual_feedrate  = number(r[ActualFeedrate]);
-        v.mm3_per_mm       = number(r[Mm3PerMm]);
-        v.fan_speed        = number(r[FanSpeed]);
-        v.temperature      = number(r[Temperature]);
-        v.role             = look_role(r[Look]);
-        v.type             = look_type(r[Look]);
-        v.extruder_id      = static_cast<uint8_t>(r[Look] >> 16);
-        v.color_id         = static_cast<uint8_t>(r[Look] >> 24);
-        v.gcode_id         = r[GCodeId];
-        v.layer_id         = r[LayerId];
-        v.times            = { number(r[Time0]), number(r[Time1]) };
-        v.pressure_advance = number(r[PressureAdvance]);
-        v.acceleration     = number(r[Acceleration]);
-        v.jerk             = number(r[Jerk]);
-    }
+    // the store asks for initialized memory
+    std::array<uint32_t, BLOCK> values{};
+    auto fill = [&](Column column, auto set) {
+        if ((columns & 1u << column) == 0)
+            return;
+        read_column(column, first, count, values.data());
+        for (size_t i = 0; i < count; ++i)
+            set(out[i], values[i]);
+    };
+    fill(X, [](PathVertex& v, uint32_t value) { v.position[0] = number(value); });
+    fill(Y, [](PathVertex& v, uint32_t value) { v.position[1] = number(value); });
+    fill(Z, [](PathVertex& v, uint32_t value) { v.position[2] = number(value); });
+    fill(Height, [](PathVertex& v, uint32_t value) { v.height = number(value); });
+    fill(Width, [](PathVertex& v, uint32_t value) { v.width = number(value); });
+    fill(Feedrate, [](PathVertex& v, uint32_t value) { v.feedrate = number(value); });
+    fill(ActualFeedrate, [](PathVertex& v, uint32_t value) { v.actual_feedrate = number(value); });
+    fill(Mm3PerMm, [](PathVertex& v, uint32_t value) { v.mm3_per_mm = number(value); });
+    fill(FanSpeed, [](PathVertex& v, uint32_t value) { v.fan_speed = number(value); });
+    fill(Temperature, [](PathVertex& v, uint32_t value) { v.temperature = number(value); });
+    fill(Look, [](PathVertex& v, uint32_t value) {
+        v.role = look_role(value);
+        v.type = look_type(value);
+        v.extruder_id = static_cast<uint8_t>(value >> 16);
+        v.color_id = static_cast<uint8_t>(value >> 24);
+    });
+    fill(GCodeId, [](PathVertex& v, uint32_t value) { v.gcode_id = value; });
+    fill(LayerId, [](PathVertex& v, uint32_t value) { v.layer_id = value; });
+    fill(Time0, [](PathVertex& v, uint32_t value) { v.times[0] = number(value); });
+    fill(Time1, [](PathVertex& v, uint32_t value) { v.times[1] = number(value); });
+    fill(PressureAdvance, [](PathVertex& v, uint32_t value) { v.pressure_advance = number(value); });
+    fill(Acceleration, [](PathVertex& v, uint32_t value) { v.acceleration = number(value); });
+    fill(Jerk, [](PathVertex& v, uint32_t value) { v.jerk = number(value); });
 }
 
 void PathVertices::load_block(size_t block) const
@@ -119,7 +141,8 @@ void PathVertices::load_block(size_t block) const
     m_cache.clear();
     if (first >= m_size)
         throw std::out_of_range("LibVGCode: there is no such vertex.");
-    read(first, std::min(BLOCK, m_size - first), m_cache);
+    m_cache.resize(std::min(BLOCK, m_size - first));
+    read(first, m_cache.size(), ALL_COLUMNS, m_cache.data());
     m_cached_block = block;
 }
 

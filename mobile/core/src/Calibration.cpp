@@ -71,7 +71,7 @@ struct NotificationManager { void push_notification(const std::string &text) { H
 struct Tab { void update_dirty() {} void reload_config() {} void update_ui_from_settings() {} };
 struct ObjectList
 {
-    void load_generic_subobject(const std::string &type, ModelVolumeType) { Core::get().call("object.add_shape", {{"shape", type}}); }
+    void load_generic_subobject(const std::string &type, ModelVolumeType, bool) { Core::get().call("object.add_shape", {{"shape", type}}); }
     void update_name_for_items() {}
     void add_object_to_list(size_t) {}
     void update_selections() {}
@@ -297,13 +297,13 @@ std::string firmware_note()
     case gcfMarlinFirmware:
     case gcfMarlinLegacy: return _u8L("Marlin version => 2.1.2\nFixed-Time motion not yet implemented.");
     case gcfKlipper: return _u8L("Klipper version => 0.9.0");
-    case gcfRepRapFirmware: return _u8L("RepRap firmware version => 3.4.0\nCheck your firmware documentation for supported shaper types.");
+    case gcfRepRapFirmware: return _u8L("RepRapFirmware version => 3.4.0\nCheck your firmware documentation for supported shaper types.");
     default: return _u8L("Please ensure the selected type is compatible with your firmware version.");
     }
 }
 const std::string scale_tip()
 {
-    return _u8L("This model is designed around a 0.4 mm nozzle with a 0.2 mm layer height. \n"
+    return _u8L("This model is designed around a 0.4 mm nozzle with a 0.2 mm layer height.\n"
                 "When the scaling option is enabled (recommended), it dynamically resizes to match your current nozzle diameter"
                 " and an appropriate layer height, making the test both accurate and easy to read.\n"
                 "Turn scaling off only if you wish to print the reference model exactly as-is.");

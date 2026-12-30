@@ -1,0 +1,49 @@
+# The slicer in a web page
+
+The app's engine and its JSON commands (`../core`), compiled to WebAssembly, under a small page of its own (easy mode: open, choose, slice, look,
+save). Everything runs in the browser; the web space only hands out files, for example GitHub Pages. License: AGPL-3.0, like the engine.
+
+## Build
+On Linux. `SLICERS` is a folder for tools and results, about 12 GB; nothing goes into the system. The libraries and the engine take one to two hours.
+
+    export SLICERS=$HOME/oneslicer-web
+    web/setup.sh tests                    # Emscripten 7.0.5, Rust 1.100, wasm-bindgen, two Python packages, Chrome for Testing
+    web/deps.sh mt && web/deps.sh st      # libraries, with and without threads
+    web/engine.sh mt configure && web/engine.sh mt build        # the same for st
+    web/test/caches.sh $SLICERS/build/web-engine-mt $SLICERS/build/caches      # fast preset files, again after every change of presets
+    web/page.sh OUT --mt $SLICERS/build/web-engine-mt --st $SLICERS/build/web-engine-st --caches $SLICERS/build/caches --source ADDRESS
+
+The engine's source is found by itself: two folders up, or in `../../work/orca`.
+
+`OUT` is what goes on the web space, at any address. `--source` is the public address of the source code, which the license asks for; without
+it the page calls itself a test copy.
+
+`mt` needs memory shared between threads, which a browser gives only to pages with two special headers. GitHub Pages cannot send them, so
+`page/sw.js` (a service worker) adds them; the page loads itself once more on the first visit. Without them the page takes `st`.
+
+## What is where
+- `CMakeLists.txt`: takes the engine and the glue as they are and swaps out what the page leaves out
+- `src/Main_web.cpp`, `src/Host_web.cpp`: the page's side of the glue (what `Jni.cpp` and `Host.cpp` are on Android)
+- `src/left_out.cpp`, `src/left_out_app.cpp`, `shim/`: stand-ins for what is left out
+- `pagekit/`: the page itself in Rust. `state`, `view`, `words`, `draw` know nothing of the browser and are tested with `cargo test`; `page` connects them
+- `page/`: `start.js` (can this browser do it, threads or not), `worker.js` (loads the engine, draws the 3D view), `sw.js`, style sheet, icon
+- `setup.sh`, `where.sh`: the tools, and where the engine's source is
+- `test/page.mjs`: the page as a person uses it (its first line says how to start it; `test/models.py` makes most of the models). `test/bench.mjs` with `test/trial/`: measuring. `test/linux.sh` and `test/compare.py`: print files
+  against the normal engine
+
+## Left out
+STEP and SVG as models (OpenCASCADE), Draco, FBX/GLB (Assimp), pictures to print colors (OpenCV), hollowing for resin printers (OpenVDB),
+the CAD part, Python plugins, everything that needs a network connection (sending to printers, accounts, updates).
+
+## Traps
+- `size_t` has 32 bits here: `x = v.size() - 1` into a 64-bit number is 4294967295 for an empty `v`, not -1 (fixed in `SkeletalTrapezoidation.cpp`).
+- WebAssembly cannot change the rounding direction. CGAL needs `CGAL_ALWAYS_ROUND_TO_NEAREST`, or its exact tests can get a wrong sign.
+- TBB gives its threads 64 KB of stack in its WebAssembly settings and adds a second kind of exceptions; `deps.sh` changes both.
+- Threads can only be started, and files only be opened, by the worker that loaded the module, and only while it is idle. So the engine has its own
+  thread, and TBB is told the number of threads the page wants (`__wrap_emscripten_num_logical_cores`), or its first loop waits forever.
+- The worker's own thread must never wait for the engine: the engine may wait for it (an answer, a new thread) and then nothing goes on. So the view
+  only tries locks, stopping is a command like the others, and the parts that used to start threads of their own use TBB's or none.
+- `FS.writeFile` of the shared file system appends to a file that is there. The one of the older file system does not, but there every file
+  operation of the engine waits for the worker's thread, also while it draws.
+- Preset files (`.opc`) of an older engine are read without a word and give other values. `make_page.py` checks what they were made from.
+- The heap has a limit that fits the device (`words::heap_limit`), so that a model that is too large ends in a message and not in a dead page.

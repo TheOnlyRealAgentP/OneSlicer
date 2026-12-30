@@ -284,6 +284,8 @@ public:
     void on_filament_count_change(size_t) { rebuild_combos(); update_mixed_filament_list(); }
     void on_filaments_delete(size_t) { rebuild_combos(); update_mixed_filament_list(); }
     void set_flushing_volume_warning(bool) {}
+    // an open painting panel reads the filaments again
+    void update_ui_from_settings() { orca::Host::event("gizmo_changed", nlohmann::json::object()); }
     // Sidebar::is_new_project_in_gcode3mf: a previewed G-code is closed first
     bool is_new_project_in_gcode3mf();
     // what update_mixed_filament_list found: a mixed slot an object on the current plate uses is broken
@@ -1249,6 +1251,8 @@ int TextureImportDialog::ShowModal()
 #include "slic3r/GUI/Filaments.inc.tiapply"
 
 }}} // namespace Slic3r::GUI::fil
+
+bool Slic3r::GUI::is_support_filament(int extruder_id, bool strict_check) { return fil::is_support_filament(extruder_id, strict_check); }
 
 namespace orca {
 using namespace Slic3r;

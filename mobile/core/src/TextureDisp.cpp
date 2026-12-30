@@ -372,16 +372,18 @@ private:
 // the raycasters of the painted object's model parts (in the order of the Painter's parts)
 struct Raycaster
 {
-    std::vector<std::shared_ptr<MeshRaycaster>> list;
-    const std::vector<std::shared_ptr<MeshRaycaster>> &raycasters()
+    std::vector<std::unique_ptr<MeshRaycaster>> list;   // until the next call
+    std::vector<const MeshRaycaster *> raycasters()
     {
         list.clear();
         const int obj = orca::Painter::get().object();
         Model &m = orca::Plater::get().model();
         if (obj >= 0 && obj < int(m.objects.size()))
             for (const ModelVolume *v : m.objects[size_t(obj)]->volumes)
-                if (v->is_model_part()) list.push_back(std::make_shared<MeshRaycaster>(v->mesh_ptr()));
-        return list;
+                if (v->is_model_part()) list.push_back(std::make_unique<MeshRaycaster>(v->mesh_ptr()));
+        std::vector<const MeshRaycaster *> out;
+        for (const auto &r : list) out.push_back(r.get());
+        return out;
     }
 };
 // a model part's selector in the Painter, edited as TriangleSelectorGUI is by select_visible_faces
@@ -550,6 +552,14 @@ public:
     void store_panel_state();
     ModelVolume *texture_volume();
     const ModelVolume *texture_volume() const { return const_cast<GLGizmoTextureDisplacement *>(this)->texture_volume(); }
+    // every model part of the object, the painted ones, and how the object's layer stack and texture apply to each
+    std::vector<ModelVolume *> texture_parts();
+    std::vector<ModelVolume *> painted_parts();
+    bool                       any_part_painted() const;
+    std::vector<TextureDisplacementLayer> layers_for_part(const ModelVolume &part) const;
+    Vec3d              texture_anchor() const;
+    std::vector<float> resting_drops(const std::vector<ModelVolume *> &parts);
+    Transform3d        prepare_texture_frame(const ModelVolume &part);
     void set_active_layer(int slot);
     void capture_view_projection(TextureDisplacementLayer &layer);
     int  select_visible_faces(const std::array<float, 12> *uv_clip = nullptr);
@@ -564,6 +574,7 @@ public:
     };
     static TextureDisplacementPrepareResult prepare_mesh(const indexed_triangle_set &base, const TextureDisplacementFacetsData &masks,
                                                          const std::vector<TextureDisplacementLayer> &layers, const std::vector<Vec2f> &model_uv,
+                                                         const Transform3d &texture_frame,
                                                          const TextureDisplacementPrepareParams &params, const TextureColorSettings &color_settings,
                                                          const DisplacementProgressFn &progress, BakeStageRecorder *debug = nullptr);
     static TextureDisplacementFacetsData masks_after_subdivision(const TriangleMesh &new_mesh, const std::vector<int> &source,
@@ -764,8 +775,9 @@ public:
     bool         m_adjust_anchor_valid = false;
     Vec3f        m_adjust_anchor_pos    = Vec3f::Zero();
     Vec3f        m_adjust_anchor_normal = Vec3f::UnitZ();
+    enum class PrepareScope { PaintedParts, AllParts };
     void queue_prepare(const TextureDisplacementPrepareParams &params, const std::string &snapshot_name, bool then_bake,
-                       const std::string &unchanged_msg);
+                       const std::string &unchanged_msg, PrepareScope scope = PrepareScope::PaintedParts);
     TextureDisplacementLayer *active_layer();
     nlohmann::json state();
 
@@ -847,6 +859,8 @@ public:
 };
 
 #include "slic3r/GUI/TextureDisp.inc.bcls"
+TextureDisplacementBakeVolume texture_displacement_bake_volume(const ModelVolume &volume, const std::vector<TextureDisplacementLayer> &layers,
+                                                               const TextureDisplacementOptions &options, const Vec3d &texture_anchor, float resting_drop);
 #include "slic3r/GUI/TextureDisp.inc.bake"
 #include "slic3r/GUI/TextureDisp.inc.bfn"
 #include "slic3r/GUI/TextureDisp.inc.pcls"
@@ -1019,58 +1033,57 @@ void GLGizmoTextureDisplacement::rebuild_preview()
     if (m_use_shaded_preview) {
         // Fast view: the shader is the preview; no CPU displacement
         m_preview_job_pending = false;
-        wx_call_after([] { orca::Painter::get().set_preview(-1, nullptr, {}); });
+        wx_call_after([] { orca::Painter::get().set_previews({}); });
         return;
     }
-    if (mv == nullptr || !mv->is_texture_displacement_painted()) {
+    if (mv == nullptr || !any_part_painted()) {
         m_preview_job_pending = false;
-        wx_call_after([] { orca::Painter::get().set_preview(-1, nullptr, {}); });
+        wx_call_after([] { orca::Painter::get().set_previews({}); });
         return;
     }
     queue_preview_job();
 }
 
+// TextureDisplacementPreviewInput: the painted parts as the bake takes them, and the palette they share
 struct PreviewInput
 {
-    indexed_triangle_set                  base_mesh;
-    std::vector<TextureDisplacementLayer> layers;
-    TextureDisplacementFacetsData         facets_data;
-    TextureDisplacementOptions            options;
-    Transform3d                           volume_to_world = Transform3d::Identity();
-    TextureColorSettings                  color;
-    std::vector<Vec2f>                    model_uv;
+    std::vector<TextureDisplacementBakeVolume> volumes;
+    std::vector<int>                           vols;   // each one's index in the object
+    TextureColorSettings                       color;
 };
 
-// GLGizmoTextureDisplacement::queue_preview_job and TextureDisplacementPreviewJob: the displaced mesh off the engine
+// GLGizmoTextureDisplacement::queue_preview_job and TextureDisplacementPreviewJob: the displaced parts off the engine
 // thread, abandoned as soon as a newer state is asked for; the triangles grouped by palette entry for drawing
 void GLGizmoTextureDisplacement::queue_preview_job()
 {
     if (m_state != On) return;
-    const ModelVolume *mv = texture_volume();
-    if (mv == nullptr || !mv->is_texture_displacement_painted()) return;
+    const ModelVolume *owner = texture_volume();
+    if (owner == nullptr) return;
+    // every painted part, the same set bake() displaces
+    const std::vector<ModelVolume *> parts = painted_parts();
+    if (parts.empty()) return;
     if (m_preview_job_running) {
         m_preview_job_pending = true;
         return;
     }
     const uint64_t generation = m_preview_generation->load();
     auto input = std::make_shared<PreviewInput>();
-    input->base_mesh = mv->mesh().its;
-    input->layers    = mv->texture_displacement_layers;
-    input->options   = mv->texture_displacement_options;
-    if (input->options.pipeline_v2) input->options.v2_max_triangles_k = 0;
-    input->volume_to_world = texture_displacement_volume_to_world(*mv);
-    if (mv->has_texture_uv()) input->model_uv = mv->texture_uv;
-    for (int i = 0; i < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++i)
-        input->facets_data[size_t(i)] = mv->texture_displacement_facet(i).get_data();
-    input->color = color_settings_for(*mv);
+    const Vec3d              anchor = texture_anchor();
+    const std::vector<float> drops  = resting_drops(parts);
+    const ModelObject       *mo     = owner->get_object();
+    for (size_t i = 0; i < parts.size(); ++i) {
+        input->volumes.push_back(texture_displacement_bake_volume(*parts[i], layers_for_part(*parts[i]), owner->texture_displacement_options, anchor, drops[i]));
+        // looked at, not printed: no simplification, which is most of the one-run pipeline's time
+        if (TextureDisplacementOptions &options = input->volumes.back().options; options.pipeline_v2) options.v2_max_triangles_k = 0;
+        input->vols.push_back(int(std::find(mo->volumes.begin(), mo->volumes.end(), parts[i]) - mo->volumes.begin()));
+    }
+    input->color = color_settings_for(*owner);
     std::vector<ColorRGBA> entry_colors;
     for (const PrintableColor &e : input->color.palette) entry_colors.emplace_back(e.rgb.x(), e.rgb.y(), e.rgb.z(), 1.f);
-    const ModelObject *mo = mv->get_object();
-    const int vol = int(std::find(mo->volumes.begin(), mo->volumes.end(), mv) - mo->volumes.begin());
 
     m_preview_job_running = true;
     std::shared_ptr<std::atomic<uint64_t>> current = m_preview_generation;
-    std::thread([input, generation, current, entry_colors, vol] {
+    std::thread([input, generation, current, entry_colors] {
         std::vector<uint8_t> triangle_color;
         TextureColorRequest  color_request;
         TextureColorRequest *color = nullptr;
@@ -1082,18 +1095,24 @@ void GLGizmoTextureDisplacement::queue_preview_job()
             color_request.out_triangle     = &triangle_color;
             if (color_request.quantize) color = &color_request;
         }
-        indexed_triangle_set its;
-        try {
-            its = build_texture_displacement(input->base_mesh, input->layers, input->facets_data, input->options,
-                                             [&](int) { return current->load() == generation; }, color, input->volume_to_world, nullptr, nullptr,
-                                             input->model_uv.empty() ? nullptr : &input->model_uv);
-        } catch (const std::exception &e) {
-            BOOST_LOG_TRIVIAL(error) << "Texture displacement preview: " << e.what();
-        }
-        // the triangles of one colour in a row, so each is one draw (queue_preview_job's sorting)
-        std::vector<orca::Painter::PreviewRun> runs;
-        std::shared_ptr<const TriangleMesh> mesh;
-        if (!its.indices.empty()) {
+        std::vector<orca::Painter::PartPreview> previews;
+        bool finished = true;
+        for (size_t v = 0; v < input->volumes.size() && finished; ++v) {
+            const TextureDisplacementBakeVolume &volume = input->volumes[v];
+            triangle_color.clear();
+            indexed_triangle_set its;
+            try {
+                its = build_texture_displacement(volume.base_mesh, volume.layers, volume.facets_data, volume.options,
+                                                 [&](int) { return current->load() == generation; }, color, volume.volume_to_world, nullptr, nullptr,
+                                                 volume.model_uv.empty() ? nullptr : &volume.model_uv, &volume.texture_anchor, volume.resting_drop);
+            } catch (const std::exception &e) {
+                BOOST_LOG_TRIVIAL(error) << "Texture displacement preview: " << e.what();
+                finished = false;
+            }
+            if (current->load() != generation) finished = false;
+            if (!finished || its.indices.empty()) continue;   // nothing moved on this part: it is drawn as it is
+            // the triangles of one colour in a row, so each is one draw (group_preview_by_color)
+            std::vector<orca::Painter::PreviewRun> runs;
             static const ColorRGBA NEUTRAL_COLOR = {0.8f, 0.8f, 0.8f, 1.0f};
             indexed_triangle_set sorted;
             if (triangle_color.size() == its.indices.size() && !entry_colors.empty()) {
@@ -1109,15 +1128,15 @@ void GLGizmoTextureDisplacement::queue_preview_job()
                 sorted = std::move(its);
                 runs.push_back({0, sorted.indices.size(), NEUTRAL_COLOR});
             }
-            mesh = std::make_shared<const TriangleMesh>(std::move(sorted));
+            previews.push_back({input->vols[v], std::make_shared<const TriangleMesh>(std::move(sorted)), std::move(runs)});
         }
-        wx_call_after([generation, mesh, runs, vol]() mutable {
+        wx_call_after([generation, finished, previews]() mutable {
             GLGizmoTextureDisplacement &g = gizmo();
             g.m_preview_job_running = false;
             if (generation != g.m_preview_generation->load())
                 g.m_preview_job_pending = true;
-            else if (mesh)
-                orca::Painter::get().set_preview(vol, std::move(mesh), std::move(runs));
+            else if (finished)   // the whole object: a part that is no longer painted loses its preview
+                orca::Painter::get().set_previews(std::move(previews));
             if (g.m_preview_job_pending) {
                 g.m_preview_job_pending = false;
                 std::lock_guard<std::recursive_mutex> l(orca::Core::get().mutex);
@@ -1304,7 +1323,7 @@ nlohmann::json GLGizmoTextureDisplacement::state()
                                                        : Slic3r::format(into_u8(_L_PLURAL("%1% island", "%1% islands", m_uv_editor_unwrap.chart_count)),
                                                                         m_uv_editor_unwrap.chart_count)}, {"has_volume", mv != nullptr}, {"active", m_active_layer_slot}, {"pro", m_panel_mode != 0},
             {"erase", m_erase_mode}, {"auto", m_auto_update}, {"busy", m_bake_in_progress || m_prepare_in_progress},
-            {"painted", mv != nullptr && mv->is_texture_displacement_painted()}, {"has_uv", mv != nullptr && mv->has_texture_uv()},
+            {"painted", any_part_painted()}, {"has_uv", mv != nullptr && mv->has_texture_uv()},
             {"only_visible", m_project_only_visible}, {"wireframe", orca::Painter::get().wireframe()},
             {"projector", {{"open", m_projector.shown}, {"opacity", m_projector_opacity}}},
             {"adjust_placement", m_adjust_texture_mode},
@@ -1313,8 +1332,6 @@ nlohmann::json GLGizmoTextureDisplacement::state()
             // the panel's plurals (on_render_input_window)
             {"palette_text", Slic3r::format(into_u8(_L_PLURAL("%1% printable color %2%", "%1% printable colors %2%", n_colors)), n_colors,
                                             Slic3r::format(into_u8(_L_PLURAL("from %1% filament", "from %1% filaments", n_filaments)), n_filaments))},
-            {"layers_full_text", Slic3r::format(into_u8(_L_PLURAL("All %1% layer used", "All %1% layers used", unsigned(TEXTURE_DISPLACEMENT_MAX_LAYERS))),
-                                                TEXTURE_DISPLACEMENT_MAX_LAYERS)},
             {"preview_tris_text", m_subdivide_preview_tris > 0 ? Slic3r::format(into_u8(_L_PLURAL("Preview: %1% triangle", "Preview: %1% triangles",
                                                                                                   m_subdivide_preview_tris)), m_subdivide_preview_tris)
                                                                : std::string()},
@@ -1541,7 +1558,7 @@ static json td_uv(const json &a)
     if (a.contains("view")) {   // the View row's Normal / Fast / Checker / Distortion
         g.apply_view_mode(a["view"]);
         g.publish_view_meshes();
-        if (g.m_use_shaded_preview) wx_call_after([] { orca::Painter::get().set_preview(-1, nullptr, {}); });
+        if (g.m_use_shaded_preview) wx_call_after([] { orca::Painter::get().set_previews({}); });
     }
     if (a.contains("cmd")) g_uv_canvas.run_command(UVEditorCanvas::Command(a["cmd"].get<int>()), a.value("value", 0.f));
     if (a.contains("event")) {

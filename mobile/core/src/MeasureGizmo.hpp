@@ -37,6 +37,9 @@ private:
     {
         int obj, inst, vol;
         Slic3r::Transform3d world;
+        // the rotation, scale and mirroring of world: features are found on the mesh as it is shown, so a circle on a part
+        // scaled along one axis is not taken for one
+        Slic3r::Transform3d base;
         std::shared_ptr<Slic3r::Measure::Measuring> measuring;
         std::shared_ptr<const Slic3r::TriangleMesh> mesh;
     };
@@ -51,7 +54,9 @@ private:
     };
     enum class AssemblyMode { FACE_FACE, POINT_POINT };
 
-    void   update_volumes();               // register_single_mesh_pick: the selected parts and their Measuring
+    // register_single_mesh_pick: the selected parts and their Measuring; after a move or turn from here (moved) the parts
+    // keep the base their features were found in
+    void   update_volumes(bool moved = false);
     void   check_model_changed();          // data_changed: an outside change resets the features
     void   update_measurement_result();
     void   reset_all_feature();
@@ -60,7 +65,7 @@ private:
     bool   is_pick_meet_assembly_mode(const Item &item) const;
     bool   same_model_object() const;
     void   update_feature_by_tran(Slic3r::Measure::SurfaceFeature &feature);
-    void   update_world_plane_features(Slic3r::Measure::Measuring *m, Slic3r::Measure::SurfaceFeature &f);
+    void   update_world_plane_features(int vol, Slic3r::Measure::SurfaceFeature &f);
     void   move_volume(int vi, const Slic3r::Transform3d &T, const std::string &snapshot);   // the instance, or the part in one object
     void   after_transform();
     void   set_distance(const Slic3r::Vec3d &displacement, bool take_shot = true);

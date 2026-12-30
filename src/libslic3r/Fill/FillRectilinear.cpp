@@ -2794,8 +2794,11 @@ bool FillRectilinear::fill_surface_by_lines(const Surface *surface, const FillPa
 
     // define flow spacing according to requested density
     if (params.full_infill() && !params.dont_adjust) {
+        const coord_t original_line_spacing = line_spacing;
         line_spacing = this->_adjust_solid_spacing(bounding_box_src.size().x(), line_spacing);
-        this->spacing = unscale<double>(line_spacing);
+        // Preserve the original flow spacing at 100% density if no adjustment is needed.
+        if (params.density != 1.f || line_spacing != original_line_spacing)
+            this->spacing = unscale<double>(line_spacing);
     } else {
         // extend bounding box so that our pattern will be aligned with other layers
         // Transform the reference point to the rotated coordinate system.
@@ -3039,6 +3042,9 @@ bool FillRectilinear::fill_surface_by_multilines(const Surface *surface, FillPar
 
     if ((params.pattern == ipLateralLattice || params.pattern == ipLateralHoneycomb) && params.multiline > 1)
         remove_overlapped(fill_lines, line_width);
+
+    // After remove_overlapped(), which would not recognize a line joined with its duplicate.
+    join_cut_outlines(fill_lines, params);
 
     if (!fill_lines.empty()) {
         if (params.dont_connect()) {
@@ -3428,7 +3434,7 @@ bool FillRectilinear::fill_surface_trapezoidal(
 
     // Orca: round the corners of the trapezoids. The straight base lines of the triangular family
     // have no corner to round.
-    smooth_polylines_corners(polylines, params.smooth_factor, scaled<double>(params.resolution));
+    smooth_polylines_corners(polylines, params.corner_smoothing());
 
     // Only the centerlines within d1 / 2 of the surface have outlines reaching it.
     polylines = intersection_pl(std::move(polylines), offset(expolygon, float(d1 / 2)));

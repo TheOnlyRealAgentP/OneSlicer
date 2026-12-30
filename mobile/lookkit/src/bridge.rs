@@ -1,0 +1,56 @@
+//! What Kotlin calls (bench.platform.Lookkit), on Android and on Linux. A failure inside comes back as a text or as
+//! nothing, it never takes the app down.
+use crate::color::Rgb;
+use crate::scheme::{build, seed_from};
+use jni::JNIEnv;
+use jni::objects::JClass;
+use jni::sys::{JNI_FALSE, jboolean, jint, jintArray};
+use std::panic::catch_unwind;
+
+/// The colors in the order of `Roles::NAMES`, made from one color and, when `has_gray`, the system's own gray.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_bench_platform_Lookkit_scheme<'l>(env: JNIEnv<'l>, _c: JClass<'l>, main: jint, gray: jint, has_gray: jboolean, strong: jboolean, dark: jboolean) -> jintArray {
+    let made = catch_unwind(|| {
+        let seed = seed_from(Rgb::from_argb(main as u32), (has_gray != JNI_FALSE).then(|| Rgb::from_argb(gray as u32)), strong != JNI_FALSE);
+        build(&seed, dark != JNI_FALSE).values().iter().map(|c| c.argb() as i32).collect::<Vec<_>>()
+    });
+    let Ok(v) = made else { return std::ptr::null_mut() };
+    let Ok(a) = env.new_int_array(v.len() as i32) else { return std::ptr::null_mut() };
+    if env.set_int_array_region(&a, 0, &v).is_err() {
+        return std::ptr::null_mut();
+    }
+    a.into_raw()
+}
+
+/// A question to the logic behind the screens (easy.rs), question and answer as JSON.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_bench_platform_Lookkit_ask0<'l>(mut env: JNIEnv<'l>, _c: JClass<'l>, what: jni::objects::JString<'l>, question: jni::objects::JString<'l>) -> jni::sys::jstring {
+    let mut text = |s: &jni::objects::JString<'l>| env.get_string(s).map(String::from).unwrap_or_default();
+    let (what, q) = (text(&what), text(&question));
+    let answer = catch_unwind(|| crate::easy::ask(&what, &serde_json::from_str(&q).unwrap_or_default()).to_string()).unwrap_or_else(|_| r#"{"error":"failed"}"#.into());
+    env.new_string(answer).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+/// Draws the pretend 3D view into a direct buffer (4 bytes a pixel, red first). Nothing on success, else what went wrong.
+#[cfg(feature = "scene")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_bench_platform_Lookkit_draw<'l>(
+    mut env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    spec: jni::objects::JString<'l>,
+    out: jni::objects::JByteBuffer<'l>,
+) -> jni::sys::jstring {
+    let run = |env: &mut JNIEnv<'l>| -> Result<(), String> {
+        let text: String = env.get_string(&spec).map_err(|e| e.to_string())?.into();
+        let spec: crate::scene::Spec = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        let at = env.get_direct_buffer_address(&out).map_err(|e| e.to_string())?;
+        let len = env.get_direct_buffer_capacity(&out).map_err(|e| e.to_string())?;
+        // the buffer belongs to the caller for the time of the call, Kotlin holds it and does not touch it meanwhile
+        let bytes = unsafe { std::slice::from_raw_parts_mut(at, len) };
+        catch_unwind(std::panic::AssertUnwindSafe(|| crate::scene::render(&spec, bytes))).unwrap_or_else(|_| Err("the picture could not be drawn".into()))
+    };
+    match run(&mut env) {
+        Ok(()) => std::ptr::null_mut(),
+        Err(e) => env.new_string(e).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut()),
+    }
+}

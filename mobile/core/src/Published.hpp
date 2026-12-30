@@ -25,6 +25,7 @@ struct PendingPublished
     bool                                        has{false};
     std::vector<std::string>                    keys;
     std::vector<Slic3r::PublishedMaterialEntry> material_keys;
+    bool                                        legacy_process{false};   // from a file without the process extruder layout
 };
 PendingPublished &pending_published();
 

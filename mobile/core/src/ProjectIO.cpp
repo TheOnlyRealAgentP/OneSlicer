@@ -22,6 +22,9 @@
 #include "libslic3r/MeshBoolean.hpp"
 #include "slic3r/GUI/I18N.hpp"
 
+#include <boost/log/trivial.hpp>
+#include <boost/nowide/fstream.hpp>
+
 using namespace Slic3r;
 namespace fs = boost::filesystem;
 
@@ -36,6 +39,33 @@ using SvgFile = EmbossShape::SvgFile;
 using SvgFiles = std::vector<SvgFile *>;
 #include "slic3r/GUI/Publish.inc"
 
+
+// The boxes of the first layer that a Bambu printer looks at (Metadata/plate_N.json), compiled from upstream: this is what its body names.
+struct FirstLayerBoxes
+{
+    struct PlateOf
+    {
+        int                   index;
+        const Print          &print;
+        GCodeProcessorResult *result;
+        PrintSequence         get_real_print_seq() const { return print.config().print_sequence.value; }   // the plate's own is applied to it
+        GCodeProcessorResult *get_slice_result() const { return result; }
+        Vec3d                 get_origin() const { return Plater::get().plate_origin(index); }
+        int                   get_index() const { return index; }
+    };
+    struct { const PlateOf *plate; const PlateOf *get_curr_plate() const { return plate; } } partplate_list;
+    struct { const Print *m_fff_print; } background_process;
+    PlateBBoxData generate_first_layer_bbox();
+};
+#include "slic3r/GUI/Export3mf.inc"
+// Bambu's own numbers for the filaments: the printer knows no others (BBLPrinterAgent)
+#include "slic3r/GUI/Export3mf.inc.ids"
+std::string printer_filament_id(const std::string &id)
+{
+    const auto &map = bambu_filament_id_map().to_bambu;
+    auto it = map.find(id);
+    return it != map.end() ? it->second : id;
+}
 
 const unsigned THUMBNAIL_3MF = 512;   // Plater.cpp THUMBNAIL_SIZE_3MF
 const int      PLATE_ALL_IDX = -2;    // PartPlate.hpp
@@ -78,8 +108,8 @@ PlateDataPtrs plate_structure(bool with_slice_info, int plate_idx, bool with_sta
         if (thumbs.pick[i].is_valid()) d->pick_file = "valid_pick";
         for (auto &oi : pl.instances) d->objects_and_instances.emplace_back(oi.first, oi.second);
         if (with_slice_info && (plate_idx == i || plate_idx == PLATE_ALL_IDX)) {
-            PlateSlice *ps = Slicer::get().slice(i);
-            if (ps && ps->valid && pl.slice_valid && ps->print) {
+            PlateSlice *ps = Slicer::get().current(i);
+            if (ps) {
                 std::lock_guard<std::mutex> l(Slicer::get().result_mutex);
                 GCodeProcessorResult &r = ps->result;
                 d->gcode_file = r.filename;
@@ -136,6 +166,12 @@ void export_3mf(const std::string &path, SaveStrategy strategy, int export_plate
         no_light.push_back(&thumbs.no_light[i]);
         top.push_back(&thumbs.top[i]);
         pick.push_back(&thumbs.pick[i]);
+        if (PlateSlice *ps = Slicer::get().current(int(i))) {
+            std::lock_guard<std::mutex> l(Slicer::get().result_mutex);
+            const FirstLayerBoxes::PlateOf of{int(i), *ps->print, &ps->result};
+            FirstLayerBoxes boxes{{&of}, {ps->print.get()}};
+            bbox_store[i] = boxes.generate_first_layer_bbox();
+        }
         bboxes.push_back(&bbox_store[i]);
     }
     StoreParams sp;
@@ -164,7 +200,12 @@ void export_3mf(const std::string &path, SaveStrategy strategy, int export_plate
             std::string display_type;
             f.type = cfg.get_filament_type(display_type, f.id);
             f.filament_id = filament_ids ? filament_ids->get_at(f.id) : "";
+            if (bundle.is_bbl_vendor()) f.filament_id = printer_filament_id(f.filament_id);
             f.color = filament_color ? filament_color->get_at(f.id) : "#FFFFFF";
+            if (d->is_sliced_valid && d->plate_index >= 0 && d->plate_index < int(sp.id_bboxes.size())) {
+                sp.id_bboxes[d->plate_index]->filament_ids.push_back(f.id);
+                sp.id_bboxes[d->plate_index]->filament_colors.push_back(f.color);
+            }
         }
     }
     bool ok = store_bbs_3mf(sp);

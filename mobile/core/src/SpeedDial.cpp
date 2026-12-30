@@ -164,7 +164,14 @@ constexpr const char *kConfigSection       = "speed_dial";
 constexpr const char *kSettingPrefix       = "orca_setting";
 constexpr const char *kPlateGotoPrefix     = "orca_plate_goto";
 constexpr const char *kRecentProjectPrefix = "orca_recent_project";
+void notify_script_outcome(const ScriptCompletion &completion);
 #include "slic3r/GUI/SpeedDialRegistry.inc"
+
+// how a script started here ended: the start itself returned long before (a canceled one says nothing)
+void notify_script_outcome(const ScriptCompletion &completion)
+{
+    if (!completion.cancelled) Host::event("toast", {{"text", script_outcome_to_action_result(completion).message.ToStdString()}});
+}
 
 ActionRegistry::~ActionRegistry() = default;
 #include "slic3r/GUI/SpeedDialRegistryFns.inc"

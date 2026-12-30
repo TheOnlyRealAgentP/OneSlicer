@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>@NAME@: slicer in the browser</title>
+<meta name="description" content="Slices models for 3D printers. Runs on your own device, nothing is sent anywhere.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1a1c1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="@BASE@sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="@BASE@app.css">
+</head>
+<body data-tab="prepare">
+<header id="head"><div class="brand"><b>@NAME@</b></div></header>
+<main>
+  <div id="side" role="region" aria-label="Settings"><section class="wait" aria-busy="true"><p>Starting</p><noscript><p>This page needs JavaScript. The slicing engine runs in the browser.</p></noscript></section><footer class="q">@NAME@. No account, no tracking: models, settings and print files stay on this device. <b>Early test version:</b> no print has been made with it yet. Look at the preview, and stay with the printer for the first prints. Free software (AGPL-3.0): <a href="source.html">source and licenses</a></footer></div>
+  <div id="stage">
+    <canvas id="view" tabindex="0" role="img" aria-label="The plate with the model. Arrow keys turn the view, plus and minus zoom, Home shows everything."></canvas>
+    <div id="over"></div>
+    <div id="scale" hidden><output id="layer-text" for="layer"></output><input type="range" id="layer" data-do="layer" min="0" max="0" value="0" aria-label="Top layer shown" aria-orientation="vertical"></div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<input type="file" id="file" accept=".stl,.3mf,.obj" multiple hidden tabindex="-1" aria-hidden="true">
+<p id="say" role="status" aria-live="polite"></p>
+<script type="module" src="@BASE@start.js"></script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+#include "LookView.hpp"
+#include <atomic>
+#include <map>
+#include <mutex>
+#include <boost/algorithm/string/predicate.hpp>
+
+#include "Core.hpp"
+#include "Plater.hpp"
+#include "Preview.hpp"
+#include "Viewport.hpp"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "toolpaths.h"
+
+using namespace Slic3r;
+
+namespace orca {
+
+static std::mutex                       s_mutex;
+static LookColors                       s_look;
+static std::map<int, ColorRGBA>         s_paths;   // libvgcode's extrusion role -> color
+
+LookColors look_colors()
+{
+    std::lock_guard<std::mutex> l(s_mutex);
+    return s_look;
+}
+
+ColorRGBA look_material(const std::string &hex, const ColorRGBA &c)
+{
+    std::lock_guard<std::mutex> l(s_mutex);
+    return s_look.on && boost::iequals(hex, "#26A69A") ? s_look.model : c;
+}
+
+std::map<int, ColorRGBA> look_paths()
+{
+    std::lock_guard<std::mutex> l(s_mutex);
+    return s_look.on ? s_paths : std::map<int, ColorRGBA>();
+}
+
+// {"on": bool, "colors": {role: "#RRGGBB"}, "paths": {"<role number>": "#RRGGBB"}}
+static json scene(const json &a)
+{
+    LookColors c;
+    c.on = a.value("on", false);
+    const json &j = a.contains("colors") ? a["colors"] : json::object();
+    auto set = [&](const char *k, ColorRGBA &to) { if (j.contains(k)) decode_color(j[k].get<std::string>(), to); };
+    set("ground", c.ground); set("plate", c.plate); set("grid", c.grid); set("grid_bold", c.grid_bold); set("rim", c.rim); set("select", c.select);
+    set("blocked", c.blocked); set("axis_x", c.axis_x); set("axis_y", c.axis_y); set("axis_z", c.axis_z); set("model", c.model);
+    std::map<int, ColorRGBA> paths;
+    if (a.contains("paths"))
+        for (auto &[k, v] : a["paths"].items()) { ColorRGBA x; if (decode_color(v.get<std::string>(), x)) paths[std::stoi(k)] = x; }
+    {
+        std::lock_guard<std::mutex> l(s_mutex);
+        s_look = c;
+        s_paths = std::move(paths);
+    }
+    ++Plater::get().revision;   // the models take their colors again
+    Preview::get().recolor();
+    Viewport::get().request_redraw();
+    return nullptr;
+}
+
+// the preset's value of an option: the maker's preset a changed one is based on, else the chosen one as it is stored
+static const DynamicPrintConfig &preset_config(PresetCollection &c)
+{
+    const Preset *parent = c.get_selected_preset_parent();
+    return parent ? parent->config : c.get_selected_preset().config;
+}
+
+static json first(const DynamicPrintConfig &cfg, const std::string &key)
+{
+    const ConfigOption *o = cfg.option(key);
+    if (!o) return nullptr;
+    if (o->is_vector()) { auto v = static_cast<const ConfigOptionVectorBase *>(o)->vserialize(); return v.empty() ? json("") : json(v.front()); }
+    return o->serialize();
+}
+
+// {"print": [keys], "filament": [keys], "project": [keys]} -> {key: {"v": now, "p": the preset's, "home": where}}
+static json values(const json &a)
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    json out = json::object();
+    auto add = [&](const char *home, const DynamicPrintConfig &now, const DynamicPrintConfig &preset) {
+        if (!a.contains(home)) return;
+        for (auto &k : a[home]) { const std::string key = k; json v = first(now, key); if (!v.is_null()) out[key] = {{"v", v}, {"p", first(preset, key)}, {"home", home}}; }
+    };
+    out["#"] = {{"v", std::to_string(Core::settings_mark(Core::get().full_config()))}};
+    add("print", b.prints.get_edited_preset().config, preset_config(b.prints));
+    add("filament", b.filaments.get_edited_preset().config, preset_config(b.filaments));
+    add("project", b.project_config, b.project_config);
+    return out;
+}
+
+// what changed values were before: those of the saved preset, as text. keys: "wall_loops" or "nozzle_temperature#1"
+static json before(const json &a)
+{
+    PresetBundle     &b    = *Core::get().preset_bundle;
+    const std::string type = str_arg(a, "type");
+    const DynamicPrintConfig &c = type == "print" ? preset_config(b.prints) : type == "filament" ? preset_config(b.filaments) : preset_config(b.printers);
+    json out = json::object();
+    for (const json &k : a.at("keys")) {
+        const std::string key = k, name = key.substr(0, key.find('#'));
+        const ConfigOption *o = c.option(name);
+        if (!o) continue;
+        if (o->is_scalar()) { out[key] = o->serialize(); continue; }
+        const auto all = static_cast<const ConfigOptionVectorBase *>(o)->vserialize();
+        const size_t i = key.size() > name.size() ? std::stoul(key.substr(name.size() + 1)) : 0;
+        out[key] = i < all.size() ? all[i] : all.empty() ? std::string() : all.front();
+    }
+    return out;
+}
+
+// the print presets that fit the printer, with their layer height
+static json print_presets(const json &)
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    json list = json::array();
+    for (const Preset &p : b.prints.get_presets()) {
+        if (!p.is_visible || !p.is_compatible || p.is_default) continue;
+        list.push_back({{"name", p.name}, {"label", p.label(false)}, {"layer", p.config.opt_float("layer_height")}, {"system", p.is_system}});
+    }
+    const auto *nd = b.printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter");
+    return {{"presets", list}, {"selected", b.prints.get_selected_preset().name}, {"nozzle", nd && !nd->values.empty() ? nd->values[0] : 0.4}};
+}
+
+// before slicing: is it on the plate, does it stand, what hangs in the air. Numbers only, the words are the screen's.
+static json check(const json &a)
+{
+    Plater &p = Plater::get();
+    Model &m = p.model();
+    const int plate = a.value("plate", p.current_plate);
+    if (plate < 0 || plate >= int(p.plates.size())) throw CommandError("no such plate");
+    const double angle = Core::get().full_config().opt_int("support_threshold_angle") > 0 ? Core::get().full_config().opt_int("support_threshold_angle") : 30;
+    json list = json::array();
+    for (auto &[o, i] : p.plates[plate].instances) {
+        if (o >= int(m.objects.size()) || i >= int(m.objects[o]->instances.size())) continue;
+        const ModelObject *mo = m.objects[o];
+        toolpaths_stands s{};
+        for (const ModelVolume *v : mo->volumes) {
+            if (!v->is_model_part()) continue;
+            const Transform3d t = mo->instances[i]->get_matrix() * v->get_matrix();
+            double row[12];
+            for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) row[r * 4 + c] = t(r, c);
+            const indexed_triangle_set &its = v->mesh().its;
+            static_assert(sizeof(Vec3f) == 12 && sizeof(Vec3i32) == 12);
+            stands_add(&s, its.vertices.empty() ? nullptr : its.vertices.front().data(), its.vertices.size(), its.indices.empty() ? nullptr : its.indices.front().data(), its.indices.size(), row, angle);
+        }
+        const BoundingBoxf3 bb = mo->instance_bounding_box(i);
+        list.push_back({{"obj", o}, {"inst", i}, {"name", mo->name}, {"foot", s.foot}, {"hangs", s.hangs}, {"from", s.from}, {"height", bb.max.z()}, {"outside", p.plates[plate].outside.count({o, i}) > 0}});
+    }
+    const BoundingBoxf bed = p.bed_box();
+    const Vec3d        o   = p.plate_origin(plate);
+    return {{"plate", plate}, {"parts", list}, {"height", p.printable_height()}, {"bed", {bed.min.x(), bed.min.y(), bed.max.x(), bed.max.y()}}, {"origin", {o.x(), o.y()}}};
+}
+
+static Commands reg({{"look.scene", scene}, {"look.values", values}, {"look.before", before}, {"look.presets", print_presets}, {"look.check", check}});
+
+} // namespace orca

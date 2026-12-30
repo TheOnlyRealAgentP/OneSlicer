@@ -1,0 +1,279 @@
+//! Everything the page knows. The engine's answers stay as they came (JSON); what the page needs of them is asked for here.
+use crate::{easy, find, words};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Brand {
+    /// the engine's name, also the name of the file with its presets
+    pub id: String,
+    pub name: String,
+    pub bytes: f64,
+    /// (name, nozzles): the usual nozzle first
+    pub models: Vec<(String, Vec<String>)>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct Slot {
+    pub preset: String,
+    pub color: String,
+}
+
+/// What is remembered on this device between visits.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Choice {
+    pub brand: String,
+    pub model: String,
+    pub nozzle: String,
+    pub bed: i64,
+    pub slots: Vec<Slot>,
+    pub quality: String,
+    pub strength: String,
+    pub supports: bool,
+    pub scheme: String,
+    /// "dark", "light" or empty for what the device says
+    pub shade: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Tab {
+    #[default]
+    Prepare,
+    Preview,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dialog {
+    Printer,
+    /// the material of this slot
+    Material(usize),
+    About,
+    /// a new size, typed in percent
+    Size,
+    /// a question of the engine: title, text and (id, label) of its buttons
+    Ask(String, String, Vec<(i64, String)>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Phase {
+    /// what is being done
+    #[default]
+    Starting,
+    /// no printer was ever chosen
+    FirstPrinter,
+    Ready,
+    /// it cannot run here: title and text
+    Never(String, String),
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct State {
+    pub phase: Phase,
+    pub tab: Tab,
+    /// what is being done right now, shown in the bar; nothing else can be started meanwhile
+    pub busy: Option<String>,
+    /// percent of the slice
+    pub slicing: Option<f64>,
+    /// it was told to stop and comes to its end
+    pub stopping: bool,
+    pub brands: Vec<Brand>,
+    pub choice: Choice,
+    pub dialog: Option<Dialog>,
+    pub query: String,
+    pub notices: Vec<words::Notice>,
+    pub threads: usize,
+    /// GB the browser tells, 0 when it does not
+    pub memory: f64,
+    /// MB the engine may take
+    pub limit: f64,
+    pub offline: bool,
+    // answers of the engine
+    pub presets: Value,
+    pub prints: Value,
+    pub values: Value,
+    pub project: Value,
+    pub check: Value,
+    pub materials: Value,
+    pub preview: Value,
+    /// the last slice, with "mark": what it was made from
+    pub result: Value,
+}
+
+/// The names of the lines in the print file, with the role of their color in the scheme.
+pub const LINES: [(i64, &str, &str); 19] = [
+    (2, "Outer wall", "pathOuter"), (1, "Inner walls", "pathInner"), (9, "Gap fill", "pathGap"), (5, "Solid infill", "pathSolid"), (6, "Upper surface", "pathTop"), (15, "Lower surface", "pathTop"),
+    (7, "Ironing", "pathIroning"), (4, "Infill", "pathInfill"), (8, "Bridges", "pathBridge"), (16, "Bridges inside", "pathBridge"), (3, "Overhangs", "pathOverhang"), (11, "Supports", "pathSupport"),
+    (12, "Under the part", "pathSupportFace"), (18, "Support layers", "pathSupport"), (17, "Brim", "pathBrim"), (10, "Skirt", "pathBrim"), (13, "Purge tower", "pathTower"), (14, "Start and end", "pathTower"), (19, "Mixed", "pathTower"),
+];
+
+pub const PRINT_KEYS: [&str; 5] = ["layer_height", "wall_loops", "sparse_infill_density", "enable_support", "support_type"];
+
+impl State {
+    pub fn now(&self, key: &str) -> &str {
+        self.values[key]["v"].as_str().unwrap_or("")
+    }
+    fn whole(&self, key: &str, which: &str) -> i64 {
+        self.values[key][which].as_str().and_then(|t| t.trim_end_matches('%').parse::<f64>().ok()).map_or(0, |v| v.round() as i64)
+    }
+    pub fn qualities(&self) -> Vec<easy::Quality> {
+        let list: Vec<easy::Preset> = serde_json::from_value(self.prints["presets"].clone()).unwrap_or_default();
+        easy::qualities(&list, self.prints["nozzle"].as_f64().unwrap_or(0.4))
+    }
+    /// which of the qualities is on: the one whose preset is chosen
+    pub fn quality(&self) -> Option<String> {
+        let on = self.prints["selected"].as_str()?;
+        self.qualities().into_iter().find(|q| q.preset == on).map(|q| q.id)
+    }
+    pub fn strengths(&self) -> [(&'static str, &'static str, i64, i64); 3] {
+        easy::strengths(self.whole("wall_loops", "p"), self.whole("sparse_infill_density", "p"))
+    }
+    pub fn strength(&self) -> Option<&'static str> {
+        let (w, i) = (self.whole("wall_loops", "v"), self.whole("sparse_infill_density", "v"));
+        self.strengths().iter().find(|s| s.2 == w && s.3 == i).map(|s| s.0)
+    }
+    pub fn supports(&self) -> bool {
+        self.now("enable_support") == "1"
+    }
+    pub fn parts(&self) -> Vec<Value> {
+        self.project["objects"].as_array().cloned().unwrap_or_default()
+    }
+    /// is this part selected in the view?
+    pub fn chosen(&self, i: usize) -> bool {
+        self.project["selection"].as_array().is_some_and(|l| l.iter().any(|x| x["obj"].as_u64() == Some(i as u64)))
+    }
+    /// the plate that is shown, and how many there are
+    pub fn plate(&self) -> usize {
+        self.project["current_plate"].as_u64().unwrap_or(0) as usize
+    }
+    pub fn plates(&self) -> usize {
+        self.project["plates"].as_array().map_or(1, Vec::len).max(1)
+    }
+    /// does this part (one of `parts`) lie on the plate that is shown?
+    pub fn here(&self, part: &Value) -> bool {
+        self.plates() < 2 || part["instances"].as_array().is_none_or(|l| l.iter().any(|i| i["plate"].as_i64().is_none_or(|p| p == self.plate() as i64)))
+    }
+    pub fn slots(&self) -> Vec<Value> {
+        self.presets["filaments"].as_array().cloned().unwrap_or_default()
+    }
+    pub fn bambu(&self) -> bool {
+        self.presets["bbl"] == true
+    }
+    /// a slice is there and still stands for what is on the plate and in the settings
+    pub fn sliced(&self) -> bool {
+        self.result["state"] == "done" && self.result["mark"] == self.values["#"]["v"] && self.result["plate"].as_u64().unwrap_or(0) as usize == self.plate() && self.project["plates"][self.plate()]["sliced"] == true
+    }
+    pub fn can_slice(&self) -> bool {
+        self.phase == Phase::Ready && self.busy.is_none() && self.slicing.is_none() && self.parts().iter().any(|p| self.here(p))
+    }
+    pub fn layer_heights(&self) -> Vec<f64> {
+        self.preview["layers"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default()
+    }
+    /// the top layer that is shown, from 0
+    pub fn layer(&self) -> usize {
+        self.preview["layer_range"][1].as_u64().unwrap_or(0) as usize
+    }
+    /// printers that fit what was typed: (brand, model); without a word all of them
+    pub fn printers(&self) -> Vec<(usize, usize)> {
+        let all: Vec<(usize, usize)> = self.brands.iter().enumerate().flat_map(|(b, x)| (0..x.models.len()).map(move |m| (b, m))).collect();
+        if self.query.trim().is_empty() {
+            return all;
+        }
+        let list: Vec<find::Entry> = all.iter().map(|&(b, m)| find::Entry { name: &self.brands[b].models[m].0, key: &self.brands[b].name, place: &self.brands[b].id, help: "" }).collect();
+        find::find(&self.query, &list).into_iter().map(|i| all[i]).collect()
+    }
+    pub fn found_materials(&self) -> Vec<Value> {
+        let all = self.materials.as_array().cloned().unwrap_or_default();
+        if self.query.trim().is_empty() {
+            return all;
+        }
+        let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+        let rows: Vec<[String; 3]> = all.iter().map(|m| [text(m, "label"), text(m, "filament_type"), text(m, "filament_vendor")]).collect();
+        let list: Vec<find::Entry> = rows.iter().map(|r| find::Entry { name: &r[0], key: &r[1], place: &r[2], help: "" }).collect();
+        find::find(&self.query, &list).into_iter().map(|i| all[i].clone()).collect()
+    }
+    /// what the engine needs to know the colors of the look
+    pub fn scene(&self, dark: bool) -> Value {
+        let r = self.roles(dark);
+        let c = |n: &str| r.get(n).map(|x| x.hex()).unwrap_or_default();
+        let paths: serde_json::Map<String, Value> = LINES.iter().map(|&(n, _, role)| (n.to_string(), json!(c(role)))).collect();
+        json!({"on": true, "paths": paths, "colors": {"ground": c("sceneGround"), "plate": c("scenePlate"), "grid": c("sceneGrid"), "grid_bold": c("sceneGridBold"), "rim": c("sceneRim"), "select": c("sceneSelect"),
+            "blocked": c("sceneBlocked"), "axis_x": c("axisX"), "axis_y": c("axisY"), "axis_z": c("axisZ"), "model": c("sceneModel")}})
+    }
+    pub fn roles(&self, dark: bool) -> crate::scheme::Roles {
+        let seeds = crate::scheme::SEEDS;
+        crate::scheme::build(seeds.iter().find(|s| s.id == self.choice.scheme).unwrap_or(&seeds[0]), dark)
+    }
+}
+
+/// The colors of the scheme as CSS variables.
+pub fn css(roles: &crate::scheme::Roles) -> String {
+    crate::scheme::Roles::NAMES.iter().zip(roles.values()).map(|(n, c)| format!("--{n}:{};", c.hex())).collect()
+}
+
+/// The files a saved print gets: Bambu Lab printers read a sliced 3MF from their card, the others plain print code.
+pub fn file_name(model: &str, bambu: bool) -> String {
+    let base: String = model.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
+    let base = base.trim().trim_end_matches(".3mf").trim_end_matches(".stl").trim_end_matches(".obj").trim_matches('.');
+    format!("{}{}", if base.is_empty() { "print" } else { base }, if bambu { ".gcode.3mf" } else { ".gcode" })
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    pub fn sample() -> State {
+        let brand = |id: &str, name: &str, m: &[&str]| Brand { id: id.into(), name: name.into(), bytes: 3e5, models: m.iter().map(|x| (x.to_string(), vec!["0.4".into(), "0.6".into()])).collect() };
+        State {
+            phase: Phase::Ready,
+            brands: vec![brand("BBL", "Bambulab", &["Bambu Lab A1", "Bambu Lab A1 mini"]), brand("Creality", "Creality", &["Creality K1C", "Creality Ender-3 V3"])],
+            presets: json!({"bbl": true, "printer": {"name": "Bambu Lab A1 0.4 nozzle", "bed_type": {"types": [{"value": 4, "label": "Textured PEI Plate"}, {"value": 1, "label": "Cool Plate"}], "value": 4, "enabled": true, "label": "Plate Type"}}, "filaments": [{"name": "Bambu PLA Basic @BBL A1", "label": "Bambu PLA Basic @BBL A1", "color": "#D32F2F", "type": "PLA"}]}),
+            prints: json!({"nozzle": 0.4, "selected": "0.20mm Standard @BBL A1", "presets": [{"name": "0.12mm Fine @BBL A1", "layer": 0.12, "system": true}, {"name": "0.20mm Standard @BBL A1", "layer": 0.2, "system": true}, {"name": "0.28mm Extra Draft @BBL A1", "layer": 0.28, "system": true}]}),
+            values: json!({"#": {"v": "77"}, "wall_loops": {"v": "2", "p": "2"}, "sparse_infill_density": {"v": "15%", "p": "15%"}, "enable_support": {"v": "0", "p": "0"}}),
+            project: json!({"objects": [{"name": "<b>part</b>.stl", "size": [72.0, 40.0, 30.0], "facets": 396, "extruder": 1, "instances": [{"plate": 0}]}], "plates": [{"sliced": true}]}),
+            result: json!({"state": "done", "mark": "77", "time": 1975.6, "weight": 12.309, "filament_m": 4.1, "layers": 150}),
+            ..Default::default()
+        }
+    }
+    #[test]
+    fn easy_reads_the_engine() {
+        let mut s = sample();
+        assert_eq!(s.quality().as_deref(), Some("standard"));
+        assert_eq!(s.strength(), Some("standard"));
+        assert!(s.sliced() && s.can_slice() && !s.supports());
+        s.values["wall_loops"]["v"] = json!("4");
+        s.values["sparse_infill_density"]["v"] = json!("30%");
+        assert_eq!(s.strength(), Some("strong"));
+        s.values["#"]["v"] = json!("78");
+        assert!(!s.sliced(), "a changed setting makes the slice stale");
+        assert!(!State::default().can_slice() && State::default().qualities().is_empty());
+    }
+    #[test]
+    fn printers_over_all_brands() {
+        let mut s = sample();
+        assert_eq!(s.printers().len(), 4);
+        s.query = "k1c".into();
+        assert_eq!(s.printers(), [(1, 0)]);
+        s.query = "bambu a1".into();
+        assert_eq!(s.printers()[0], (0, 0));
+        s.query = "xyzzy".into();
+        assert!(s.printers().is_empty());
+    }
+    #[test]
+    fn names_of_files() {
+        assert_eq!(file_name("Box/lid.stl", true), "Box_lid.gcode.3mf");
+        assert_eq!(file_name("Box.stl", false), "Box.gcode");
+        assert_eq!(file_name("", false), "print.gcode");
+        assert_eq!(file_name("...", true), "print.gcode.3mf");
+    }
+    #[test]
+    fn colors_for_the_engine_are_all_there() {
+        let s = sample().scene(true);
+        assert!(s["paths"].as_object().unwrap().values().chain(s["colors"].as_object().unwrap().values()).all(|c| c.as_str().unwrap().len() == 7), "{s}");
+        assert!(css(&sample().roles(false)).contains("--signal:#"));
+    }
+    #[test]
+    fn what_was_remembered_by_an_older_page_still_opens() {
+        let c: Choice = serde_json::from_str(r#"{"brand":"BBL","unknown":1}"#).unwrap();
+        assert_eq!(c.brand, "BBL");
+    }
+}
