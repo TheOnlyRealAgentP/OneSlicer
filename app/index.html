@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#1a1c1f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="v-a22c166b691a/sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v-a22c166b691a/app.css">
+<link rel="preload" href="v-7330b1fc93bf/sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v-7330b1fc93bf/app.css">
 </head>
 <body data-tab="prepare">
 <header id="head"><div class="brand"><b>OneSlicer</b></div></header>
@@ -19,14 +19,16 @@
   <div id="stage">
     <canvas id="view" tabindex="0" role="img" aria-label="The plate with the model. Arrow keys turn the view, plus and minus zoom, Home shows everything."></canvas>
     <div id="over"></div>
-    <div id="scale" hidden><output id="layer-text" for="layer"></output><input type="range" id="layer" data-do="layer" min="0" max="0" value="0" aria-label="Top layer shown" aria-orientation="vertical"></div>
+    <div id="moves" hidden><output id="move-text" for="move"></output><input type="range" id="move" data-do="move" min="0" max="0" value="0" aria-label="Moves shown"></div>
+    <div id="scale" hidden><output id="layer-text" for="layer"></output><input type="range" id="layer" data-do="layer" min="0" max="0" value="0" aria-label="Top layer shown" aria-orientation="vertical"><input type="range" id="low" data-do="low" min="0" max="0" value="0" aria-label="Lowest layer shown" aria-orientation="vertical" hidden></div>
   </div>
+  <div id="tool" role="region" aria-label="Tool"></div>
 </main>
 <footer id="foot"></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <input type="file" id="file" accept=".stl,.3mf,.obj" multiple hidden tabindex="-1" aria-hidden="true">
 <input type="file" id="presets" accept=".json,.zip,.orca_printer,.orca_filament,.bbscfg,.bbsflmt" multiple hidden tabindex="-1" aria-hidden="true">
 <p id="say" role="status" aria-live="polite"></p>
-<script type="module" src="v-a22c166b691a/start.js"></script>
+<script type="module" src="v-7330b1fc93bf/start.js"></script>
 </body>
 </html>
