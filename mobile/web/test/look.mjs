@@ -15,6 +15,8 @@ for (const size of (o.sizes ?? '1366x768').split(',')) {
     await press(p, '.modes label:nth-child(3)'); await idle(p); await shot('pro');
     await press(p, '#page-strength'); await idle(p); await shot('pro-page'); await press(p, 'label:has(#kind-filament)'); await idle(p); await shot('pro-material');
     await p.type('#search', 'ironing'); await wait(200); await shot('pro-search');
+    await press(p, 'label:has(#kind-parts)'); await shot('parts'); await press(p, '#tool-scale'); await idle(p); await shot('size'); await press(p, '#tool-done'); await idle(p);
+    await press(p, width < 760 ? '#go2' : '#go'); await p.waitForFunction(() => document.body.dataset.tab === 'preview', { timeout: 100e3 }); await idle(p); await wait(700); await shot('preview'); await p.select('#view-type', '3'); await wait(600); await shot('speed'); await press(p, width < 760 ? '#foot-prepare' : '#tab-prepare');
     await press(p, '.modes label:nth-child(1)'); await idle(p); await p.evaluate(() => { document.querySelector('#side').scrollTop = 9999; }); await shot('easy-custom');
     console.log(size, p.log.filter(l => /error|panic/i.test(l)).slice(0, 5));
   } finally { await b.end(); }

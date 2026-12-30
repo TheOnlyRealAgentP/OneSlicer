@@ -25,11 +25,11 @@ it the page calls itself a test copy.
 - `CMakeLists.txt`: takes the engine and the glue as they are and swaps out what the page leaves out
 - `src/Main_web.cpp`, `src/Host_web.cpp`: the page's side of the glue (what `Jni.cpp` and `Host.cpp` are on Android)
 - `src/left_out.cpp`, `src/left_out_app.cpp`, `shim/`: stand-ins for what is left out
-- `pagekit/`: the page itself in Rust. `state`, `view`, `panel`, `settings`, `words`, `draw` know nothing of the browser and are tested with `cargo test`; `page` connects them.
+- `pagekit/`: the page itself in Rust. `state`, `view`, `panel`, `settings`, `tools`, `words`, `draw` know nothing of the browser and are tested with `cargo test`; `page` connects them.
   The settings of Intermediate and the drawings are `../lookkit` (`middle.rs`, `drawings.rs`), which the app uses too; the pages of Pro are `layout.json`, made by `../tools/gen_settings_layout.py`
 - `page/`: `start.js` (can this browser do it, threads or not), `worker.js` (loads the engine, draws the 3D view), `sw.js`, style sheet, icon
 - `setup.sh`, `where.sh`: the tools, and where the engine's source is
-- `test/page.mjs`: the page as a person uses it (its first line says how to start it; `test/models.py` makes most of the models). `test/settings.mjs`: its tests of Intermediate and Pro, among them that every setting of Intermediate changes the print file.
+- `test/page.mjs`: the page as a person uses it (its first line says how to start it; `test/models.py` makes most of the models). `test/settings.mjs`: its tests of Intermediate and Pro, among them that every setting of Intermediate changes the print file. `test/tools.mjs`: the tools, parts, plates and the preview.
   `test/look.mjs`: pictures of the modes. `test/data.mjs`: takes the engine's answers that `pagekit`'s own tests read (again after a change of presets or settings). `test/bench.mjs` with `test/trial/`: measuring. `test/linux.sh` and `test/compare.py`: print files
   against the normal engine
 

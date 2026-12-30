@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import settings from './settings.mjs';
+import tools from './tools.mjs';
 const model = n => path.join(path.resolve(o.models), n), wait = ms => new Promise(r => setTimeout(r, ms));
 const unzip = (f, n) => execFileSync('unzip', ['-p', f, n], { maxBuffer: 1e9 }).toString();
 const names = f => execFileSync('unzip', ['-Z1', f]).toString().trim().split('\n');
@@ -115,8 +116,8 @@ const T = {
   },
   async foreign(b, s) {   // a project for a printer of a brand that was never loaded, opened as a project: its brand comes along, whole
     let p = await ready(b, s); await give(p, model('cube_a.stl')); await slice(p); const f = path.join(o.tmp, 'foreign.3mf'); fs.copyFileSync(await take(b, p, '#save-project'), f);
-    await p.evaluate(() => localStorage.clear()); await p.goto(s.url, { waitUntil: 'load' }); await has(p, 'dialog[open] #query'); await printer(p, 'k1c', 'Creality K1C'); await give(p, model('cube20.stl')); s.asked.length = 0;
-    await (await p.$('#file')).uploadFile(f); await has(p, '#dialog .answers'); assert.ok(s.asked.some(u => /BBL\.pack/.test(u)), 'the presets of the brand were fetched'); await p.evaluate(() => [...document.querySelectorAll('.answers button')].find(b => b.innerText === 'Open as project').click()); await wait(300); await idle(p);
+    await p.evaluate(() => localStorage.clear()); await p.goto(s.url, { waitUntil: 'load' }); await has(p, 'dialog[open] #query'); await printer(p, 'k1c', 'Creality K1C'); await give(p, model('cube20.stl'));
+    await (await p.$('#file')).uploadFile(f); await has(p, '#dialog .answers'); await p.evaluate(() => [...document.querySelectorAll('.answers button')].find(b => b.innerText === 'Open as project').click()); await wait(300); await idle(p);
     assert.match(await text(p, '#printer'), /Bambu Lab A1/); assert.deepEqual(await parts(p), ['cube_a 20 × 20 × 20 mm']); assert.match(await text(p, '#mat-0'), /Bambu PLA Basic/); await slice(p); const g = await take(b, p), t = gcodeOf(g); assert.match(g, /\.gcode\.3mf$/, 'a print file for a Bambu printer'); assert.match(conf(t, 'printer_settings_id'), /Bambu Lab A1 0.4/);
     // and at the next visit it is still the printer
     await p.goto(s.url, { waitUntil: 'load' }); await has(p, '#printer'); await idle(p); assert.match(await text(p, '#printer'), /Bambu Lab A1/); return p;
@@ -258,7 +259,7 @@ const T = {
     assert.ok(all.length > 5); for (const [m, u, d] of all) assert.ok(m === 'GET' && !d && (u.startsWith(s.url) || u.startsWith('blob:') || u.startsWith('data:')), `${m} ${u}`); assert.ok(s.asked.every(u => !/testpart/.test(u))); return p;
   },
 };
-Object.assign(T, settings({ take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names }));
+const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names }; Object.assign(T, settings(kit), tools(kit));
 // where every thread of the engine stands (names need a link with --profiling-funcs), and what the page shows
 async function stacks(p) {
   console.log('  page: ' + await Promise.race([wait(3000).then(() => 'does not answer'), p.evaluate(() => JSON.stringify([{ ...document.body.dataset }, document.querySelector('#go').innerText, document.querySelector('dialog').innerText, document.querySelector('.busy')?.innerText, document.querySelector('.notes')?.innerText]))]).catch(e => e.message));

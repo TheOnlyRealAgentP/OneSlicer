@@ -62,6 +62,14 @@ struct App {
     held: bool,
     /// the settings are drawn anew even when the text is the same: a control may show what was not taken over
     anew: bool,
+    anew_tool: bool,
+    /// the height the cut shall have next, while its slider is held
+    cut_next: Option<f64>,
+    cutting: bool,
+    /// the brush touched the part
+    painted: bool,
+    /// without threads: the plate as it was before the slice that runs, because stopping it means starting the engine again
+    kept: Option<File>,
 }
 
 thread_local! {
@@ -188,14 +196,23 @@ fn on_event(event: &str, v: Value) {
             settle();
             with(|a| a.s.dialog = Some(Dialog::Ask(v["caption"].as_str().filter(|c| !c.is_empty()).unwrap_or("One question").into(), v["message"].as_str().unwrap_or("").into(), buttons)));
         }
-        "drag" => return with(|a| a.drag = Some(v == true && !a.fingers.is_empty())),
+        "drag" => return with(|a| { a.painted |= v == true; a.drag = Some(v == true && !a.fingers.is_empty()) }),
         "drag_end" => {
+            let tool = with(|a| a.s.tool.clone());
+            // a brush is lifted: the part is painted now
+            if crate::tools::painting(&tool) { if with(|a| std::mem::take(&mut a.painted)) { job("", refresh()); } return }
+            if v["matrix"].is_array() { job("", async move { call("selection.transform_world", json!({"matrix": v["matrix"], "name": v["name"]})).await?; refresh().await }); return }
+            if v["gizmo"] == "cut" {
+                job("", async move { if v["connector"].is_number() { call("gizmo.cut_connector_move", json!({"index": v["connector"], "pos": v["pos"]})).await?; } tool_info().await });
+                return
+            }
             let d: Vec<f64> = v.as_array().map(|d| d.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
             if v["wipe_tower"].is_number() { job("Moving", async move { call("wipe_tower.move", json!({"plate": v["wipe_tower"], "delta": v["delta"]})).await?; refresh().await }); }
             else if d.iter().any(|x| x.abs() > 0.01) { job("Moving", async move { call("selection.translate", json!({"delta": d})).await?; refresh().await }); }
             return
         }
         "pick" => {
+            if v["flatten"].is_object() { let f = v["flatten"].clone(); job("Laying it on this face", async move { call("object.lay_on_face", json!({"obj": f["obj"], "inst": f["inst"], "normal": f["normal"]})).await?; refresh().await }); return }
             let hit = v["obj"].as_i64().filter(|_| v["hit"] == true);
             if hit.is_some() || with(|a| a.s.project["selection"].as_array().is_some_and(|l| !l.is_empty())) { select(hit); }
             return
@@ -227,6 +244,8 @@ fn died(why: &str) {
         a.s.project = Value::Null;
         a.s.result = Value::Null;
         a.s.check = Value::Null;
+        a.s.tool.clear();
+        a.s.scope = None;
         a.s.tab = Tab::Prepare;
         a.files.clear();
         a.restarts += 1;
@@ -392,9 +411,23 @@ async fn set_quality(id: &str) -> Result<(), String> {
 
 /// One value for a setting; where the engine keeps one for each nozzle or kind of nozzle, all get it.
 async fn put(kind: &str, key: &str, value: &str) -> Result<(), String> {
+    if kind == "print" && with(|a| a.s.scope.is_some()) { return own_put(key, json!(value), -1).await }
     let many = with(|a| a.s.conf[kind]["values"][key].as_array().map(Vec::len));
     let v = many.map_or(json!(value), |n| json!(vec![value; n.max(1)]));
     call("config.set", json!({"type": kind, "key": key, "value": v})).await.map(|_| ())
+}
+/// The same for the part whose settings are shown.
+async fn own_put(key: &str, value: Value, index: i64) -> Result<(), String> {
+    let Some((obj, vol)) = with(|a| a.s.scope) else { return Ok(()) };
+    let many = with(|a| a.s.conf["part"]["values"][key].as_array().map(Vec::len));
+    let value = match (many, index, &value) { (Some(n), -1, Value::String(_)) => json!(vec![value; n.max(1)]), _ => value };
+    let mut q = json!({"obj": obj, "vol": vol, "key": key, "value": value});
+    if index >= 0 { q["index"] = json!(index); }
+    call("objconfig.set", q).await.map(|_| ())
+}
+async fn own_reset(key: &str) -> Result<(), String> {
+    let Some((obj, vol)) = with(|a| a.s.scope) else { return Ok(()) };
+    call("objconfig.reset", json!({"obj": obj, "vol": vol, "key": key, "all": key.is_empty()})).await.map(|_| ())
 }
 /// Settings as they were. Some change others when they are set, so what is not as it should be after the first round gets a second one.
 async fn put_on(list: Vec<(String, String, Value)>) -> Result<(), String> {
@@ -453,8 +486,16 @@ async fn refresh() -> Result<(), String> {
     }
     let project = call("project.state", json!({})).await?;
     let check = if project["objects"].as_array().is_some_and(|o| !o.is_empty()) { call("look.check", json!({"plate": project["current_plate"]})).await? } else { Value::Null };
+    // the part whose settings are shown may be gone
+    let scope = with(|a| a.s.scope).filter(|(o, v)| { let p = &project["objects"][*o]; p.is_object() && (*v < 0 || p["volumes"][*v as usize].is_object()) });
+    if let Some((obj, vol)) = scope {
+        let mut p = call("objconfig.get", json!({"obj": obj, "vol": vol})).await?;
+        p["dirty"] = p["sys_diff"].clone();
+        conf["part"] = p;
+    }
     with(|a| {
         let s = &mut a.s;
+        s.scope = scope;
         s.presets = presets; s.prints = prints; s.values = values; s.project = project; s.check = check; s.conf = conf; s.before = before;
         s.choice.slots = s.slots().iter().map(|f| Slot { preset: f["name"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("#888888").into() }).collect();
         s.choice.bed = s.presets["printer"]["bed_type"]["value"].as_i64().unwrap_or(0);
@@ -470,6 +511,7 @@ async fn refresh() -> Result<(), String> {
         s.choice.changed = s.changed();
     });
     if with(|a| a.s.phase == Phase::Ready) { remember(); }
+    if with(|a| !a.s.tool.is_empty()) { tool_info().await?; }
     render();
     Ok(())
 }
@@ -496,7 +538,7 @@ fn next_job() {
     render();
     spawn_local(async move {
         let r = f.await;
-        with(|a| { a.s.busy = None; a.done += 1; a.anew = true; });
+        with(|a| { a.s.busy = None; a.done += 1; a.anew = true; a.anew_tool = true; });
         if let Err(e) = r { went_wrong("That did not work", &e); }
         look(json!({"do": "redraw"}));
         render();
@@ -607,6 +649,20 @@ fn went_wrong(title: &str, why: &str) {
 
 fn slice() {
     if with(|a| a.s.busy.is_some()) { return with(|a| a.slice_after = true) }
+    close_tool();
+    // turned, cut and painted parts are more than the files they came from
+    if with(|a| a.kind != "mt" && a.s.mode() != Mode::Easy && a.kept.is_none() && a.s.can_slice()) {
+        return job("Getting ready", async {
+            // when this does not work there is no slice either: it would only be tried again and again
+            with(|a| a.slice_after = false);
+            let path = "/out/kept.3mf";
+            call("project.save", json!({"path": path})).await?;
+            let data = ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?;
+            let f = File::new_with_u8_array_sequence(&Array::of1(&data), "kept.3mf").map_err(|e| error_text(&e))?;
+            with(|a| { a.kept = Some(f); a.slice_after = true; });
+            Ok(())
+        })
+    }
     if !with(|a| a.s.can_slice()) { return }
     doing(Some(&with(|a| a.s.parts().iter().map(|p| p["name"].as_str().unwrap_or("a model").to_string()).collect::<Vec<_>>().join(", "))));
     with(|a| { a.s.slicing = Some(0.); a.s.stopping = false; a.s.preview = Value::Null; a.said = 0; a.s.notices.retain(|n| n.tone != Tone::Bad); });
@@ -621,6 +677,7 @@ fn slice() {
 }
 
 async fn after_slice() {
+    with(|a| a.kept = None);
     // without threads the result is here before the command's own answer
     let _ = refresh().await;
     let ok = with(|a| {
@@ -647,9 +704,12 @@ fn plate() -> usize {
 }
 
 fn show_tab(t: Tab) {
-    with(|a| a.s.tab = t);
+    if t == Tab::Preview { close_tool(); }
+    let was = with(|a| std::mem::replace(&mut a.s.tab, t));
     look(json!({"do": "preview", "on": t == Tab::Preview, "plate": plate()}));
     render();
+    // the other panel begins at its top
+    if let Some(e) = el("side").filter(|_| was != t) { e.set_scroll_top(0); }
 }
 
 /// Saves with the browser's own dialog where there is one (it can write straight to a card), else as a download.
@@ -712,9 +772,88 @@ fn act(what: &str, value: &str, from: &Element) {
     match verb {
         "tab" => show_tab(if rest == "preview" && with(|a| a.s.sliced() || a.s.old().is_some()) { Tab::Preview } else { Tab::Prepare }),
         "mode" => {
+            if rest == "easy" { close_tool(); }
+            with(|a| a.s.scope = None);
             with(|a| { a.s.choice.mode = rest.into(); a.s.search.clear(); a.s.only_changed = false; a.s.open.clear(); });
             remember();
             if rest == "pro" { job("", need_pro()) } else { render() }
+        }
+        "undo" | "redo" => { let c = if verb == "undo" { "project.undo" } else { "project.redo" }; job("", async move { call(c, json!({})).await?; retool().await?; refresh().await }) }
+        "tool" => open_tool(rest),
+        "give" => {
+            let (field, axis) = rest.split_once(':').map(|(f, a)| (f.to_string(), num(a))).unwrap_or_default();
+            let fixed = field == "drop" || field.starts_with("reset");
+            let v = if fixed { Some(0.) } else { value.trim().replace(',', ".").replace('\u{2212}', "-").parse::<f64>().ok().filter(|v| v.is_finite() && v.abs() < 1e5 && (*v > 0. || !["size", "scale"].contains(&field.as_str()))) };
+            let Some(v) = v else { return not_taken(value, if field == "position" { "Place" } else if field.contains("rotation") { "Angle" } else { "Size" }, if field == "size" || field == "scale" { "a number larger than 0" } else { "a number" }) };
+            let q = json!({"field": field, "axis": axis, "value": v, "coords": if field == "scale" { "object" } else { "world" }, "uniform": with(|a| a.s.uniform)});
+            job("", async move { call("gizmo.input", q).await?; refresh().await })
+        }
+        "turn-by" => { let (axis, by) = rest.split_once(':').map(|(a, d)| (num(a), num(d))).unwrap_or_default(); job("", async move { call("gizmo.input", json!({"field": "rotation", "axis": axis, "value": by, "coords": "world"})).await?; refresh().await }) }
+        "uniform" => { with(|a| a.s.uniform = value == "true"); render() }
+        "center" => job("", async { for i in chosen() { call("object.center", json!({"obj": i})).await?; } refresh().await }),
+        "scale-fit" => job("", async { call("object.scale_to_fit", json!({})).await?; refresh().await }),
+        "mirror" => { let k = num(rest); job("Mirroring", async move {
+            for i in chosen() {
+                let t = call("object.transform_get", json!({"obj": i, "inst": 0})).await?;
+                let mut m: Vec<f64> = t["mirror"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+                m.resize(3, 1.);
+                m[k] = -m[k];
+                call("object.transform", json!({"obj": i, "mirror": m, "all_instances": true, "name": "Mirror"})).await?;
+            }
+            refresh().await
+        }) }
+        "cut-z" => match value.trim().replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite()) {
+            Some(z) => job("", async move { let c = call("gizmo.cut_set", json!({"z": z})).await?; with(|a| a.s.info["cut"] = c); Ok(()) }),
+            None => not_taken(value, "Height of the cut", "a number"),
+        },
+        "cut-reset" => job("", async { let c = call("gizmo.cut_set", json!({"reset": true})).await?; with(|a| a.s.info["cut"] = c); Ok(()) }),
+        "cut-opt" => { with(|a| { if !a.s.cut.is_object() { a.s.cut = json!({}); } a.s.cut[rest] = json!(value == "true"); }); render() }
+        "cut-go" => job("Cutting", async {
+            let q = with(|a| if a.s.cut.is_object() { a.s.cut.clone() } else { json!({}) });
+            call("gizmo.cut_perform", q).await?;
+            with(|a| { a.s.tool.clear(); a.s.info = Value::Null; a.files.clear(); });
+            call("gizmo.set", json!({"name": ""})).await?;
+            refresh().await
+        }),
+        "pins" => {
+            let what = rest.to_string();
+            job("", async move { let c = if what == "clear" { call("gizmo.cut_connectors_clear", json!({})).await? } else { call("gizmo.cut_connectors_edit", json!({"edit": what == "on"})).await? }; if c.is_object() { with(|a| a.s.info["cut"] = c); } tool_info().await })
+        }
+        "pin" | "pin-size" | "pin-depth" => {
+            let (key, v) = match verb { "pin" => ("type", json!(rest.split(':').nth(1).map(num).unwrap_or(0))), k => (&k[4..], json!(value.parse::<f64>().unwrap_or(2.5))) };
+            let q = json!({key: v});
+            job("", async move { call("gizmo.cut_connector_params", q).await?; tool_info().await })
+        }
+        "paint-mode" | "brush" | "paint-color" | "paint-radius" | "paint-angle" | "paint-height" | "paint-overhangs" => {
+            let f = value.parse::<f64>().unwrap_or(1.);
+            let q = match verb { "paint-mode" => json!({"mode": num(rest)}), "brush" => json!({"tool": rest}), "paint-color" => json!({"mode": 0, "extruder": num(rest)}), "paint-radius" => json!({"radius": f}), "paint-angle" => json!({"smart_fill_angle": f}), "paint-height" => json!({"height": f}), _ => json!({"overhangs_only": value == "true"}) };
+            job("", async move { let p = call("paint.set", q).await?; with(|a| a.s.info["paint"] = p); Ok(()) })
+        }
+        "paint-clear" => job("", async { call("paint.erase_all", json!({})).await?; refresh().await }),
+        "split" => { let parts = rest == "parts"; job("Splitting", async move {
+            // from the last to the first: the numbers of the others stay
+            for i in chosen().into_iter().rev() { call("object.split", json!({"obj": i, "to_parts": parts})).await?; }
+            with(|a| a.files.clear());
+            refresh().await
+        }) }
+        "delete" => { let l = chosen(); if with(|a| !(0..a.s.parts().len()).any(|i| a.s.chosen(i))) { return with_note(Notice::new(Tone::Info, "Nothing is chosen", "Press a part on the plate or in the list first.", &[])) } job("Removing it", async move { call("selection.delete", json!({})).await?; with(|a| for i in l.iter().rev() { if *i < a.files.len() { a.files.remove(*i); } }); retool().await?; refresh().await }) }
+        "plate-go" => { let v = num(rest); job("", async move { call("plate.select", json!({"plate": v})).await?; refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }) }
+        "plate-add" => job("", async { call("plate.add", json!({})).await?; refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }),
+        "plate-del" => job("", async { call("plate.delete", json!({"plate": plate()})).await?; refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }),
+        "own" => {
+            let Some((o, v)) = rest.split_once(':').and_then(|(o, v)| Some((o.parse().ok()?, v.parse().ok()?))) else { return };
+            with(|a| { a.s.scope = Some((o, v)); a.s.open.clear(); a.s.search.clear(); a.s.only_changed = false; });
+            let pro = with(|a| a.s.mode()) == Mode::Pro;
+            job("", async move { if pro { need_pro().await?; } call("selection.set", json!({"items": [{"obj": o, "inst": -1, "vol": -1}]})).await?; if with(|a| !a.s.tool.is_empty()) { retool().await?; } refresh().await?; if let Some(e) = el("side") { e.set_scroll_top(0); } Ok(()) })
+        }
+        "own-back" => { with(|a| { a.s.scope = None; a.s.parts_shown = true; a.s.open.clear(); a.s.search.clear(); a.s.only_changed = false; }); render() }
+        "own-reset" => job("", async { own_reset("").await?; refresh().await }),
+        "name-part" => { let i = num(rest); dialog(Some(Dialog::Name(i))); with(|a| a.s.query = a.s.project["objects"][i]["name"].as_str().unwrap_or("").into()); render(); if let Some(q) = el("query") { q.unchecked_into::<HtmlInputElement>().select(); } }
+        "name-save" => {
+            let Some(Dialog::Name(i)) = with(|a| a.s.dialog.clone()) else { return };
+            let n = with(|a| a.s.query.trim().to_string());
+            dialog(None);
+            if !n.is_empty() { job("", async move { call("object.rename", json!({"obj": i, "name": n})).await?; refresh().await }) }
         }
         "group" => { with(|a| { a.s.choice.group = rest.into(); a.s.open.clear(); a.s.search.clear(); a.s.only_changed = false; }); remember(); top_of_settings() }
         "kind" => { with(|a| { a.s.parts_shown = rest == "parts"; if rest != "parts" && rest != "all" { a.s.choice.kind = rest.into(); } a.s.open.clear(); }); remember(); top_of_settings() }
@@ -754,6 +893,7 @@ fn act(what: &str, value: &str, from: &Element) {
                 let mut keys = with(|a| d.keys_on(a.s.bed()));
                 keys.extend(middle::holds(d.key()).map(|h| h.0));
                 // the maker's values, as the button says; a preset without a maker has only what was saved
+                if with(|a| a.s.scope.is_some()) { for k in keys { own_reset(k).await?; } return refresh().await }
                 for k in keys { if call("config.reset", json!({"type": d.home, "key": k, "to": "system"})).await.is_err() { call("config.reset", json!({"type": d.home, "key": k, "to": "saved"})).await?; } }
                 refresh().await
             })
@@ -769,7 +909,7 @@ fn act(what: &str, value: &str, from: &Element) {
                 None => { let n = |v: f64| words::number(v, 3); not_taken(value, &r.name, &match (from, to) { (Some(f), Some(t)) => format!("a number from {} to {} {}", n(f), n(t), r.unit), (Some(f), None) => format!("a number of at least {} {}", n(f), r.unit), (None, Some(t)) => format!("a number up to {} {}", n(t), r.unit), _ => "a number".into() }) }
             }
         },
-        "raw-back" => if let Some((t, _, r)) = raw(rest) { job("", async move { let key = if r.index >= 0 { format!("{}#{}", r.key, r.index) } else { r.key }; call("config.reset", json!({"type": t, "key": key, "to": "saved"})).await?; refresh().await }) },
+        "raw-back" => if let Some((t, _, r)) = raw(rest) { job("", async move { if with(|a| a.s.scope.is_some()) { own_reset(&r.key).await?; return refresh().await } let key = if r.index >= 0 { format!("{}#{}", r.key, r.index) } else { r.key }; call("config.reset", json!({"type": t, "key": key, "to": "saved"})).await?; refresh().await }) },
         "code" => if let Some((t, i, _)) = raw(rest) { dialog(Some(Dialog::Code(t, i))) },
         "code-save" => if let (Some((t, _, r)), Some(e)) = (raw(rest), el("query")) { let v = e.unchecked_into::<web_sys::HtmlTextAreaElement>().value(); dialog(None); put_raw(t, r, v) },
         "preset" => { if lost(&["print"], what, value) { return } use_preset(rest, value.into(), vec![]) }
@@ -858,8 +998,8 @@ fn act(what: &str, value: &str, from: &Element) {
         "color" => { let (i, c) = (num(rest), value.to_uppercase()); job("Changing the color", async move { call("presets.filament_color", json!({"slot": i, "color": c})).await?; refresh().await }) }
         "slot-add" => job("Adding a color", async { call("filaments.add", json!({})).await?; refresh().await }),
         "slot-remove" => { let i = num(rest); job("Removing the material", async move { call("filaments.delete", json!({"index": i})).await?; refresh().await }) }
-        "part-slot" => { let (i, e) = (num(rest), num(value)); job("Changing the material", async move { call("object.extruder", json!({"obj": i, "extruder": e})).await?; refresh().await }) }
-        "remove" => { let i = num(rest); job("Removing it", async move { call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?; call("selection.delete", json!({})).await?; with(|a| if i < a.files.len() { a.files.remove(i); }); refresh().await }) }
+        "part-slot" => { let (i, v, e) = (num(rest.split(':').next().unwrap_or("")), rest.split(':').nth(1).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1), num(value)); job("Changing the material", async move { call("object.extruder", json!({"obj": i, "vol": v, "extruder": e})).await?; refresh().await }) }
+        "remove" => { let i = num(rest); job("Removing it", async move { call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?; call("selection.delete", json!({})).await?; with(|a| if i < a.files.len() { a.files.remove(i); }); retool().await?; refresh().await }) }
         "quality" => { let id = rest.to_string(); job("Changing the quality", async move { set_quality(&id).await }) }
         "strength" => { let id = rest.to_string(); job("Changing the strength", async move { set_strength(&id).await }) }
         "supports-slice" => {
@@ -883,11 +1023,31 @@ fn act(what: &str, value: &str, from: &Element) {
             render();
             look(json!({"do": "preview_set", "set": {"toggle_role": id}}))
         }
+        "view-type" => look(json!({"do": "preview_set", "set": {"view_type": num(value)}})),
+        "mark" => {
+            let id = rest.parse::<i64>().unwrap_or(0);
+            with(|a| if let Some(r) = a.s.preview["options"].as_array_mut().and_then(|l| l.iter_mut().find(|r| r["option"] == id)) { r["visible"] = json!(r["visible"] != true); });
+            render();
+            look(json!({"do": "preview_set", "set": {"toggle_option": id}}))
+        }
+        "move" => {
+            with(|a| if a.s.preview["view_range"].is_array() { a.s.preview["view_range"][1] = json!(num(value)); });
+            let from = with(|a| a.s.preview["full_range"][0].clone());
+            look(json!({"do": "preview_set", "set": {"view_range": [from, num(value)]}}));
+            render();
+        }
         "show" => look(json!({"do": "preview_set", "set": {"view_type": if rest == "materials" { view::BY_MATERIAL } else { view::BY_LINE }}})),
-        "layer" => {
-            // the label follows the hand, the picture follows as fast as it can
-            with(|a| if a.s.preview["layer_range"].is_array() { a.s.preview["layer_range"][1] = json!(num(value)); });
-            look(json!({"do": "preview_set", "set": {"layer_range": [0, num(value)]}}));
+        "layer" | "low" => {
+            // the label follows the hand, the picture follows as fast as it can; neither end passes the other
+            let v = num(value);
+            let range = with(|a| {
+                let r = &mut a.s.preview["layer_range"];
+                if !r.is_array() { return json!([0, v]) }
+                let (low, top) = (r[0].as_u64().unwrap_or(0) as usize, r[1].as_u64().unwrap_or(0) as usize);
+                *r = if verb == "layer" { json!([low.min(v), v]) } else { json!([v, top.max(v)]) };
+                r.clone()
+            });
+            look(json!({"do": "preview_set", "set": {"layer_range": range}}));
             render();
         }
         "shade" => { with(|a| a.s.choice.shade = if dark() { "light" } else { "dark" }.into()); recolor() }
@@ -910,6 +1070,7 @@ fn usual(r: &settings::Row) -> String {
 fn put_raw(kind: String, r: settings::Row, v: String) {
     if settings::same(&v, &r.value) && r.none != Some(true) { with(|a| a.anew = true); return render() }
     job("", async move {
+        if with(|a| a.s.scope.is_some()) { own_put(&r.key, json!(v), r.index).await?; return refresh().await }
         let mut q = json!({"type": kind, "key": r.key, "value": v});
         if r.index >= 0 { q["index"] = json!(r.index); }
         call("config.set", q).await?;
@@ -929,7 +1090,7 @@ fn put_def(d: &'static Def, v: f64) {
     })
 }
 fn not_taken(value: &str, name: &str, wants: &str) {
-    with(|a| a.anew = true);
+    with(|a| { a.anew = true; a.anew_tool = true; });
     with_note(Notice::new(Tone::Warn, &format!("{name}: not taken over"), format!("\u{201c}{}\u{201d} does not fit. It takes {}.", value.trim(), wants.trim()), &[]));
 }
 /// While a slider is held: its pictures and its number follow, the engine hears of it at the end.
@@ -941,6 +1102,18 @@ fn drag(key: &str, value: &str) {
     if let Some(e) = el(&format!("now-{key}")) { e.unchecked_into::<HtmlInputElement>().set_value(&text); }
     if let Some(e) = el(&format!("scale-{key}")) { let _ = e.set_attribute("style", &format!("--at:{at:.2}")); }
     if let Some(e) = el(&format!("drag-{key}")) { let _ = e.set_attribute("aria-valuetext", format!("{text} {}", d.unit).trim()); }
+}
+/// A slider in the box of a tool: its number follows the hand, and so does the cut.
+fn slide(x: &Element, value: &str) {
+    if let Some(e) = el(&format!("{}-text", x.id())) { let t = e.text_content().unwrap_or_default(); let unit = t.split_once(' ').map_or("", |t| t.1); e.set_text_content(Some(&format!("{} {unit}", words::number(value.parse().unwrap_or(0.), 2)))); }
+    if x.id() != "cut-z" { return }
+    if let Some(e) = el("cut-z-now") { e.unchecked_into::<HtmlInputElement>().set_value(&middle::fixed(value.parse().unwrap_or(0.), 2)); }
+    if with(|a| { a.cut_next = value.parse().ok(); std::mem::replace(&mut a.cutting, true) }) { return }
+    spawn_local(async {
+        // only the last height counts, however fast the hand is
+        while let Some(z) = with(|a| a.cut_next.take()) { let _ = call("gizmo.cut_set", json!({"z": z})).await; look(json!({"do": "redraw"})); }
+        with(|a| a.cutting = false);
+    });
 }
 fn top_of_settings() {
     render();
@@ -1044,11 +1217,59 @@ fn open_presets(files: Vec<File>) {
     });
 }
 
+/// Opens a tool, or closes the one that is open.
+fn open_tool(name: &str) {
+    let name = if with(|a| a.s.tool == name) { String::new() } else { name.to_string() };
+    with(|a| { a.s.tool = name.clone(); a.s.info = Value::Null; });
+    if !name.is_empty() && with(|a| a.s.parts().is_empty()) { with(|a| a.s.tool.clear()); return }
+    job("", async move {
+        // a tool is for something: the only part there is, or the first one here
+        if !name.is_empty() && with(|a| !(0..a.s.parts().len()).any(|i| a.s.chosen(i))) {
+            let i = with(|a| a.s.parts().iter().position(|p| a.s.here(p)).unwrap_or(0));
+            call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?;
+        } else if crate::tools::painting(&name) || name == "Cut" {
+            // these are for one part
+            let i = chosen()[0];
+            if chosen().len() > 1 { call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?; }
+        }
+        retool().await?;
+        refresh().await
+    })
+}
+fn close_tool() {
+    if with(|a| std::mem::take(&mut a.s.tool)).is_empty() { return }
+    with(|a| a.s.info = Value::Null);
+    spawn_local(async { let _ = call("gizmo.set", json!({"name": ""})).await; look(json!({"do": "redraw"})); });
+}
+/// Tells the engine which tool is open: again when something else was chosen, because it works on what is chosen then.
+async fn retool() -> Result<(), String> {
+    let (t, brush) = with(|a| (a.s.tool.clone(), a.s.info["paint"]["tool"].clone()));
+    call("gizmo.set", json!({"name": if t == "Mirror" { "" } else { &t }})).await?;
+    // it begins with the plain brush each time
+    if crate::tools::painting(&t) && brush.is_string() { call("paint.set", json!({"tool": brush})).await?; }
+    Ok(())
+}
+/// What the box of the tool shows.
+async fn tool_info() -> Result<(), String> {
+    let t = with(|a| a.s.tool.clone());
+    let i = match t.as_str() {
+        "Move" | "Rotate" | "Scale" => json!({"world": call("gizmo.info", json!({"coords": "world"})).await?, "own": call("gizmo.info", json!({"coords": "object"})).await?}),
+        "Cut" => json!({"cut": call("gizmo.cut_info", json!({})).await?}),
+        t if crate::tools::painting(t) => json!({"paint": call("paint.state", json!({})).await?}),
+        _ => json!({}),
+    };
+    with(|a| if a.s.tool == t { a.s.info = i });
+    look(json!({"do": "redraw"}));
+    Ok(())
+}
+
 /// selects one part, or none
 fn select(obj: Option<i64>) {
     let items: Vec<Value> = obj.into_iter().map(|i| json!({"obj": i, "inst": -1, "vol": -1})).collect();
-    spawn_local(async move {
-        if call("selection.set", json!({"items": items})).await.is_ok() { look(json!({"do": "redraw"})); render(); }
+    job("", async move {
+        call("selection.set", json!({"items": items})).await?;
+        if with(|a| !a.s.tool.is_empty()) { retool().await?; tool_info().await?; }
+        Ok(())
     });
 }
 /// the selected parts, or all when none is selected
@@ -1076,7 +1297,9 @@ fn restart() {
         a.waiting.clear();
         a.s.slicing = None;
         a.s.project = Value::Null;
-        std::mem::take(&mut a.files)
+        a.s.scope = None;
+        let files = std::mem::take(&mut a.files);
+        a.kept.take().map_or(files, |f| vec![f])
     });
     spawn_local(async move { start_engine().await; open_files(files); });
 }
@@ -1108,7 +1331,7 @@ async fn colors_to_engine() {
 
 /// Replaces an area when it changed; what had the focus keeps it, also with something typed that was not taken over yet.
 fn area(id: &'static str, html: String) {
-    let anew = id == "side" && with(|a| !a.held && std::mem::take(&mut a.anew));
+    let anew = match id { "side" => with(|a| !a.held && std::mem::take(&mut a.anew)), "tool" => with(|a| std::mem::take(&mut a.anew_tool)), _ => false };
     if id == "side" && with(|a| a.held) { return }
     if !anew && with(|a| a.shown.get(id) == Some(&html)) { return }
     let Some(mut e) = el(id) else { return };
@@ -1143,13 +1366,14 @@ fn settle() {
 
 fn render() {
     settle();
-    let (head, side, over, foot, dlg, scale, label, tab, say_now) = with(|a| {
+    let (head, side, over, foot, dlg, scale, label, tab, say_now, tool, moves) = with(|a| {
         let s = &a.s;
         let z = s.layer_heights().len();
         let p = s.slicing.map(|p| (p / 25.) as u32).filter(|&p| p > a.said);
         if let Some(p) = p { a.said = p; }
         let s = &a.s;
-        (view::head(s), view::side(s), view::over(s), view::foot(s), view::dialog(s), if s.tab == Tab::Preview && z > 0 { Some((z - 1, s.layer())) } else { None }, view::layer_text(s), s.tab, p.map(|p| format!("{} percent", p * 25)))
+        (view::head(s), view::side(s), view::over(s), view::foot(s), view::dialog(s), if s.tab == Tab::Preview && z > 0 { Some((z - 1, s.layer(), (s.mode() != Mode::Easy).then(|| s.preview["layer_range"][0].as_u64().unwrap_or(0) as usize))) } else { None }, view::layer_text(s), s.tab, p.map(|p| format!("{} percent", p * 25)),
+            crate::tools::toolbox(s), if s.tab == Tab::Preview && s.mode() != Mode::Easy { view::moves(s) } else { None })
     });
     if let Some(t) = say_now { say(&t) }
     let body: HtmlElement = doc().body().unwrap();
@@ -1160,7 +1384,10 @@ fn render() {
     area("head", head);
     area("side", side);
     area("over", over);
+    let _ = if tool.is_empty() { body.remove_attribute("data-tool") } else { body.set_attribute("data-tool", "") };
+    area("tool", tool);
     area("foot", foot);
+    draw_moves(moves);
     let open = !dlg.is_empty();
     area("dialog", dlg);
     if let Some(d) = el("dialog") {
@@ -1173,16 +1400,35 @@ fn render() {
     if let (Some(box_), Some(input)) = (el("scale"), el("layer")) {
         let input: HtmlInputElement = input.unchecked_into();
         match scale {
-            Some((max, now)) => {
+            Some((max, now, low)) => {
                 let _ = box_.remove_attribute("hidden");
                 input.set_max(&max.to_string());
                 if doc().active_element().is_none_or(|e| e.id() != "layer") || input.value().is_empty() { input.set_value(&now.to_string()); }
                 let _ = input.set_attribute("aria-valuetext", &label.1);
                 area("layer-text", label.0);
+                if let Some(e) = el("low") {
+                    let e: HtmlInputElement = e.unchecked_into();
+                    match low {
+                        Some(v) => { let _ = e.remove_attribute("hidden"); e.set_max(&max.to_string()); if doc().active_element().is_none_or(|x| x.id() != "low") || (v as f64) < e.value_as_number() { e.set_value(&v.to_string()); } let _ = e.set_attribute("aria-valuetext", &format!("Layer {}", v + 1)); }
+                        None => { let _ = e.set_attribute("hidden", ""); }
+                    }
+                }
             }
             None => { let _ = box_.set_attribute("hidden", ""); }
         }
     }
+}
+
+fn draw_moves(m: Option<(i64, i64, i64, String)>) {
+    let (Some(b), Some(i)) = (el("moves"), el("move")) else { return };
+    let Some((from, to, at, text)) = m else { let _ = b.set_attribute("hidden", ""); return };
+    let i: HtmlInputElement = i.unchecked_into();
+    let _ = b.remove_attribute("hidden");
+    i.set_min(&from.to_string());
+    i.set_max(&to.to_string());
+    if doc().active_element().is_none_or(|e| e.id() != "move") || i.value_as_number() > to as f64 { i.set_value(&at.to_string()); }
+    let _ = i.set_attribute("aria-valuetext", &text);
+    area("move-text", words::escape(&text));
 }
 
 fn dialog(d: Option<Dialog>) {
@@ -1191,7 +1437,8 @@ fn dialog(d: Option<Dialog>) {
     render();
 }
 fn hits() {
-    let h = with(|a| match a.s.dialog { Some(Dialog::Printer) => view::printer_hits(&a.s), Some(Dialog::Size) => view::size_hits(&a.s), Some(Dialog::Save(_)) => view::name_said(&a.s), _ => view::material_hits(&a.s) });
+    if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Name(_))) { return }
+    let h = with(|a| match a.s.dialog { Some(Dialog::Printer) => view::printer_hits(&a.s), Some(Dialog::Size) => view::size_hits(&a.s), Some(Dialog::Save(_)) => view::name_said(&a.s), Some(Dialog::Name(_)) => String::new(), _ => view::material_hits(&a.s) });
     if let Some(e) = el("hits") { e.set_inner_html(&h); e.set_scroll_top(0); }
     with(|a| a.shown.remove("dialog"));
     // the area as it is now, so that the next picture does not take the typed word away
@@ -1239,7 +1486,7 @@ fn pointer(kind: &str, e: PointerEvent) {
             let one = with(|a| {
                 a.fingers.retain(|f| f.0 != id);
                 a.fingers.push((id, x, y));
-                if a.fingers.len() == 1 { a.moved = 0.; }
+                if a.fingers.len() == 1 { a.moved = 0.; a.painted = false; }
                 let one = a.fingers.len() == 1 && e.button() == 0 && !e.shift_key() && a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none();
                 // the engine says whether this takes hold of a selected part; until then nothing moves
                 a.drag = if one { None } else { Some(false) };
@@ -1259,7 +1506,7 @@ fn pointer(kind: &str, e: PointerEvent) {
                 Some(((before, a.fingers.clone()), dx, dy))
             }) else { return };
             let (before, now) = fingers;
-            let far = with(|a| { a.at = (x, y); a.moved > 6. });
+            let far = with(|a| { a.at = (x, y); a.moved > 6. || crate::tools::painting(&a.s.tool) });
             if now.len() == 1 {
                 match with(|a| a.drag) {
                     None => return,
@@ -1280,7 +1527,11 @@ fn pointer(kind: &str, e: PointerEvent) {
                 (last, a.moved, a.drag, a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none())
             });
             if drag == Some(true) || drag.is_none() { look(json!({"do": "drag_end"})); }
-            if last && moved < 6. && kind == "up" && free && e.button() == 0 { look(json!({"do": "pick", "x": x, "y": y})); }
+            if last && moved < 6. && kind == "up" && free && e.button() == 0 {
+                let (tool, pins) = with(|a| (a.s.tool.clone(), a.s.info["cut"]["editing"] == true));
+                if tool == "Cut" { if pins { job("", async move { call("gizmo.cut_connector_tap", json!({"x": x, "y": y})).await?; tool_info().await }); } }
+                else if !crate::tools::painting(&tool) { look(json!({"do": "pick", "x": x, "y": y})); }
+            }
         }
     }
 }
@@ -1329,6 +1580,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         a.s.memory = get(&nav, "deviceMemory").as_f64().unwrap_or(0.);
         a.s.limit = words::heap_limit(a.s.memory);
         a.s.choice = saved;
+        a.s.uniform = true;
     });
     if let Some(w) = window().local_storage().ok().flatten().and_then(|s| s.get_item(DOING).ok().flatten()) { doing(None); with(|a| a.s.notices.push(words::ended_last_time(&w))); }
     recolor();
@@ -1347,7 +1599,8 @@ pub fn start(base: String, kind: String, threads: u32) {
     });
     listen(&d, "input", true, |e| if let Some((x, what)) = target(&e, &["INPUT"]) {
         let v = x.unchecked_ref::<HtmlInputElement>().value();
-        if let Some(k) = what.strip_prefix("drag:") { drag(k, &v) } else if WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
+        if let Some(k) = what.strip_prefix("drag:") { drag(k, &v) }
+        else if x.closest("#tool").ok().flatten().is_some() { slide(&x, &v) } else if WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
     });
     // a slider that is let go where it was taken says nothing: then the panel goes on by itself
     for k in ["pointerup", "pointercancel"] {
@@ -1364,6 +1617,10 @@ pub fn start(base: String, kind: String, threads: u32) {
             // Enter in a search field takes the first of what was found
             // so does a name for a preset
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "query" && x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#hits button") { b.unchecked_into::<HtmlElement>().click(); } true }
+            "z" | "Z" if ctrl && !typing() => { act(if e.shift_key() { "redo" } else { "undo" }, "", &doc().document_element().unwrap()); true }
+            "y" if ctrl && !typing() => { act("redo", "", &doc().document_element().unwrap()); true }
+            "Delete" if !typing() && with(|a| a.s.mode() != Mode::Easy && a.s.tab == Tab::Prepare && a.s.dialog.is_none()) => { act("delete", "", &doc().document_element().unwrap()); true }
+            "Escape" if with(|a| a.s.dialog.is_none() && !a.s.tool.is_empty()) => { open_tool(""); true }
             _ if on_view && !ctrl => view_key(&e),
             _ => false,
         };
@@ -1409,8 +1666,13 @@ pub fn start(base: String, kind: String, threads: u32) {
     });
 }
 
+/// is something being typed? Then the keys are for the text
+fn typing() -> bool {
+    doc().active_element().is_some_and(|e| e.tag_name() == "TEXTAREA" || e.dyn_ref::<HtmlInputElement>().is_some_and(|i| ["text", "search"].contains(&i.type_().as_str())))
+}
+
 /// these answer to every letter, the others when the person is done
-const WHILE_TYPING: [&str; 4] = ["query", "layer", "search", "preset-name"];
+const WHILE_TYPING: [&str; 6] = ["query", "layer", "low", "move", "search", "preset-name"];
 
 /// the control an event belongs to, when it is one of these kinds and can be used
 fn target(e: &JsValue, tags: &[&str]) -> Option<(Element, String)> {

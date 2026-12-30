@@ -4,17 +4,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const mode = async (p, m) => { await press(p, `.modes label:has(#mode-${m})`); await idle(p); };
-const value = (p, k) => p.$eval(`#val-${k}, #now-${k}`, e => e.matches('input[type=checkbox]') ? e.checked : e.value ?? e.innerText.replace(/\s+/g, ' ').trim());
-const say = async (p, t) => { await has(p, '#dialog .answers'); await p.evaluate(t => [...document.querySelectorAll('.answers button')].find(b => b.innerText.trim() === t).click(), t); await new Promise(r => setTimeout(r, 150)); await idle(p); };
+export const mode = async (p, m) => { await press(p, `.modes label:has(#mode-${m})`); await idle(p); };
+export const value = (p, k) => p.$eval(`#val-${k}, #now-${k}`, e => e.matches('input[type=checkbox]') ? e.checked : e.value ?? e.innerText.replace(/\s+/g, ' ').trim());
+export const say = async (p, t) => { await has(p, '#dialog .answers'); await p.evaluate(t => [...document.querySelectorAll('.answers button')].find(b => b.innerText.trim() === t).click(), t); await new Promise(r => setTimeout(r, 150)); await idle(p); };
 /// types over what stands in a field and leaves it with Enter
-const type = async (p, sel, t) => { await has(p, sel); await p.$eval(sel, e => { e.focus(); e.select(); }); if (t) await p.keyboard.type(String(t)); else await p.keyboard.press('Delete'); await p.keyboard.press('Enter'); await idle(p); };
-const group = async (p, g) => { await press(p, `#group-${g}`); await idle(p); };
-const openSet = async (p, k) => { if (!await p.$(`#set-${k}.open`)) await press(p, `#open-${k}`); await has(p, `#set-${k}.open`); };
-const set = async (p, g, k, v) => { await group(p, g); if (typeof v === 'boolean') { if (await value(p, k) !== v) { await press(p, `label:has(#now-${k})`); await p.waitForFunction(() => document.body.dataset.busy === '' || document.querySelector('dialog[open]'), { timeout: 60e3 }); await new Promise(r => setTimeout(r, 100)); if (!await p.$('dialog[open]')) await idle(p); } } else if (typeof v === 'number') { await openSet(p, k); await press(p, `label:has(#now-${k}-${v})`); await idle(p); } else { await openSet(p, k); await type(p, `#now-${k}`, v); } };
+export const type = async (p, sel, t) => { await has(p, sel); await p.$eval(sel, e => { e.focus(); e.select(); }); if (t) await p.keyboard.type(String(t)); else await p.keyboard.press('Delete'); await p.keyboard.press('Enter'); await idle(p); };
+export const group = async (p, g) => { await press(p, `#group-${g}`); await idle(p); };
+export const openSet = async (p, k) => { if (!await p.$(`#set-${k}.open`)) await press(p, `#open-${k}`); await has(p, `#set-${k}.open`); };
+export const set = async (p, g, k, v) => { await group(p, g); if (typeof v === 'boolean') { if (await value(p, k) !== v) { await press(p, `label:has(#now-${k})`); await p.waitForFunction(() => document.body.dataset.busy === '' || document.querySelector('dialog[open]'), { timeout: 60e3 }); await new Promise(r => setTimeout(r, 100)); if (!await p.$('dialog[open]')) await idle(p); } } else if (typeof v === 'number') { await openSet(p, k); await press(p, `label:has(#now-${k}-${v})`); await idle(p); } else { await openSet(p, k); await type(p, `#now-${k}`, v); } };
 /// a row of Pro, by the engine's key, wherever it is
 const find = async (p, key) => { await p.$eval('#search', e => { e.focus(); e.select(); }); await p.keyboard.type(key); await new Promise(r => setTimeout(r, 120)); return p.evaluate(key => { for (const id of [...document.querySelectorAll('.raw')].map(e => e.id)) { if (!document.getElementById(id).matches('.open')) document.getElementById(id).querySelector('.name').click(); if (document.getElementById(id).querySelector('code').innerText === key) return id.slice(4); } return null; }, key); };
-const row = async (p, key) => { const id = await find(p, key); assert.ok(id, `${key} is found`); await has(p, `#raw-${id}.open`); return id; };
+export const row = async (p, key) => { const id = await find(p, key); assert.ok(id, `${key} is found`); await has(p, `#raw-${id}.open`); return id; };
 const kinds = '[id^=kind-]';
 
 export default ({ take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names }) => ({
@@ -92,7 +92,7 @@ export default ({ take, slice, conf, notes, parts, ready, gcodeOf, model, wait, 
     await p.evaluate(() => [...document.querySelectorAll('.note button')].find(b => b.innerText === 'Slice again').click()); await wait(100); await p.waitForFunction(() => !document.querySelector('.main.stop') && !document.querySelector('.was') && document.querySelector('#side .big'), { timeout: 120e3 }); await idle(p); assert.equal(await notes(p), null); assert.notEqual(await text(p, '#layer-text'), layers);
     // back to the value it was sliced with: it fits again without a new slice
     await press(p, '#tab-prepare'); await set(p, 'walls', 'wall_loops', '3'); assert.match(await notes(p), /Settings changed/); await press(p, '#back-wall_loops'); await idle(p); assert.equal(await notes(p), null); assert.match(await text(p, '#go'), /Save print file/);
-    await press(p, '#tool-turn\\:x'); await idle(p); assert.match(await notes(p), /The plate changed\. Slice again/); return p;
+    await press(p, '#tool-rotate'); await idle(p); await press(p, '#turn-0'); await idle(p); assert.match(await notes(p), /The plate changed\. Slice again/); return p;
   },
   async pro(b, s) {   // every page; a number, a list, a tick, print code, a material's own value; why; back; it is all in the file
     const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'pro'); let rows = 0;
@@ -169,7 +169,10 @@ export default ({ take, slice, conf, notes, parts, ready, gcodeOf, model, wait, 
   },
   async blockedsettings(b, s) {   // without threads nothing can be asked: settings, presets and files work all the same
     const p = await ready(b, s); assert.equal(await p.evaluate('crossOriginIsolated'), false); await give(p, model('cube20.stl')); await mode(p, 'middle'); await set(p, 'infill', 'sparse_infill_density', '35'); await mode(p, 'pro'); await press(p, '#save-preset'); await has(p, 'dialog #query'); await p.$eval('#query', e => e.select()); await p.keyboard.type('One thread'); await wait(300); await p.keyboard.press('Enter'); await idle(p); assert.equal(await p.$eval('#preset', e => e.value), 'One thread'); assert.match(await notes(p), /Saved until the page is closed/, 'a browser that keeps nothing: said so');
-    await slice(p); assert.equal(conf(gcodeOf(await take(b, p)), 'sparse_infill_density'), '35%'); return p;
+    await slice(p); assert.equal(conf(gcodeOf(await take(b, p)), 'sparse_infill_density'), '35%');
+    // stopping means starting the engine again: what was done to the parts is there again, not only their files
+    await press(p, '#tab-prepare'); await mode(p, 'middle'); await give(p, model('ball300k.stl')); await press(p, 'label:has(#kind-parts)'); await press(p, '#own-set-0--1'); await idle(p); await set(p, 'walls', 'wall_loops', '4'); await press(p, '#own-back'); await press(p, '#part-1'); await wait(200); await idle(p); await press(p, '#tool-rotate'); await idle(p); await press(p, '#turn-0'); await idle(p); const list = () => p.$$eval('.parts li', l => l.map(e => e.innerText.replace(/\n+/g, ' ').trim())), was = await list();
+    await press(p, '#go'); await has(p, '.main.stop', 60e3); await wait(900); await press(p, '.main.stop'); await wait(500); await has(p, '#printer', 60e3); await idle(p); assert.deepEqual(await list(), was); assert.ok(await p.$('#own-set-0--1 .dot')); assert.ok(await p.$eval('#mode-middle', e => e.checked)); return p;
   },
   async older(b, s) {   // what the first public version kept in the browser is understood; Pro opens without a network
     let p = await ready(b, s); await p.evaluate(() => localStorage.setItem('oneslicer-web.choice', JSON.stringify({ brand: 'BBL', model: 'Bambu Lab A1 mini', nozzle: '0.4', bed: 4, slots: [{ preset: 'Bambu PETG HF @BBL A1M', color: '#2040D0' }], quality: 'fine', strength: 'strong', supports: true, scheme: 'graphite', shade: 'dark' })));

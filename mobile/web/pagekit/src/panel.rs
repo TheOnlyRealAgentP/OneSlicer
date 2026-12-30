@@ -32,7 +32,8 @@ pub fn panel(s: &State) -> String {
     }
     one("parts", "Parts", s.parts_shown, if n > 0 { format!(" <small>{n}</small>") } else { String::new() });
     what += "</div>";
-    printer(s) + &materials(s) + &if s.parts_shown { format!(r#"<section class="box process" aria-label="Shown below">{what}</section><section class="box">{}</section>"#, crate::view::models(s)) } else { process(s, &what) }
+    if let Some((obj, vol)) = s.scope { return process(s, &crate::tools::scope(s, obj, vol)) }
+    printer(s) + &materials(s) + &if s.parts_shown { format!(r#"<section class="box process" aria-label="Shown below">{what}</section><section class="box">{}{}</section>"#, crate::tools::plates(s, "plate-of"), crate::tools::list(s)) } else { process(s, &what) }
 }
 const DOT: &str = r#" <i class="dot"></i><span class="hide">changed</span>"#;
 
@@ -75,11 +76,12 @@ fn materials(s: &State) -> String {
 
 fn process(s: &State, what: &str) -> String {
     let pro = s.mode() == Mode::Pro;
-    let kind = if pro { tab(s) } else { "print" };
+    let part = s.scope.is_some();
+    let kind = if pro && !part { tab(s) } else { "print" };
     let mut body = what.to_string();
-    body += &format!(r#"<div class="preset">{}{}{}</div>"#, presets(s, kind), tool("save-preset", &format!("save-preset:{kind}"), "save", "Save as a preset of my own"), tool("own-presets", "own-presets", "folder", "My presets"));
+    if !part { body += &format!(r#"<div class="preset">{}{}{}</div>"#, presets(s, kind), tool("save-preset", &format!("save-preset:{kind}"), "save", "Save as a preset of my own"), tool("own-presets", "own-presets", "folder", "My presets")); }
     // in Intermediate what differs from the maker's preset counts, as it is marked in the list
-    let n = if pro { TABS.iter().map(|t| s.changes(t.0).len()).sum() } else { middle::GROUPS.iter().flat_map(|g| g.defs).filter(|d| now(s, d).changed).count() };
+    let n = if pro && part { s.changes("print").len() } else if pro { TABS.iter().map(|t| s.changes(t.0).len()).sum() } else { middle::GROUPS.iter().flat_map(|g| defs(s, g)).filter(|d| now(s, d).changed).count() };
     let _ = write!(body, r#"<div class="seek"><label class="find">{}<input type="search" id="search" data-do="search" value="{}" placeholder="{}" aria-label="Find a setting" autocomplete="off" spellcheck="false" aria-controls="settings"></label>{}</div>"#, icon("search"), esc(&s.search), if pro { "Find any setting" } else { "Find a setting" },
         if n > 0 || s.only_changed { format!(r#"<button class="chip" id="only-changed" data-do="only-changed" aria-pressed="{}">Changed <b>{n}</b></button>"#, on(s.only_changed)) } else { String::new() });
     // what stands between the two marks is replaced alone while something is typed into the search (page.rs)
@@ -135,6 +137,11 @@ pub fn now(s: &State, d: &Def) -> Now {
     let keys = d.keys_on(s.bed());
     let get = |w: &str| s.values[keys[0]][w].as_str().unwrap_or("").to_string();
     let (mut text, mut preset) = (get("v"), get("p"));
+    if s.scope.is_some() {
+        // of one part: what it has, against what all have
+        let of = |home: &str| { let v = &s.conf[home]["values"][keys[0]]; v.as_str().or(v[0].as_str()).unwrap_or("").to_string() };
+        return Now { text: of("part"), preset: of("print"), changed: keys.iter().any(|k| s.changes("print").iter().any(|c| c == k)), off: s.off(d.home, keys[0]) }
+    }
     let differs = keys.iter().any(|k| !settings::same(s.values[*k]["v"].as_str().unwrap_or(""), s.values[*k]["p"].as_str().unwrap_or("")));
     let off = if d.home == "project" { (s.presets["printer"]["bed_type"]["enabled"] != true).then(|| "This printer has one kind of plate.".to_string()) } else { s.off(d.home, keys[0]) };
     // a material that leaves it to the printer: what the printer has
@@ -163,18 +170,23 @@ fn along(d: &Def, v: f64) -> f64 {
     ((v - d.from) / (d.to - d.from) * 100.).clamp(0., 100.)
 }
 
+/// the settings of a group that are shown: a part has not all of them
+fn defs<'a>(s: &'a State, g: &'a middle::Group) -> impl Iterator<Item = &'a Def> {
+    g.defs.iter().filter(|d| s.scope.is_none() || !s.conf["part"]["values"][d.key()].is_null())
+}
 fn middle_list(s: &State) -> String {
     let mut o = String::new();
     let looking = !s.search.trim().is_empty() || s.only_changed;
-    let group = middle::GROUPS.iter().find(|g| g.id == s.choice.group).unwrap_or(&middle::GROUPS[0]);
+    let has: Vec<&middle::Group> = middle::GROUPS.iter().filter(|g| defs(s, g).next().is_some()).collect();
+    let Some(group) = has.iter().find(|g| g.id == s.choice.group).or(has.first()) else { return String::new() };
     o += r#"<nav class="rail" aria-label="Groups of settings">"#;
-    for g in middle::GROUPS {
-        let n = g.defs.iter().filter(|d| now(s, d).changed).count();
+    for g in &has {
+        let n = defs(s, g).filter(|d| now(s, d).changed).count();
         let _ = write!(o, r#"<button id="group-{}" data-do="group:{}" aria-pressed="{}">{}<span>{}</span>{}</button>"#, g.id, g.id, on(!looking && g.id == group.id), icon(g.icon), g.name, if n > 0 { format!(r#"<i class="dot" title="{n} changed"></i><span class="hide">{n} changed</span>"#) } else { String::new() });
     }
     o += "</nav><div class=\"list\">";
     if looking {
-        let all: Vec<&Def> = middle::GROUPS.iter().flat_map(|g| g.defs).filter(|d| !s.only_changed || now(s, d).changed).collect();
+        let all: Vec<&Def> = has.iter().flat_map(|g| defs(s, g)).filter(|d| !s.only_changed || now(s, d).changed).collect();
         let found: Vec<&Def> = if s.search.trim().is_empty() { all } else {
             let list: Vec<crate::find::Entry> = all.iter().map(|d| crate::find::Entry { name: d.name, key: d.key(), place: "", help: d.note }).collect();
             crate::find::find(&s.search, &list).into_iter().map(|i| all[i]).collect()
@@ -187,7 +199,7 @@ fn middle_list(s: &State) -> String {
             let _ = write!(o, r#"<p class="q">For {}.</p>"#, esc(short_preset(s.conf["filament"]["preset"].as_str().unwrap_or("the first material"))));
             if s.slots().len() > 1 { o += &format!(r#"<label class="line">Material {}</label>"#, presets(s, "filament").replace("id=\"preset\"", "id=\"edit\"")); }
         }
-        for d in group.defs { o += &setting(s, d); }
+        for d in defs(s, group) { o += &setting(s, d); }
     }
     o + "</div>"
 }
@@ -259,7 +271,7 @@ fn pro(s: &State) -> String {
     if !s.search.trim().is_empty() || s.only_changed {
         // over everything, wherever it is
         let mut all: Vec<(&str, usize, Row)> = vec![];
-        for (t, _) in TABS { all.extend(s.rows(t).into_iter().enumerate().map(|(i, r)| (t, i, r)).filter(|r| !s.only_changed || r.2.changed)); }
+        for (t, _) in TABS.into_iter().filter(|t| s.scope.is_none() || t.0 == "print") { all.extend(s.rows(t).into_iter().enumerate().map(|(i, r)| (t, i, r)).filter(|r| !s.only_changed || r.2.changed)); }
         let found: Vec<usize> = if s.search.trim().is_empty() { (0..all.len()).collect() } else {
             let places: Vec<String> = all.iter().map(|(t, _, r)| format!("{} {} {}", TABS.iter().find(|x| x.0 == *t).map_or("", |x| x.1), r.page, r.group)).collect();
             let list: Vec<crate::find::Entry> = all.iter().zip(&places).map(|((_, _, r), p)| crate::find::Entry { name: &r.name, key: &r.key, place: p, help: &r.help }).collect();
@@ -279,7 +291,7 @@ fn pro(s: &State) -> String {
         }
         return o;
     }
-    let t = tab(s);
+    let t = if s.scope.is_some() { "print" } else { tab(s) };
     let rows = s.rows(t);
     let pages = settings::pages(&rows);
     let page = s.choice.pages.get(t).map(String::as_str).filter(|p| pages.contains(p)).or(pages.first().copied()).unwrap_or("");
@@ -343,7 +355,7 @@ fn row(s: &State, tab: &str, i: usize, r: &Row) -> String {
         if r.none == Some(true) { o += r#"<p class="q">The printer decides. Tick it to give this material a value of its own.</p>"#; }
         if let Some(d) = row_drawing(r, if r.none == Some(true) { "" } else { &said }, true) { let _ = write!(o, "<div>{d}</div>"); }
         if !r.help.is_empty() { let _ = write!(o, "<p>{}</p>", esc(&r.help).replace('\n', "<br>")); }
-        if r.changed { let one = format!("{}#{}", r.key, r.at); let old = s.before[tab][one.as_str()].as_str().or(s.before[tab][r.key.as_str()].as_str()); if let Some(old) = old { let _ = write!(o, r#"<p class="q">The preset has {}{}.</p>"#, esc(&say(r, old)), if r.unit.is_empty() { String::new() } else { format!(" {}", esc(&r.unit)) }); } }
+        if r.changed { let one = format!("{}#{}", r.key, r.at); let all = &s.conf["print"]["values"][r.key.as_str()]; let old = if s.scope.is_some() { all.as_str().or(all[r.at].as_str()) } else { s.before[tab][one.as_str()].as_str().or(s.before[tab][r.key.as_str()].as_str()) }; if let Some(old) = old { let _ = write!(o, r#"<p class="q">{} {}{}.</p>"#, if s.scope.is_some() { "All others have" } else { "The preset has" }, esc(&say(r, old)), if r.unit.is_empty() { String::new() } else { format!(" {}", esc(&r.unit)) }); } }
         if r.kind == Kind::Own { o += r#"<p class="q">This one has a window of its own in the program; here it can only be read.</p>"#; }
         let _ = write!(o, r#"<p class="q key"><code>{}</code></p></div>"#, esc(&r.key));
     }

@@ -25,6 +25,7 @@ pub mod scheme;
 pub mod settings;
 pub mod project;
 pub mod state;
+pub mod tools;
 pub mod view;
 pub mod words;
 

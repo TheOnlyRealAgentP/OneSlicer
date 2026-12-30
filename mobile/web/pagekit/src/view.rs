@@ -11,8 +11,12 @@ use serde_json::Value;
 /// what the preview's colors stand for (libvgcode's EViewType)
 pub const BY_LINE: i64 = 1;
 pub const BY_MATERIAL: i64 = 2;
+/// what the colors can stand for: the engine's number, name, unit
+pub const VIEWS: [(i64, &str, &str); 9] = [(1, "Kinds of lines", ""), (2, "Materials", ""), (3, "Speed", "mm/s"), (7, "Flow", "mm\u{b3}/s"), (5, "Layer height", "mm"), (6, "Line width", "mm"), (12, "Temperature", "\u{b0}C"), (11, "Fan", "%"), (9, "Time of a layer", "s")];
+/// what else can be shown (EOptionType)
+const MARKS: [(i64, &str); 4] = [(0, "Moves without printing"), (4, "Seams"), (2, "Pulled back here"), (1, "Wiped here")];
 
-fn part_name(v: &Value) -> String {
+pub fn part_name(v: &Value) -> String {
     let n = v["name"].as_str().unwrap_or("Part");
     esc(n.strip_suffix(".stl").or(n.strip_suffix(".STL")).or(n.strip_suffix(".obj")).unwrap_or(n))
 }
@@ -170,16 +174,41 @@ fn preview(s: &State) -> String {
         let (_, name, role) = LINES.iter().find(|l| Some(l.0) == x["role"].as_i64())?;
         let t = x["time"].as_f64().unwrap_or(0.);
         let on_ = x["visible"] != false;
-        Some((t, format!(r#"<li><button role="switch" aria-checked="{}" id="line-{}" data-do="line:{}"><i style="background:var(--{role})"></i><span>{name}</span><span>{}</span><span>{} %</span></button></li>"#, on(on_), x["role"], x["role"], clock(t), number(if all > 0. { t / all * 100. } else { 0. }, 0))))
+        Some((t, format!(r#"<li><button role="switch" aria-checked="{}" id="line-{}" data-do="line:{}"><i style="background:var(--{role})"></i><span>{name}</span><span>{}</span><span>{}</span></button></li>"#, on(on_), x["role"], x["role"], clock(t), if s.mode() == Mode::Easy { format!("{} %", number(if all > 0. { t / all * 100. } else { 0. }, 0)) } else { format!("{} g", number(x["grams"].as_f64().unwrap_or(0.), 1)) })))
     }).collect();
     rows.sort_by(|a, b| b.0.total_cmp(&a.0));
     let materials = s.preview["view_type"] == BY_MATERIAL;
-    if s.slots().len() > 1 {
+    let more = s.mode() != Mode::Easy;
+    if more {
+        let now = s.preview["view_type"].as_i64().unwrap_or(BY_LINE);
+        o += &format!(r#"<section><label class="line-num"><span>Colors show</span><select id="view-type" data-do="view-type">{}</select></label>"#, VIEWS.iter().filter(|v| v.0 != 2 || s.slots().len() > 1).map(|(v, n, _)| format!(r#"<option value="{v}"{}>{n}</option>"#, if *v == now { " selected" } else { "" })).collect::<String>());
+        let unit = VIEWS.iter().find(|v| v.0 == now).map_or("", |v| v.2);
+        let (values, colors) = (s.preview["range"]["values"].as_array().cloned().unwrap_or_default(), &s.preview["range"]["colors"]);
+        if !values.is_empty() {
+            // the largest on top; two that read the same are one
+            let mut last = String::new();
+            o += r#"<ul class="ramp">"#;
+            for (i, v) in values.iter().enumerate().rev() {
+                let v = v.as_f64().unwrap_or(0.);
+                let t = number(v, if v.abs() < 1. { 3 } else if v.abs() < 10. { 2 } else if v.abs() < 100. { 1 } else { 0 });
+                if t == last { continue }
+                let c = &colors[i];
+                o += &format!(r#"<li><i style="background:rgb({},{},{})"></i>{t} <small>{unit}</small></li>"#, c[0], c[1], c[2]);
+                last = t;
+            }
+            o += "</ul>";
+        }
+        o += "</section>";
+    } else if s.slots().len() > 1 {
         let one = |id: &str, name: &str, yes: bool| format!(r#"<label><input type="radio" name="show" id="show-{id}" data-do="show:{id}"{}><span>{name}</span></label>"#, if yes { " checked" } else { "" });
         o += &format!(r#"<section><div class="seg" role="radiogroup" aria-label="What the colors show">{}{}</div></section>"#, one("materials", "Materials", materials), one("lines", "Kinds of lines", !materials));
     }
     if !rows.is_empty() {
-        o += &group("lines", "Lines", "Press one to hide it", &format!("<ul class=\"lines{}\">{}</ul>", if materials { " plain" } else { "" }, rows.into_iter().map(|r| r.1).collect::<String>()));
+        o += &group("lines", "Lines", "Press one to hide it", &format!("<ul class=\"lines{}\">{}</ul>", if materials || s.preview["range"].is_object() { " plain" } else { "" }, rows.into_iter().map(|r| r.1).collect::<String>()));
+    }
+    if more {
+        let l: String = MARKS.iter().filter_map(|(id, name)| { let x = s.preview["options"].as_array()?.iter().find(|x| x["option"] == *id)?; Some(format!(r#"<li><button role="switch" aria-checked="{}" id="mark-{id}" data-do="mark:{id}"><i></i><span>{name}</span></button></li>"#, on(x["visible"] == true))) }).collect();
+        if !l.is_empty() { o += &group("marks", "Also show", "", &format!(r#"<ul class="lines marks">{l}</ul>"#)); }
     }
     let how = if s.bambu() {
         "Save the print file to the microSD card, put the card into the printer and choose the file under Print Files. For several colors the printer asks which slot holds which."
@@ -195,9 +224,12 @@ pub fn over(s: &State) -> String {
     if s.phase == Phase::Ready && s.tab == Tab::Prepare {
         if s.parts().is_empty() && s.busy.is_none() {
             o += &format!(r#"<button class="drop" id="drop" data-do="open">{}<b>Open a model or drop it here</b><small>STL, 3MF, OBJ. It stays on this device.</small></button>"#, icon("onplate"));
+        } else if !s.parts().is_empty() && s.mode() != Mode::Easy {
+            o += &crate::tools::bar(s);
+            o += &crate::tools::plates(s, "plates");
         } else if !s.parts().is_empty() {
             let t = |id: &str, name: &str, ic: &str| format!(r#"<button id="tool-{id}" data-do="{id}">{}<span>{name}</span></button>"#, icon(ic));
-            o += &format!(r#"<div class="tools" role="toolbar" aria-label="Tools">{}{}{}{}{}{}{}</div>"#, if s.mode() == Mode::Easy { String::new() } else { t("open", "Add", "plus") }, t("laydown", "Lay flat", "layflat"), t("turn:z", "Turn", "turn"), t("turn:x", "Tip over", "steps"), t("size", "Size", "size"), t("copy", "Copy", "copies"), t("arrange", "Arrange", "arrange"));
+            o += &format!(r#"<div class="tools" role="toolbar" aria-label="Tools">{}{}{}{}{}{}</div>"#, t("laydown", "Lay flat", "layflat"), t("turn:z", "Turn", "turn"), t("turn:x", "Tip over", "steps"), t("size", "Size", "size"), t("copy", "Copy", "copies"), t("arrange", "Arrange", "arrange"));
         }
     }
     let mut n = s.notices.clone();
@@ -232,6 +264,22 @@ pub fn layer_text(s: &State) -> (String, String) {
     (format!("<b>{}</b> of {}<br>{h} mm", i + 1, z.len()), format!("Layer {} of {}, {h} millimeters", i + 1, z.len()))
 }
 
+/// The engine's names of the lines by their numbers (EGCodeExtrusionRole), to say it as the list does.
+fn line_name(theirs: &str) -> &str {
+    const NAMES: [&str; 20] = ["Unknown", "Inner wall", "Outer wall", "Overhang wall", "Sparse infill", "Internal solid infill", "Top surface", "Ironing", "Bridge", "Gap infill", "Skirt", "Support", "Support interface", "Prime tower", "Custom", "Bottom surface", "Internal bridge", "Brim", "Support transition", "Mixed"];
+    NAMES.iter().position(|n| *n == theirs).and_then(|i| LINES.iter().find(|l| l.0 == i as i64)).map_or(theirs, |l| l.1)
+}
+/// The slider of the moves: how many there are up to the top layer, how many are shown, and what the nozzle does at the last one.
+pub fn moves(s: &State) -> Option<(i64, i64, i64, String)> {
+    let (full, now) = (&s.preview["full_range"], &s.preview["view_range"]);
+    let (from, to, at) = (full[0].as_i64()?, full[1].as_i64()?, now[1].as_i64()?);
+    if to <= from { return None }
+    let d = &s.preview["needle"];
+    let f = |k: &str, digits: usize| number(d[k].as_f64().unwrap_or(0.), digits);
+    let text = if d.is_object() { format!("{}, {} mm/s, {} mm\u{b3}/s, {} \u{b0}C", line_name(d["name"].as_str().unwrap_or("")), f("speed", 0), f("flow", 1), f("heat", 0)) } else { "Moves to the next place".into() };
+    Some((from, to, at, text))
+}
+
 pub fn dialog(s: &State) -> String {
     let frame = |title: &str, body: String| format!(r#"<header><h2 id="dialog-title">{title}</h2><button class="quiet square" id="dialog-close" data-do="close" aria-label="Close">{}</button></header>{body}"#, icon("close"));
     let field = |what: &str| format!(r#"<label class="find">{}<input type="search" id="query" data-do="query" value="{}" placeholder="{what}" aria-label="{what}" autocomplete="off" spellcheck="false" aria-controls="hits"></label>"#, icon("search"), esc(&s.query));
@@ -251,6 +299,7 @@ pub fn dialog(s: &State) -> String {
             frame("Some settings are changed", format!(r#"<p class="ask">{n} {what} {} changed and not saved as a preset. What becomes of {}?</p><p class="q">{}</p><p class="answers">{}{}{}</p>"#, if n == 1 { "setting is" } else { "settings are" }, if n == 1 { "it" } else { "them" }, esc(&list),
                 if does.starts_with("preset") { b("changes-take", "Take along") } else { b("changes-save", "Save first") }, b("changes-drop", "Discard"), b("close", "Cancel")))
         }
+        Some(Dialog::Name(_)) => frame("Name of the part", format!(r#"<label class="line">Name<input id="query" data-do="query" value="{}" autocomplete="off" maxlength="200"></label><div id="hits" class="said"><p class="answers"><button id="name-save" data-do="name-save">Take it over</button></p></div>"#, esc(&s.query))),
         Some(Dialog::AllBack) => frame("Back to the presets", format!(r#"<p class="ask">Every changed setting gets the value of its preset again. Your own presets stay.</p><p class="answers"><button id="all-back-yes" data-do="all-back-yes">Back to the presets</button><button id="all-back-no" data-do="close">Cancel</button></p>"#)),
         Some(Dialog::Code(kind, i)) => match s.rows(kind).get(*i) {
             Some(r) => frame(&esc(&r.name), format!(r#"<p class="q">{}</p><textarea id="query" spellcheck="false" autocapitalize="off" wrap="off" aria-label="{}">
@@ -370,7 +419,7 @@ fn about(s: &State) -> String {
         r#"<p>Models are opened, sliced and saved on this device. The page sends nothing: no account, no counting of visits.</p>
 <label class="line">Colors<select id="scheme" data-do="scheme">{schemes}</select></label>
 <p class="q">{} {} The presets of all {} brands are {}.</p>
-<p class="q">Not in the page yet: STEP files, painting, cutting. A web page can never send to a printer over the network. The program for tablets and computers has all of that.</p>
+<p class="q">Not in the page yet: STEP files, text on parts, the design tool. A web page can never send to a printer over the network. The program for tablets and computers has all of that.</p>
 <p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>"#,
         if s.threads > 1 { format!("Slices on {} threads.", s.threads) } else { "Slices on one thread, because this browser does not share memory between threads here. It works, but slower.".into() },
         if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes)

@@ -19,8 +19,10 @@
   <div id="stage">
     <canvas id="view" tabindex="0" role="img" aria-label="The plate with the model. Arrow keys turn the view, plus and minus zoom, Home shows everything."></canvas>
     <div id="over"></div>
-    <div id="scale" hidden><output id="layer-text" for="layer"></output><input type="range" id="layer" data-do="layer" min="0" max="0" value="0" aria-label="Top layer shown" aria-orientation="vertical"></div>
+    <div id="moves" hidden><output id="move-text" for="move"></output><input type="range" id="move" data-do="move" min="0" max="0" value="0" aria-label="Moves shown"></div>
+    <div id="scale" hidden><output id="layer-text" for="layer"></output><input type="range" id="layer" data-do="layer" min="0" max="0" value="0" aria-label="Top layer shown" aria-orientation="vertical"><input type="range" id="low" data-do="low" min="0" max="0" value="0" aria-label="Lowest layer shown" aria-orientation="vertical" hidden></div>
   </div>
+  <div id="tool" role="region" aria-label="Tool"></div>
 </main>
 <footer id="foot"></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>

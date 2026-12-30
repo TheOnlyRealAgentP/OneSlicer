@@ -74,3 +74,4 @@ store(out / 'ball800k.stl', ball(800, 500))
 store(out / 'ball2m.stl', ball(1400, 715))
 # something for every setting to change: a hole, a thin fin, roofs over the part and beside it, a wall that leans by 50 degrees
 store(out / 'every.stl', boxes((0, 0, 0, 40, 10, 5), (0, 20, 0, 40, 30, 5), (0, 0, 0, 14, 30, 5), (24, 0, 0, 40, 30, 5), (28, 8, 4, 36, 16, 14.2), (16, 2, 14, 52, 28, 18), (2, 2, 4, 2.7, 26, 16)) + prism([(0, 0), (6, 0), (16, 12), (10, 12)], -18, -8))
+store(out / 'brick.stl', boxes((0, 0, 0, 40, 25, 15)))

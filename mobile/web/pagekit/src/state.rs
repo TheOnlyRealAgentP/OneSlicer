@@ -82,6 +82,8 @@ pub enum Dialog {
     AllBack,
     /// a long text of a setting, by its row
     Code(String, usize),
+    /// another name for a part
+    Name(usize),
     /// a question of the engine: title, text and (id, label) of its buttons
     Ask(String, String, Vec<(i64, String)>),
 }
@@ -147,6 +149,15 @@ pub struct State {
     pub parts_shown: bool,
     /// the name typed for a preset, and what the engine says about it: level and text
     pub name: (String, String, String),
+    /// the tool that is open (the engine's name of it), and what the engine says about it: "world", "own" (numbers of the part), "cut", "paint"
+    pub tool: String,
+    pub info: Value,
+    /// what becomes of the halves: the switches of the cut
+    pub cut: Value,
+    /// a new size keeps the proportions
+    pub uniform: bool,
+    /// the settings shown are only those of this part, or of one piece of it (-1: the whole part)
+    pub scope: Option<(usize, i64)>,
     /// the nozzle a printer with several shows
     pub nozzle: usize,
     /// the last slice, with "mark": what it was made from
@@ -220,9 +231,16 @@ impl State {
     pub fn bed(&self) -> &str {
         self.now("curr_bed_type")
     }
+    /// what the settings shown come from: those of one part have a place of their own
+    pub fn home<'a>(&self, kind: &'a str) -> &'a str {
+        if self.scope.is_some() && kind == "print" { "part" } else { kind }
+    }
     /// what differs from the preset of this kind; a setting with an element for each nozzle or slot counts once
     pub fn changes(&self, kind: &str) -> Vec<String> {
-        let mut l: Vec<String> = self.conf[kind]["dirty"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|k| k.split('#').next().unwrap_or(k).to_string()).collect();
+        self.changes_in(self.home(kind))
+    }
+    fn changes_in(&self, home: &str) -> Vec<String> {
+        let mut l: Vec<String> = self.conf[home]["dirty"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|k| k.split('#').next().unwrap_or(k).to_string()).collect();
         // what a project notes about its presets is no setting
         l.retain(|k| !k.ends_with("_settings_id") && !k.starts_with("inherits"));
         l.sort();
@@ -230,7 +248,7 @@ impl State {
         l
     }
     pub fn rows(&self, kind: &str) -> Vec<settings::Row> {
-        settings::From { layout: &self.layout, schema: &self.schema, lists: &self.lists, conf: &self.conf[kind], nozzle: self.nozzle }.rows(kind)
+        settings::From { layout: &self.layout, schema: &self.schema, lists: &self.lists, conf: &self.conf[self.home(kind)], nozzle: self.nozzle }.rows(kind)
     }
     /// what a setting is called, for a sentence
     pub fn name_of(&self, key: &str) -> String {
@@ -239,7 +257,7 @@ impl State {
     }
     /// is a print setting of use now? The engine's rule, and its reason when it has one
     pub fn off(&self, home: &str, key: &str) -> Option<String> {
-        let c = &self.conf[home];
+        let c = &self.conf[self.home(home)];
         let said = |what: &str| { let v = &c[what][key]; if v.is_null() { c[what][format!("{key}#0").as_str()].clone() } else { v.clone() } };
         (said("enabled") == false || said("visible") == false).then(|| said("why").as_str().filter(|w| !w.is_empty()).unwrap_or("Another setting makes this one of no use.").to_string())
     }
@@ -295,13 +313,13 @@ impl State {
     /// What differs from the presets now, to be remembered. "extruders_count" is no setting but the number of nozzles.
     pub fn changed(&self) -> BTreeMap<String, BTreeMap<String, Value>> {
         ["print", "filament", "printer"].iter().filter_map(|kind| {
-            let m: BTreeMap<String, Value> = self.changes(kind).into_iter().filter(|k| k != "extruders_count").filter_map(|k| { let v = self.conf[*kind]["values"][&k].clone(); (!v.is_null()).then_some((k, v)) }).collect();
+            let m: BTreeMap<String, Value> = self.changes_in(kind).into_iter().filter(|k| k != "extruders_count").filter_map(|k| { let v = self.conf[*kind]["values"][&k].clone(); (!v.is_null()).then_some((k, v)) }).collect();
             (!m.is_empty()).then(|| (kind.to_string(), m))
         }).collect()
     }
     /// changed settings that another mode shows and Easy does not
     pub fn customized(&self) -> bool {
-        self.changes("print").iter().any(|k| !EASY_KEYS.contains(&k.as_str())) || !self.changes("filament").is_empty() || !self.changes("printer").is_empty()
+        self.changes_in("print").iter().any(|k| !EASY_KEYS.contains(&k.as_str())) || !self.changes_in("filament").is_empty() || !self.changes_in("printer").is_empty()
     }
     /// The last slice does not fit any more, but can still be looked at: says what changed.
     pub fn old(&self) -> Option<&'static str> {
