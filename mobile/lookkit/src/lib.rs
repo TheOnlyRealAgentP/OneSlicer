@@ -5,6 +5,7 @@ pub mod doctor;
 pub mod drawings;
 pub mod easy;
 pub mod find;
+pub mod mark;
 pub mod middle;
 pub mod order;
 pub mod purge;

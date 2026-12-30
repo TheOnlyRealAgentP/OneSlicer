@@ -580,7 +580,23 @@ json open_file(const json &a)
     return say({{"do", "show"}});
 }
 
-Commands reg({{"cad.print", print}, {"cad.edit", edit}, {"cad.open_file", open_file}});
+// what the part would be printed with, for what hollowing saves: only the engine's thread may read the settings
+json print_with(const json &)
+{
+    start();
+    const DynamicPrintConfig &c = Core::get().full_config();
+    const double nozzle = c.option<ConfigOptionFloats>("nozzle_diameter")->get_at(0), layer = c.opt_float("layer_height");
+    auto wide = [&](const char *k) { const double w = c.get_abs_value(k, nozzle); return w > 0 ? w : 1.125 * nozzle; };
+    const int walls = c.opt_int("wall_loops");
+    // lines lie a little into each other
+    const double lap = layer * (1. - M_PI / 4.);
+    auto thick = [&](const char *n, const char *t) { return std::max(c.opt_int(n) * layer, c.opt_int(n) > 0 ? c.opt_float(t) : 0.); };
+    const auto *density = c.option<ConfigOptionFloats>("filament_density");
+    return say({{"do", "print_with"}, {"walls", walls > 0 ? wide("outer_wall_line_width") + (walls - 1) * wide("inner_wall_line_width") - walls * lap : 0.}, {"top", thick("top_shell_layers", "top_shell_thickness")},
+        {"bottom", thick("bottom_shell_layers", "bottom_shell_thickness")}, {"infill", c.option<ConfigOptionPercent>("sparse_infill_density")->value / 100.}, {"density", density && density->get_at(0) > 0 ? density->get_at(0) : 1.24}});
+}
+
+Commands reg({{"cad.print", print}, {"cad.edit", edit}, {"cad.open_file", open_file}, {"cad.print_with", print_with}});
 
 // not on the engine thread: the design tool answers while the slicer works
 PureCommands pure({

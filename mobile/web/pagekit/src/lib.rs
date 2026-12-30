@@ -11,6 +11,8 @@ pub mod drawings;
 pub mod easy;
 #[path = "../../../lookkit/src/find.rs"]
 pub mod find;
+#[path = "../../../lookkit/src/mark.rs"]
+pub mod mark;
 #[path = "../../../lookkit/src/middle.rs"]
 pub mod middle;
 #[path = "../../../lookkit/src/order.rs"]

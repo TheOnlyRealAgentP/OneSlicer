@@ -124,10 +124,17 @@ if not o.trial:
             h.update(str(p.relative_to(out)).encode() + b'\0' + p.read_bytes())
     version = h.hexdigest()[:12]
     out = out.rename(top / f'v-{version}')
-    subprocess.run([sys.executable, str(W / 'page/icon.py'), str(top)], check=True)
+    # The icons (made by lookkit, src/bin/logo.rs) lie in a folder named after their contents: browsers keep an icon by its address, and an
+    # installed page looks for a new one only when the manifest names another address.
+    pics = sorted((W / 'page/icons').iterdir())
+    icons = f"icons-{hashlib.sha256(b''.join(p.name.encode() + p.read_bytes() for p in pics)).hexdigest()[:8]}"
+    shutil.copytree(W / 'page/icons', top / icons)
+    # what pages ask for that were opened or installed before that: the same pictures
+    for old, p in (('icon.svg', 'icon.svg'), ('icon-192.png', 'icon-maskable-192.png'), ('icon-512.png', 'icon-maskable-512.png')):
+        shutil.copy(W / 'page/icons' / p, top / old)
     source = f'The complete source, with everything needed to build it: <a href="{o.source}">{o.source}</a>' if o.source else '<strong>This is a test copy that is not public.</strong> Before it becomes public, the address of the source has to stand here.'
     for f in ('index.html', 'sw.js', 'manifest.webmanifest', 'source.html'):
-        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@SOURCE@', source)
+        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source)
         assert not re.search('@[A-Z]+@', t), f
         (top / f).write_text(t)
     shutil.copy(ORCA / 'LICENSE.txt', top / 'LICENSE.txt')

@@ -39,3 +39,10 @@ required-features = ["scene"]
 
 [[bin]]
 name = "tokens"
+
+[[bin]]
+name = "logos"
+
+[[bin]]
+name = "logo"
+required-features = ["scene"]

@@ -14,13 +14,10 @@ pub fn icon(name: &str) -> String {
     o + "</svg>"
 }
 
-/// The program's mark: a one of five layers, one of them lit (`icons/Mark.kt`).
+/// The program's mark (`lookkit/src/mark.rs`), in its form for small sizes: what is still lines, and the finished part.
 pub fn mark() -> String {
-    let mut o = String::from(r#"<svg class="mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">"#);
-    for (i, [l, t, r, b]) in [[10, 3, 15, 6], [6, 7, 15, 10], [10, 11, 15, 14], [10, 15, 15, 18], [6, 19, 19, 22]].iter().enumerate() {
-        let _ = write!(o, r#"<path class="{}" d="M{l} {t}H{r}V{b}H{l}z"/>"#, if i == 1 { "lit" } else { "f" });
-    }
-    o + "</svg>"
+    use crate::mark::{SMALL_LINES, SMALL_PART};
+    format!(r#"<svg class="mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="f" d="{SMALL_LINES}"/><path class="lit" d="{SMALL_PART}"/></svg>"#)
 }
 
 /// A drawing `w` x `h` large, as wide as its place on the page. `frame`: on a ground of its own.

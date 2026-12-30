@@ -1434,7 +1434,7 @@ fn act(what: &str, value: &str, from: &Element) {
             look(json!({"do": "preview_set", "set": {"layer_range": range}}));
             render();
         }
-        "shade" => { with(|a| a.s.choice.shade = if dark() { "light" } else { "dark" }.into()); recolor() }
+        "shade" => { let next = if dark() { "light" } else { "dark" }; with(|a| a.s.choice.shade = next.into()); recolor() }
         "scheme" => { with(|a| a.s.choice.scheme = value.into()); recolor() }
         _ => {}
     }
@@ -1978,7 +1978,8 @@ fn keep_offline() {
     let mut l: Vec<String> = ["page.js", "page_bg.wasm", "app.css", "worker.js", "sans.woff2", "brands.json", "layout.json", "res/base.pack", "res/OrcaFilamentLibrary.pack"].iter().map(|f| format!("{base}{f}")).collect();
     for f in ["engine.mjs", "engine.wasm"] { l.push(format!("{base}{kind}/{f}")); }
     for p in packs { l.push(format!("{base}res/{}.pack", js_sys::encode_uri_component(&p))); }
-    l.extend(["./", "manifest.webmanifest", "icon.svg", "source.html"].map(String::from));
+    l.extend(["./", "manifest.webmanifest", "source.html"].map(String::from));
+    if let Ok(i) = doc().query_selector_all("link[rel=icon]") { l.extend((0..i.length()).filter_map(|k| i.get(k)?.dyn_into::<Element>().ok()?.get_attribute("href"))); }
     if let Ok(f) = get(&c, "postMessage").dyn_into::<Function>() { let _ = f.call1(&c, &js(&json!({"keep": l}))); }
 }
 
