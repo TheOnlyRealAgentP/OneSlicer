@@ -10,6 +10,8 @@ em=7.0.5 bindgen=0.2.131
 [ -x "$E/py/bin/python" ] || { python3 -m venv "$E/py"; "$E/py/bin/pip" install -q brotli==1.2.1 fonttools==4.69.1; }
 source "$W/rust_env.sh"
 [ -x "$E/rust/tools/bin/wasm-bindgen" ] || cargo install -q --locked --root "$E/rust/tools" "wasm-bindgen-cli@$bindgen"
+# the engine's Rust parts are built without a network: their crates, as the lock file names them
+source "$W/where.sh"; (cd "$ORCA/src/oneslicer-rs" && cargo fetch -q --locked)
 if [ "${1:-}" = tests ]; then
   N=$(dirname "$(ls -d "$E"/emsdk/node/*/bin/node | tail -1)")
   [ -d "$E/node/node_modules" ] || { mkdir -p "$E/node"; cp "$W"/test/package*.json "$E/node/"; PATH=$N:$PATH npm ci --silent --prefix "$E/node"; }

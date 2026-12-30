@@ -33,7 +33,6 @@ const std::set<std::string> hidden_keys = {"single_instance", "show_splash_scree
                                            "enable_speed_dial", "speed_dial_recent_count",
                                            "opengl_antialiasing_samples", "opengl_fxaa_enabled", "opengl_fps_cap", "opengl_show_render_timings",
                                            "use_encrypted_token_file", "enable_multi_machine", "prefer_discrete_gpu",
-                                           "enable_primitive_size_dialog",   // shapes are added in their default size
                                            // nothing in this app reads these (the switches of the desktop's own windows and of Bambu's cloud)
                                            "default_page", "recent_models", "group_filament_presets", "show_shared_profiles_notification",
                                            "enable_cad_feature", "pop_up_filament_map_dialog", "auto_arrange", "remember_print_action",

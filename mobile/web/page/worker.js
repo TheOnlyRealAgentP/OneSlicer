@@ -84,6 +84,8 @@ onmessage = async ({ data: m }) => {
     else if (m.type === 'write') { try { engine.FS.unlink(m.path); } catch {} engine.FS.writeFile(m.path, new Uint8Array(m.data));   // it would append to a file that is there
       postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'read') { const d = engine.FS.readFile(m.path); if (m.remove) engine.FS.unlink(m.path); postMessage({ event: 'done', id: m.id, data: d.buffer }, [d.buffer]); }
+    else if (m.type === 'files') { for (const [n, t] of Object.entries(m.files)) { const p = `${m.root}/${n}`; engine.FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); try { engine.FS.unlink(p); } catch {} engine.FS.writeFile(p, t); } postMessage({ event: 'done', id: m.id }); }
+    else if (m.type === 'tree') { const all = {}; const walk = d => { for (const n of engine.FS.readdir(m.root + d)) if (n !== '.' && n !== '..') { const p = `${d}/${n}`, s = engine.FS.stat(m.root + p); if ((s.mode & 0o170000) === 0o040000) walk(p); else if (/\.(json|info)$/.test(n)) all[p.slice(1)] = engine.FS.readFile(m.root + p, { encoding: 'utf8' }); } }; try { engine.FS.stat(m.root); } catch { return postMessage({ event: 'done', id: m.id, data: all }); } walk(''); postMessage({ event: 'done', id: m.id, data: all }); }
     else if (m.type === 'pack') { (await pack(m.name))(); postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'remove') { engine.FS.unlink(m.path); postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'rename') { engine.FS.rename(m.path, m.to); postMessage({ event: 'done', id: m.id }); }

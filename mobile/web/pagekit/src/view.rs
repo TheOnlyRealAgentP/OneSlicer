@@ -2,7 +2,8 @@
 use crate::{
     APP,
     draw::{dome, icon, mark, strength},
-    state::{Dialog, LINES, Phase, State, Tab},
+    panel,
+    state::{Dialog, LINES, Mode, Phase, State, Tab},
     words::{Notice, Tone, clock, escape as esc, megabytes, number, printer_name, short_preset},
 };
 use serde_json::Value;
@@ -20,17 +21,20 @@ fn on(yes: bool) -> &'static str {
     if yes { "true" } else { "false" }
 }
 
-/// The bar at the top: name, workspaces, the one main action.
+pub const MODES: [(&str, &str, Mode); 3] = [("easy", "Easy", Mode::Easy), ("middle", "Intermediate", Mode::Middle), ("pro", "Pro", Mode::Pro)];
+
+/// The bar at the top: name, how much is shown, workspaces, the one main action.
 pub fn head(s: &State) -> String {
     let tab = |t: Tab, id: &str, name: &str, ic: &str, off: bool| {
         format!(r#"<button role="tab" id="tab-{id}" aria-controls="side" aria-selected="{}" data-do="tab:{id}"{}>{}<span>{name}</span></button>"#, on(s.tab == t), if off { " disabled" } else { "" }, icon(ic))
     };
     format!(
-        r#"<div class="brand">{}<b>{APP}</b></div><nav role="tablist" aria-label="Workspaces">{}{}</nav><span class="gap"></span>{}<button class="quiet square" id="about" data-do="about" aria-label="About this page">{}</button>{}"#,
+        r#"<div class="brand">{}<b>{APP}</b></div><div class="seg modes" role="radiogroup" aria-label="How much is shown">{}</div><nav role="tablist" aria-label="Workspaces">{}{}</nav><span class="gap"></span>{}<button class="quiet square" id="about" data-do="about" aria-label="About this page">{}</button>{}"#,
         mark(),
+        MODES.map(|(id, name, m)| format!(r#"<label><input type="radio" name="mode" id="mode-{id}" data-do="mode:{id}"{}><span>{name}</span></label>"#, if s.mode() == m { " checked" } else { "" })).concat(),
         tab(Tab::Prepare, "prepare", "Prepare", "layers", false),
-        tab(Tab::Preview, "preview", "Preview", "preview", !s.sliced()),
-        r#"<button class="quiet square" id="shade" data-do="shade" aria-label="Light or dark">"#.to_string() + &icon("theme") + "</button>",
+        tab(Tab::Preview, "preview", "Preview", "preview", !s.sliced() && s.old().is_none()),
+        r#"<button class="quiet square" id="shade" data-do="shade" aria-label="Light or dark">"#.to_string() + &icon("look") + "</button>",
         icon("info"),
         main_action(s, "")
     )
@@ -58,7 +62,7 @@ pub fn foot(s: &State) -> String {
         r#"{}<nav aria-label="Steps">{}{}</nav>"#,
         main_action(s, "2"),
         t(Tab::Prepare, "prepare", "Prepare", match n { 0 => "No model".into(), 1 => "1 part".into(), n => format!("{n} parts") }, false),
-        t(Tab::Preview, "preview", "Preview", if s.sliced() { clock(s.result["time"].as_f64().unwrap_or(0.)) } else { "Not sliced".into() }, !s.sliced())
+        t(Tab::Preview, "preview", "Preview", if s.sliced() { clock(s.result["time"].as_f64().unwrap_or(0.)) } else if s.old().is_some() { "Old".into() } else { "Not sliced".into() }, !s.sliced() && s.old().is_none())
     )
 }
 
@@ -68,9 +72,11 @@ pub fn side(s: &State) -> String {
         Phase::FirstPrinter => r#"<section class="wait"><h2>Which printer?</h2><p class="q">This is asked once and stays on this device.</p><button class="main" id="choose" data-do="printer">Choose a printer</button></section>"#.into(),
         Phase::Never(t, x) => format!(r#"<section class="wait" role="alert"><h2>{}</h2><p>{}</p></section>"#, esc(t), esc(x)),
         Phase::Ready if s.tab == Tab::Preview => preview(s),
-        Phase::Ready => prepare(s),
+        Phase::Ready if s.mode() == Mode::Easy => prepare(s),
+        Phase::Ready => panel::panel(s),
     };
-    body + &legal()
+    // while it slices nothing here can be changed: the engine would not take it
+    if s.slicing.is_some() && s.tab == Tab::Prepare { format!(r#"<div inert class="held">{body}</div>{}"#, legal()) } else { body + &legal() }
 }
 
 /// at the end of every panel: what it is, that nothing is sent, and where the source is
@@ -82,9 +88,8 @@ fn group(id: &str, title: &str, sub: &str, body: &str) -> String {
     format!(r#"<section aria-labelledby="h-{id}"><h2 id="h-{id}">{title}{}</h2>{body}</section>"#, if sub.is_empty() { String::new() } else { format!(" <small>{sub}</small>") })
 }
 
-fn prepare(s: &State) -> String {
-    let mut o = String::new();
-    // what is printed
+/// What is printed: the parts on the plate and a way to more.
+pub fn models(s: &State) -> String {
     let slots = s.slots();
     let mut list = String::new();
     for (i, p) in s.parts().iter().enumerate().filter(|(_, p)| s.here(p)) {
@@ -106,23 +111,16 @@ fn prepare(s: &State) -> String {
     let plates = if s.plates() < 2 { String::new() } else {
         format!(r#"<label class="plates">Plate shown<select id="plate" data-do="plate">{}</select></label>"#, (0..s.plates()).map(|i| format!(r#"<option value="{i}"{}>{} of {}</option>"#, if i == s.plate() { " selected" } else { "" }, i + 1, s.plates())).collect::<String>())
     };
-    o += &group("model", "Model", "", &format!(r#"{plates}{}{open}<p class="q">STL, 3MF or OBJ. It stays on this device, nothing is sent anywhere.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") }));
+    format!(r#"{plates}{}{open}<p class="q">STL, 3MF or OBJ. It stays on this device, nothing is sent anywhere.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") })
+}
+
+fn prepare(s: &State) -> String {
+    let mut o = group("model", "Model", "", &models(s));
     // the machine
-    let pr = &s.presets["printer"];
-    let (name, _) = printer_name(pr["name"].as_str().unwrap_or(""));
-    let model = s.brands.iter().find(|b| b.id == s.choice.brand).and_then(|b| b.models.iter().find(|m| m.0 == s.choice.model));
-    let nozzles: String = model.map(|m| m.1.iter().map(|n| format!(r#"<option{}>{}</option>"#, if *n == s.choice.nozzle { " selected" } else { "" }, esc(n))).collect()).unwrap_or_default();
-    let mut machine = format!(
-        r#"<button class="row" id="printer" data-do="printer">{}<span><b>{}</b><small>Change the printer</small></span>{}</button><div class="pair"><label>Nozzle<select id="nozzle" data-do="nozzle">{nozzles}</select></label>"#,
-        icon("printer"), esc(if s.choice.model.is_empty() { &name } else { &s.choice.model }), icon("right")
-    );
-    let bed = &pr["bed_type"];
-    if bed["enabled"] == true && bed["types"].as_array().is_some_and(|t| t.len() > 1) {
-        let types: String = bed["types"].as_array().into_iter().flatten().map(|t| format!(r#"<option value="{}"{}>{}</option>"#, t["value"], if t["value"] == bed["value"] { " selected" } else { "" }, esc(t["label"].as_str().unwrap_or("")))).collect();
-        machine += &format!(r#"<label>Plate type<select id="bed" data-do="bed">{types}</select></label>"#);
-    }
-    o += &group("printer", "Printer", "", &(machine + "</div>"));
+    let (name, _) = printer_name(s.presets["printer"]["name"].as_str().unwrap_or(""));
+    o += &group("printer", "Printer", "", &format!(r#"<button class="row" id="printer" data-do="printer">{}<span><b>{}</b><small>Change the printer</small></span>{}</button>{}"#, icon("printer"), esc(if s.choice.model.is_empty() { &name } else { &s.choice.model }), icon("right"), panel::printer_choices(s)));
     // material
+    let slots = s.slots();
     let mut m = String::new();
     for (i, f) in slots.iter().enumerate() {
         let label = short_preset(f["label"].as_str().unwrap_or("")).to_string();
@@ -141,14 +139,16 @@ fn prepare(s: &State) -> String {
     // the choices of the easy mode
     let quality = s.quality();
     let cards: String = s.qualities().iter().map(|q| card("quality", &q.id, q.name, &format!("{:.2}", q.layer), "mm", quality.as_deref() == Some(&q.id), &dome(q.layer))).collect();
-    o += &group("quality", "Quality", "Layer height", &format!(r#"<div class="cards" role="radiogroup" aria-labelledby="h-quality">{cards}</div>"#));
+    let own = if quality.is_none() { s.prints["selected"].as_str().filter(|n| !n.is_empty()).map(|n| format!(r#"<p class="q">Now: {}</p>"#, esc(short_preset(n)))).unwrap_or_default() } else { String::new() };
+    o += &group("quality", "Quality", "Layer height", &format!(r#"<div class="cards" role="radiogroup" aria-labelledby="h-quality">{cards}</div>{own}"#));
     let now = s.strength();
     let cards: String = s.strengths().iter().map(|&(id, name, w, i)| card("strength", id, name, &i.to_string(), "%", now == Some(id), &strength(w, i))).collect();
-    o += &group("strength", "Strength", "Walls and infill", &format!(r#"<div class="cards" role="radiogroup" aria-labelledby="h-strength">{cards}</div>"#));
+    let own = if now.is_none() && !s.now("wall_loops").is_empty() { format!(r#"<p class="q">Now: {} walls, {} infill</p>"#, esc(s.now("wall_loops")), esc(&s.now("sparse_infill_density").replace('%', " %"))) } else { String::new() };
+    o += &group("strength", "Strength", "Walls and infill", &format!(r#"<div class="cards" role="radiogroup" aria-labelledby="h-strength">{cards}</div>{own}"#));
     let hang = s.check["parts"].as_array().into_iter().flatten().filter(|p| p["hangs"].as_f64().unwrap_or(0.) > 100.).map(|p| p["from"].as_f64().unwrap_or(0.)).min_by(|a, b| a.total_cmp(b));
     let sub = if s.parts().is_empty() { "Under what would print in the air".into() } else { hang.map_or("No large overhangs here".into(), |h| format!("Overhangs start at {} mm", number(h, 1))) };
     o += &format!(r#"<section><label class="switch"><span><b>Supports where needed</b><small>{sub}</small></span><input type="checkbox" role="switch" id="supports" data-do="supports"{}><i></i></label></section>"#, if s.supports() { " checked" } else { "" });
-    o
+    o + &panel::customized(s)
 }
 
 fn card(group: &str, id: &str, name: &str, value: &str, unit: &str, chosen: bool, picture: &str) -> String {
@@ -160,8 +160,9 @@ fn preview(s: &State) -> String {
     let f = |k: &str| r[k].as_f64().unwrap_or(0.);
     let fact = |name: &str, v: String, unit: &str| format!("<div><dt>{name}</dt><dd>{v}<small> {unit}</small></dd></div>");
     let mut o = format!(
-        r#"<section><p class="big">{}</p><dl class="facts">{}{}{}</dl></section>"#,
-        clock(f("time")), fact("Material", number(f("weight"), 1), "g"), fact("Length", number(f("filament_m"), 2), "m"), fact("Layers", number(f("layers"), 0), "")
+        r#"<section><p class="big{}">{}{}</p><dl class="facts">{}{}{}</dl></section>"#,
+        if s.old().is_some() { " was" } else { "" },
+        clock(f("time")), if s.old().is_some() { " <small>before the change</small>" } else { "" }, fact("Material", number(f("weight"), 1), "g"), fact("Length", number(f("filament_m"), 2), "m"), fact("Layers", number(f("layers"), 0), "")
     );
     let roles = s.preview["roles"].as_array().cloned().unwrap_or_default();
     let all: f64 = roles.iter().filter_map(|x| x["time"].as_f64()).sum();
@@ -181,11 +182,11 @@ fn preview(s: &State) -> String {
         o += &group("lines", "Lines", "Press one to hide it", &format!("<ul class=\"lines{}\">{}</ul>", if materials { " plain" } else { "" }, rows.into_iter().map(|r| r.1).collect::<String>()));
     }
     let how = if s.bambu() {
-        "Save it to the microSD card, put the card into the printer and choose the file under Print Files. For several colors the printer asks which slot holds which."
+        "Save the print file to the microSD card, put the card into the printer and choose the file under Print Files. For several colors the printer asks which slot holds which."
     } else {
-        "Save it to the card or stick your printer reads, or upload it on the printer's own page."
+        "Save the print file to the card or stick your printer reads, or upload it on the printer's own page."
     };
-    o + &format!(r#"<section><button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button><p class="q">{how}</p></section>"#, icon("folder"))
+    o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2><p class="q">{} {how} The program for tablets and computers can send it over the network.</p><button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button></section>"#, panel::NO_SENDING, icon("folder"))
 }
 
 /// What lies over the 3D view: an invitation while it is empty, tools, warnings.
@@ -196,16 +197,19 @@ pub fn over(s: &State) -> String {
             o += &format!(r#"<button class="drop" id="drop" data-do="open">{}<b>Open a model or drop it here</b><small>STL, 3MF, OBJ. It stays on this device.</small></button>"#, icon("onplate"));
         } else if !s.parts().is_empty() {
             let t = |id: &str, name: &str, ic: &str| format!(r#"<button id="tool-{id}" data-do="{id}">{}<span>{name}</span></button>"#, icon(ic));
-            o += &format!(r#"<div class="tools" role="toolbar" aria-label="Tools">{}{}{}{}{}{}</div>"#, t("laydown", "Lay flat", "layflat"), t("turn:z", "Turn", "turn"), t("turn:x", "Tip over", "steps"), t("size", "Size", "size"), t("copy", "Copy", "copies"), t("arrange", "Arrange", "arrange"));
+            o += &format!(r#"<div class="tools" role="toolbar" aria-label="Tools">{}{}{}{}{}{}{}</div>"#, if s.mode() == Mode::Easy { String::new() } else { t("open", "Add", "plus") }, t("laydown", "Lay flat", "layflat"), t("turn:z", "Turn", "turn"), t("turn:x", "Tip over", "steps"), t("size", "Size", "size"), t("copy", "Copy", "copies"), t("arrange", "Arrange", "arrange"));
         }
     }
     let mut n = s.notices.clone();
     if s.phase == Phase::Ready && s.tab == Tab::Prepare && s.slicing.is_none() { n.extend(crate::words::plate_notices(&s.check, s.supports())); }
-    if s.phase == Phase::Ready && s.tab == Tab::Preview {
+    if s.phase == Phase::Ready && s.old().is_some() {
+        n.insert(s.notices.len(), Notice::new(Tone::Warn, &format!("{}. Slice again", s.old().unwrap_or("")), if s.tab == Tab::Preview { "This is the print as it was before. It does not fit any more." } else { "" }, &[("slice", "Slice again")]));
+    }
+    if s.phase == Phase::Ready && s.tab == Tab::Preview && s.sliced() {
         n.extend(crate::words::slice_notices(&s.result["warnings"], s.supports()));
     }
     if !n.is_empty() { o += &format!(r#"<div class="notes">{}</div>"#, n.iter().enumerate().map(|(i, x)| note(i, x, i < s.notices.len())).collect::<String>()); }
-    if let Some(b) = s.busy.as_ref().filter(|_| s.phase == Phase::Ready) { o += &format!(r#"<p class="busy">{}</p>"#, esc(b)); }
+    if let Some(b) = s.busy.as_ref().filter(|b| !b.is_empty() && s.phase == Phase::Ready) { o += &format!(r#"<p class="busy">{}</p>"#, esc(b)); }
     o
 }
 
@@ -233,12 +237,67 @@ pub fn dialog(s: &State) -> String {
     let field = |what: &str| format!(r#"<label class="find">{}<input type="search" id="query" data-do="query" value="{}" placeholder="{what}" aria-label="{what}" autocomplete="off" spellcheck="false" aria-controls="hits"></label>"#, icon("search"), esc(&s.query));
     match &s.dialog {
         None => String::new(),
-        Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
+        Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &if s.phase == Phase::Ready { format!(r#"<p class="q">{} It makes the print file, and you put it on the card.</p>"#, panel::NO_SENDING) } else { String::new() } + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
         Some(Dialog::Material(_)) => frame("Material", field("Name, kind or maker") + r#"<div id="hits">"# + &material_hits(s) + "</div>"),
         Some(Dialog::Size) => frame("Size", format!(r#"<label class="line">Percent of what it is now<input id="query" data-do="query" inputmode="decimal" value="{}" placeholder="100" autocomplete="off" aria-controls="hits"></label><div id="hits">{}</div>"#, esc(&s.query), size_hits(s))),
+        Some(Dialog::Save(kind)) => frame("Save as a preset of your own", save_preset(s, kind)),
+        Some(Dialog::Own) => frame("My presets", own_presets(s)),
+        Some(Dialog::Changes(kind, does, _)) => {
+            let (l, n) = (s.changes(kind), s.changes(kind).len());
+            let names: Vec<String> = l.iter().take(5).map(|k| s.name_of(k)).collect();
+            let list = format!("{}{}", names.join(", "), if n > names.len() { format!(" and {} more", n - names.len()) } else { String::new() });
+            let what = crate::settings::TABS.iter().find(|t| t.0 == kind).map_or("", |t| t.1).to_lowercase();
+            let b = |id: &str, name: &str| format!(r#"<button id="{id}" data-do="{id}">{name}</button>"#);
+            frame("Some settings are changed", format!(r#"<p class="ask">{n} {what} {} changed and not saved as a preset. What becomes of {}?</p><p class="q">{}</p><p class="answers">{}{}{}</p>"#, if n == 1 { "setting is" } else { "settings are" }, if n == 1 { "it" } else { "them" }, esc(&list),
+                if does.starts_with("preset") { b("changes-take", "Take along") } else { b("changes-save", "Save first") }, b("changes-drop", "Discard"), b("close", "Cancel")))
+        }
+        Some(Dialog::AllBack) => frame("Back to the presets", format!(r#"<p class="ask">Every changed setting gets the value of its preset again. Your own presets stay.</p><p class="answers"><button id="all-back-yes" data-do="all-back-yes">Back to the presets</button><button id="all-back-no" data-do="close">Cancel</button></p>"#)),
+        Some(Dialog::Code(kind, i)) => match s.rows(kind).get(*i) {
+            Some(r) => frame(&esc(&r.name), format!(r#"<p class="q">{}</p><textarea id="query" spellcheck="false" autocapitalize="off" wrap="off" aria-label="{}">
+{}</textarea><p class="answers"><button id="code-save" data-do="code-save:{kind}:{i}">Take it over</button><button id="code-no" data-do="close">Cancel</button></p>"#, esc(r.help.lines().next().unwrap_or("")), esc(&r.name), esc(&r.value))),
+            None => String::new(),
+        },
         Some(Dialog::About) => frame(APP, about(s)),
         Some(Dialog::Ask(title, text, buttons)) => frame(&esc(title), format!(r#"<p class="ask">{}</p><p class="answers">{}</p>"#, esc(text).replace('\n', "<br>"), buttons.iter().map(|(id, l)| format!(r#"<button id="answer-{id}" data-do="answer:{id}">{}</button>"#, esc(l))).collect::<String>())),
     }
+}
+
+/// A name for what was changed.
+fn save_preset(s: &State, kind: &str) -> String {
+    let mut o = r#"<div class="seg" role="radiogroup" aria-label="What is saved">"#.to_string();
+    for (id, name) in crate::settings::TABS {
+        let n = s.changes(id).len();
+        o += &format!(r#"<label><input type="radio" name="save-kind" id="save-kind-{id}" data-do="save-preset:{id}"{}><span>{name}{}</span></label>"#, if id == kind { " checked" } else { "" }, if n > 0 { format!(" <small>{n} changed</small>") } else { String::new() });
+    }
+    o += &format!(r#"</div><label class="line">Name<input id="query" data-do="preset-name" value="{}" autocomplete="off" maxlength="120" aria-describedby="hits"></label><div id="hits" class="said">{}</div>"#, esc(&s.name.0), name_said(s));
+    o
+}
+/// what the engine says about the name, and the button
+pub fn name_said(s: &State) -> String {
+    let bad = s.name.0.trim().is_empty() || s.name.1 == "error";
+    format!(r#"<p class="q" role="status">{}</p><p class="answers"><button id="preset-save" data-do="preset-save"{}>Save</button></p>"#, esc(&s.name.2), if bad { " disabled" } else { "" })
+}
+
+/// The person's own presets, by kind: use, save as a file, delete.
+fn own_presets(s: &State) -> String {
+    let mut o = String::from("<div id=\"hits\">");
+    let mut any = false;
+    for (kind, name) in crate::settings::TABS {
+        let l: Vec<&Value> = s.own.as_array().into_iter().flatten().filter(|p| p["kind"] == kind).collect();
+        if l.is_empty() { continue }
+        any = true;
+        o += &format!("<h3>{name}</h3><ul class=\"own\">");
+        for p in l {
+            let (n, i) = (p["name"].as_str().unwrap_or(""), &p["at"]);
+            let now = s.conf[kind]["preset"] == p["name"];
+            let fits = p["fits"] == true;
+            o += &format!(r#"<li><button id="own-{i}" data-do="own-use:{i}"{}{}><span>{}</span><small>{}</small></button><button class="quiet square" id="own-file-{i}" data-do="own-file:{i}" aria-label="Save {} as a file">{}</button><button class="quiet square" id="own-del-{i}" data-do="own-del:{i}" aria-label="Delete {}">{}</button></li>"#,
+                if now { r#" aria-current="true""# } else { "" }, if fits { "" } else { " disabled" }, esc(n), if now { "in use" } else if fits { "" } else { "for another printer" }, esc(n), icon("save"), esc(n), icon("trash"));
+        }
+        o += "</ul>";
+    }
+    if !any { o += r#"<p class="q">None yet. Change settings and save them under a name, or open a preset file.</p>"#; }
+    o + &format!(r#"</div><p class="answers"><button id="own-open" data-do="own-open">{}<span>Open a preset file</span></button></p><p class="q">They are kept in this browser. A file is safer: browsers may clear what pages keep. The files are those of OrcaSlicer, both ways.</p>"#, icon("folder"))
 }
 
 pub fn printer_hits(s: &State) -> String {
@@ -285,9 +344,22 @@ pub fn material_hits(s: &State) -> String {
     let now = s.slots().get(slot).and_then(|f| f["name"].as_str().map(str::to_string)).unwrap_or_default();
     let hits = s.found_materials();
     if hits.is_empty() { return r#"<p class="q" role="status">Nothing with that name fits this printer.</p>"#.into(); }
-    format!("<ul>{}</ul>", hits.iter().take(400).enumerate().map(|(i, m)| {
+    // without a word they stand by maker: the person's own, the printer's maker, plain ones, then the others
+    let grouped = s.query.trim().is_empty();
+    let maker = s.presets["printer"]["vendor"].as_str().unwrap_or("").to_lowercase();
+    let mut order: Vec<(usize, String, usize)> = hits.iter().enumerate().map(|(i, m)| {
+        let v = m["filament_vendor"].as_str().unwrap_or("");
+        let short = v.to_lowercase();
+        if !grouped { (0, String::new(), i) } else if m["user"] == true { (0, "My own".into(), i) } else if !short.is_empty() && (maker.starts_with(short.split(' ').next().unwrap_or("")) || short.starts_with(&maker) && !maker.is_empty()) { (1, v.into(), i) } else if short == "generic" { (2, v.into(), i) } else { (3, v.into(), i) }
+    }).collect();
+    if grouped { order.sort(); }
+    let mut last: Option<&str> = None;
+    format!("<ul>{}</ul>", order.iter().take(if grouped { 2000 } else { 80 }).map(|(_, v, i)| {
+        let m = &hits[*i];
         let name = m["name"].as_str().unwrap_or("");
-        format!(r#"<li><button id="hit-{i}" data-do="take-material" data-name="{}"{}><span>{}</span><small>{}</small></button></li>"#, esc(name), if name == now { r#" aria-current="true""# } else { "" }, esc(short_preset(m["label"].as_str().unwrap_or(name))), esc(m["filament_type"].as_str().unwrap_or("")))
+        let head = if grouped && last != Some(v) { format!("</ul><h3>{}</h3><ul>", esc(if v.is_empty() { "Others" } else { v })) } else { String::new() };
+        last = Some(v);
+        head + &format!(r#"<li><button id="hit-{i}" data-do="take-material" data-name="{}"{}><span>{}</span><small>{}</small></button></li>"#, esc(name), if name == now { r#" aria-current="true""# } else { "" }, esc(short_preset(m["label"].as_str().unwrap_or(name))), esc(m["filament_type"].as_str().unwrap_or("")))
     }).collect::<String>())
 }
 
@@ -298,7 +370,7 @@ fn about(s: &State) -> String {
         r#"<p>Models are opened, sliced and saved on this device. The page sends nothing: no account, no counting of visits.</p>
 <label class="line">Colors<select id="scheme" data-do="scheme">{schemes}</select></label>
 <p class="q">{} {} The presets of all {} brands are {}.</p>
-<p class="q">Not in the page yet: STEP files, painting, cutting, sending to a printer over the network. The program for tablets and computers has them.</p>
+<p class="q">Not in the page yet: STEP files, painting, cutting. A web page can never send to a printer over the network. The program for tablets and computers has all of that.</p>
 <p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>"#,
         if s.threads > 1 { format!("Slices on {} threads.", s.threads) } else { "Slices on one thread, because this browser does not share memory between threads here. It works, but slower.".into() },
         if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes)
@@ -306,15 +378,18 @@ fn about(s: &State) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::state::tests::sample;
 
     /// Every opened element is closed, in order; no id twice.
-    fn sound(html: &str) {
+    pub fn sound(html: &str) {
         let (mut open, mut ids) = (vec![], std::collections::HashSet::new());
         for t in html.split('<').skip(1) {
             let tag = t.split('>').next().unwrap();
+            if tag.starts_with("!--") { continue }
+            // the same cut of a drawing may stand there several times under its name, but only with the same shape
+            if tag.starts_with("clipPath") { let shape = html.split(&format!("<{tag}>")).skip(1).map(|x| x.split("</clipPath>").next().unwrap()).collect::<std::collections::HashSet<_>>(); assert_eq!(shape.len(), 1, "{tag}"); open.push("clipPath".into()); continue }
             if let Some(id) = tag.split(" id=\"").nth(1).and_then(|x| x.split('"').next()) { assert!(ids.insert(id.to_string()), "twice: {id}"); }
             let name = tag.trim_start_matches('/').split([' ', '/']).next().unwrap();
             if tag.starts_with('/') { assert_eq!(open.pop(), Some(name.to_string()), "at </{name}> in {html}"); }

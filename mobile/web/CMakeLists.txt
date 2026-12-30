@@ -131,7 +131,7 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../core" "${CMAKE_BINARY_DIR}/core
 target_link_libraries(libvgcode PRIVATE TBB::tbb)
 get_target_property(_all orcacore SOURCES)
 set(_out Jni Host CApi Offscreen Cloud CloudHosts CloudShims Plugins PluginsUi WebDialogs Device SendDialogs NetworkTest PhysicalPrinter Updates SpeedDial Troubleshoot Tips
-    ExportBundle KeyShortcuts About Home Benchmark CreatePrinter TextureDisp WxImage Printers LookPlugins PluginPresets PluginPermissionValidation PluginMaker QuickPrint)
+    ExportBundle KeyShortcuts About Home Benchmark CreatePrinter TextureDisp WxImage Printers LookPlugins PluginPresets PluginPermissionValidation PluginMaker QuickPrint CadView)
 set(_in ConfigManipulation LibVGCodeWrapper TickCode ConfigValueFormatter)
 set(_s "")
 foreach (_f ${_all})

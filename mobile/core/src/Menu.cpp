@@ -5,6 +5,9 @@
 //
 // A node: {"label", "id", "enabled", "checked"?, "shortcut"?, "icon"?, "children"?} or {"separator": true}.
 // "menu.run" {"id", ...} runs an action; actions the app has to finish (dialogs, file pickers) answer {"ui": ...}.
+#include <cmath>
+#include <optional>
+#include <sstream>
 #include <boost/filesystem.hpp>
 
 #include "Core.hpp"
@@ -520,18 +523,58 @@ ModelVolumeType volume_type(const std::string &t)
 
 #include "slic3r/GUI/Arrange.inc.shapes"
 
-// GUI_ObjectList.cpp primitive_size_fields + create_mesh: a shape in its default size
-TriangleMesh create_mesh(const std::string &type_name, const BoundingBoxf3 &bb)
+// GUI_ObjectList.cpp primitive_size_fields: what a shape is measured by, in its default size
+using Measures = std::vector<std::pair<std::string, double>>;
+Measures shape_measures(const std::string &type_name)
 {
     BoundingBoxf bed = Plater::get().bed_box();
     const double side = 0.1 * std::max(bed.size().x(), bed.size().y());   // get_size_proportional_to_max_bed_size(0.1)
+    if (type_name == "Cube") return {{"X", side}, {"Y", side}, {"Z", side}};
+    if (type_name == "Cylinder" || type_name == "Cone") return {{_u8L("Diameter"), side}, {_u8L("Height"), side}};
+    if (type_name == "Sphere") return {{_u8L("Diameter"), side}};
+    if (type_name == "Disc") return {{_u8L("Diameter"), side}, {_u8L("Height"), 0.2}};
+    if (type_name == "Torus") return {{_u8L("Inner diameter"), 0.75 * side}, {_u8L("Tube diameter"), 0.25 * side}};
+    return {};
+}
+
+// primitive_size: somebody is asked for the size, unless they turned that off (the preference enable_primitive_size_dialog);
+// nullopt: canceled
+std::optional<std::vector<double>> shape_size(const std::string &type_name, bool interactive)
+{
+    Measures m = shape_measures(type_name);
+    AppConfig &config = *Core::get().app_config;
+    if (interactive && !m.empty()) {
+        std::istringstream saved(config.get("primitive_size", type_name));
+        saved.imbue(std::locale::classic());
+        std::vector<double> kept;
+        for (double v; saved >> v;) kept.push_back(v);
+        if (kept.size() == m.size() && std::all_of(kept.begin(), kept.end(), [](double v) { return std::isfinite(v) && v > 0; }))
+            for (size_t i = 0; i < m.size(); ++i) m[i].second = kept[i];
+        if (config.get_bool("enable_primitive_size_dialog")) {
+            json fields = json::array();
+            for (auto &[label, value] : m) fields.push_back({{"label", label}, {"value", value}});
+            const json r = Host::ask({{"kind", "shape_size"}, {"title", _u8L(type_name.c_str())}, {"fields", fields}});
+            if (!r.value("ok", false)) return std::nullopt;
+            const std::vector<double> v = r.at("values").get<std::vector<double>>();
+            if (v.size() != m.size() || !std::all_of(v.begin(), v.end(), [](double x) { return std::isfinite(x) && x > 0; })) throw CommandError(_u8L("The size must be greater than zero"));
+            for (size_t i = 0; i < m.size(); ++i) m[i].second = v[i];
+            if (r.value("quiet", false)) config.set_bool("enable_primitive_size_dialog", false);
+            if (r.value("keep", false)) {
+                std::ostringstream text;
+                text.imbue(std::locale::classic());
+                for (size_t i = 0; i < v.size(); ++i) text << (i ? " " : "") << v[i];
+                config.set_str("primitive_size", type_name, text.str());
+            }
+        }
+    }
     std::vector<double> size;
-    if (type_name == "Cube") size = {side, side, side};
-    else if (type_name == "Cylinder" || type_name == "Cone") size = {side, side};   // diameter, height
-    else if (type_name == "Sphere") size = {side};
-    else if (type_name == "Disc") size = {side, 0.2};
-    else if (type_name == "Torus") size = {0.75 * side, 0.25 * side};   // the hole, the thickness of the ring
-    else if (type_name != "Slab") return {};
+    for (auto &f : m) size.push_back(f.second);
+    return size;
+}
+
+TriangleMesh create_mesh(const std::string &type_name, const std::vector<double> &size, const BoundingBoxf3 &bb)
+{
+    if (size.empty() && type_name != "Slab") return {};
     return make_primitive(type_name, size, bb);
 }
 
@@ -544,9 +587,11 @@ json add_generic_volume(const std::string &type_name, ModelVolumeType type)
     if (!mo) throw CommandError("no object selected");
     int inst = 0;
     for (auto &it : p.selection) if (it.obj == s.obj() && it.inst >= 0) inst = it.inst;
+    const auto size = shape_size(type_name, true);
+    if (!size) return p.state();
     p.take_snapshot(_u8L("Add primitive"));
     BoundingBoxf3 instance_bb = mo->instance_bounding_box(inst);
-    TriangleMesh mesh = create_mesh(type_name, instance_bb);
+    TriangleMesh mesh = create_mesh(type_name, *size, instance_bb);
     ModelVolume *nv = mo->add_volume(std::move(mesh), type);
     const Geometry::Transformation &it = mo->instances[inst]->get_transformation();
     nv->set_transformation(it.get_matrix_no_offset().inverse());
@@ -573,10 +618,12 @@ json add_generic_volume(const std::string &type_name, ModelVolumeType type)
 }
 
 // ObjectList::load_shape_object / load_mesh_object (a new object)
-json add_shape_object(const std::string &type_name)
+json add_shape_object(const std::string &type_name, bool interactive)
 {
     Plater &p = Plater::get();
-    TriangleMesh mesh = create_mesh(type_name, BoundingBoxf3());
+    const auto size = shape_size(type_name, interactive);
+    if (!size) return p.state();
+    TriangleMesh mesh = create_mesh(type_name, *size, BoundingBoxf3());
     if (mesh.empty()) throw CommandError("unknown shape " + type_name);
     p.take_snapshot(_u8L("Add Primitive"));
     const DynamicPrintConfig &cfg = Core::get().full_config();
@@ -1031,7 +1078,7 @@ json run(const json &a)
         std::string type = r.substr(0, r.find(':')), shape = r.substr(r.find(':') + 1);
         if (shape == "load") return {{"ui", "load_part"}, {"type", type}};
         if (shape == "text" || shape == "svg") return {{"ui", "gizmo"}, {"gizmo", shape == "text" ? "Text shape" : "SVG"}, {"type", type}};
-        if (type == "invalid") return add_shape_object(shape);
+        if (type == "invalid") return add_shape_object(shape, true);
         return add_generic_volume(shape, volume_type(type));
     }
     if (first("handy:")) return load_handy(rest("handy:"));
@@ -1070,7 +1117,7 @@ static Commands reg({
     {"menu.get", build},
     {"menu.run", run},
     {"object.scale_to_fit", [](const json &) { return scale_to_fit(); }},
-    {"object.add_shape", [](const json &a) { return add_shape_object(str_arg(a, "shape")); }},
+    {"object.add_shape", [](const json &a) { return add_shape_object(str_arg(a, "shape"), a.value("ask", false)); }},
 });
 
 } // namespace orca

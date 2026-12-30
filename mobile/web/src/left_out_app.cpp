@@ -2,6 +2,7 @@
 //   Cloud, Device, SendDialogs, PhysicalPrinter, NetworkTest, Updates    network connections (a web page cannot open them)
 //   Plugins, PluginsUi, PluginMaker, WebDialogs                          Python plugins, scripts after slicing
 //   QuickPrint                                                           one-tap print from the model sites
+//   CadView                                                              the design tool
 //   Home, Troubleshoot, Benchmark, TextureDisp                           not needed for a first version
 #include <algorithm>
 #include <functional>
@@ -10,6 +11,7 @@
 
 #include "Core.hpp"
 #include "Benchmark.hpp"
+#include "CadView.hpp"
 #include "Host.hpp"
 #include "PluginMaker.hpp"
 #include "Slicer.hpp"
@@ -29,6 +31,15 @@ bool Benchmark::frame() { return false; }
 void texture_disp_changed() {}
 int  texture_disp_mouse(int, double, double) { return -1; }
 void texture_disp_open(bool) {}
+
+namespace cad_view {
+bool on() { return false; }
+bool touch(const Camera &, int, double, double) { return false; }
+void draw(const Camera &, const Eigen::Matrix4f &, const Eigen::Matrix4f &) {}
+void project_closed() {}
+void project_opened(Slic3r::Model &, const Slic3r::Model &, const std::vector<size_t> &) {}
+bool box(double *, double *) { return false; }
+}
 
 PluginPause::PluginPause() {}
 PluginPause::~PluginPause() {}

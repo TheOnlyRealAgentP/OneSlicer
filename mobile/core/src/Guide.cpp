@@ -354,7 +354,47 @@ bool apply_config()
     return true;
 }
 
+// A project can be made for a printer of a brand that was never set up here. Its presets would then have no maker: a Bambu Lab printer was
+// taken for any other one and refused to slice. So the brand is laid down first, as the setup does it; the list of the user's printers stays.
+std::string brand_with_model(const std::string &model)
+{
+    init_guide_paths();
+    for (const std::string &name : vendor_names_in(g.rsrc_vendor_dir)) {
+        const fs::path index = g.rsrc_vendor_dir / (name + ".json");
+        if (!fs::exists(index)) {   // only its fast preset file is there: the web page
+            VendorProfile v(name);
+            if (VendorCacheFile::load_vendor_profile((g.rsrc_vendor_dir / (name + ".opc")).string(), name, Semver::inf(), v))
+                for (const auto &m : v.models)
+                    if (m.name == model || m.id == model) return name;
+            continue;
+        }
+        try {
+            boost::nowide::ifstream in(index.string());
+            const json              list = json::parse(in);
+            for (const json &m : list.value("machine_model_list", json::array()))
+                if (m.value("name", "") == model) return name;
+        } catch (const std::exception &) {}   // no list of models: not this one
+    }
+    return {};
+}
+
 } // namespace
+
+void install_brand_of(const DynamicPrintConfig &config)
+{
+    const std::string model = config.has("printer_model") ? config.opt_string("printer_model") : std::string();
+    PresetBundle     &b     = *Core::get().preset_bundle;
+    if (model.empty()) return;
+    for (const auto &[id, v] : b.vendors)
+        for (const auto &m : v.models)
+            if (m.id == model || m.name == model) return;
+    const std::string brand = brand_with_model(model);
+    if (brand.empty() || !install_vendor_bundles_from_resources({brand})) return;
+    AppConfig &app = *Core::get().app_config;
+    b.export_selections(app);   // what is chosen now stays chosen
+    b.load_presets(app, ForwardCompatibilitySubstitutionRule::EnableSystemSilent);
+    presets_changed();
+}
 
 // open the wizard: the profile data and the page to load (GuideFrame::SetStartPage)
 static json guide_open(const json &a)

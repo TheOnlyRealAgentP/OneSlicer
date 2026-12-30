@@ -244,7 +244,7 @@ json Core::call(const std::string &cmd, const json &args)
 {
     auto it = commands().find(cmd);
     if (it == commands().end())
-        throw CommandError("unknown command " + cmd);
+        return call_pure(cmd, args);   // those may be called from everywhere, so from here too
     std::lock_guard<std::recursive_mutex> lock(mutex);
     return it->second(args);
 }

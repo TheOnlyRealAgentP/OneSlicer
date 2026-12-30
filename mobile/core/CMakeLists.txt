@@ -871,7 +871,7 @@ configure_file("${ORCA_SRC}/src/slic3r/GeneratedConfig.hpp.in" "${CMAKE_CURRENT_
 target_sources(orcacore PRIVATE ${_plugin_sources})
 target_link_libraries(orcacore PRIVATE "${_python_library}")
 find_package(OpenSSL REQUIRED)
-target_link_libraries(orcacore PRIVATE OpenSSL::SSL OpenSSL::Crypto pluginkit platekit printers modelsites imguizmo imgui libslic3r libslic3r_cgal libvgcode glad cereal::cereal miniz md4c-html libcurl)
+target_link_libraries(orcacore PRIVATE OpenSSL::SSL OpenSSL::Crypto pluginkit platekit printers modelsites cadkit imguizmo imgui libslic3r libslic3r_cgal libvgcode glad cereal::cereal miniz md4c-html libcurl)
 target_compile_definitions(orcacore PRIVATE ORCA_MOBILE_CORE=1 PYBIND11_HAS_SUBINTERPRETER_SUPPORT=0)
 option(ORCA_MEM_LOG "Log the memory at each step of a slice" OFF)
 if (ORCA_MEM_LOG)

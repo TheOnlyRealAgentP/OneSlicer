@@ -1,0 +1,28 @@
+# "Clean or Thrifty": what the color changes purge with each, checked against two real slices
+printer {"name": "Bambu Lab A1 0.4 nozzle", "filaments": ["Bambu PLA Basic @BBL A1", "Bambu PLA Basic @BBL A1"]}
+colors.purge
+expect {"at": "/sliced", "is": false}
+expect {"at": "/semm", "is": true}
+project.load {"paths": ["${models}/good/cube.stl"]}
+project.load {"paths": ["${models}/good/cube.stl"]}
+object.extruder {"obj": 1, "extruder": 2}
+presets.filament_color {"slot": 0, "color": "#000000"}
+presets.filament_color {"slot": 1, "color": "#FFFFFF"}
+project.save {"path": "${out}/two.3mf"}
+colors.purge_set {"multiplier": 1}
+slice
+write {"file": "clean_slice.json"}
+colors.purge
+expect {"at": "/sliced", "is": true}
+expect {"at": "/made_with", "is": 1}
+expect {"at": "/changes", "min": 50}
+write {"file": "clean.json"}
+colors.purge_set {"multiplier": 0.3}
+slice
+write {"file": "thrifty_slice.json"}
+colors.purge
+expect {"at": "/made_with", "is": 0.3}
+write {"file": "thrifty.json"}
+# out of range is brought into range
+colors.purge_set {"multiplier": 9}
+expect {"at": "/multiplier", "is": 3}

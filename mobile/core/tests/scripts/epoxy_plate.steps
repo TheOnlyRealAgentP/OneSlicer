@@ -1,0 +1,25 @@
+# Creality's epoxy resin plate: offered where the filaments have a heat for it, and printed with that heat
+printer {"name": "Creality K2 Plus 0.4 nozzle", "filaments": ["Generic PLA @K2 Plus-all"]}
+presets.state
+write {"file": "k2.json"}
+presets.select {"type": "filament", "name": "Generic PLA @K2 Plus-all"}
+presets.bed_type {"value": 7}
+look.doctor {"keys": {}}
+expect {"at": "/bed", "is": "epoxy_resin_plate_temp"}
+expect {"at": "/values/epoxy_resin_plate_temp", "not": "0"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+slice
+gcode "epoxy.gcode"
+project.save {"path": "${out}/epoxy.3mf"}
+# a printer whose filaments know nothing of it does not offer it
+project.new {"skip_confirm": true}
+printer {"name": "Bambu Lab A1 mini 0.4 nozzle"}
+look.doctor {"keys": {}}
+expect {"at": "/bed", "not": "epoxy_resin_plate_temp"}
+! presets.bed_type {"value": 7}
+# and the project opens again with its plate
+project.new {"skip_confirm": true}
+answer {"if": "customized", "button": "OK"}
+project.load {"paths": ["${out}/epoxy.3mf"]}
+look.doctor {"keys": {}}
+expect {"at": "/bed", "is": "epoxy_resin_plate_temp"}

@@ -512,6 +512,8 @@ enum BedType {
     btPTE,
     btPCT,
     btSuperTack,
+    // appended at the end: plates are saved by name and by number, old projects keep their meaning
+    btEpoxy,        // Creality's epoxy resin plate
     btCount
 };
 
@@ -726,6 +728,9 @@ static std::string bed_type_to_gcode_string(const BedType type)
     case btPTE:
         type_str = "textured_plate";
         break;
+    case btEpoxy:
+        type_str = "epoxy_resin_plate";
+        break;
     default:
         type_str = "unknown";
         break;
@@ -754,6 +759,9 @@ static std::string get_bed_temp_key(const BedType type)
     if (type == btPTE)
         return "textured_plate_temp";
 
+    if (type == btEpoxy)
+        return "epoxy_resin_plate_temp";
+
     return "";
 }
 
@@ -776,6 +784,9 @@ static std::string get_bed_temp_1st_layer_key(const BedType type)
 
     if (type == btPTE)
         return "textured_plate_temp_initial_layer";
+
+    if (type == btEpoxy)
+        return "epoxy_resin_plate_temp_initial_layer";
 
     return "";
 }
@@ -2020,6 +2031,7 @@ PRINT_CONFIG_CLASS_DERIVED_DEFINE(
     ((ConfigOptionEnum<BedType>,      curr_bed_type))
     ((ConfigOptionInts,               cool_plate_temp))
     ((ConfigOptionInts,               textured_cool_plate_temp))
+    ((ConfigOptionInts,               epoxy_resin_plate_temp))
     ((ConfigOptionInts,               supertack_plate_temp))
     ((ConfigOptionInts,               eng_plate_temp))
     ((ConfigOptionInts,               hot_plate_temp)) // hot is short for high temperature
@@ -2027,6 +2039,7 @@ PRINT_CONFIG_CLASS_DERIVED_DEFINE(
     ((ConfigOptionInts,               supertack_plate_temp_initial_layer))
     ((ConfigOptionInts,               cool_plate_temp_initial_layer))
     ((ConfigOptionInts,               textured_cool_plate_temp_initial_layer))
+    ((ConfigOptionInts,               epoxy_resin_plate_temp_initial_layer))
     ((ConfigOptionInts,               eng_plate_temp_initial_layer))
     ((ConfigOptionInts,               hot_plate_temp_initial_layer)) // hot is short for high temperature
     ((ConfigOptionInts,               textured_plate_temp_initial_layer))

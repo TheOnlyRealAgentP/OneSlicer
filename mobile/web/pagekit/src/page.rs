@@ -1,13 +1,15 @@
 //! Wires the views to the document and to the engine's worker. One rule keeps it simple: nothing borrows the state while it waits or
 //! while it calls something that could come back here.
 use crate::{
-    state::{Choice, Dialog, Phase, Slot, State, Tab, css, file_name},
+    middle::{self, Def, Kind as What},
+    panel, settings,
+    state::{Along, Choice, Dialog, Mode, Phase, Slot, State, Tab, css, file_name},
     view,
     words::{self, Notice, Tone},
 };
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use serde_json::{Value, json};
-use std::{cell::RefCell, collections::HashMap};
+use std::{cell::RefCell, collections::{HashMap, VecDeque}, future::Future, pin::Pin};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Document, Element, Event, File, HtmlElement, HtmlInputElement, HtmlSelectElement, KeyboardEvent, MessageEvent, PointerEvent, WheelEvent, Window, Worker};
@@ -16,6 +18,10 @@ type Answer = Result<JsValue, String>;
 // other pages may live at the same address (user.github.io), so the names say whose they are
 const KEEP: &str = "oneslicer-web.choice";
 const DOING: &str = "oneslicer-web.doing";
+/// the person's own presets: {path below /data/user: text}
+const PRESETS: &str = "oneslicer-web.presets";
+const KINDS: [&str; 3] = ["print", "filament", "printer"];
+type Job = Pin<Box<dyn Future<Output = Result<(), String>>>>;
 
 #[derive(Default)]
 struct App {
@@ -47,6 +53,15 @@ struct App {
     restarts: u32,
     /// the dialog was put on the screen, and nothing here has closed it since
     modal: bool,
+    /// what was asked for while something else was being done: it follows, nothing is dropped
+    later: VecDeque<(String, Job)>,
+    slice_after: bool,
+    /// settings are being put on again: questions about them were answered when they were set
+    quiet: bool,
+    /// a slider of the settings is held: its area is not drawn anew meanwhile
+    held: bool,
+    /// the settings are drawn anew even when the text is the same: a control may show what was not taken over
+    anew: bool,
 }
 
 thread_local! {
@@ -166,6 +181,7 @@ fn on_event(event: &str, v: Value) {
             let buttons: Vec<(i64, String)> = v["buttons"].as_array().into_iter().flatten().map(|b| (b["id"].as_i64().unwrap_or(0), b["label"].as_str().unwrap_or("OK").to_string())).collect();
             // what the page decides by itself: changed values are put on again after another preset is chosen
             if v["kind"] == "unsaved_changes" { return tell("answer", &[("data", js(&json!({"action": "discard"})))]); }
+            if with(|a| a.quiet) { return tell("answer", &[("data", js(&json!({})))]); }
             // a message with nothing to decide becomes a notice; what the page has no form for gets the usual answer
             if v["kind"] == "message" && buttons.len() < 2 { tell("answer", &[("data", js(&json!({})))]); message(&v); return render(); }
             if buttons.is_empty() { return tell("answer", &[("data", js(&json!({})))]); }
@@ -253,6 +269,8 @@ fn never(title: &str, why: &str) {
 }
 
 async fn run_first() -> Result<(), String> {
+    // the person's own presets lie in the browser's storage between visits
+    if let Some(t) = stored(PRESETS) { let _ = ask(vec![("type", "files".into()), ("root", USER.into()), ("files", js(&serde_json::from_str(&t).unwrap_or(json!({}))))], None).await; }
     call("init", json!({"resources": "/res", "data": "/data", "language": "en"})).await?;
     // opening a project instead of what is there is asked once; a second question about saving that first is not needed
     call("app.set", json!({"key": "save_project_choise", "value": "no"})).await?;
@@ -265,7 +283,23 @@ async fn run_first() -> Result<(), String> {
         with(|a| { a.s.phase = Phase::FirstPrinter; a.s.dialog = Some(Dialog::Printer); a.s.query.clear(); });
         return Ok(());
     }
-    set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c)).await
+    if with(|a| a.s.mode()) == Mode::Pro { need_pro().await?; }
+    set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c), Along::All).await
+}
+
+/// What only Pro needs: its pages, the engine's descriptions and lists.
+async fn need_pro() -> Result<(), String> {
+    if with(|a| !a.s.layout.is_null()) { return Ok(()) }
+    let url = with(|a| format!("{}layout.json", a.base));
+    let layout = async { let r: web_sys::Response = JsFuture::from(window().fetch_with_str(&url)).await.ok()?.unchecked_into(); if !r.ok() { return None } JsFuture::from(r.text().ok()?).await.ok()?.as_string() }.await;
+    let layout: Value = layout.and_then(|t| serde_json::from_str(&t).ok()).ok_or("The list of all settings could not be fetched. Is there a network?")?;
+    let (schema, lists) = (call("config.schema", json!({})).await?, call("layout.lists", json!({})).await?);
+    with(|a| { a.s.schema = schema; a.s.lists = lists; a.s.layout = layout; });
+    Ok(())
+}
+
+fn stored(key: &str) -> Option<String> {
+    window().local_storage().ok().flatten()?.get_item(key).ok().flatten()
 }
 
 /// Fetches a brand's presets once.
@@ -276,12 +310,18 @@ async fn need(brand: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn set_printer(brand: String, model: String, nozzle: String, old: Option<Choice>) -> Result<(), String> {
+async fn set_printer(brand: String, model: String, nozzle: String, old: Option<Choice>, along: Along) -> Result<(), String> {
     need(&brand).await?;
     let first = old.is_none() && with(|a| a.s.choice.brand.is_empty());
+    let kinds: Vec<String> = if first { vec!["PLA".into()] } else { with(|a| a.s.slots().iter().map(|f| f["type"].as_str().unwrap_or("").to_string()).collect()) };
     // the setup wizard of the program, without its pages
     call("guide.open", json!({"page": "printers"})).await?;
-    call("guide.message", json!({"message": json!({"command": "save_userguide_models", "data": [{"model": model}]}).to_string()})).await?;
+    let guide = async |m: Value| call("guide.message", json!({"message": m.to_string()})).await;
+    guide(json!({"command": "save_userguide_models", "data": [{"model": model}]})).await?;
+    // every material that fits this printer can be chosen, not only the few the maker suggests
+    let all = guide(json!({"command": "request_userguide_profile"})).await?;
+    let (fit, usual) = settings::materials_for(all["scripts"][0].as_str().unwrap_or(""), &model);
+    if !fit.is_empty() { guide(json!({"command": "save_userguide_filaments", "data": {"filament": fit}})).await?; }
     call("guide.message", json!({"message": json!({"command": "user_guide_finish"}).to_string()})).await?;
     let st = call("presets.state", json!({})).await?;
     let variants = st["printer"]["variants"].as_array().cloned().unwrap_or_default();
@@ -290,53 +330,113 @@ async fn set_printer(brand: String, model: String, nozzle: String, old: Option<C
         with(|a| a.s.choice.nozzle = v["variant"].as_str().unwrap_or("").into());
     }
     with(|a| { a.s.choice.brand = brand; a.s.choice.model = model; });
-    let c = old.unwrap_or_else(|| with(|a| Choice { bed: 0, slots: vec![], ..a.s.choice.clone() }));
+    let c = old.unwrap_or_else(|| with(|a| Choice { bed: 0, slots: vec![], changed: Default::default(), preset: String::new(), own_printer: String::new(), edit: 0, ..a.s.choice.clone() }));
+    if along == Along::All && !c.own_printer.is_empty() && listed("printer", &c.own_printer).await? { call("presets.select", json!({"type": "printer", "name": c.own_printer, "force": true})).await?; }
     if first { let _ = call("presets.filament_color", json!({"slot": 0, "color": "#C9CDD2"})).await; }
     if c.bed > 0 { let _ = call("presets.bed_type", json!({"value": c.bed})).await; }
-    for (i, slot) in c.slots.iter().enumerate().take(4) {
+    for (i, slot) in c.slots.iter().enumerate().take(16) {
         if i > 0 && with(|a| a.s.slots().len()) <= i { call("filaments.add", json!({})).await?; refresh().await?; }
         // a material of another printer or an older version is passed over; the maker's own stays
-        let fits = call("presets.list", json!({"type": "filament"})).await?.as_array().is_some_and(|l| l.iter().any(|m| m["name"] == slot.preset.as_str()));
-        if fits { let _ = call("presets.select", json!({"type": "filament", "slot": i, "name": slot.preset})).await; }
+        if listed("filament", &slot.preset).await? { let _ = call("presets.select", json!({"type": "filament", "slot": i, "name": slot.preset})).await; }
         let _ = call("presets.filament_color", json!({"slot": i, "color": slot.color})).await;
     }
+    // on another printer the slots keep their kind of material
+    if c.slots.is_empty() {
+        let (st, l) = (call("presets.state", json!({})).await?, call("presets.list", json!({"type": "filament"})).await?);
+        let now = st["filaments"].as_array().cloned().unwrap_or_default();
+        for (i, name) in settings::same_kinds(&kinds, &now, l.as_array().map_or(&[], Vec::as_slice), &usual) { call("presets.select", json!({"type": "filament", "slot": i, "name": name})).await?; }
+    }
     refresh().await?;
-    let q = if c.quality.is_empty() { "standard".to_string() } else { c.quality.clone() };
-    with(|a| { a.s.choice.strength = c.strength.clone(); a.s.choice.supports = c.supports; });
-    set_quality(&q).await?;
+    if c.edit > 0 { edit(c.edit).await?; }
+    // the print preset: one chosen by its name, or the one of a quality
+    if along == Along::All && !c.preset.is_empty() && listed("print", &c.preset).await? {
+        call("presets.select", json!({"type": "print", "name": c.preset, "force": true})).await?;
+        refresh().await?;
+        put_on(c.carry(along)).await?;
+    } else {
+        quality(if c.quality.is_empty() { "standard" } else { &c.quality }, &c, along).await?;
+    }
+    // the settings of a material go along only when it is the same one
+    if along == Along::Nozzle && c.slots.get(c.edit).is_some_and(|x| with(|a| a.s.conf["filament"]["preset"] == x.preset.as_str())) { put_on(Choice { changed: c.changed.clone().into_iter().filter(|x| x.0 == "filament").collect(), ..Default::default() }.carry(Along::All)).await?; }
     with(|a| { a.s.materials = Value::Null; a.s.phase = Phase::Ready; });
+    refresh().await?;
     canvas();
     look(json!({"do": "zoom_to", "name": "plate"}));
     keep_offline();
     Ok(())
 }
 
-async fn set_quality(id: &str) -> Result<(), String> {
+/// is there a preset with this name that fits?
+async fn listed(kind: &str, name: &str) -> Result<bool, String> {
+    Ok(call("presets.list", json!({"type": kind})).await?.as_array().is_some_and(|l| l.iter().any(|m| m["name"] == name)))
+}
+
+/// Chooses the preset of a quality; strength, supports and what else was changed stay as `c` has them.
+async fn quality(id: &str, c: &Choice, along: Along) -> Result<(), String> {
     let Some(q) = with(|a| a.s.qualities().into_iter().find(|q| q.id == id).or_else(|| a.s.qualities().into_iter().next())) else { return Ok(()) };
     call("presets.discard", json!({"type": "print"})).await?;
     call("presets.select", json!({"type": "print", "name": q.preset, "force": true})).await?;
-    with(|a| a.s.choice.quality = q.id);
     refresh().await?;
-    let (st, sup) = with(|a| (a.s.choice.strength.clone(), a.s.choice.supports));
-    if !st.is_empty() && st != "standard" { set_strength(&st).await?; }
-    if sup { set_supports(true).await?; }
-    Ok(())
+    if let Some(s) = with(|a| a.s.strengths().into_iter().find(|s| s.0 == c.strength && s.0 != "standard")) {
+        put("print", "wall_loops", &s.2.to_string()).await?;
+        put("print", "sparse_infill_density", &format!("{}%", s.3)).await?;
+    }
+    if c.supports { put("print", "support_type", "tree(auto)").await?; put("print", "enable_support", "1").await?; }
+    put_on(c.carry(along)).await?;
+    refresh().await
 }
-async fn put(key: &str, value: &str) -> Result<(), String> {
-    call("config.set", json!({"type": "print", "key": key, "value": value})).await.map(|_| ())
+async fn set_quality(id: &str) -> Result<(), String> {
+    let c = with(|a| a.s.choice.clone());
+    quality(id, &c, Along::Quality).await
+}
+
+/// One value for a setting; where the engine keeps one for each nozzle or kind of nozzle, all get it.
+async fn put(kind: &str, key: &str, value: &str) -> Result<(), String> {
+    let many = with(|a| a.s.conf[kind]["values"][key].as_array().map(Vec::len));
+    let v = many.map_or(json!(value), |n| json!(vec![value; n.max(1)]));
+    call("config.set", json!({"type": kind, "key": key, "value": v})).await.map(|_| ())
+}
+/// Settings as they were. Some change others when they are set, so what is not as it should be after the first round gets a second one.
+async fn put_on(list: Vec<(String, String, Value)>) -> Result<(), String> {
+    if list.is_empty() { return Ok(()) }
+    with(|a| a.quiet = true);
+    let r = async {
+        for _ in 0..2 {
+            let mut left = false;
+            for kind in ["printer", "filament", "print"] {
+                if !list.iter().any(|x| x.0 == kind) { continue }
+                let now = call("config.get", json!({"type": kind})).await?;
+                for (_, key, v) in list.iter().filter(|x| x.0 == kind && now["values"][&x.1] != x.2 && !now["values"][&x.1].is_null()) {
+                    left = true;
+                    // a value of an older version that is none any more is passed over
+                    if let Err(e) = call("config.set", json!({"type": kind, "key": key, "value": v})).await { if e == "stopped" { return Err(e) } web_sys::console::log_1(&format!("{key}: {e}").into()); }
+                }
+            }
+            if !left { break }
+        }
+        Ok(())
+    }.await;
+    with(|a| a.quiet = false);
+    r?;
+    refresh().await
 }
 async fn set_strength(id: &str) -> Result<(), String> {
     if let Some(s) = with(|a| a.s.strengths().into_iter().find(|s| s.0 == id)) {
-        put("wall_loops", &s.2.to_string()).await?;
-        put("sparse_infill_density", &format!("{}%", s.3)).await?;
-        with(|a| a.s.choice.strength = id.into());
+        put("print", "wall_loops", &s.2.to_string()).await?;
+        put("print", "sparse_infill_density", &format!("{}%", s.3)).await?;
     }
     refresh().await
 }
 async fn set_supports(yes: bool) -> Result<(), String> {
-    if yes { put("support_type", "tree(auto)").await?; }
-    put("enable_support", if yes { "1" } else { "0" }).await?;
-    with(|a| a.s.choice.supports = yes);
+    if yes { put("print", "support_type", "tree(auto)").await?; }
+    put("print", "enable_support", if yes { "1" } else { "0" }).await?;
+    refresh().await
+}
+/// shows the settings of the material in this slot
+async fn edit(slot: usize) -> Result<(), String> {
+    let Some(name) = with(|a| a.s.slots().get(slot).and_then(|f| f["name"].as_str().map(str::to_string))) else { return Ok(()) };
+    call("presets.select", json!({"type": "filament", "slot": slot, "name": name})).await?;
+    with(|a| a.s.choice.edit = slot);
     refresh().await
 }
 
@@ -344,16 +444,32 @@ async fn set_supports(yes: bool) -> Result<(), String> {
 async fn refresh() -> Result<(), String> {
     let presets = call("presets.state", json!({})).await?;
     let prints = call("look.presets", json!({})).await?;
-    let values = call("look.values", json!({"print": crate::state::PRINT_KEYS})).await?;
+    let values = call("look.values", crate::state::asked()).await?;
+    let (mut conf, mut before) = (json!({}), json!({}));
+    for kind in KINDS {
+        conf[kind] = call("config.get", json!({"type": kind})).await?;
+        // the engine tells the values of the maker's preset; for a preset of the person's own that is not what "back" goes to
+        if conf[kind]["dirty"].as_array().is_some_and(|l| !l.is_empty()) && conf[kind]["is_user"] != true { before[kind] = call("look.before", json!({"type": kind, "keys": conf[kind]["dirty"]})).await?; }
+    }
     let project = call("project.state", json!({})).await?;
     let check = if project["objects"].as_array().is_some_and(|o| !o.is_empty()) { call("look.check", json!({"plate": project["current_plate"]})).await? } else { Value::Null };
     with(|a| {
         let s = &mut a.s;
-        s.presets = presets; s.prints = prints; s.values = values; s.project = project; s.check = check;
+        s.presets = presets; s.prints = prints; s.values = values; s.project = project; s.check = check; s.conf = conf; s.before = before;
         s.choice.slots = s.slots().iter().map(|f| Slot { preset: f["name"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("#888888").into() }).collect();
         s.choice.bed = s.presets["printer"]["bed_type"]["value"].as_i64().unwrap_or(0);
+        s.choice.edit = s.choice.edit.min(s.slots().len().saturating_sub(1));
+        // while the choices are being put on again the engine does not have them all yet
+        if s.phase != Phase::Ready { return }
+        let named = s.quality();
+        s.choice.preset = if named.is_none() { s.prints["selected"].as_str().unwrap_or("").into() } else { String::new() };
+        if let Some(q) = named { s.choice.quality = q; }
+        s.choice.strength = s.strength().unwrap_or("own").into();
+        s.choice.supports = s.supports();
+        s.choice.own_printer = if s.conf["printer"]["is_user"] == true { s.conf["printer"]["preset"].as_str().unwrap_or("").into() } else { String::new() };
+        s.choice.changed = s.changed();
     });
-    remember();
+    if with(|a| a.s.phase == Phase::Ready) { remember(); }
     render();
     Ok(())
 }
@@ -365,17 +481,26 @@ fn remember() {
 
 // ---- what is done ----------------------------------------------------------------------------------------------------------------
 
-/// Runs one thing at a time, with a word about it, and says so when it did not work.
-fn job(what: &str, f: impl std::future::Future<Output = Result<(), String>> + 'static) {
-    if with(|a| a.s.busy.is_some() || a.s.slicing.is_some()) { return }
-    with(|a| a.s.busy = Some(what.into()));
+/// Runs one thing at a time, with a word about it, and says so when it did not work. What comes meanwhile waits for its turn.
+fn job(what: &str, f: impl Future<Output = Result<(), String>> + 'static) {
+    if with(|a| a.s.slicing.is_some()) { return }
+    with(|a| a.later.push_back((what.into(), Box::pin(f))));
+    if with(|a| a.s.busy.is_none()) { next_job() }
+}
+fn next_job() {
+    let Some((what, f)) = with(|a| a.later.pop_front()) else {
+        if with(|a| std::mem::take(&mut a.slice_after)) { slice() }
+        return
+    };
+    with(|a| a.s.busy = Some(what));
     render();
     spawn_local(async move {
         let r = f.await;
-        with(|a| { a.s.busy = None; a.done += 1 });
+        with(|a| { a.s.busy = None; a.done += 1; a.anew = true; });
         if let Err(e) = r { went_wrong("That did not work", &e); }
         look(json!({"do": "redraw"}));
         render();
+        if with(|a| a.s.busy.is_none()) { next_job() }
     });
 }
 
@@ -463,8 +588,6 @@ async fn adopt() -> Result<(), String> {
     with(|a| {
         let s = &mut a.s;
         s.choice.quality = s.quality().unwrap_or_else(|| s.choice.quality.clone());
-        s.choice.strength = s.strength().unwrap_or("standard").into();
-        s.choice.supports = s.supports();
     });
     remember();
     Ok(())
@@ -479,10 +602,11 @@ fn doing(what: Option<&str>) {
 fn went_wrong(title: &str, why: &str) {
     doing(None);
     if why == "stopped" { return }
-    if words::out_of_memory(why) { died(why) } else { with(|a| a.s.notices.push(Notice::new(Tone::Bad, title, why, &[]))) }
+    if words::out_of_memory(why) { died(why) } else { with(|a| a.s.notices.push(Notice::new(Tone::Bad, title, words::for_here(why), if why.contains("too close") { &[("arrange", "Arrange")] } else { &[] }))) }
 }
 
 fn slice() {
+    if with(|a| a.s.busy.is_some()) { return with(|a| a.slice_after = true) }
     if !with(|a| a.s.can_slice()) { return }
     doing(Some(&with(|a| a.s.parts().iter().map(|p| p["name"].as_str().unwrap_or("a model").to_string()).collect::<Vec<_>>().join(", "))));
     with(|a| { a.s.slicing = Some(0.); a.s.stopping = false; a.s.preview = Value::Null; a.said = 0; a.s.notices.retain(|n| n.tone != Tone::Bad); });
@@ -557,19 +681,22 @@ fn save(project: bool) {
             };
             match write.await { Ok(_) => done = true, Err(e) => return Err(format!("The file could not be written: {}. Is the card full, taken out or write-protected?", error_text(&e))) }
         }
-        if !done {
-            let blob = web_sys::Blob::new_with_u8_array_sequence(&Array::of1(&data)).map_err(|e| error_text(&e))?;
-            let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(|e| error_text(&e))?;
-            let a: web_sys::HtmlAnchorElement = doc().create_element("a").unwrap().unchecked_into();
-            a.set_href(&url);
-            a.set_download(&name);
-            a.click();
-            // the browser reads it in its own time
-            spawn_local(async move { sleep(60_000).await; let _ = web_sys::Url::revoke_object_url(&url); });
-        }
+        if !done { download(&data, &name)?; }
         with_note(Notice::new(Tone::Info, "Saved", if done { format!("{name}, {}", words::megabytes(bytes)) } else { format!("{name}, {}, in the folder for downloads", words::megabytes(bytes)) }, &[]));
         Ok(())
     });
+}
+
+fn download(data: &JsValue, name: &str) -> Result<(), String> {
+    let blob = web_sys::Blob::new_with_u8_array_sequence(&Array::of1(data)).map_err(|e| error_text(&e))?;
+    let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(|e| error_text(&e))?;
+    let a: web_sys::HtmlAnchorElement = doc().create_element("a").unwrap().unchecked_into();
+    a.set_href(&url);
+    a.set_download(name);
+    a.click();
+    // the browser reads it in its own time
+    spawn_local(async move { sleep(60_000).await; let _ = web_sys::Url::revoke_object_url(&url); });
+    Ok(())
 }
 
 fn with_note(n: Notice) {
@@ -583,10 +710,118 @@ fn act(what: &str, value: &str, from: &Element) {
     let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
     let num = |t: &str| t.parse::<usize>().unwrap_or(0);
     match verb {
-        "tab" => show_tab(if rest == "preview" && with(|a| a.s.sliced()) { Tab::Preview } else { Tab::Prepare }),
+        "tab" => show_tab(if rest == "preview" && with(|a| a.s.sliced() || a.s.old().is_some()) { Tab::Preview } else { Tab::Prepare }),
+        "mode" => {
+            with(|a| { a.s.choice.mode = rest.into(); a.s.search.clear(); a.s.only_changed = false; a.s.open.clear(); });
+            remember();
+            if rest == "pro" { job("", need_pro()) } else { render() }
+        }
+        "group" => { with(|a| { a.s.choice.group = rest.into(); a.s.open.clear(); a.s.search.clear(); a.s.only_changed = false; }); remember(); top_of_settings() }
+        "kind" => { with(|a| { a.s.parts_shown = rest == "parts"; if rest != "parts" && rest != "all" { a.s.choice.kind = rest.into(); } a.s.open.clear(); }); remember(); top_of_settings() }
+        "page" => { if let Some((t, p)) = rest.split_once(':') { with(|a| { a.s.choice.pages.insert(t.into(), p.into()); a.s.open.clear(); }); remember(); top_of_settings() } }
+        "nozzle-of" => { with(|a| a.s.nozzle = num(value)); render() }
+        "edit" => {
+            let i = num(value);
+            if lost(&["filament"], what, value) { return }
+            job("", edit(i));
+        }
+        "open-set" => { with(|a| a.s.open = if a.s.open == rest { String::new() } else { rest.into() }); render() }
+        "search" => {
+            // a search is over all of them
+            if with(|a| std::mem::take(&mut a.s.only_changed)) { if let Some(e) = el("only-changed") { let _ = e.set_attribute("aria-pressed", "false"); } }
+            with(|a| a.s.search = value.into());
+            settings_only()
+        }
+        "only-changed" => { with(|a| { a.s.only_changed = !a.s.only_changed; a.s.search.clear(); a.s.open.clear() }); top_of_settings() }
+        "show-changed" => {
+            // Intermediate when it has all of them, else Pro
+            let all = with(|a| a.s.changes("printer").is_empty() && ["print", "filament"].iter().all(|k| a.s.changes(k).iter().all(|c| middle::GROUPS.iter().flat_map(|g| g.defs).any(|d| d.keys_on(a.s.bed()).contains(&c.as_str()) || middle::holds(d.key()).is_some_and(|h| h.0 == c)))));
+            with(|a| { a.s.choice.mode = if all { "middle" } else { "pro" }.into(); a.s.search.clear(); a.s.open.clear(); a.s.only_changed = true; a.s.parts_shown = false; });
+            remember();
+            if all { render() } else { job("", need_pro()) }
+        }
+        "all-back" => dialog(Some(Dialog::AllBack)),
+        "all-back-yes" => { dialog(None); with(|a| a.s.only_changed = false); job("Back to the presets", async { for kind in ["printer", "filament", "print"] { call("presets.discard", json!({"type": kind})).await?; } refresh().await }) }
+        "set" => if let Some(d) = middle::def(rest) {
+            if d.kind == What::Switch { return put_def(d, if value == "true" { 1. } else { 0. }) }
+            let v = value.trim().replace(',', ".").trim_end_matches(d.unit).trim().parse::<f64>().ok().filter(|v| (d.from..=d.to).contains(v));
+            match v { Some(v) => put_def(d, v), None => not_taken(value, d.name, &format!("a number from {} to {} {}", middle::fixed(d.from, d.decimals), middle::fixed(d.to, d.decimals), d.unit)) }
+        },
+        "pick-set" => if let Some((d, i)) = rest.split_once(':').and_then(|(k, i)| Some((middle::def(k)?, num(i)))) { put_def(d, i as f64) },
+        "drag" => if let (Some(d), Ok(v)) = (middle::def(rest), value.parse()) { with(|a| a.held = false); put_def(d, v) },
+        "back" => if let Some(d) = middle::def(rest) {
+            job("", async move {
+                let mut keys = with(|a| d.keys_on(a.s.bed()));
+                keys.extend(middle::holds(d.key()).map(|h| h.0));
+                // the maker's values, as the button says; a preset without a maker has only what was saved
+                for k in keys { if call("config.reset", json!({"type": d.home, "key": k, "to": "system"})).await.is_err() { call("config.reset", json!({"type": d.home, "key": k, "to": "saved"})).await?; } }
+                refresh().await
+            })
+        },
+        "raw" | "use" => if let Some((t, i, r)) = raw(rest) {
+            if verb == "use" { let v = if value == "true" { with(|a| a.s.schema[&r.key]["default"].as_str().map(str::to_string)).filter(|v| v != "nil").unwrap_or_else(|| usual(&r)) } else { "nil".into() }; return put_raw(t, r, v) }
+            let limit = |k: &str| with(|a| a.s.schema[&r.key][k].as_f64()).filter(|v| v.abs() < 1e6);
+            let (from, to) = (limit("min"), limit("max"));
+            let v = settings::typed(&r, value);
+            let inside = r.kind != settings::Kind::Number || v.as_deref().is_some_and(|v| v.ends_with('%') && r.unit != "%" || v.trim_end_matches('%').parse::<f64>().is_ok_and(|v| from.is_none_or(|f| v >= f) && to.is_none_or(|t| v <= t)));
+            match v.filter(|_| inside) {
+                Some(v) => { let _ = i; put_raw(t, r, v) }
+                None => { let n = |v: f64| words::number(v, 3); not_taken(value, &r.name, &match (from, to) { (Some(f), Some(t)) => format!("a number from {} to {} {}", n(f), n(t), r.unit), (Some(f), None) => format!("a number of at least {} {}", n(f), r.unit), (None, Some(t)) => format!("a number up to {} {}", n(t), r.unit), _ => "a number".into() }) }
+            }
+        },
+        "raw-back" => if let Some((t, _, r)) = raw(rest) { job("", async move { let key = if r.index >= 0 { format!("{}#{}", r.key, r.index) } else { r.key }; call("config.reset", json!({"type": t, "key": key, "to": "saved"})).await?; refresh().await }) },
+        "code" => if let Some((t, i, _)) = raw(rest) { dialog(Some(Dialog::Code(t, i))) },
+        "code-save" => if let (Some((t, _, r)), Some(e)) = (raw(rest), el("query")) { let v = e.unchecked_into::<web_sys::HtmlTextAreaElement>().value(); dialog(None); put_raw(t, r, v) },
+        "preset" => { if lost(&["print"], what, value) { return } use_preset(rest, value.into(), vec![]) }
+        "changes-take" => if let Some((_, w, v)) = changes() { let l = with(|a| a.s.choice.carry(Along::Preset)); if w.starts_with("preset") { use_preset("print", v, l) } },
+        "changes-drop" => if let Some((kind, w, v)) = changes() { job("", async move { call("presets.discard", json!({"type": kind})).await?; refresh().await?; act(&w, &v, &doc().document_element().unwrap()); Ok(()) }) },
+        "changes-save" => if let Some((kind, ..)) = changes() { act(&format!("save-preset:{kind}"), "", from) },
+        "save-preset" => {
+            let kind = rest.to_string();
+            job("", async move {
+                let n = call("presets.suggest_name", json!({"type": kind})).await?.as_str().unwrap_or("").to_string();
+                let said = call("presets.validate_name", json!({"type": kind, "name": n})).await?;
+                dialog(Some(Dialog::Save(kind)));
+                with(|a| a.s.name = (n, said["level"].as_str().unwrap_or("").into(), said["info"].as_str().unwrap_or("").into()));
+                Ok(())
+            })
+        }
+        "preset-name" => {
+            let Some(Dialog::Save(kind)) = with(|a| a.s.dialog.clone()) else { return };
+            let n = value.trim().to_string();
+            with(|a| a.s.name.0 = n.clone());
+            spawn_local(async move {
+                let said = call("presets.validate_name", json!({"type": kind, "name": n})).await.unwrap_or(Value::Null);
+                // only the answer about what stands there now counts
+                if with(|a| a.s.name.0 == n) { with(|a| { a.s.name.1 = said["level"].as_str().unwrap_or("").into(); a.s.name.2 = said["info"].as_str().unwrap_or("").into(); }); hits(); }
+            });
+        }
+        "preset-save" => {
+            let Some(Dialog::Save(kind)) = with(|a| a.s.dialog.clone()) else { return };
+            let n = with(|a| a.s.name.0.trim().to_string());
+            if n.is_empty() { return }
+            dialog(None);
+            job("Saving the preset", async move {
+                call("presets.save", json!({"type": kind, "name": n})).await?;
+                let kept = keep_presets().await?;
+                refresh().await?;
+                with_note(if kept { Notice::new(Tone::Info, "Saved as a preset", format!("{n} is kept in this browser. Under \u{201c}My presets\u{201d} it can be saved as a file."), &[]) }
+                    else { Notice::new(Tone::Warn, "Saved until the page is closed", format!("This browser does not let the page keep {n}. Save it as a file to have it again."), &[("own-presets", "My presets")]) });
+                Ok(())
+            })
+        }
+        "own-presets" => job("", async { keep_presets().await?; dialog(Some(Dialog::Own)); Ok(()) }),
+        "own-open" => if let Some(i) = el("presets") { i.unchecked_into::<HtmlElement>().click() },
+        "own-use" => if let Some((kind, name, _)) = own(rest) {
+            if kind == "print" { if lost(&["print"], &format!("preset:{kind}"), &name) { return } } else if lost(&[&kind], what, value) { return }
+            dialog(None);
+            use_preset(&kind, name, vec![]);
+        },
+        "own-file" => if let Some((_, name, path)) = own(rest) { job("Writing the file", async move { let data = ask(vec![("type", "read".into()), ("path", format!("{USER}/{path}").into())], None).await?; download(&data, &format!("{name}.json"))?; Ok(()) }) },
+        "own-del" => if let Some((kind, name, _)) = own(rest) { dialog(None); job("Deleting the preset", delete_preset(kind, name)) },
         "open" => if let Some(i) = el("file") { i.unchecked_into::<HtmlElement>().click() },
         "slice" => slice(),
-        "save" => save(false),
+        "save" => if with(|a| a.s.sliced()) { save(false) },
         "save-project" => save(true),
         "stop" => if with(|a| a.kind == "mt") { { with(|a| a.s.stopping = true); render(); spawn_local(async { let _ = call("slice.cancel", json!({})).await; }) } } else { restart() },
         "printer" => dialog(Some(Dialog::Printer)),
@@ -598,10 +833,11 @@ fn act(what: &str, value: &str, from: &Element) {
         "take" => {
             let (b, m) = rest.split_once(':').map(|(b, m)| (num(b), num(m))).unwrap_or_default();
             let Some((brand, model, nozzle)) = with(|a| a.s.brands.get(b).and_then(|x| x.models.get(m).map(|y| (x.id.clone(), y.0.clone(), y.1.first().cloned().unwrap_or_default())))) else { return };
+            if lost(&["printer", "filament", "print"], what, value) { return }
             dialog(None);
-            job(&format!("Setting up {model}"), set_printer(brand, model, nozzle, None));
+            job(&format!("Setting up {model}"), set_printer(brand, model, nozzle, None, Along::Nozzle));
         }
-        "nozzle" => { let c = with(|a| a.s.choice.clone()); job("Changing the nozzle", set_printer(c.brand.clone(), c.model.clone(), value.into(), Some(c))) }
+        "nozzle" => { if lost(&["printer"], what, value) { return } let c = with(|a| a.s.choice.clone()); job("Changing the nozzle", set_printer(c.brand.clone(), c.model.clone(), value.into(), Some(c), Along::Nozzle)) }
         "plate" => { let v: i64 = value.parse().unwrap_or(0); job("Changing the plate", async move { call("plate.select", json!({"plate": v})).await?; refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }) }
         "bed" => { let v: i64 = value.parse().unwrap_or(0); job("Changing the plate", async move { call("presets.bed_type", json!({"value": v})).await?; refresh().await }) }
         "material" => {
@@ -614,10 +850,10 @@ fn act(what: &str, value: &str, from: &Element) {
             })
         }
         "take-material" => {
-            let name = from.get_attribute("data-name").unwrap_or_default();
-            let Some(Dialog::Material(i)) = with(|a| a.s.dialog.clone()) else { return };
+            let (i, name) = match rest.split_once(':') { Some((i, n)) => (num(i), n.to_string()), None => { let Some(Dialog::Material(i)) = with(|a| a.s.dialog.clone()) else { return }; (i, from.get_attribute("data-name").unwrap_or_default()) } };
+            if lost(&["filament"], &format!("take-material:{i}:{name}"), "") { return }
             dialog(None);
-            job("Changing the material", async move { call("presets.select", json!({"type": "filament", "slot": i, "name": name})).await?; refresh().await })
+            job("Changing the material", async move { call("presets.select", json!({"type": "filament", "slot": i, "name": name})).await?; if with(|a| a.s.conf["filament"]["preset"] != name.as_str()) { with(|a| a.s.choice.edit = i); } refresh().await })
         }
         "color" => { let (i, c) = (num(rest), value.to_uppercase()); job("Changing the color", async move { call("presets.filament_color", json!({"slot": i, "color": c})).await?; refresh().await }) }
         "slot-add" => job("Adding a color", async { call("filaments.add", json!({})).await?; refresh().await }),
@@ -629,7 +865,7 @@ fn act(what: &str, value: &str, from: &Element) {
         "supports-slice" => {
             show_tab(Tab::Prepare);
             job("Turning on the supports", set_supports(true));
-            spawn_local(async { while with(|a| a.s.busy.is_some()) { sleep(50).await } slice(); });
+            slice();
         }
         "supports" => { let yes = rest == "on" || value == "true"; job("Changing the supports", set_supports(yes)) }
         "laydown" => job("Laying it flat", async { call("orient", json!({"plate": plate()})).await?; call("arrange", json!({"plate": plate()})).await?; refresh().await }),
@@ -658,6 +894,154 @@ fn act(what: &str, value: &str, from: &Element) {
         "scheme" => { with(|a| a.s.choice.scheme = value.into()); recolor() }
         _ => {}
     }
+}
+
+/// A row of Pro by its place: "print:12".
+fn raw(at: &str) -> Option<(String, usize, settings::Row)> {
+    let (t, i) = at.split_once(':')?;
+    let i = i.parse::<usize>().ok()?;
+    let r = with(|a| a.s.rows(t)).into_iter().nth(i)?;
+    Some((t.to_string(), i, r))
+}
+/// what a material gets when it shall have a value of its own and the engine has no usual one
+fn usual(r: &settings::Row) -> String {
+    match r.kind { settings::Kind::Choice => r.options.first().map(|o| o.1.clone()).unwrap_or_default(), _ => "0".into() }
+}
+fn put_raw(kind: String, r: settings::Row, v: String) {
+    if settings::same(&v, &r.value) && r.none != Some(true) { with(|a| a.anew = true); return render() }
+    job("", async move {
+        let mut q = json!({"type": kind, "key": r.key, "value": v});
+        if r.index >= 0 { q["index"] = json!(r.index); }
+        call("config.set", q).await?;
+        refresh().await
+    })
+}
+fn put_def(d: &'static Def, v: f64) {
+    if d.key() == "curr_bed_type" {
+        let Some(t) = with(|a| panel::option(&a.s, d, v as usize)).and_then(|t| t.parse::<i64>().ok()) else { return };
+        return job("", async move { call("presets.bed_type", json!({"value": t})).await?; refresh().await })
+    }
+    job("", async move {
+        let t = d.write(v);
+        for k in with(|a| d.keys_on(a.s.bed())) { put(d.home, k, &t).await?; }
+        if let Some((k, v)) = middle::holds(d.key()) { put(d.home, k, v).await?; }
+        refresh().await
+    })
+}
+fn not_taken(value: &str, name: &str, wants: &str) {
+    with(|a| a.anew = true);
+    with_note(Notice::new(Tone::Warn, &format!("{name}: not taken over"), format!("\u{201c}{}\u{201d} does not fit. It takes {}.", value.trim(), wants.trim()), &[]));
+}
+/// While a slider is held: its pictures and its number follow, the engine hears of it at the end.
+fn drag(key: &str, value: &str) {
+    let (Some(d), Ok(v)) = (middle::def(key), value.parse::<f64>()) else { return };
+    let (small, big, text, at) = with(|a| { a.held = true; panel::draft(&a.s, d, v) });
+    if let Some(e) = el(&format!("pic-{key}")) { e.set_inner_html(&small); }
+    if let Some(e) = el(&format!("big-{key}")) { e.set_inner_html(&big); }
+    if let Some(e) = el(&format!("now-{key}")) { e.unchecked_into::<HtmlInputElement>().set_value(&text); }
+    if let Some(e) = el(&format!("scale-{key}")) { let _ = e.set_attribute("style", &format!("--at:{at:.2}")); }
+    if let Some(e) = el(&format!("drag-{key}")) { let _ = e.set_attribute("aria-valuetext", format!("{text} {}", d.unit).trim()); }
+}
+fn top_of_settings() {
+    render();
+    // the list starts below what stays at the top
+    if let (Some(side), Some(list), Some(bar)) = (el("side"), el("settings"), doc().query_selector(".process").ok().flatten()) {
+        let (s, l, b) = (side.get_bounding_client_rect(), list.get_bounding_client_rect(), bar.get_bounding_client_rect());
+        let above = l.top() - s.top() - b.height();
+        if above < 0. { side.set_scroll_top(side.scroll_top() + above as i32); }
+    }
+}
+/// Only the list below the search is drawn: the field itself stays, so that typing with any keyboard goes on.
+fn settings_only() {
+    if let (Some(e), h) = (el("settings"), with(|a| panel::list(&a.s))) { e.set_inner_html(&h); }
+    let h = with(|a| view::side(&a.s));
+    with(|a| a.shown.insert("side", h));
+}
+
+// ---- presets of the person's own -----------------------------------------------------------------------------------------------------
+
+/// where the engine keeps them
+const USER: &str = "/data/user/default";
+
+/// Would this lose changed settings? Then it asks first, and says true. In the easy mode only what Easy does not set counts.
+fn lost(kinds: &[&str], what: &str, value: &str) -> bool {
+    let hit = with(|a| kinds.iter().find(|k| if **k == "print" { a.s.changes("print").iter().any(|c| !crate::state::EASY_KEYS.contains(&c.as_str())) || (a.s.mode() != Mode::Easy && !a.s.changes("print").is_empty()) } else { !a.s.changes(k).is_empty() }).map(|k| k.to_string()));
+    let Some(kind) = hit else { return false };
+    with(|a| a.anew = true);
+    dialog(Some(Dialog::Changes(kind, what.into(), value.into())));
+    true
+}
+fn changes() -> Option<(String, String, String)> {
+    let Some(Dialog::Changes(k, w, v)) = with(|a| a.s.dialog.clone()) else { return None };
+    dialog(None);
+    Some((k, w, v))
+}
+fn use_preset(kind: &str, name: String, along: Vec<(String, String, Value)>) {
+    let (kind, slot) = (kind.to_string(), with(|a| a.s.choice.edit));
+    job("Changing the preset", async move {
+        let mut q = json!({"type": kind, "name": name, "force": true});
+        if kind == "filament" { q["slot"] = json!(slot); }
+        call("presets.select", q).await?;
+        refresh().await?;
+        put_on(along).await
+    })
+}
+/// (kind, name, path below USER) of one in the list
+fn own(at: &str) -> Option<(String, String, String)> {
+    let i = at.parse::<usize>().ok()?;
+    with(|a| { let p = &a.s.own[i]; Some((p["kind"].as_str()?.into(), p["name"].as_str()?.into(), p["path"].as_str()?.into())) })
+}
+/// Copies the engine's files of them into the browser's storage, and makes the list. Says whether the browser took them: some let a page keep
+/// nothing, and there is a limit of about 5 MB.
+async fn keep_presets() -> Result<bool, String> {
+    let t = ask(vec![("type", "tree".into()), ("root", USER.into())], None).await?;
+    let files: Value = serde_json::from_str(&js_sys::JSON::stringify(&t).ok().and_then(|t| t.as_string()).unwrap_or_default()).unwrap_or(json!({}));
+    let mut l = settings::own(&files);
+    for kind in KINDS {
+        if !l.iter().any(|p| p["kind"] == kind) { continue }
+        let fit = call("presets.list", json!({"type": kind})).await?;
+        for p in l.iter_mut().filter(|p| p["kind"] == kind) { p["fits"] = json!(fit.as_array().is_some_and(|f| f.iter().any(|f| f["name"] == p["name"]))); }
+    }
+    with(|a| a.s.own = Value::Array(l));
+    Ok(window().local_storage().ok().flatten().is_some_and(|s| s.set_item(PRESETS, &files.to_string()).is_ok()))
+}
+/// The engine deletes the preset that is in use. Another one is taken for that moment, then everything is put on again.
+async fn delete_preset(kind: String, name: String) -> Result<(), String> {
+    let c = with(|a| a.s.choice.clone());
+    let used = with(|a| a.s.conf[&kind]["preset"] == name.as_str());
+    if !used { call("presets.select", json!({"type": kind, "name": name, "force": true})).await?; }
+    call("presets.delete", json!({"type": kind})).await?;
+    if !used { set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c), Along::All).await?; }
+    keep_presets().await?;
+    refresh().await?;
+    with_note(Notice::new(Tone::Info, "Deleted", name, &[]));
+    Ok(())
+}
+/// Preset files: those of OrcaSlicer (one preset as JSON, several in a packed file).
+fn open_presets(files: Vec<File>) {
+    if files.is_empty() { return }
+    dialog(None);
+    job("Opening the presets", async move {
+        keep_presets().await?;
+        let names = |a: &App| a.s.own.as_array().into_iter().flatten().map(|p| (p["kind"].clone(), p["name"].clone())).collect::<Vec<_>>();
+        let before = with(|a| names(a));
+        let mut paths = vec![];
+        for f in &files {
+            let buf = JsFuture::from(f.array_buffer()).await.map_err(|_| format!("{} could not be read.", f.name()))?;
+            let path = format!("/in/{}", f.name().chars().map(|c| if c == '/' { '_' } else { c }).collect::<String>());
+            ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", buf.clone())], Some(buf)).await?;
+            paths.push(path);
+        }
+        let r = call("configs.import", json!({"paths": paths})).await;
+        for p in &paths { let _ = ask(vec![("type", "remove".into()), ("path", p.as_str().into())], None).await; }
+        r?;
+        keep_presets().await?;
+        refresh().await?;
+        let new: Vec<String> = with(|a| names(a)).into_iter().filter(|p| !before.contains(p)).filter_map(|p| p.1.as_str().map(str::to_string)).collect();
+        with_note(if new.is_empty() { Notice::new(Tone::Warn, "No new preset", "Either they were here already, or they are based on a printer that is not chosen. Choose that printer first, then open the file again.", &[]) } else { Notice::new(Tone::Info, "Presets added", new.join(", "), &[]) });
+        dialog(Some(Dialog::Own));
+        Ok(())
+    });
 }
 
 /// selects one part, or none
@@ -722,16 +1106,30 @@ async fn colors_to_engine() {
     let _ = call("look.scene", with(|a| a.s.scene(d))).await;
 }
 
-/// Replaces an area when it changed; what had the focus keeps it.
+/// Replaces an area when it changed; what had the focus keeps it, also with something typed that was not taken over yet.
 fn area(id: &'static str, html: String) {
-    if with(|a| a.shown.get(id) == Some(&html)) { return }
-    let Some(e) = el(id) else { return };
-    let focus = doc().active_element().filter(|f| e.contains(Some(f))).map(|f| f.id());
+    let anew = id == "side" && with(|a| !a.held && std::mem::take(&mut a.anew));
+    if id == "side" && with(|a| a.held) { return }
+    if !anew && with(|a| a.shown.get(id) == Some(&html)) { return }
+    let Some(mut e) = el(id) else { return };
     let top = e.scroll_top();
-    e.set_inner_html(&html);
-    e.set_scroll_top(top);
+    // of the panel mostly only the list of settings changes: the rest stays where it is
+    let mut part = html.as_str();
+    let was = with(|a| a.shown.get(id).cloned()).unwrap_or_default();
+    if let ([a, b, c], [x, _, z]) = (&html.split(panel::LIST).collect::<Vec<_>>()[..], &was.split(panel::LIST).collect::<Vec<_>>()[..]) {
+        if a == x && c == z && !anew { if let Some(l) = el("settings") { e = l; part = b; } }
+    }
+    let focus = doc().active_element().filter(|f| e.contains(Some(f)));
+    let typed = focus.as_ref().and_then(|f| f.dyn_ref::<HtmlInputElement>()).filter(|i| ["text", "search"].contains(&i.type_().as_str()) && i.value() != i.default_value()).map(|i| (i.value(), i.selection_start().ok().flatten(), i.selection_end().ok().flatten()));
+    let focus = focus.map(|f| f.id());
+    e.set_inner_html(part);
+    if let Some(e) = el(id) { e.set_scroll_top(top); }
     with(|a| a.shown.insert(id, html));
-    if let Some(f) = focus.filter(|f| !f.is_empty()).and_then(|f| el(&f)) { let _ = f.unchecked_into::<HtmlElement>().focus(); }
+    let Some(f) = focus.filter(|f| !f.is_empty()).and_then(|f| el(&f)) else { return };
+    let o = web_sys::FocusOptions::new();
+    o.set_prevent_scroll(true);
+    let _ = f.unchecked_ref::<HtmlElement>().focus_with_options(&o);
+    if let (Some((v, a, b)), Some(i)) = (typed.filter(|_| !anew), f.dyn_ref::<HtmlInputElement>()) { i.set_value(&v); let _ = i.set_selection_range(a.unwrap_or(0), b.unwrap_or(0)); }
 }
 
 /// The browser can close the dialog by itself (Escape, Back), and only tells so a little later. What is drawn until then must not open it again, and
@@ -751,11 +1149,12 @@ fn render() {
         let p = s.slicing.map(|p| (p / 25.) as u32).filter(|&p| p > a.said);
         if let Some(p) = p { a.said = p; }
         let s = &a.s;
-        (view::head(s), view::side(s), view::over(s), view::foot(s), view::dialog(s), if s.tab == Tab::Preview && s.sliced() && z > 0 { Some((z - 1, s.layer())) } else { None }, view::layer_text(s), s.tab, p.map(|p| format!("{} percent", p * 25)))
+        (view::head(s), view::side(s), view::over(s), view::foot(s), view::dialog(s), if s.tab == Tab::Preview && z > 0 { Some((z - 1, s.layer())) } else { None }, view::layer_text(s), s.tab, p.map(|p| format!("{} percent", p * 25)))
     });
     if let Some(t) = say_now { say(&t) }
     let body: HtmlElement = doc().body().unwrap();
     let _ = body.set_attribute("data-tab", if tab == Tab::Preview { "preview" } else { "prepare" });
+    let _ = body.set_attribute("data-mode", match with(|a| a.s.mode()) { Mode::Easy => "easy", Mode::Middle => "middle", Mode::Pro => "pro" });
     let _ = body.set_attribute("data-done", &with(|a| a.done).to_string());
     let _ = body.set_attribute("data-busy", if with(|a| a.s.busy.is_some()) { "1" } else { "" });
     area("head", head);
@@ -766,7 +1165,9 @@ fn render() {
     area("dialog", dlg);
     if let Some(d) = el("dialog") {
         let d: web_sys::HtmlDialogElement = d.unchecked_into();
-        if open && !d.open() { let _ = d.show_modal(); with(|a| a.modal = true); if let Some(q) = el("query") { let _ = q.unchecked_into::<HtmlElement>().focus(); } }
+        if open && !d.open() { let _ = d.show_modal(); with(|a| a.modal = true); if let Some(q) = el("query") { let _ = q.unchecked_into::<HtmlElement>().focus(); }
+            // a long list opens where the one in use is
+            if let (Some(l), Ok(Some(now))) = (el("hits"), doc().query_selector("#hits [aria-current]")) { l.set_scroll_top((now.get_bounding_client_rect().top() - l.get_bounding_client_rect().top()) as i32 - 90); } }
         if !open && d.open() { with(|a| a.modal = false); d.close(); }
     }
     if let (Some(box_), Some(input)) = (el("scale"), el("layer")) {
@@ -790,7 +1191,7 @@ fn dialog(d: Option<Dialog>) {
     render();
 }
 fn hits() {
-    let h = with(|a| match a.s.dialog { Some(Dialog::Printer) => view::printer_hits(&a.s), Some(Dialog::Size) => view::size_hits(&a.s), _ => view::material_hits(&a.s) });
+    let h = with(|a| match a.s.dialog { Some(Dialog::Printer) => view::printer_hits(&a.s), Some(Dialog::Size) => view::size_hits(&a.s), Some(Dialog::Save(_)) => view::name_said(&a.s), _ => view::material_hits(&a.s) });
     if let Some(e) = el("hits") { e.set_inner_html(&h); e.set_scroll_top(0); }
     with(|a| a.shown.remove("dialog"));
     // the area as it is now, so that the next picture does not take the typed word away
@@ -907,7 +1308,7 @@ fn keep_offline() {
     let c = get(&sw, "controller");
     if c.is_undefined() || c.is_null() { return }
     let (base, kind, packs) = with(|a| (a.base.clone(), a.kind.clone(), a.packs.clone()));
-    let mut l: Vec<String> = ["page.js", "page_bg.wasm", "app.css", "worker.js", "sans.woff2", "brands.json", "res/base.pack", "res/OrcaFilamentLibrary.pack"].iter().map(|f| format!("{base}{f}")).collect();
+    let mut l: Vec<String> = ["page.js", "page_bg.wasm", "app.css", "worker.js", "sans.woff2", "brands.json", "layout.json", "res/base.pack", "res/OrcaFilamentLibrary.pack"].iter().map(|f| format!("{base}{f}")).collect();
     for f in ["engine.mjs", "engine.wasm"] { l.push(format!("{base}{kind}/{f}")); }
     for p in packs { l.push(format!("{base}res/{}.pack", js_sys::encode_uri_component(&p))); }
     l.extend(["./", "manifest.webmanifest", "icon.svg", "source.html"].map(String::from));
@@ -934,17 +1335,24 @@ pub fn start(base: String, kind: String, threads: u32) {
     let d = doc();
     listen(&d, "click", true, |e| if let Some((x, what)) = target(&e, &["BUTTON"]) { act(&what, "", &x) });
     listen(&d, "change", true, |e| {
-        if let Some(i) = e.unchecked_ref::<Event>().target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()).filter(|i| i.id() == "file") {
+        if let Some(i) = e.unchecked_ref::<Event>().target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()).filter(|i| i.type_() == "file") {
             let l = i.files();
             let v = l.map(|l| (0..l.length()).filter_map(|k| l.get(k)).collect()).unwrap_or_default();
-            open_files(v);
+            if i.id() == "presets" { open_presets(v) } else { open_files(v) }
             i.set_value("");
         } else if let Some((x, what)) = target(&e, &["INPUT", "SELECT"]) {
             let v = if let Some(i) = x.dyn_ref::<HtmlInputElement>() { if i.type_() == "checkbox" { i.checked().to_string() } else { i.value() } } else { x.unchecked_ref::<HtmlSelectElement>().value() };
-            if what != "query" && what != "layer" { act(&what, &v, &x) }
+            if !WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
         }
     });
-    listen(&d, "input", true, |e| if let Some((x, what)) = target(&e, &["INPUT"]) { if what == "query" || what == "layer" { act(&what, &x.unchecked_ref::<HtmlInputElement>().value(), &x) } });
+    listen(&d, "input", true, |e| if let Some((x, what)) = target(&e, &["INPUT"]) {
+        let v = x.unchecked_ref::<HtmlInputElement>().value();
+        if let Some(k) = what.strip_prefix("drag:") { drag(k, &v) } else if WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
+    });
+    // a slider that is let go where it was taken says nothing: then the panel goes on by itself
+    for k in ["pointerup", "pointercancel"] {
+        listen(&d, k, true, |_| if with(|a| a.held) { spawn_local(async { sleep(60).await; if with(|a| std::mem::take(&mut a.held)) { with(|a| a.anew = true); render(); } }) });
+    }
     listen(&d, "keydown", false, |e| {
         let e: KeyboardEvent = e.unchecked_into();
         let ctrl = e.ctrl_key() || e.meta_key();
@@ -954,7 +1362,8 @@ pub fn start(base: String, kind: String, threads: u32) {
             "s" if ctrl => { if with(|a| a.s.sliced()) { save(false) } true }
             "Enter" if ctrl => { if with(|a| a.s.sliced()) { save(false) } else { slice() } true }
             // Enter in a search field takes the first of what was found
-            "Enter" if doc().active_element().is_some_and(|x| x.id() == "query") => { if let Ok(Some(b)) = doc().query_selector("#hits button") { b.unchecked_into::<HtmlElement>().click(); } true }
+            // so does a name for a preset
+            "Enter" if doc().active_element().is_some_and(|x| x.id() == "query" && x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#hits button") { b.unchecked_into::<HtmlElement>().click(); } true }
             _ if on_view && !ctrl => view_key(&e),
             _ => false,
         };
@@ -999,6 +1408,9 @@ pub fn start(base: String, kind: String, threads: u32) {
         start_engine().await;
     });
 }
+
+/// these answer to every letter, the others when the person is done
+const WHILE_TYPING: [&str; 4] = ["query", "layer", "search", "preset-name"];
 
 /// the control an event belongs to, when it is one of these kinds and can be used
 fn target(e: &JsValue, tags: &[&str]) -> Option<(Element, String)> {

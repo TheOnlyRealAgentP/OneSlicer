@@ -1,0 +1,10 @@
+# What needs supports and what does not. The Benchy and a bridge between two legs print without them
+printer {"name": "Creality K2 Plus 0.4 nozzle"}
+project.load {"paths": ["${models}/orca/3DBenchy.drc"]}
+look.check {}
+expect {"at": "/parts/0/foot", "min": 100}
+expect {"at": "/parts/0/hangs", "max": 100}
+answer {"if": "unsaved changes", "button": "No"}
+project.load {"paths": ["${models}/orca/bridge.obj"], "new_project": true}
+look.check {}
+expect {"at": "/parts/0/hangs", "max": 100}

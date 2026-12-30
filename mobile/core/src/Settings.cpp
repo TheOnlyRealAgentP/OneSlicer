@@ -116,6 +116,12 @@ struct Toggles
     json enabled = json::object();   // key or key#idx -> bool
     json visible = json::object();
     json labels  = json::object();
+    json why     = json::object();   // the reason for what is off or hidden, where the slicer gives one
+    void reason(const std::string &key, bool on, int idx, const wxString &text)
+    {
+        const std::string k = idx >= 0 && idx < 256 ? key + "#" + std::to_string(idx) : key;
+        if (on) why.erase(k); else if (!text.empty()) why[k] = std::string(text);
+    }
     void field(const std::string &key, bool on, int idx = -1) { enabled[idx >= 0 && idx < 256 ? key + "#" + std::to_string(idx) : key] = on; }
     void line(const std::string &key, bool on, int idx = -1) { visible[idx >= 0 && idx < 256 ? key + "#" + std::to_string(idx) : key] = on; }
 };
@@ -123,8 +129,8 @@ struct Toggles
 static GUI::ConfigManipulation make_manipulation(Toggles &t, DynamicPrintConfig *config)
 {
     return GUI::ConfigManipulation(
-        nullptr, [&t](const std::string &k, bool on, int idx, const wxString &) { t.field(k, on, idx); },
-        [&t](const std::string &k, bool on, int idx, const wxString &) { t.line(k, on, idx); }, nullptr, nullptr, nullptr,
+        nullptr, [&t](const std::string &k, bool on, int idx, const wxString &r) { t.field(k, on, idx); t.reason(k, on, idx, r); },
+        [&t](const std::string &k, bool on, int idx, const wxString &r) { t.line(k, on, idx); t.reason(k, on, idx, r); }, nullptr, nullptr, nullptr,
         [&t](const std::string &k, const wxString &label, int) { t.labels[k] = std::string(label); });
 }
 
@@ -178,7 +184,7 @@ static void toggle_filament(Toggles &t, DynamicPrintConfig *m_config)
     if (proj_cfg.has("curr_bed_type"))
         bed_temp_1st_layer_key = get_bed_temp_1st_layer_key(proj_cfg.opt_enum<BedType>("curr_bed_type"));
     const std::vector<std::string> bed_temp_keys = {"supertack_plate_temp_initial_layer", "cool_plate_temp_initial_layer",
-                                                    "textured_cool_plate_temp_initial_layer", "eng_plate_temp_initial_layer",
+                                                    "textured_cool_plate_temp_initial_layer", "epoxy_resin_plate_temp_initial_layer", "eng_plate_temp_initial_layer",
                                                     "textured_plate_temp_initial_layer", "hot_plate_temp_initial_layer"};
     bool support_multi_bed_types = std::find(bed_temp_keys.begin(), bed_temp_keys.end(), bed_temp_1st_layer_key) == bed_temp_keys.end() ||
                                    is_BBL_printer || printer_cfg.opt_bool("support_multi_bed_types");
@@ -476,7 +482,7 @@ static json config_state(Preset::Type type)
                {"dirty", dirty},
                {"sys_diff", sys_diff},
                {"enabled", t.enabled},
-               {"visible", t.visible},
+               {"visible", t.visible}, {"why", t.why},
                {"labels", t.labels},
                {"values", values},
                {"mode", current_mode()},
@@ -776,7 +782,7 @@ static json item_state(const json &a)
             {"sys_diff", overridden},
             {"has_parent", true},
             {"enabled", t.enabled},
-            {"visible", t.visible},
+            {"visible", t.visible}, {"why", t.why},
             {"labels", t.labels},
             {"values", values},
             {"mode", current_mode()},

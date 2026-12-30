@@ -1,4 +1,4 @@
-//! Writes the color schemes for the screens. usage: tokens kotlin FILE | json FILE | paths dark|light
+//! Writes the color schemes for the screens. usage: tokens kotlin FILE | middle FILE | json FILE | paths dark|light
 use lookkit::scheme::{Roles, SEEDS, build};
 use std::fmt::Write;
 
@@ -41,6 +41,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["kotlin", f] => std::fs::write(f, kotlin()).unwrap(),
+        ["middle", f] => std::fs::write(f, lookkit::middle::kotlin()).unwrap(),
         ["json", f] => std::fs::write(f, json()).unwrap(),
         ["paths", m] => {
             let r = build(&SEEDS[0], m == "dark");
@@ -48,7 +49,7 @@ fn main() {
             println!("{}", r.panel.hex());
         }
         _ => {
-            eprintln!("usage: tokens kotlin FILE | json FILE | paths dark|light");
+            eprintln!("usage: tokens kotlin FILE | middle FILE | json FILE | paths dark|light");
             std::process::exit(2)
         }
     }

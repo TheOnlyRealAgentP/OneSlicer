@@ -1,0 +1,28 @@
+// The design tool in the 3D view. All of it is in Rust (src/cadkit); here its solids are drawn, touches are turned into
+// rays, and finished parts go to the plate and back.
+#pragma once
+#include <nlohmann/json.hpp>
+#include <Eigen/Core>
+#include <vector>
+
+namespace Slic3r { class Model; }
+
+namespace orca {
+
+struct Camera;
+
+namespace cad_view {
+
+bool on();
+// phases of cadkit.h; true when the touch was taken
+bool touch(const Camera &cam, int phase, double px, double py);
+// GL thread, instead of the plate and its objects
+void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
+// the designs in the project file: gone with the project, there again when it is opened
+void project_closed();
+void project_opened(Slic3r::Model &into, const Slic3r::Model &from, const std::vector<size_t> &objects);
+// the box of the design, to look at it; false when there is nothing
+bool box(double low[3], double high[3]);
+
+} // namespace cad_view
+} // namespace orca

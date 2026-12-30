@@ -1,7 +1,8 @@
 //! Everything the page knows. The engine's answers stay as they came (JSON); what the page needs of them is asked for here.
-use crate::{easy, find, words};
+use crate::{easy, find, middle, settings, words};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Brand {
@@ -34,6 +35,26 @@ pub struct Choice {
     pub scheme: String,
     /// "dark", "light" or empty for what the device says
     pub shade: String,
+    /// "easy" (or empty), "middle" or "pro"
+    pub mode: String,
+    /// where the person was in the settings: the group of Intermediate, the tab of Pro and the page of each tab
+    pub group: String,
+    pub kind: String,
+    pub pages: HashMap<String, String>,
+    /// the print preset, when it is none of the three qualities, and a printer preset of the person's own
+    pub preset: String,
+    pub own_printer: String,
+    /// the slot whose material the settings are shown of
+    pub edit: usize,
+    /// What differs from the presets, for each kind of preset: the engine forgets it when the page is closed.
+    pub changed: BTreeMap<String, BTreeMap<String, Value>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mode {
+    Easy,
+    Middle,
+    Pro,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -51,6 +72,16 @@ pub enum Dialog {
     About,
     /// a new size, typed in percent
     Size,
+    /// a name for the changed preset of this kind ("print", "filament", "printer")
+    Save(String),
+    /// the person's own presets: use, save as a file, delete, open
+    Own,
+    /// settings of this kind are changed and what was pressed (`data-do`, value) would lose them: take them along?
+    Changes(String, String, String),
+    /// "Back to the presets" for everything at once
+    AllBack,
+    /// a long text of a setting, by its row
+    Code(String, usize),
     /// a question of the engine: title, text and (id, label) of its buttons
     Ask(String, String, Vec<(i64, String)>),
 }
@@ -96,6 +127,28 @@ pub struct State {
     pub check: Value,
     pub materials: Value,
     pub preview: Value,
+    /// every value and rule of the presets, by kind: `config.get`
+    pub conf: Value,
+    /// what changed values were, by kind: `look.before`
+    pub before: Value,
+    /// the pages of Pro, the engine's descriptions and its own lists; fetched when Pro is first opened
+    pub layout: Value,
+    pub schema: Value,
+    pub lists: Value,
+    /// the person's own presets, by kind
+    pub own: Value,
+    /// the setting that is open, by its key (Intermediate) or its row (Pro)
+    pub open: String,
+    /// what is looked for in the settings
+    pub search: String,
+    /// only what was changed is shown
+    pub only_changed: bool,
+    /// the list of parts is shown in the place of the settings
+    pub parts_shown: bool,
+    /// the name typed for a preset, and what the engine says about it: level and text
+    pub name: (String, String, String),
+    /// the nozzle a printer with several shows
+    pub nozzle: usize,
     /// the last slice, with "mark": what it was made from
     pub result: Value,
 }
@@ -107,9 +160,89 @@ pub const LINES: [(i64, &str, &str); 19] = [
     (12, "Under the part", "pathSupportFace"), (18, "Support layers", "pathSupport"), (17, "Brim", "pathBrim"), (10, "Skirt", "pathBrim"), (13, "Purge tower", "pathTower"), (14, "Start and end", "pathTower"), (19, "Mixed", "pathTower"),
 ];
 
-pub const PRINT_KEYS: [&str; 5] = ["layer_height", "wall_loops", "sparse_infill_density", "enable_support", "support_type"];
+/// What Easy sets; the rest of what differs is "customized" there.
+pub const EASY_KEYS: [&str; 5] = ["layer_height", "wall_loops", "sparse_infill_density", "enable_support", "support_type"];
+
+/// These belong to a nozzle or to a quality: they do not go along to another one.
+fn bound(key: &str) -> bool {
+    key.contains("line_width") || key.contains("layer_height") || key == "initial_layer_print_height"
+}
+
+/// what is taken along
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Along {
+    /// the same presets again (a new visit, the engine started again): everything
+    All,
+    /// the same printer with another nozzle
+    Nozzle,
+    /// another quality of the easy mode
+    Quality,
+    /// another print preset, chosen by its name, when the person says so
+    Preset,
+}
+
+impl Choice {
+    /// The changed settings to put on again, as (kind, key, value), the printer's first.
+    pub fn carry(&self, what: Along) -> Vec<(String, String, Value)> {
+        let mut out = vec![];
+        // walls and infill of one of the strengths come from the new preset's own numbers
+        let named = |k: &str| !self.strength.is_empty() && self.strength != "own" && ["wall_loops", "sparse_infill_density"].contains(&k);
+        for kind in ["printer", "filament", "print"] {
+            for (k, v) in self.changed.get(kind).into_iter().flatten() {
+                let goes = match (what, kind) {
+                    (Along::All, _) | (Along::Preset, "print") => true,
+                    (Along::Nozzle, "print") => !bound(k) && !named(k),
+                    (Along::Quality, "print") => !k.contains("layer_height") && k != "initial_layer_print_height" && !named(k),
+                    _ => false,
+                };
+                if goes { out.push((kind.to_string(), k.clone(), v.clone())); }
+            }
+        }
+        out
+    }
+}
+
+/// the keys the page asks the engine for each time (`look.values`)
+pub fn asked() -> Value {
+    let of = |home: &str| -> Vec<&str> {
+        let mut l: Vec<&str> = middle::GROUPS.iter().flat_map(|g| g.defs).filter(|d| d.home == home).flat_map(|d| d.keys.iter().copied()).collect();
+        if home == "filament" { for p in middle::PLATES { l.extend(p.1); } }
+        l
+    };
+    json!({"print": of("print"), "filament": of("filament"), "project": of("project")})
+}
 
 impl State {
+    pub fn mode(&self) -> Mode {
+        match self.choice.mode.as_str() { "middle" => Mode::Middle, "pro" => Mode::Pro, _ => Mode::Easy }
+    }
+    /// the surface of the plate that is on the printer, in the engine's word
+    pub fn bed(&self) -> &str {
+        self.now("curr_bed_type")
+    }
+    /// what differs from the preset of this kind; a setting with an element for each nozzle or slot counts once
+    pub fn changes(&self, kind: &str) -> Vec<String> {
+        let mut l: Vec<String> = self.conf[kind]["dirty"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|k| k.split('#').next().unwrap_or(k).to_string()).collect();
+        // what a project notes about its presets is no setting
+        l.retain(|k| !k.ends_with("_settings_id") && !k.starts_with("inherits"));
+        l.sort();
+        l.dedup();
+        l
+    }
+    pub fn rows(&self, kind: &str) -> Vec<settings::Row> {
+        settings::From { layout: &self.layout, schema: &self.schema, lists: &self.lists, conf: &self.conf[kind], nozzle: self.nozzle }.rows(kind)
+    }
+    /// what a setting is called, for a sentence
+    pub fn name_of(&self, key: &str) -> String {
+        let own = middle::GROUPS.iter().flat_map(|g| g.defs).find(|d| d.keys.contains(&key)).map(|d| d.name.to_string());
+        own.or_else(|| self.schema[key]["label"].as_str().filter(|l| !l.is_empty()).map(str::to_string)).unwrap_or_else(|| { let t = key.replace('_', " "); t[..1].to_uppercase() + &t[1..] })
+    }
+    /// is a print setting of use now? The engine's rule, and its reason when it has one
+    pub fn off(&self, home: &str, key: &str) -> Option<String> {
+        let c = &self.conf[home];
+        let said = |what: &str| { let v = &c[what][key]; if v.is_null() { c[what][format!("{key}#0").as_str()].clone() } else { v.clone() } };
+        (said("enabled") == false || said("visible") == false).then(|| said("why").as_str().filter(|w| !w.is_empty()).unwrap_or("Another setting makes this one of no use.").to_string())
+    }
     pub fn now(&self, key: &str) -> &str {
         self.values[key]["v"].as_str().unwrap_or("")
     }
@@ -159,12 +292,29 @@ impl State {
     pub fn bambu(&self) -> bool {
         self.presets["bbl"] == true
     }
+    /// What differs from the presets now, to be remembered. "extruders_count" is no setting but the number of nozzles.
+    pub fn changed(&self) -> BTreeMap<String, BTreeMap<String, Value>> {
+        ["print", "filament", "printer"].iter().filter_map(|kind| {
+            let m: BTreeMap<String, Value> = self.changes(kind).into_iter().filter(|k| k != "extruders_count").filter_map(|k| { let v = self.conf[*kind]["values"][&k].clone(); (!v.is_null()).then_some((k, v)) }).collect();
+            (!m.is_empty()).then(|| (kind.to_string(), m))
+        }).collect()
+    }
+    /// changed settings that another mode shows and Easy does not
+    pub fn customized(&self) -> bool {
+        self.changes("print").iter().any(|k| !EASY_KEYS.contains(&k.as_str())) || !self.changes("filament").is_empty() || !self.changes("printer").is_empty()
+    }
+    /// The last slice does not fit any more, but can still be looked at: says what changed.
+    pub fn old(&self) -> Option<&'static str> {
+        if self.sliced() || self.result["state"] != "done" || self.preview["layers"].as_array().is_none_or(Vec::is_empty) || self.slicing.is_some() { return None }
+        if self.result["plate"].as_u64().unwrap_or(0) as usize != self.plate() || !self.parts().iter().any(|p| self.here(p)) { return None }
+        Some(if self.result["mark"] != self.values["#"]["v"] { "Settings changed" } else { "The plate changed" })
+    }
     /// a slice is there and still stands for what is on the plate and in the settings
     pub fn sliced(&self) -> bool {
         self.result["state"] == "done" && self.result["mark"] == self.values["#"]["v"] && self.result["plate"].as_u64().unwrap_or(0) as usize == self.plate() && self.project["plates"][self.plate()]["sliced"] == true
     }
     pub fn can_slice(&self) -> bool {
-        self.phase == Phase::Ready && self.busy.is_none() && self.slicing.is_none() && self.parts().iter().any(|p| self.here(p))
+        self.phase == Phase::Ready && self.busy.as_deref().is_none_or(str::is_empty) && self.slicing.is_none() && self.parts().iter().any(|p| self.here(p))
     }
     pub fn layer_heights(&self) -> Vec<f64> {
         self.preview["layers"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default()

@@ -29,6 +29,7 @@
 #include "ImGuiOverlay.hpp"
 #include "CenterOfMass.hpp"
 #include "LookView.hpp"
+#include "CadView.hpp"
 #include "Realistic.hpp"
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Color.hpp"
@@ -1391,9 +1392,15 @@ bool Viewport::draw()
         Preview::get().set_clipping_plane(on ? std::array<float, 4>{float(-n.x()), float(-n.y()), float(-n.z()), float(d)}
                                              : std::array<float, 4>{0.f, 0.f, 0.f, 1.f});
     }
+    bool animate = false;
+    if (cad_view::on()) {
+        cad_view::draw(cam, view, proj);
+        Realistic::get().end_scene(view, proj, float(far_z));
+        m_dirty = false;
+        return false;
+    }
     draw_bed(view, proj);
     draw_shadows(view, proj);
-    bool animate = false;
     if (m_preview) {
         animate = Preview::get().render(view, proj);
         draw_tool_markers(view, proj);
@@ -1589,6 +1596,7 @@ static bool ray_box(const Vec3d &o, const Vec3d &d, const BoundingBoxf3 &b)
 
 nlohmann::json Viewport::pick(double px, double py)
 {
+    if (cad_view::on()) { cad_view::touch(camera(), 4, px, py); return {{"hit", false}, {"design", true}}; }
     Camera cam = camera();
     Vec3d o, d;
     cam.ray(px, py, o, d);
@@ -1685,6 +1693,7 @@ int texture_disp_mouse(int action, double px, double py);   // TextureDisp.cpp: 
 
 bool Viewport::drag_start(double px, double py)
 {
+    if (cad_view::on()) return cad_view::touch(camera(), 0, px, py);
     // GLGizmoTextureDisplacement::on_mouse: in Adjust placement the handle takes the drag and nothing paints
     if (Painter::get().active() && Painter::get().kind() == "texture") {
         const int taken = texture_disp_mouse(0, px, py);
@@ -1746,6 +1755,7 @@ bool Viewport::drag_start(double px, double py)
 
 void Viewport::drag_move(double px, double py)
 {
+    if (cad_view::on()) { cad_view::touch(camera(), 1, px, py); return; }
     if (m_tex_adjust) { texture_disp_mouse(1, px, py); m_dirty = true; return; }
     if (m_painting) { Painter::get().stroke_move(camera(), px, py); m_dirty = true; return; }
     if (m_ear_drag) { BrimEarsGizmo::get().drag_move(camera(), px, py); m_dirty = true; return; }
@@ -1769,6 +1779,7 @@ void Viewport::drag_move(double px, double py)
 
 nlohmann::json Viewport::drag_end()
 {
+    if (cad_view::on()) { cad_view::touch(camera(), 2, 0, 0); return nullptr; }
     if (m_tex_adjust) {
         m_tex_adjust = false;
         texture_disp_mouse(2, 0., 0.);
@@ -1844,8 +1855,31 @@ void Viewport::set_view(const std::string &name)
     m_dirty = true;
 }
 
+void Viewport::set_design(bool on)
+{
+    std::lock_guard<std::mutex> l(m_cam_mutex);
+    static bool first = true;
+    if (first) { m_cam_design = m_cam; m_cam_design.target = Vec3d(0, 0, 10); m_cam_design.distance = 160; m_cam_design.azimuth = -30; m_cam_design.elevation = 30; first = false; }
+    std::swap(m_cam, m_cam_design);
+    // the window belongs to both
+    m_cam.width = m_cam_design.width;
+    m_cam.height = m_cam_design.height;
+    std::copy(m_cam_design.free, m_cam_design.free + 4, m_cam.free);
+    m_dirty = true;
+}
+
 void Viewport::zoom_to(const std::string &what)
 {
+    if (cad_view::on()) {
+        Vec3d low(-20, -20, 0), high(20, 20, 20);
+        cad_view::box(low.data(), high.data());
+        std::lock_guard<std::mutex> l(m_cam_mutex);
+        m_cam.target = (low + high) / 2;
+        // room for the size marks around it
+        m_cam.distance = std::max(15., (high - low).norm() * 0.75 / std::tan(m_cam.fov * M_PI / 360.));
+        m_dirty = true;
+        return;
+    }
     BoundingBoxf3 box;
     if (what == "selection" || what == "all") {
         std::lock_guard<std::mutex> l(m_scene_mutex);

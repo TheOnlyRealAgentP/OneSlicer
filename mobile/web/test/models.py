@@ -54,6 +54,16 @@ def ball(n, m, r=40):
     return t
 
 
+def prism(points, y0, y1):
+    """a four-cornered outline (x, z), against the clock, drawn along y"""
+    v = lambda i, y: (points[i][0], y, points[i][1])
+    t = [(v(0, y0), v(1, y0), v(2, y0)), (v(0, y0), v(2, y0), v(3, y0)), (v(0, y1), v(2, y1), v(1, y1)), (v(0, y1), v(3, y1), v(2, y1))]
+    for i in range(4):
+        j = (i + 1) % 4
+        t += [(v(i, y0), v(i, y1), v(j, y1)), (v(i, y0), v(j, y1), v(j, y0))]
+    return t
+
+
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 store(out / 'slab.stl', boxes((0, 0, 0, 235, 235, 4)))
@@ -62,3 +72,5 @@ store(out / 'bridge.stl', bridge())
 store(out / 'ball500k.stl', ball(640, 391))
 store(out / 'ball800k.stl', ball(800, 500))
 store(out / 'ball2m.stl', ball(1400, 715))
+# something for every setting to change: a hole, a thin fin, roofs over the part and beside it, a wall that leans by 50 degrees
+store(out / 'every.stl', boxes((0, 0, 0, 40, 10, 5), (0, 20, 0, 40, 30, 5), (0, 0, 0, 14, 30, 5), (24, 0, 0, 40, 30, 5), (28, 8, 4, 36, 16, 14.2), (16, 2, 14, 52, 28, 18), (2, 2, 4, 2.7, 26, 16)) + prism([(0, 0), (6, 0), (16, 12), (10, 12)], -18, -8))

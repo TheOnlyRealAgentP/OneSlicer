@@ -395,7 +395,7 @@ void AppConfig::set_defaults()
         set("drc_bits", DRC_BITS_DEFAULT_STR);
 
     if (get("show_gcode_window").empty())
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || !defined(SLIC3R_GUI)   // OneSlicer's own screens, on every system
         set_bool("show_gcode_window", false); // covers most of a mobile screen; the legend's </> button shows it
 #else
         set_bool("show_gcode_window", true);

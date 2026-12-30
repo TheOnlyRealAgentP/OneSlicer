@@ -51,6 +51,8 @@ std::vector<std::pair<int, int>> reloadable_volumes()
     return ret;
 }
 
+} // namespace
+
 Model read_model(const std::string &path)
 {
     AppConfig &config = *Core::get().app_config;
@@ -67,6 +69,8 @@ Model read_model(const std::string &path)
     release_PlateData_list(plate_data);
     return m;
 }
+
+namespace {
 
 // Plater::priv::replace_volume_with_stl; an error message, empty when done
 std::string replace_volume_with_stl(int object_idx, int volume_idx, const fs::path &new_path, const std::string &snapshot)

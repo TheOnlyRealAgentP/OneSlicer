@@ -106,6 +106,10 @@ if not o.trial:
         shutil.copy(W / 'page' / f, out / f)
     for f in ('page.js', 'page_bg.wasm'):
         shutil.copy(Path(o.kit) / f, out / f)
+    # the pages of Pro: where the program's desktop version has each setting
+    with tempfile.TemporaryDirectory() as t:
+        subprocess.run([sys.executable, str(W / '../tools/gen_settings_layout.py'), str(ORCA), f'{t}/l.json', str(W / '../layout/layout_overrides.json')], check=True, stdout=subprocess.DEVNULL)
+        (out / 'layout.json').write_text(json.dumps(json.loads(Path(f'{t}/l.json').read_text()), separators=(',', ':'), ensure_ascii=False))
     b = brands()
     (out / 'brands.json').write_text(json.dumps(b, separators=(',', ':'), ensure_ascii=False))
     # Latin, Greek and Cyrillic letters, all weights; the widths are not used here

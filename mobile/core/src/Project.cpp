@@ -9,6 +9,7 @@
 #include "Edit.hpp"
 #include "Host.hpp"
 #include "I18n.hpp"
+#include "CadView.hpp"
 #include "Place.hpp"
 #include "Plater.hpp"
 #include "Settings.hpp"
@@ -36,6 +37,8 @@ using namespace Slic3r;
 using GUI::MessageDialog;
 
 namespace orca {
+
+bool epoxy_plate_offered();   // Presets.cpp
 
 static const std::regex pattern_3mf(".*3mf", std::regex::icase);
 static const std::regex pattern_any_amf(".*[.](amf|amf[.]xml|zip[.]amf)", std::regex::icase);
@@ -245,6 +248,8 @@ static bool has_project_settings(const std::string &path)
 // Plater::open_3mf_file and determine_load_type: open the file as the project, which replaces the printer, the filaments and
 // the plates, or add its models to what is open?
 enum class ProjectOr { Project, Models, Cancel };
+void install_brand_of(const DynamicPrintConfig &config);   // Guide.cpp
+
 static ProjectOr project_or_models(const std::string &path, const std::string &name)
 {
     const std::string setting = Core::get().app_config->get(SETTING_PROJECT_LOAD_BEHAVIOUR);
@@ -405,6 +410,7 @@ static json load_files(const json &a)
                 loaded_published = published_config.published;
                 if (published_config.published && this_load_config) strip_published(p.model());
                 if (this_load_config && !config.empty()) {
+                    if (!published_config.published) install_brand_of(config);
                     Preset::normalize(config);
                     if (!published_config.published && core.app_config->get("no_warn_when_modified_gcodes") != "true") {
                         std::set<std::string> modified_gcodes;
@@ -563,6 +569,7 @@ static json load_files(const json &a)
                 place_added({added});
             }
             obj_idxs.insert(obj_idxs.end(), loaded.begin(), loaded.end());
+            if (is_project_file) cad_view::project_opened(p.model(), model, loaded);
             if (is_project_file && loaded_published) {
                 // Plater::load_project: a published 3MF is a new project (Save asks where), kept in the recent list
                 if (nothing_open) {
@@ -1098,13 +1105,15 @@ static json plate_dialog(const json &a)
         int index = 0;
         for (const std::string &item : bed_type_def->enum_labels) {
             ++index;
-            if (std::find(pm->not_support_bed_types.begin(), pm->not_support_bed_types.end(), item) == pm->not_support_bed_types.end()) {
+            if (std::find(pm->not_support_bed_types.begin(), pm->not_support_bed_types.end(), item) == pm->not_support_bed_types.end() &&
+                (BedType(index) != btEpoxy || epoxy_plate_offered())) {
                 bed_labels.push_back(_u8L(item.c_str()));
                 bed_values.push_back(index);
             }
         }
     } else
         for (int b = int(btDefault) + 1; b < int(btCount); ++b) {
+            if (BedType(b) == btEpoxy && !epoxy_plate_offered()) continue;
             bed_labels.push_back(_u8L(bed_type_def->enum_labels[size_t(b) - 1].c_str()));
             bed_values.push_back(b);
         }

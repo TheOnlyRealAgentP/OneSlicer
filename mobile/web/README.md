@@ -1,7 +1,7 @@
 # The slicer in a web page
 
-The app's engine and its JSON commands (`../core`), compiled to WebAssembly, under a small page of its own (easy mode: open, choose, slice, look,
-save). Everything runs in the browser; the web space only hands out files, for example GitHub Pages. License: AGPL-3.0, like the engine.
+The app's engine and its JSON commands (`../core`), compiled to WebAssembly, under a page of its own with three modes: Easy, Intermediate (the
+settings people really change, each with a drawing) and Pro (every setting). Everything runs in the browser; the web space only hands out files, for example GitHub Pages. License: AGPL-3.0, like the engine.
 
 ## Build
 On Linux. `SLICERS` is a folder for tools and results, about 12 GB; nothing goes into the system. The libraries and the engine take one to two hours.
@@ -25,10 +25,12 @@ it the page calls itself a test copy.
 - `CMakeLists.txt`: takes the engine and the glue as they are and swaps out what the page leaves out
 - `src/Main_web.cpp`, `src/Host_web.cpp`: the page's side of the glue (what `Jni.cpp` and `Host.cpp` are on Android)
 - `src/left_out.cpp`, `src/left_out_app.cpp`, `shim/`: stand-ins for what is left out
-- `pagekit/`: the page itself in Rust. `state`, `view`, `words`, `draw` know nothing of the browser and are tested with `cargo test`; `page` connects them
+- `pagekit/`: the page itself in Rust. `state`, `view`, `panel`, `settings`, `words`, `draw` know nothing of the browser and are tested with `cargo test`; `page` connects them.
+  The settings of Intermediate and the drawings are `../lookkit` (`middle.rs`, `drawings.rs`), which the app uses too; the pages of Pro are `layout.json`, made by `../tools/gen_settings_layout.py`
 - `page/`: `start.js` (can this browser do it, threads or not), `worker.js` (loads the engine, draws the 3D view), `sw.js`, style sheet, icon
 - `setup.sh`, `where.sh`: the tools, and where the engine's source is
-- `test/page.mjs`: the page as a person uses it (its first line says how to start it; `test/models.py` makes most of the models). `test/bench.mjs` with `test/trial/`: measuring. `test/linux.sh` and `test/compare.py`: print files
+- `test/page.mjs`: the page as a person uses it (its first line says how to start it; `test/models.py` makes most of the models). `test/settings.mjs`: its tests of Intermediate and Pro, among them that every setting of Intermediate changes the print file.
+  `test/look.mjs`: pictures of the modes. `test/data.mjs`: takes the engine's answers that `pagekit`'s own tests read (again after a change of presets or settings). `test/bench.mjs` with `test/trial/`: measuring. `test/linux.sh` and `test/compare.py`: print files
   against the normal engine
 
 ## Left out

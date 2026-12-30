@@ -50,9 +50,9 @@ pub fn printer_name(full: &str) -> (String, f64) {
     (full.trim().to_string(), 0.4)
 }
 
-/// A preset's name without the printer behind the @.
+/// A preset's name without the printer behind the @, and without the engine's word for a changed one: the page marks that itself.
 pub fn short_preset(name: &str) -> &str {
-    name.split('@').next().unwrap_or(name).trim()
+    name.trim_start().trim_start_matches("(modified)").split('@').next().unwrap_or(name).trim()
 }
 
 pub fn file_kind(name: &str) -> Option<&'static str> {
@@ -115,6 +115,11 @@ pub fn heap_limit(memory: f64) -> f64 {
 }
 
 /// Does this error mean that the memory was used up?
+/// The engine's words without the sentences that send the person to a place this page does not have.
+pub fn for_here(t: &str) -> String {
+    t.split_inclusive(['.', '\n']).filter(|s| !s.contains("Preferences")).collect::<String>().trim().to_string()
+}
+
 pub fn out_of_memory(raw: &str) -> bool {
     let t = raw.to_lowercase();
     ["memory", "bad_alloc", "oom", "enlarge"].iter().any(|w| t.contains(w)) && !t.contains("out of bounds")
@@ -198,6 +203,12 @@ mod tests {
         assert_eq!(printer_name("Voron 2.4 350"), ("Voron 2.4 350".into(), 0.4));
         assert_eq!(printer_name(""), (String::new(), 0.4));
         assert_eq!(short_preset("0.20mm Standard @BBL A1"), "0.20mm Standard");
+    }
+
+    #[test]
+    fn no_way_to_a_place_that_is_not_here() {
+        assert_eq!(for_here("Too hot. Otherwise it may clog. If you still want to print, you can enable the option in Preferences / Control / Slicing."), "Too hot. Otherwise it may clog.");
+        assert_eq!(for_here("No layers were detected."), "No layers were detected.");
     }
 
     #[test]

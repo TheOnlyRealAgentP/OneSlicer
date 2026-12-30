@@ -385,12 +385,23 @@ static json gcode_name(const json &a)
     }
 }
 
+// "Save to card or stick": what goes on it. A Bambu printer reads the sliced 3MF, all others the G-code.
+static json card_file(const json &a)
+{
+    int plate = a.value("plate", Plater::get().current_plate);
+    if (!Slicer::get().current(plate)) throw CommandError(_u8L("The plate is not sliced"));
+    std::string name = gcode_name(a).get<std::string>();
+    if (!Core::get().preset_bundle->is_bbl_vendor()) return {{"name", name}, {"cmd", "slice.export_gcode"}};
+    return {{"name", fs::path(name).stem().string() + ".gcode.3mf"}, {"cmd", "project.export_sliced"}};
+}
+
 static Commands reg({
     {"slice.start", slice},
     {"slice.preview_shown", [](const json &a) -> json { g_preview_shown = a.value("shown", false); return nullptr; }},
     {"slice.cancel", slice_cancel},
     {"slice.export_gcode", export_gcode},
     {"slice.gcode_name", gcode_name},
+    {"slice.card_file", card_file},
 });
 
 } // namespace orca

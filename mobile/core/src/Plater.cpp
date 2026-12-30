@@ -1,5 +1,6 @@
 #include "Plater.hpp"
 #include "Published.hpp"
+#include "CadView.hpp"
 
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
@@ -205,6 +206,8 @@ void Plater::reset_project()
     Slicer::get().cancel();   // Plater::priv::reset: a slice of the old project must not end up in the new one
     model().clear_objects();
     model().clear_materials();
+    model().cad_recipe.clear();
+    cad_view::project_closed();
     plates.assign(1, Plate());
     current_plate = 0;
     only_gcode = false;

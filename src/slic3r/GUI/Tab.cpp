@@ -4908,6 +4908,13 @@ void TabFilament::build()
         line.append_option(optgroup->get_option("textured_cool_plate_temp"));
         optgroup->append_line(line);
 
+        line = { L("Epoxy Resin Plate"),
+                 L("This is the bed temperature when the epoxy resin plate is installed. A value of 0 means the filament does not support printing on the Epoxy Resin Plate.") };
+        line.label_path = "material_temperatures#bed";
+        line.append_option(optgroup->get_option("epoxy_resin_plate_temp_initial_layer"));
+        line.append_option(optgroup->get_option("epoxy_resin_plate_temp"));
+        optgroup->append_line(line);
+
         line = { L("Engineering Plate"),
                  L("This is the bed temperature when the engineering plate is installed. A value of 0 means the filament does not support printing on the Engineering Plate.") };
         line.label_path = "material_temperatures#bed";
@@ -5274,7 +5281,8 @@ void TabFilament::toggle_options()
 
         const std::vector<std::string> bed_temp_keys = {"supertack_plate_temp_initial_layer", "cool_plate_temp_initial_layer",
                                                         "textured_cool_plate_temp_initial_layer", "eng_plate_temp_initial_layer",
-                                                        "textured_plate_temp_initial_layer", "hot_plate_temp_initial_layer"};
+                                                        "textured_plate_temp_initial_layer", "hot_plate_temp_initial_layer",
+                                                        "epoxy_resin_plate_temp_initial_layer"};
 
         bool support_multi_bed_types = std::find(bed_temp_keys.begin(), bed_temp_keys.end(), bed_temp_1st_layer_key) ==
                                            bed_temp_keys.end() ||

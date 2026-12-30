@@ -179,3 +179,19 @@ fn any_text_is_survived() {
         safe_name(&s);
     }
 }
+
+/// The cases the desktop program had for its own rules before these.
+#[test]
+fn links_of_the_desktop_program() {
+    assert_eq!(file("orcaslicer://open?file=https%3A%2F%2Ffiles.printables.com%2Fa%2Fb.stl").as_deref(), Some("https://files.printables.com/a/b.stl"));
+    assert_eq!(file("prusaslicer://open?file=https://files.printables.com/a.3mf?t=1&u=2").as_deref(), Some("https://files.printables.com/a.3mf?t=1&u=2"));
+    for bad in [
+        "orcaslicer://open?file=https%3A%2F%2Fevil.example%2Fb.stl",
+        "orcaslicer://open?file=file%3A%2F%2F%2Fetc%2Fpasswd",
+        "orcaslicer://open?file=http://printables.com/a.stl",
+        "orcaslicer://open?file=https://printables.com@evil.example/a.stl",
+        "orcaslicer://open",
+    ] {
+        assert_eq!(file(bad), None, "{bad}");
+    }
+}

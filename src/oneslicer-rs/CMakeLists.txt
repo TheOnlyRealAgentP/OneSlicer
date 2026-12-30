@@ -26,7 +26,7 @@ if (_triple)
     list(APPEND _args --target ${_triple})
 endif ()
 if (EMSCRIPTEN)
-    list(APPEND _args --no-default-features)   # no printers and no plugins in a browser
+    list(APPEND _args --no-default-features)   # no printers, plugins and design tool in a browser
     set(_flags " -Cpanic=abort")
     if (CMAKE_CXX_FLAGS MATCHES "-pthread")
         # shared memory: Rust's own library has to be built for it too, which the stable compiler only does when told so

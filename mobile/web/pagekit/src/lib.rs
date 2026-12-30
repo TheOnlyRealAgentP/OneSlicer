@@ -3,14 +3,26 @@
 #[path = "../../../lookkit/src/color.rs"]
 pub mod color;
 pub mod draw;
+#[path = "../../../lookkit/src/doctor.rs"]
+pub mod doctor;
+#[path = "../../../lookkit/src/drawings.rs"]
+pub mod drawings;
 #[path = "../../../lookkit/src/easy.rs"]
 pub mod easy;
 #[path = "../../../lookkit/src/find.rs"]
 pub mod find;
+#[path = "../../../lookkit/src/middle.rs"]
+pub mod middle;
+#[path = "../../../lookkit/src/order.rs"]
+pub mod order;
 #[cfg(target_arch = "wasm32")]
 mod page;
+pub mod panel;
+#[path = "../../../lookkit/src/purge.rs"]
+pub mod purge;
 #[path = "../../../lookkit/src/scheme.rs"]
 pub mod scheme;
+pub mod settings;
 pub mod project;
 pub mod state;
 pub mod view;

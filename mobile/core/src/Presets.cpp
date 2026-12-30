@@ -98,6 +98,20 @@ void presets_changed();
 
 // ---- Sidebar's plate type (combo_printer_bed): the global bed type of the project, per printer model ----
 
+// Creality's epoxy plate is offered where the maker's filaments for this printer carry a heat for it
+bool epoxy_plate_offered()
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    const PresetWithVendorProfile printer = b.printers.get_edited_preset_with_vendor_profile();
+    for (const Preset &f : b.filaments.get_presets()) {
+        const auto *t = f.config.option<ConfigOptionInts>("epoxy_resin_plate_temp");
+        if (f.is_visible && t && !t->values.empty() && t->values.front() > 0 &&
+            is_compatible_with_printer(b.filaments.get_preset_with_vendor_profile(f), printer))
+            return true;
+    }
+    return false;
+}
+
 // Sidebar::reset_bed_type_combox_choices: the bed types the printer model supports (all of them without a model)
 static std::vector<BedType> bed_type_choices()
 {
@@ -112,6 +126,7 @@ static std::vector<BedType> bed_type_choices()
         ++index;
         if (pm && std::find(pm->not_support_bed_types.begin(), pm->not_support_bed_types.end(), item) != pm->not_support_bed_types.end())
             continue;
+        if (BedType(index) == btEpoxy && !epoxy_plate_offered()) continue;
         types.push_back(BedType(index));
     }
     return types;
@@ -189,6 +204,8 @@ static json bed_type_select(const json &a)
     const int v = a.value("value", 0);
     if (v <= 0 || v >= int(btCount)) throw CommandError("bad bed type");
     if (!bed_type_selectable()) throw CommandError("this printer has one plate type");
+    const std::vector<BedType> types = bed_type_choices();
+    if (std::find(types.begin(), types.end(), BedType(v)) == types.end()) throw CommandError("this printer has no such plate");
     const DynamicPrintConfig &proj = Core::get().preset_bundle->project_config;
     const bool changed = !proj.has("curr_bed_type") || proj.opt_enum<BedType>("curr_bed_type") != BedType(v);
     set_bed_type(BedType(v));

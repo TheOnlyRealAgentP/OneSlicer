@@ -1,0 +1,21 @@
+# A project made for a printer of a brand that was never set up here, as it comes from a model site: it opens, slices as that printer wants it,
+# and the list of the user's own printers stays as it was
+# starts without any printer
+printer {"name": "Creality K1C 0.4 nozzle"}
+presets.list {"type": "printer", "all": false}
+expect {"count": 3}
+project.load {"paths": ["${here}/../files/a1-project.3mf"]}
+presets.state
+expect {"at": "/printer/name", "has": "Bambu Lab A1 0.4 nozzle"}
+expect {"at": "/bbl", "is": true}
+slice
+gcode "a1.gcode"
+presets.list {"type": "printer", "all": false}
+# the three nozzles of the own printer, and the one printer of the project while it is open
+expect {"count": 4}
+# back to the own printer
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+slice
+gcode "k1c.gcode"

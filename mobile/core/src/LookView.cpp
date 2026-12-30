@@ -1,6 +1,7 @@
 #include "LookView.hpp"
 #include <atomic>
 #include <map>
+#include <set>
 #include <mutex>
 #include <boost/algorithm/string/predicate.hpp>
 
@@ -154,6 +155,44 @@ static json check(const json &a)
     return {{"plate", plate}, {"parts", list}, {"height", p.printable_height()}, {"bed", {bed.min.x(), bed.min.y(), bed.max.x(), bed.max.y()}}, {"origin", {o.x(), o.y()}}};
 }
 
-static Commands reg({{"look.scene", scene}, {"look.values", values}, {"look.before", before}, {"look.presets", print_presets}, {"look.check", check}});
+// the parts in another order (ObjectList::order_objects); order: the old places, worked out by the caller
+static json reorder(const json &a)
+{
+    Plater &p = Plater::get();
+    Model  &m = p.model();
+    const std::vector<size_t> order = a.at("order").get<std::vector<size_t>>();
+    std::vector<ModelObject *> objects;
+    std::set<size_t> seen(order.begin(), order.end());
+    if (order.size() != m.objects.size() || seen.size() != order.size() || (!order.empty() && *seen.rbegin() >= order.size())) throw CommandError("The parts have changed meanwhile.");
+    for (size_t i : order) objects.push_back(m.objects[i]);
+    if (objects == m.objects) return p.state();
+    p.take_snapshot("Object order changed");
+    m.objects = std::move(objects);
+    p.selection.clear();
+    p.update_plates();
+    p.changed();
+    return p.state();
+}
+
+// The print doctor's (lookkit, doctor.rs) view of the settings: {"keys": {"print": [...], "filament": [...],
+// "printer": [...]}, "filament": slot} -> the values and the temperature keys of the chosen plate
+static json doctor_values(const json &a)
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    json out = json::object();
+    auto add = [&](const char *home, const DynamicPrintConfig &cfg) {
+        for (auto &k : a.at("keys").value(home, json::array())) { json v = first(cfg, k.get<std::string>()); if (!v.is_null()) out[k.get<std::string>()] = v; }
+    };
+    add("print", b.prints.get_edited_preset().config);
+    add("filament", b.filaments.get_edited_preset().config);
+    add("printer", b.printers.get_edited_preset().config);
+    const auto *bed = Core::get().full_config().option<ConfigOptionEnum<BedType>>("curr_bed_type");
+    const BedType type = bed ? bed->value : btPEI;
+    const std::string key = get_bed_temp_key(type), first_key = get_bed_temp_1st_layer_key(type);
+    for (const std::string &k : {key, first_key}) { json v = first(b.filaments.get_edited_preset().config, k); if (!v.is_null()) out[k] = v; }
+    return {{"values", out}, {"bed", key}, {"bed_first", first_key}, {"filament", b.filaments.get_edited_preset().name}};
+}
+
+static Commands reg({{"look.doctor", doctor_values}, {"look.reorder", reorder}, {"look.scene", scene}, {"look.values", values}, {"look.before", before}, {"look.presets", print_presets}, {"look.check", check}});
 
 } // namespace orca

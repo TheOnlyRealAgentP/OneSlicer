@@ -87,6 +87,8 @@ public:
     void set_preview(bool on);
     nlohmann::json overlay();
     void set_free(double l, double t, double r, double b);
+    // the design tool takes over the view (CadView.cpp), with a camera of its own
+    void set_design(bool on);
     void set_pressed_icon(int plate, int icon);
     bool preview() const { return m_preview; }
     // the canvas menu / View menu toggles (GLCanvas3D, Plater::priv: overhang slope, labels, wireframe, X-Ray; the rest
@@ -165,6 +167,7 @@ private:
     std::atomic<bool>         m_show_navigator{true}, m_show_outline{false};
     std::atomic<bool>         m_show_axes{true}, m_show_gridlines{true}, m_focus_mode{false}, m_auto_perspective{false};
     bool                      m_prevent_auto_type{false};
+    Camera                    m_cam_design;              // the design tool's camera while the plate is shown, and the other way round
     Camera                    m_cam_saved;               // the other view's camera (Assembly view <-> 3D view)
     bool                      m_assemble_first{true};   // Camera::m_prevent_auto_type (under m_cam_mutex)
     void                      set_type(bool ortho);         // under m_cam_mutex

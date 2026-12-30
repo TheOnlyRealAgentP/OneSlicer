@@ -1,6 +1,6 @@
 # OneSlicer in the browser: source
 
-This branch holds the complete source of the web page at **https://theonlyrealagentp.github.io/OneSlicer/app/**: a free, open source 3D printing slicer that runs in the browser. It opens STL, 3MF and OBJ files and slices them on your own device; nothing is uploaded. The engine is that of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.5, with presets for more than 450 printers.
+This branch holds the complete source of the web page at **https://theonlyrealagentp.github.io/OneSlicer/app/**: a free, open source 3D printing slicer that runs in the browser. It opens STL, 3MF and OBJ files and slices them on your own device; nothing is uploaded. It has an Easy, an Intermediate and a Pro mode. The engine is that of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.5, with presets for more than 450 printers.
 
 > **Early test version.** No file from it has been printed yet. Check the preview, and stay with the printer for your first prints.
 
@@ -11,6 +11,8 @@ The source of the Android app is in the branch [`oneslicer`](https://github.com/
 - `mobile/web`: the page, its build scripts and its tests. [Its README](mobile/web/README.md) says how to build it on Linux.
 - `mobile/core`: the engine's commands, shared with the app. `mobile/lookkit`, `mobile/app/ui`: colors, search, icons and letters, shared with the app.
 - everything else: OrcaSlicer 2.5.5 with the changes for this program.
+
+The design tool of the app (CAD) is not in the page and not in this branch. `mobile/core/src/CadView.cpp` belongs to it and is not built here.
 
 ## What was changed in OrcaSlicer
 

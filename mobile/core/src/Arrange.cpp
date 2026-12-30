@@ -10,6 +10,7 @@
 #include "PrimeTower.hpp"
 #include "Slicer.hpp"
 #include "libslic3r/Arrange.hpp"
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/ExclusionVolumeGeometry.hpp"
@@ -96,7 +97,7 @@ static ArrangeParams init_arrange_params(const DynamicPrintConfig &full, bool on
     params.allow_multi_materials_on_same_plate = get("allow_multi_materials_on_same_plate", "1") == "1";
     params.avoid_extrusion_cali_region = get("avoid_extrusion_cali_region", "1") == "1";
     params.is_seq_print = pc.print_sequence.value == PrintSequence::ByObject;
-    params.min_obj_distance = scaled(std::stod(get("min_object_distance", "0")));
+    params.min_obj_distance = scaled(Slic3r::string_to_double_decimal_point(get("min_object_distance", "0")));
     params.align_to_y_axis = get("align_to_y_axis", "0") == "1";
     if (only_plate) {
         const Plate &pl = p.plates[plate];
@@ -285,6 +286,20 @@ static json arrange(const json &a)
     if (unpackable) notify(unpackable_text);
     p.changed();
     return p.state();
+}
+
+// The choices of the desktop's arrange menu, kept where it keeps them (app config, "arrange"): {gap (mm, 0: automatic),
+// turn, by_color}. What is given is stored; the answer is what arranging will do now.
+static json arrange_options(const json &a)
+{
+    AppConfig &cfg = *Core::get().app_config;
+    if (a.contains("gap")) cfg.set("arrange", "min_object_distance", Slic3r::float_to_string_decimal_point(std::clamp(a["gap"].get<double>(), 0., 100.)));
+    if (a.contains("turn")) cfg.set("arrange", "enable_rotation", a["turn"].get<bool>() ? "1" : "0");
+    if (a.contains("by_color")) cfg.set("arrange", "allow_multi_materials_on_same_plate", a["by_color"].get<bool>() ? "0" : "1");
+    const std::string gap = cfg.get("arrange", "min_object_distance");
+    return {{"gap", gap.empty() ? 0. : Slic3r::string_to_double_decimal_point(gap)},
+            {"turn", cfg.get("arrange", "enable_rotation") == "1"},
+            {"by_color", cfg.get("arrange", "allow_multi_materials_on_same_plate") == "0"}};
 }
 
 // OrientJob: selected objects (or the current plate's)
@@ -514,6 +529,7 @@ static json fill_bed(const json &a)
 
 static Commands reg({
     {"arrange", arrange},
+    {"arrange.options", arrange_options},
     {"fill_bed", fill_bed},
     {"orient", orient},
     {"object.center", center},

@@ -14,7 +14,7 @@ impl Random {
 }
 
 fn check(rows: usize, seed: u64, runs: bool, valid_words: Option<usize>) {
-    let mut r = Random(seed * 0x9E37_79B9_7F4A_7C15 | 1);
+    let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut store = Store::new(&[Kind::Float, Kind::Bits]);
     let mut value = 3;
     let values: Vec<u32> = (0..rows)
