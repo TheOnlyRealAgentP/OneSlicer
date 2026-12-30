@@ -2,7 +2,7 @@
 // 2. What the page has needed once is kept, so it works without a network. The files of one version and the icons lie in folders named
 //    after their contents and never change, so they are taken from here first; only the start page is looked up anew.
 // Other pages may live at the same address (user.github.io): only what carries this name is touched.
-const V = '642eea0cad16', MINE = 'oneslicer-web-', NAME = MINE + V;
+const V = '3d4a5f1ddca0', MINE = 'oneslicer-web-', NAME = MINE + V;
 const kept = async key => { for (const n of await caches.keys()) if (n.startsWith(MINE)) { const r = await (await caches.open(n)).match(key); if (r) return r; } };
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
