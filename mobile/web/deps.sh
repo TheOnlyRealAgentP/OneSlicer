@@ -34,7 +34,7 @@ b_noise() { open noise "$(get 1.0.zip 96ffd6cc47898dd8147aab53d7d1b1911b507d9dba
 b_qhull() { open qhull "$(get v8.0.2.zip a378e9a39e718e289102c20d45632f873bfdc58a7a5f924246ea4b176e185f1e https://github.com/qhull/qhull/archive/v8.0.2.zip)"; cm qhull "$B/src/qhull" -DINCLUDE_INSTALL_DIR=include; }
 b_gmp() { local f; f=$(get gmp-6.3.0.tar.xz a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898 https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz); open gmp "$f"; cd "$B/src/gmp"; run gmp patch -p1 -i "$ORCA/deps/GMP/0001-GMP_GCC15.patch"
   run gmp env CC_FOR_BUILD="gcc -std=gnu17" CFLAGS="$FLAGS -std=gnu17" CXXFLAGS="$FLAGS" $EMCONFIGURE ./configure $AUTOHOST --disable-assembly --disable-shared --enable-static --enable-cxx --prefix="$P"; run gmp $EMMAKE make -j"$JOBS"; run gmp $EMMAKE make install; }
-b_mpfr() { open mpfr "$(get mpfr-4.2.2.tar.bz2 9ad62c7dc910303cd384ff8f1f4767a655124980bb6d8650fe62c815a231bb7b https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.bz2)"; cd "$B/src/mpfr"; find . -name configure.ac -o -name Makefile.am -o -name '*.m4' | xargs touch -d 2000-01-01
+b_mpfr() { open mpfr "$(get mpfr-4.2.2.tar.bz2 9ad62c7dc910303cd384ff8f1f4767a655124980bb6d8650fe62c815a231bb7b https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.bz2)"; cd "$B/src/mpfr"; find . \( -name configure.ac -o -name Makefile.am -o -name '*.m4' \) -exec touch -d 2000-01-01 {} +
   run mpfr env CFLAGS="$FLAGS" $EMCONFIGURE ./configure $AUTOHOST --disable-shared --enable-static --with-gmp="$P" --prefix="$P"; run mpfr $EMMAKE make -j"$JOBS"; run mpfr $EMMAKE make install; }
 b_tbb() { local f=$S/tmp/dl/oneTBB-v$tbb.tar.gz; [ -f "$f" ] || curl -sSL --fail -o "$f" "https://github.com/uxlfoundation/oneTBB/archive/refs/tags/v$tbb.tar.gz"; echo "$tbb_sum  $f" | sha256sum -c --quiet; open tbb "$f"
   # its own settings for WebAssembly add a second kind of exceptions and give each worker only a 64 KB stack
@@ -47,4 +47,5 @@ b_boost() { open boost "$(get boost-1.84.0.tar.gz 4d27e9efed0f6f152dc28db6430b9d
     -sZLIB_INCLUDE="$P/include" -sZLIB_LIBRARY_PATH="$P/lib" -sNO_BZIP2=1 -sNO_LZMA=1 -sNO_ZSTD=1 \
     --with-system --with-filesystem --with-regex --with-chrono --with-atomic --with-date_time --with-iostreams --with-program_options --with-log --with-nowide --with-locale --with-thread \
     -j"$JOBS" install --prefix="$P"; }
-for l in ${@:-headers zlib png jpeg expat nlopt noise qhull gmp mpfr tbb boost}; do (lib "$l") || exit 1; done; say done
+[ $# -gt 0 ] || set -- headers zlib png jpeg expat nlopt noise qhull gmp mpfr tbb boost
+for l; do (lib "$l") || exit 1; done; say "done"

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # The Rust compiler for the web build, inside the root folder. usage: source rust_env.sh   (installs it the first time)
 : "${SLICERS:?set SLICERS to your root folder first}"
 source "$(dirname "${BASH_SOURCE[0]}")/where.sh"

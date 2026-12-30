@@ -1,7 +1,8 @@
+# shellcheck shell=bash disable=SC2034  # these are for the scripts that source this file
 # Compiler settings for one kind of build, sourced by deps.sh and engine.sh. $1: mt | st | mt64 | host
 # One kind of exceptions everywhere (WebAssembly's own, in the older form that every Chrome since 95 knows), threads only where the page may have shared memory.
 _emsdk=${SLICERS:-$HOME/tablet-ports/slicers}/env/emsdk
-EMCMAKE= EMCONFIGURE= EMMAKE= AUTOHOST= TBBOPT= B2="toolset=gcc" FLAGS="-O3 -DNDEBUG"
+EMCMAKE='' EMCONFIGURE='' EMMAKE='' AUTOHOST='' TBBOPT='' B2="toolset=gcc" FLAGS="-O3 -DNDEBUG"
 # no paths of the machine it is built on inside the program: they carry the name of its user (messages of Boost, CGAL and NLopt name their files)
 FLAGS="$FLAGS -ffile-prefix-map=$HOME=home -ffile-prefix-map=${SLICERS:-$HOME/tablet-ports/slicers}=."
 if [ "$1" != host ]; then

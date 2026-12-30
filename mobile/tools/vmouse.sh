@@ -8,10 +8,10 @@ send() { timeout 30 $A shell "echo '$1' > /data/local/tmp/mf"; }
 pos() { timeout 20 $A shell dumpsys input | grep -o "xCursorPosition=[0-9.-]*, yCursorPosition=[0-9.-]*" | tail -1 | sed 's/xCursorPosition=//; s/, yCursorPosition=/ /'; }
 case $1 in
   goto)
-    for i in 1 2 3 4; do
-      read x y <<< "$(pos)"; dx=$(python3 -c "print(round(($2-$x)/1.05))"); dy=$(python3 -c "print(round(($3-$y)/1.05))")
+    for _ in 1 2 3 4; do
+      read -r x y <<< "$(pos)"; dx=$(python3 -c "print(round(($2-$x)/1.05))"); dy=$(python3 -c "print(round(($3-$y)/1.05))")
       [ "$dx" = 0 ] && [ "$dy" = 0 ] && break
-      send "m $dx $dy"; sleep $(python3 -c "print(0.5+max(abs($dx),abs($dy))/4*0.009)")
+      send "m $dx $dy"; sleep "$(python3 -c "print(0.5+max(abs($dx),abs($dy))/4*0.009)")"
     done; pos;;
   cmd) send "$2";;
 esac
