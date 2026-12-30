@@ -11,8 +11,8 @@
 <link rel="icon" href="icons-6a519f2a/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons-6a519f2a/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons-6a519f2a/apple-touch-icon.png">
-<link rel="preload" href="v-b31b85b9a3b1/sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v-b31b85b9a3b1/app.css">
+<link rel="preload" href="v-16e9a1b0e4f2/sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v-16e9a1b0e4f2/app.css">
 </head>
 <body data-tab="prepare">
 <header id="head"><div class="brand"><b>OneSlicer</b></div></header>
@@ -25,7 +25,8 @@
     <div id="scale" hidden><output id="layer-text" for="layer"></output><input type="range" id="layer" data-do="layer" min="0" max="0" value="0" aria-label="Top layer shown" aria-orientation="vertical"><input type="range" id="low" data-do="low" min="0" max="0" value="0" aria-label="Lowest layer shown" aria-orientation="vertical" hidden></div>
   </div>
   <div id="tool" role="region" aria-label="Tool"></div>
-  <div id="models" role="region" aria-label="Models"></div>
+  <div id="models" role="region" aria-label="Models" data-objects="40"></div>
+  <div id="guide" role="region" aria-label="Guide"></div>
 </main>
 <footer id="foot"></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
@@ -33,6 +34,6 @@
 <input type="file" id="download" accept=".stl,.3mf,.obj,.amf,.zip" multiple hidden tabindex="-1" aria-hidden="true">
 <input type="file" id="presets" accept=".json,.zip,.orca_printer,.orca_filament,.bbscfg,.bbsflmt" multiple hidden tabindex="-1" aria-hidden="true">
 <p id="say" role="status" aria-live="polite"></p>
-<script type="module" src="v-b31b85b9a3b1/start.js"></script>
+<script type="module" src="v-16e9a1b0e4f2/start.js"></script>
 </body>
 </html>
