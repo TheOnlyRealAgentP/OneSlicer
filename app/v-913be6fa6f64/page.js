@@ -369,7 +369,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_2569(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_2822(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -390,6 +390,10 @@ function __wbg_get_imports() {
         }, arguments); },
         __wbg_new_with_u8_array_sequence_2cf3cda96874186b: function() { return handleError(function (arg0) {
             const ret = new Blob(arg0);
+            return ret;
+        }, arguments); },
+        __wbg_new_with_u8_array_sequence_82835b1792977b92: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = new File(arg0, getStringFromWasm0(arg1, arg2));
             return ret;
         }, arguments); },
         __wbg_observe_a7defe4492e449e9: function(arg0, arg1) {
@@ -471,6 +475,9 @@ function __wbg_get_imports() {
             const ret = arg0.scrollTop;
             return ret;
         },
+        __wbg_select_2d7c5140ca0a17de: function(arg0) {
+            arg0.select();
+        },
         __wbg_selectionEnd_844a137ee3c47ae8: function() { return handleError(function (arg0) {
             const ret = arg0.selectionEnd;
             return isLikeNone(ret) ? Number.MAX_SAFE_INTEGER : (ret) >>> 0;
@@ -513,6 +520,9 @@ function __wbg_get_imports() {
         },
         __wbg_set_max_1bb1d713802d159d: function(arg0, arg1, arg2) {
             arg0.max = getStringFromWasm0(arg1, arg2);
+        },
+        __wbg_set_min_b168bc08ee5ca168: function(arg0, arg1, arg2) {
+            arg0.min = getStringFromWasm0(arg1, arg2);
         },
         __wbg_set_passive_c81e9405045e5ae8: function(arg0, arg1) {
             arg0.passive = arg1 !== 0;
@@ -591,6 +601,13 @@ function __wbg_get_imports() {
         __wbg_terminate_21f3a040a2494e15: function(arg0) {
             arg0.terminate();
         },
+        __wbg_textContent_8415c96d207c9647: function(arg0, arg1) {
+            const ret = arg1.textContent;
+            var ptr1 = isLikeNone(ret) ? 0 : passStringToWasm0(ret, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            var len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
+        },
         __wbg_text_c6399b28920ec179: function() { return handleError(function (arg0) {
             const ret = arg0.text();
             return ret;
@@ -622,6 +639,10 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
+        __wbg_valueAsNumber_c417af55f6a9bab3: function(arg0) {
+            const ret = arg0.valueAsNumber;
+            return ret;
+        },
         __wbg_value_6a8c75e3417f13c9: function(arg0, arg1) {
             const ret = arg1.value;
             const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_export, wasm.__wbindgen_export2);
@@ -645,17 +666,17 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 18, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1074);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1247);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 206, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2567);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 255, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2820);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 17, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1073);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1246);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0) {
@@ -683,22 +704,22 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_1073(arg0, arg1) {
-    wasm.__wasm_bindgen_func_elem_1073(arg0, arg1);
+function __wasm_bindgen_func_elem_1246(arg0, arg1) {
+    wasm.__wasm_bindgen_func_elem_1246(arg0, arg1);
 }
 
-function __wasm_bindgen_func_elem_1074(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_1074(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_1247(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_1247(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2569(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_2569(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_2822(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_2822(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_2567(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2820(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2567(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2820(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
