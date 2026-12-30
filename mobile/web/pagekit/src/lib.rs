@@ -30,6 +30,8 @@ pub mod settings;
 pub mod project;
 pub mod state;
 pub mod tools;
+#[path = "../../../lookkit/src/units.rs"]
+pub mod units;
 pub mod view;
 pub mod words;
 

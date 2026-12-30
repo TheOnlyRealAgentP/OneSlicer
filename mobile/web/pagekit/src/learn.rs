@@ -5,7 +5,7 @@ use crate::{
     examples,
     models::Browser,
     state::{Mode, State, Tab},
-    words::{escape as esc, number},
+    words::escape as esc,
 };
 use serde_json::{Map, Value, json};
 
@@ -104,10 +104,6 @@ pub fn object(s: &State, id: &str) -> Option<(Value, String)> {
     let e = s.shelf.entries.as_array()?.iter().find(|e| e["id"] == id)?;
     Some((e.clone(), e["model"].as_str()?.to_string()))
 }
-fn millimeters(v: &Value) -> Option<String> {
-    let l: Vec<String> = v.as_array()?.iter().filter_map(Value::as_f64).map(|x| number(x, if x < 10. { 1 } else { 0 })).collect();
-    (l.len() == 3).then(|| format!("{} mm", l.join(" \u{d7} ")))
-}
 
 fn fold(id: &str, name: &str, line: &str, ic: &str, open: bool) -> String {
     format!(r#"<button class="fold" id="fold-{id}" data-do="fold:{id}" aria-expanded="{open}" aria-controls="{id}">{}<span><b>{name}</b><small>{line}</small></span>{}</button>"#, icon(ic), icon(if open { "up" } else { "down" }))
@@ -157,7 +153,7 @@ pub fn hits(s: &State) -> String {
     for e in &found {
         let id = text(e, "id");
         o += &format!(r#"<li>{}<b>{}</b><p>{}</p><small>{}</small><div class="acts"><button class="wide" id="get-print-{id}" data-do="get:print:{id}" aria-label="Print it: {1}">Print it</button><button class="quiet square" id="get-plate-{id}" data-do="get:plate:{id}" aria-label="Put on the plate: {1}" title="Put on the plate">{}</button></div></li>"#,
-            picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), millimeters(&e["size"]).unwrap_or_default(), icon("onplate"));
+            picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), if e["size"].as_array().is_some_and(|l| l.len() == 3) { s.size(&e["size"], 1.) } else { String::new() }, icon("onplate"));
     }
     o + "</ul>"
 }
@@ -290,7 +286,7 @@ mod tests {
         s.shelf.base = "v-1/".into();
         let h = section(&s);
         sound(&h);
-        assert!(h.contains("src=\"v-1/objects/hook/picture.png\"") && h.contains("Hook &lt;b&gt;") && h.contains("20 \u{d7} 12 \u{d7} 60 mm") && h.contains("get:print:hook"));
+        assert!(h.contains("src=\"v-1/objects/hook/picture.png\"") && h.contains("Hook &lt;b&gt;") && h.contains("20 \u{d7} 12.3 \u{d7} 60 mm") && h.contains("get:print:hook"));
         for e in all().0 { assert!(h.contains(&format!("data-do=\"learn:{}\"", e["id"].as_str().unwrap())) && !e["steps"].as_array().unwrap().is_empty()); }
         // no objects in this page: no shelf
         s.shelf.count = 0;

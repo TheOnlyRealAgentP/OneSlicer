@@ -108,7 +108,7 @@ fn presets(s: &State, kind: &str) -> String {
 
 /// What stands below: also shown alone while something is typed into the search.
 pub fn list(s: &State) -> String {
-    if s.mode() == Mode::Pro { pro(s) } else { middle_list(s) }
+    if s.mode() == Mode::Pro { units_found(s) + &pro(s) } else { middle_list(s) }
 }
 
 // ---- Intermediate --------------------------------------------------------------------------------------------------------------------------
@@ -150,8 +150,18 @@ pub fn now(s: &State, d: &Def) -> Now {
     (text, preset) = (printers(text), printers(preset));
     Now { changed: differs && d.home != "project" && !preset.is_empty(), text, preset, off }
 }
-fn unit(d: &Def) -> String {
-    if d.unit.is_empty() { String::new() } else { format!(" <small>{}</small>", d.unit) }
+fn unit(s: &State, d: &Def, value: &str) -> String {
+    if d.unit.is_empty() { String::new() } else { format!(" <small>{}</small>", warmth(s, d.unit, value)) }
+}
+/// \u{b0}C stays; who measures in inches sees \u{b0}F small beside it
+fn warmth(s: &State, unit: &str, value: &str) -> String {
+    match value.trim().parse::<f64>() { Ok(c) if ["\u{b0}C", "\u{2103}"].contains(&unit) => crate::view::beside(&esc(unit), s, || format!("{} \u{b0}F", crate::units::fahrenheit(c))), _ => esc(unit) }
+}
+/// The search also finds the switch for what sizes are shown in.
+fn units_found(s: &State) -> String {
+    let q = s.search.trim().to_lowercase();
+    if q.len() < 2 || !["units", "inches", "metric", "imperial", "millimeters", "us sizes", "measurement"].iter().any(|w| w.starts_with(&q)) && q != "mm" { return String::new() }
+    format!(r#"<div class="line">Sizes in{}</div>"#, crate::tools::unit_switch(s, "found-unit"))
 }
 /// The drawing of a setting at a value. The amount of infill is drawn in its pattern.
 fn shown<'a>(s: &State, d: &Def, value: &str, text: &'a str) -> Shown<'a> {
@@ -191,7 +201,9 @@ fn middle_list(s: &State) -> String {
             let list: Vec<crate::find::Entry> = all.iter().map(|d| crate::find::Entry { name: d.name, key: d.key(), place: "", help: d.note }).collect();
             crate::find::find(&s.search, &list).into_iter().map(|i| all[i]).collect()
         };
-        if found.is_empty() { o += &format!(r#"<p class="q" role="status">{}</p>"#, if s.search.trim().is_empty() { "Nothing is changed." } else { "Not among these settings. Pro has all of them." }); }
+        let units = units_found(s);
+        o += &units;
+        if found.is_empty() && units.is_empty() { o += &format!(r#"<p class="q" role="status">{}</p>"#, if s.search.trim().is_empty() { "Nothing is changed." } else { "Not among these settings. Pro has all of them." }); }
         for d in found { o += &setting(s, d); }
     } else {
         let _ = write!(o, "<h3>{}</h3>", group.name);
@@ -220,8 +232,8 @@ fn setting(s: &State, d: &Def) -> String {
     let say = esc(&if d.kind == What::Choice { options.iter().find(|o| o.1.eq_ignore_ascii_case(&n.text)).map_or(d.say(&n.text), |o| o.0.clone()) } else { d.say(&n.text) });
     let typed = is_open && d.kind == What::Number && n.off.is_none();
     let _ = write!(o, r#"<div class="{class}" id="set-{key}"><div class="top"><button class="name" id="open-{key}" data-do="open-set:{key}" aria-expanded="{}">{small}<b>{}</b>{}</button>{}</div>"#, on(is_open), d.name,
-        if typed { String::new() } else { format!(r#"<span class="val" id="val-{key}">{say}{}</span>{}"#, unit(d), icon(if is_open { "up" } else { "down" })) },
-        if typed { format!(r#"<span class="num"><input id="now-{key}" data-do="set:{key}" inputmode="decimal" value="{say}" aria-label="{}" autocomplete="off"><small>{}</small></span>"#, d.name, d.unit) } else { String::new() });
+        if typed { String::new() } else { format!(r#"<span class="val" id="val-{key}">{say}{}</span>{}"#, unit(s, d, &n.text), icon(if is_open { "up" } else { "down" })) },
+        if typed { format!(r#"<span class="num"><input id="now-{key}" data-do="set:{key}" inputmode="decimal" value="{say}" aria-label="{}" autocomplete="off"><small>{}</small></span>"#, d.name, warmth(s, d.unit, &n.text)) } else { String::new() });
     if is_open {
         let text = format!("{} {}", d.say(&n.text), d.unit);
         let _ = write!(o, r#"<div class="body"><div id="big-{key}">{}</div><p>{}</p>"#, large(d.draw, shown(s, d, &n.text, text.trim())), d.note);
@@ -344,7 +356,7 @@ fn row(s: &State, tab: &str, i: usize, r: &Row) -> String {
         Kind::Color => format!(r#"<input type="color" {does} value="{}">"#, if r.value.len() == 7 && r.value.starts_with('#') { v.as_str() } else { "#888888" }),
         Kind::Code => format!(r#"<button class="edit" id="raw-now-{id}" data-do="code:{tab}:{i}" aria-label="{name}: edit"{dis}>{} <span>{}</span></button>"#, icon("pencil"), if r.value.trim().is_empty() { "empty".to_string() } else { format!("{} lines", r.value.lines().count()) }),
         Kind::Own => format!(r#"<span class="fix">{}</span>"#, if r.value.is_empty() { "all".into() } else { esc(&say(r, &r.value)) }),
-        Kind::Number => format!(r#"<span class="num"><input {does} inputmode="{}" value="{v}"{} autocomplete="off"><small>{}</small></span>"#, if r.free { "text" } else { "decimal" }, if r.none == Some(true) { r#" placeholder="–""# } else { "" }, esc(if r.unit.is_empty() && r.free { "% or mm" } else { &r.unit })),
+        Kind::Number => format!(r#"<span class="num"><input {does} inputmode="{}" value="{v}"{} autocomplete="off"><small>{}</small></span>"#, if r.free { "text" } else { "decimal" }, if r.none == Some(true) { r#" placeholder="–""# } else { "" }, if r.unit.is_empty() && r.free { "% or mm".into() } else { warmth(s, &r.unit, &r.value) }),
         Kind::Text => format!(r#"<span class="num text"><input {does} value="{v}" autocomplete="off" spellcheck="false"><small>{}</small></span>"#, esc(&r.unit)),
     };
     o += &if r.changed { format!(r#"<button class="square" id="raw-back-{id}" data-do="raw-back:{tab}:{i}" aria-label="{name}: back to the preset" title="Back to the preset">{}</button>"#, icon("reset")) } else { String::new() };

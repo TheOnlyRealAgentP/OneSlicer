@@ -150,6 +150,28 @@ pub fn percent(t: &str) -> Option<f64> {
     t.trim().trim_end_matches('%').trim().replace(',', ".").parse::<f64>().ok().filter(|v| (1. ..=10000.).contains(v))
 }
 
+/// A text with lengths and areas in mm in it, in what the person measures in. Speeds (mm/s) and flows stay.
+pub fn measured(t: &str, unit: crate::units::Unit) -> String {
+    if unit == crate::units::Unit::Mm { return t.into() }
+    let (mut out, mut rest) = (String::new(), t);
+    while let Some(at) = rest.find(" mm") {
+        let (front, back) = (&rest[..at], &rest[at + 3..]);
+        let from = front.rfind(|c: char| !(c.is_ascii_digit() || c == '.')).map_or(0, |i| i + front[i..].chars().next().map_or(1, char::len_utf8));
+        let square = back.starts_with('\u{b2}');
+        let ends = square || !back.starts_with(|c: char| c.is_alphanumeric() || "/\u{b3}\u{b2}".contains(c));
+        match front[from..].parse::<f64>() {
+            Ok(v) if ends => {
+                let said = if square { let (n, u) = crate::units::area(v, unit); format!("{n} {u}") } else { crate::units::said(v, unit, 1) };
+                out += &front[..from];
+                out += &said;
+                rest = if square { &back['\u{b2}'.len_utf8()..] } else { back };
+            }
+            _ => { out += &rest[..at + 3]; rest = back; }
+        }
+    }
+    out + rest
+}
+
 /// The angles (degrees around x, then y, then z, as the engine keeps them) after a quarter turn around an axis of the plate.
 pub fn quarter(deg: [f64; 3], axis: usize) -> [f64; 3] {
     let [(sa, ca), (sb, cb), (sc, cc)] = deg.map(|d| d.to_radians().sin_cos());
@@ -195,6 +217,16 @@ pub fn slice_notices(warnings: &Value, supports: bool) -> Vec<Notice> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn lengths_in_a_text() {
+        use crate::units::Unit::{Inch, Mm};
+        let t = "Mast is 301 mm high, the printer reaches 254 mm.";
+        assert_eq!((measured(t, Mm).as_str(), measured(t, Inch).as_str()), (t, "Mast is 11.85 in high, the printer reaches 10 in."));
+        assert_eq!(measured("a: from 46.2 mm up there is nothing under 2400 mm\u{b2} of it.", Inch), "a: from 1.819 in up there is nothing under 3.72 in\u{b2} of it.");
+        for same in ["", " mm", "wide mm", "50 mm/s", "12 mm\u{b3}/s", "12 mm\u{b3}", "3 mmx", "\u{e4} mm", "1.2.3 mm"] { assert_eq!(measured(same, Inch), same); }
+        assert_eq!(measured("\u{e4}25.4 mm", Inch), "\u{e4}1 in");
+    }
 
     #[test]
     fn times_and_numbers() {

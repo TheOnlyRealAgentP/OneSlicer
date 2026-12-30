@@ -27,13 +27,13 @@ export async function serve(dir) {
   s.url = `http://127.0.0.1:${server.address().port}${PREFIX}`; s.stop = () => { server.closeAllConnections(); server.close(); };
   return s;
 }
-export async function browser({ width = 1366, height = 768, touch = false, args = [], profile, prefs, ...more } = {}) {
+export async function browser({ width = 1366, height = 768, touch = false, args = [], profile, prefs, language = 'en-GB', ...more } = {}) {   // a place that measures in mm
   const dir = profile ?? fs.mkdtempSync(path.join(o.tmp, 'profile-')), down = fs.mkdtempSync(path.join(o.tmp, 'down-'));
   if (prefs) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify(prefs)); }
   // Without the session's bus Chrome stays in the group that this test runs in. Otherwise systemd gives it one of its own: then no limit on
   // memory holds for it, and it goes on when the test is stopped.
   const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:' }, userDataDir: dir, protocolTimeout: 900e3, defaultViewport: { width, height, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 },
-    args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', ...args], ...more });
+    args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', `--accept-lang=${language}`, ...args], ...more });
   // the same for everything that is waited for
   let kind = Object.getPrototypeOf((await b.pages())[0]); while (!Object.hasOwn(kind, 'waitForFunction')) kind = Object.getPrototypeOf(kind); if (!kind.calm) { const w = kind.waitForFunction; kind.calm = true; kind.waitForFunction = function (f, x, ...a) { return w.call(this, f, { polling: 60, ...x }, ...a); }; }
   const c = await b.target().createCDPSession(); await c.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: down, eventsEnabled: true });

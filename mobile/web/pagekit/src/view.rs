@@ -4,6 +4,7 @@ use crate::{
     draw::{dome, icon, mark, strength},
     panel,
     state::{Dialog, LINES, Mode, Phase, State, Tab},
+    units::{self, Unit},
     words::{Notice, Tone, clock, escape as esc, megabytes, number, printer_name, short_preset},
 };
 use serde_json::Value;
@@ -40,7 +41,7 @@ pub fn head(s: &State) -> String {
         tab(Tab::Models, "models", "Models", "globe", false),
         tab(Tab::Prepare, "prepare", "Prepare", "layers", false),
         tab(Tab::Preview, "preview", "Preview", "preview", !s.sliced() && !s.old_picture()),
-        r#"<button class="quiet square" id="shade" data-do="shade" aria-label="Light or dark">"#.to_string() + &icon("look") + "</button>",
+        crate::tools::unit_switch(s, "unit") + r#"<button class="quiet square" id="shade" data-do="shade" aria-label="Light or dark">"# + &icon("look") + "</button>",
         icon("info"),
         main_action(s, "")
     )
@@ -83,7 +84,7 @@ fn info(s: &State) -> String {
             let l: Vec<Value> = s.parts().into_iter().filter(|p| s.here(p) || s.nowhere(p)).collect();
             let one = s.parts().iter().enumerate().find(|(i, p)| s.chosen(*i) && s.here(p)).map(|x| x.1.clone()).or_else(|| (l.len() == 1).then(|| l[0].clone()));
             match one {
-                Some(p) => { let z: Vec<String> = p["size"].as_array().map(|a| a.iter().map(|v| number(v.as_f64().unwrap_or(0.), 1)).collect()).unwrap_or_default(); (part_name(&p), format!("{} mm", z.join(" \u{d7} "))) }
+                Some(p) => (part_name(&p), s.size(&p["size"], 1.)),
                 None if l.is_empty() => ("Settings".into(), esc(if s.choice.model.is_empty() { "Printer, material, quality" } else { &s.choice.model })),
                 None => (format!("{} parts", l.len()), esc(&s.choice.model)),
             }
@@ -149,7 +150,6 @@ pub fn models(s: &State) -> String {
     let slots = s.slots();
     let mut list = String::new();
     for (i, p) in s.parts().iter().enumerate().filter(|(_, p)| s.here(p) || s.nowhere(p)) {
-        let size: Vec<String> = p["size"].as_array().map(|a| a.iter().map(|v| number(v.as_f64().unwrap_or(0.), 1)).collect()).unwrap_or_default();
         let e = p["extruder"].as_u64().unwrap_or(0).max(1);
         let slot = if slots.len() > 1 {
             let opts: String = slots.iter().enumerate().map(|(k, f)| format!(r#"<option value="{}"{}>{} {}</option>"#, k + 1, if e == k as u64 + 1 { " selected" } else { "" }, k + 1, esc(f["type"].as_str().unwrap_or("")))).collect();
@@ -159,8 +159,8 @@ pub fn models(s: &State) -> String {
             String::new()
         };
         list += &format!(
-            r#"<li{}><button class="name" id="part-{i}" data-do="pick:{i}" aria-pressed="{}"><b>{}</b><small>{} mm</small></button>{slot}<button class="quiet square" id="part-del-{i}" data-do="remove:{i}" aria-label="Remove {}">{}</button></li>"#,
-            if s.chosen(i) { " class=\"on\"" } else { "" }, on(s.chosen(i)), part_name(p), size.join(" × "), part_name(p), icon("trash")
+            r#"<li{}><button class="name" id="part-{i}" data-do="pick:{i}" aria-pressed="{}"><b>{}</b><small>{}</small></button>{slot}<button class="quiet square" id="part-del-{i}" data-do="remove:{i}" aria-label="Remove {}">{}</button></li>"#,
+            if s.chosen(i) { " class=\"on\"" } else { "" }, on(s.chosen(i)), part_name(p), s.size(&p["size"], 1.), part_name(p), icon("trash")
         );
     }
     let open = format!(r#"<button class="wide" id="open" data-do="open">{}<span>{}</span></button>"#, icon("folder"), if list.is_empty() { "Open a model" } else { "Add a model" });
@@ -202,13 +202,18 @@ fn prepare(s: &State) -> String {
     let own = if now.is_none() && !s.now("wall_loops").is_empty() { format!(r#"<p class="q">Now: {} walls, {} infill</p>"#, esc(s.now("wall_loops")), esc(&s.now("sparse_infill_density").replace('%', " %"))) } else { String::new() };
     o += &group("strength", "Strength", "Walls and infill", &format!(r#"<div class="cards" role="radiogroup" aria-labelledby="h-strength">{cards}</div>{own}"#));
     let hang = s.check["parts"].as_array().into_iter().flatten().filter(|p| p["hangs"].as_f64().unwrap_or(0.) > 100.).map(|p| p["from"].as_f64().unwrap_or(0.)).min_by(|a, b| a.total_cmp(b));
-    let sub = if s.parts().is_empty() { "Under what would print in the air".into() } else { hang.map_or("No large overhangs here".into(), |h| format!("Overhangs start at {} mm", number(h, 1))) };
+    let sub = if s.parts().is_empty() { "Under what would print in the air".into() } else { hang.map_or("No large overhangs here".into(), |h| format!("Overhangs start at {}", units::said(h, s.unit(), 1))) };
     o += &format!(r#"<section><label class="switch"><span><b>Supports where needed</b><small>{sub}</small></span><input type="checkbox" role="switch" id="supports" data-do="supports"{}><i></i></label></section>"#, if s.supports() { " checked" } else { "" });
     o + &panel::customized(s)
 }
 
 fn card(group: &str, id: &str, name: &str, value: &str, unit: &str, chosen: bool, picture: &str) -> String {
     format!(r#"<label class="card"><input type="radio" name="{group}" id="{group}-{id}" data-do="{group}:{id}"{}>{picture}<span class="v">{value}<small> {unit}</small></span><span>{name}</span></label>"#, if chosen { " checked" } else { "" })
+}
+
+/// a metric unit, and for who measures in inches what that is, small beside it
+pub fn beside(unit: &str, s: &State, theirs: impl Fn() -> String) -> String {
+    if s.unit() == Unit::Mm { unit.into() } else { format!(r#"{unit}<span class="us">{}</span>"#, theirs()) }
 }
 
 fn preview(s: &State) -> String {
@@ -221,7 +226,7 @@ fn preview(s: &State) -> String {
     o += &format!(
         r#"<section><p class="big{}">{}{}</p><dl class="facts">{}{}{}</dl></section>"#,
         if s.old().is_some() { " was" } else { "" },
-        clock(f("time")), if s.old().is_some() { " <small>before the change</small>" } else { "" }, fact("Material", number(f("weight"), 1), "g"), fact("Length", number(f("filament_m"), 2), "m"), fact("Layers", number(f("layers"), 0), "")
+        clock(f("time")), if s.old().is_some() { " <small>before the change</small>" } else { "" }, fact("Material", number(f("weight"), 1), &beside("g", s, || units::ounces(f("weight")))), fact("Length", number(f("filament_m"), 2), &beside("m", s, || units::feet(f("filament_m") * 1000.))), fact("Layers", number(f("layers"), 0), "")
     );
     let roles = s.picture()["roles"].as_array().cloned().unwrap_or_default();
     let all: f64 = roles.iter().filter_map(|x| x["time"].as_f64()).sum();
@@ -301,7 +306,7 @@ pub fn over(s: &State) -> String {
         }
     }
     let mut n = s.notices.clone();
-    if s.phase == Phase::Ready && s.tab == Tab::Prepare && s.slicing.is_none() { n.extend(crate::words::plate_notices(&s.check, s.supports())); }
+    if s.phase == Phase::Ready && s.tab == Tab::Prepare && s.slicing.is_none() { n.extend(crate::words::plate_notices(&s.check, s.supports()).into_iter().map(|x| Notice { text: crate::words::measured(&x.text, s.unit()), ..x })); }
     if s.phase == Phase::Ready && s.old().is_some() {
         n.insert(s.notices.len(), Notice::new(Tone::Warn, &format!("{}. Slice again", s.old().unwrap_or("")), if s.tab == Tab::Preview { "This is the print as it was before. It does not fit any more." } else { "" }, &[("slice", "Slice again")]));
     }
@@ -359,8 +364,8 @@ pub fn dialog(s: &State) -> String {
         Some(Dialog::Arrived(_) | Dialog::Quick | Dialog::Zip(..)) => crate::models::dialog(s).map_or(String::new(), |(t, b)| frame(t, b)),
         Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &makers(s) + &if s.phase == Phase::Ready { format!(r#"<p class="q">{} It makes the print file, and you put it on the card.</p>"#, panel::NO_SENDING) } else { String::new() } + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
         Some(Dialog::Material(_)) => frame("Material", field("Name, kind or brand") + r#"<div id="hits">"# + &material_hits(s) + "</div>"),
-        Some(Dialog::Modes) => frame("How much is shown", modes(s)),
-        Some(Dialog::Size) => frame("Size", format!(r#"<label class="line">Percent of what it is now<input id="query" data-do="query" inputmode="decimal" value="{}" placeholder="100" autocomplete="off" aria-controls="hits"></label><div id="hits">{}</div>"#, esc(&s.query), size_hits(s))),
+        Some(Dialog::Modes) => frame("How much is shown", modes(s) + &format!(r#"<div class="line">Sizes in{}</div>"#, crate::tools::unit_switch(s, "menu-unit"))),
+        Some(Dialog::Size) => frame("Size", format!(r#"<div class="line">Sizes in{}</div><label class="line">Percent of what it is now<input id="query" data-do="query" inputmode="decimal" value="{}" placeholder="100" autocomplete="off" aria-controls="hits"></label><div id="hits">{}</div>"#, crate::tools::unit_switch(s, "size-unit"), esc(&s.query), size_hits(s))),
         Some(Dialog::Save(kind)) => frame("Save as a preset of your own", save_preset(s, kind)),
         Some(Dialog::Own) => frame("My presets", own_presets(s)),
         Some(Dialog::Changes(kind, does, _)) => {
@@ -457,8 +462,7 @@ pub fn size_hits(s: &State) -> String {
     let any = (0..s.parts().len()).any(|i| s.chosen(i));
     let lines: String = s.parts().iter().enumerate().filter(|(i, _)| !any || s.chosen(*i)).take(20).map(|(_, p)| {
         let f = typed.unwrap_or(100.) / 100.;
-        let size: Vec<String> = p["size"].as_array().map(|a| a.iter().map(|v| number(v.as_f64().unwrap_or(0.) * f, 1)).collect()).unwrap_or_default();
-        format!("<li><span>{}</span><small>{} mm</small></li>", part_name(p), size.join(" × "))
+        format!("<li><span>{}</span><small>{}</small></li>", part_name(p), s.size(&p["size"], f))
     }).collect();
     o += &format!("<ul class=\"plain\">{lines}</ul>");
     if typed.is_none() {
@@ -511,10 +515,12 @@ fn about(s: &State) -> String {
         r#"<p>Models are opened, sliced and saved on this device. The page sends nothing: no account, no counting of visits.</p>
 <div class="line">Light or dark<div class="seg shades" role="radiogroup" aria-label="Light or dark">{}</div></div>
 <label class="line">Colors<select id="scheme" data-do="scheme">{schemes}</select></label>
+<div class="line">Sizes in{}</div>
 <p class="q">{} {} The presets of all {} brands are {}.</p>
 <p class="q">Not in the page yet: STEP files, text on parts, the design tool. A web page can never send to a printer over the network. The program for tablets and computers has all of that.</p>
 <p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>"#,
         [("", "Like the device"), ("light", "Light"), ("dark", "Dark")].map(|(id, name)| format!(r#"<label><input type="radio" name="shades" id="shade-{0}" data-do="shaded:{id}"{1}><span>{name}</span></label>"#, if id.is_empty() { "auto" } else { id }, if s.choice.shade == id { " checked" } else { "" })).concat(),
+        crate::tools::unit_switch(s, "about-unit"),
         if s.threads > 1 { format!("Slices on {} threads.", s.threads) } else { "Slices on one thread, because this browser does not share memory between threads here. It works, but slower.".into() },
         if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes)
     )

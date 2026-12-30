@@ -1,5 +1,5 @@
 //! Everything the page knows. The engine's answers stay as they came (JSON); what the page needs of them is asked for here.
-use crate::{easy, find, middle, settings, words};
+use crate::{easy, find, middle, settings, units::{self, Unit}, words};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -53,6 +53,8 @@ pub struct Choice {
     /// guided examples that were gone through; an example was opened or the line about them closed
     pub learned: Vec<String>,
     pub invited: bool,
+    /// sizes in inches; nothing until the person chooses, then it is what the country of the browser measures in
+    pub inches: Option<bool>,
     /// What differs from the presets, for each kind of preset: the engine forgets it when the page is closed.
     pub changed: BTreeMap<String, BTreeMap<String, Value>>,
 }
@@ -185,6 +187,8 @@ pub struct State {
     pub guide: Option<crate::learn::Guide>,
     pub slices: u32,
     pub saves: u32,
+    /// what people measure in where the browser is
+    pub usual: Unit,
     /// models that were opened before, and the time of now
     pub recent: Vec<crate::models::Recent>,
     pub now: f64,
@@ -270,6 +274,15 @@ pub fn asked() -> Value {
 impl State {
     pub fn mode(&self) -> Mode {
         match self.choice.mode.as_str() { "middle" => Mode::Middle, "pro" => Mode::Pro, _ => Mode::Easy }
+    }
+    /// what sizes are shown and typed in. Values are kept in mm always; layer heights, widths, speeds and the like stay metric.
+    pub fn unit(&self) -> Unit {
+        self.choice.inches.map_or(self.usual, Unit::of)
+    }
+    /// "72 × 40 × 30 mm", from a list of numbers in mm; `factor`: as it would be when it is scaled
+    pub fn size(&self, v: &Value, factor: f64) -> String {
+        let l: Vec<String> = v.as_array().into_iter().flatten().map(|x| units::short(x.as_f64().unwrap_or(0.) * factor, self.unit(), 1)).collect();
+        format!("{} {}", l.join(" \u{d7} "), self.unit().name())
     }
     /// the surface of the plate that is on the printer, in the engine's word
     pub fn bed(&self) -> &str {

@@ -51,6 +51,13 @@ processor. Rules inside of rules in `app.css` are written out by `make_page.py`:
 Not possible, or not known: Chrome on Android takes no 3MF or G-code files into the system's menu for sharing (the button is only shown where
 the browser says it does); Safari has not been tried.
 
+## Millimeters and inches
+Everything is kept in mm: the engine, the project, the choices that are stored. `State::unit()` only says how sizes are shown and typed; `units.rs`
+is the app's own (`lookkit/src/units.rs`). It begins with what the country in the browser's language measures in and is stored as soon as somebody
+chooses. Lengths of models, places, cuts, plates and filament follow it; layer heights, line widths, nozzles, speeds, grams and °C stay (°F, oz and ft
+are shown small beside them). A field only sends what was typed, so looking at a size never changes it. The app's sentences carry their lengths in mm;
+`words::measured` writes them in inches. `test/units.mjs` has the tests: the print file is the same byte for byte after a switch.
+
 ## Left out
 STEP and SVG as models (OpenCASCADE), Draco, FBX/GLB (Assimp), pictures to print colors (OpenCV), hollowing for resin printers (OpenVDB),
 the CAD part, Python plugins, everything that needs a network connection (sending to printers, accounts, updates).

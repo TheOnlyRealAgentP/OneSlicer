@@ -5,6 +5,7 @@ use crate::{
     state::State,
     view::part_name,
     words::{escape as esc, number},
+    units::{self, Unit},
 };
 use serde_json::Value;
 use std::fmt::Write;
@@ -68,11 +69,31 @@ pub fn plates(s: &State, id: &str, change: bool) -> String {
 }
 
 fn numbers(title: &str, field: &str, values: &Value, digits: usize, unit: &str) -> String {
+    row(title, field, |i| n(&values[i], digits), unit, "decimal")
+}
+/// Lengths: shown and typed in what the person measures in.
+fn lengths(s: &State, title: &str, field: &str, values: &Value) -> String {
+    row(title, field, |i| length(s, values[i].as_f64().unwrap_or(0.)), s.unit().name(), keys(s))
+}
+fn row(title: &str, field: &str, value: impl Fn(usize) -> String, unit: &str, keys: &str) -> String {
     let mut o = format!(r#"<fieldset class="xyz"><legend>{title}, {unit}</legend>"#);
     for (i, a) in AXES.iter().enumerate() {
-        let _ = write!(o, r#"<label class="num"><b class="a{i}">{a}</b><input id="give-{field}-{i}" data-do="give:{field}:{i}" inputmode="decimal" value="{}" aria-label="{title}, {a}, {unit}" autocomplete="off"></label>"#, n(&values[i], digits));
+        let _ = write!(o, r#"<label class="num"><b class="a{i}">{a}</b><input id="give-{field}-{i}" data-do="give:{field}:{i}" inputmode="{keys}" value="{}" aria-label="{title}, {a}, {unit}" autocomplete="off"></label>"#, value(i));
     }
     o + "</fieldset>"
+}
+/// A length for a field.
+pub fn length(s: &State, mm: f64) -> String {
+    if s.unit() == Unit::Mm { fixed(mm, 2) } else { units::short(mm, Unit::Inch, 2).replace('-', "\u{2212}") }
+}
+/// The keys a phone shows: those for numbers have no sign for a fraction or an inch.
+fn keys(s: &State) -> &'static str {
+    if s.unit() == Unit::Mm { "decimal" } else { "text" }
+}
+/// The switch between mm and inches, where sizes are shown or typed. `id`: which of its places this is.
+pub fn unit_switch(s: &State, id: &str) -> String {
+    let one = |u: Unit, name: &str| format!(r#"<label title="{name}"><input type="radio" name="{id}" id="{id}-{0}" data-do="unit:{0}" aria-label="{name}"{1}><span>{0}</span></label>"#, u.name(), if s.unit() == u { " checked" } else { "" });
+    format!(r#"<div class="seg units" role="radiogroup" aria-label="Sizes in">{}{}</div>"#, one(Unit::Mm, "Millimeters"), one(Unit::Inch, "Inches"))
 }
 fn wide(id: &str, does: &str, ic: &str, name: &str) -> String {
     format!(r#"<button class="wide" id="{id}" data-do="{does}">{}<span>{name}</span></button>"#, if ic.is_empty() { String::new() } else { icon(ic) })
@@ -85,6 +106,13 @@ fn seg(name: &str, label: &str, items: &[(&str, &str)], now: &str, does: &str) -
     for (id, t) in items { let _ = write!(o, r#"<label><input type="radio" name="{name}" id="{name}-{id}" data-do="{does}:{id}"{}><span>{t}</span></label>"#, if *id == now { " checked" } else { "" }); }
     o + "</div>"
 }
+/// A slider for a length: its steps are those of a ruler, its value stays in mm.
+fn length_slider(s: &State, id: &str, name: &str, (from, to, step): (f64, f64, f64), v: f64) -> String {
+    let (u, k) = (s.unit(), units::step(step, s.unit()));
+    let (from, to) = if u == Unit::Mm { (from, to) } else { ((from / k).ceil() * k, (to / k).floor() * k) };
+    let said = units::said(v, u, 2);
+    format!(r#"<label class="slide"><span>{name}<output id="{id}-text">{said}</output></span><input type="range" id="{id}" data-do="{id}" data-length min="{from}" max="{to}" step="{k}" value="{v}" aria-label="{name}" aria-valuetext="{said}"></label>"#)
+}
 fn slider(id: &str, does: &str, name: &str, unit: &str, (from, to, step): (f64, f64, f64), v: f64) -> String {
     format!(r#"<label class="slide"><span>{name}<output id="{id}-text">{} {unit}</output></span><input type="range" id="{id}" data-do="{does}" min="{from}" max="{to}" step="{step}" value="{v}" aria-label="{name}" aria-valuetext="{} {unit}"></label>"#, number(v, 2), number(v, 2))
 }
@@ -93,12 +121,12 @@ fn slider(id: &str, does: &str, name: &str, unit: &str, (from, to, step): (f64, 
 pub fn toolbox(s: &State) -> String {
     let Some((tool, name, ic)) = TOOLS.iter().find(|t| t.0 == s.tool) else { return String::new() };
     let i = &s.info;
-    let mut o = format!(r#"<header>{}<h2>{name}</h2><button class="done" id="tool-done" data-do="tool:">Done</button></header>"#, icon(ic));
+    let mut o = format!(r#"<header>{}<h2>{name}</h2>{}<button class="done" id="tool-done" data-do="tool:">Done</button></header>"#, icon(ic), if ["Move", "Scale", "Cut"].contains(tool) { unit_switch(s, "tool-unit") } else { String::new() });
     let nothing = !(0..s.parts().len()).any(|k| s.chosen(k));
     if nothing { return o + r#"<p class="q" role="status">Press a part on the plate to choose it.</p>"#; }
     match *tool {
         "Move" => {
-            o += &numbers("Place on the plate", "position", &i["world"]["position"], 2, "mm");
+            o += &lengths(s, "Place on the plate", "position", &i["world"]["position"]);
             o += &format!(r#"<div class="two">{}{}</div>"#, wide("center", "center", "crosshair", "To the middle"), wide("drop", "give:drop:2", "down", "Onto the plate"));
             o += r#"<p class="q">Or pull the arrows in the picture.</p>"#;
         }
@@ -112,7 +140,7 @@ pub fn toolbox(s: &State) -> String {
             o += r#"<p class="q">Or pull the rings in the picture.</p>"#;
         }
         "Scale" => {
-            o += &numbers("Size", "size", &i["world"]["size"], 2, "mm");
+            o += &lengths(s, "Size", "size", &i["world"]["size"]);
             if i["own"]["single"] == true { o += &numbers("Part of the size in the file", "scale", &i["own"]["scale"], 1, "%"); }
             o += &tick("uniform", "uniform", "Keep the proportions", s.uniform);
             o += &format!(r#"<div class="two">{}{}</div>"#, wide("scale-fit", "scale-fit", "sizes", "Fill the plate"), wide("scale-inch", "resize:2540", "ruler", "Was in inches"));
@@ -138,7 +166,7 @@ fn cut(s: &State) -> String {
     let on = |k: &str, usual: bool| s.cut[k].as_bool().unwrap_or(usual);
     let mut o = String::new();
     if !pins {
-        let _ = write!(o, r#"<label class="line-num"><span>Height of the cut</span><span class="num"><input id="cut-z-now" data-do="cut-z" inputmode="decimal" value="{}" autocomplete="off"><small>mm</small></span></label><input type="range" class="plain" id="cut-z" data-do="cut-z" min="{low:.2}" max="{high:.2}" step="0.1" value="{z:.2}" aria-label="Height of the cut" aria-valuetext="{} mm">"#, fixed(z, 2), fixed(z, 2));
+        let _ = write!(o, r#"<label class="line-num"><span>Height of the cut</span><span class="num"><input id="cut-z-now" data-do="cut-z" inputmode="{}" value="{}" autocomplete="off"><small>{}</small></span></label><input type="range" class="plain" id="cut-z" data-do="cut-z" min="{low:.2}" max="{high:.2}" step="{}" value="{z:.2}" aria-label="Height of the cut" aria-valuetext="{}">"#, keys(s), length(s, z), s.unit().name(), units::step(0.1, s.unit()), units::said(z, s.unit(), 2));
         o += r#"<p class="q">Rings and arrow in the picture tilt and move it.</p>"#;
         if c["initial"] == false || count > 0 { o += &wide("cut-reset", "cut-reset", "reset", "Level, through the middle"); }
         o += &wide("pins", "pins:on", "bolt", &if count > 0 { format!("Pins: {count}") } else { "Add pins to join the halves".into() });
@@ -154,8 +182,8 @@ fn cut(s: &State) -> String {
         let p = &c["params"];
         let _ = write!(o, r#"<p>Press the cut face where a pin shall be. {}</p>"#, match count { 0 => "None yet.".to_string(), 1 => "1 pin.".into(), n => format!("{n} pins.") });
         o += &seg("pin-kind", "Kind of pin", &[("0", "Fixed"), ("1", "Loose"), ("2", "Snaps in")], &p["type"].to_string(), "pin:type");
-        o += &slider("pin-size", "pin-size", "Width", "mm", (1., 20., 0.5), p["size"].as_f64().unwrap_or(2.5));
-        o += &slider("pin-depth", "pin-depth", "Depth", "mm", (1., 20., 0.5), p["depth"].as_f64().unwrap_or(3.));
+        o += &length_slider(s, "pin-size", "Width", (1., 20., 0.5), p["size"].as_f64().unwrap_or(2.5));
+        o += &length_slider(s, "pin-depth", "Depth", (1., 20., 0.5), p["depth"].as_f64().unwrap_or(3.));
         o += &format!(r#"<div class="two">{}{}</div>"#, wide("pins-clear", "pins:clear", "trash", "Remove all"), wide("pins-done", "pins:off", "check", "Pins are done"));
     }
     o
@@ -183,8 +211,8 @@ fn paint(s: &State, tool: &str) -> String {
     o += &seg("brush", "Brush", kinds, brush, "brush");
     match brush {
         "smart_fill" => o += &slider("paint-angle", "paint-angle", "Fill up to an edge of", "\u{b0}", (0., 90., 1.), p["smart_fill_angle"].as_f64().unwrap_or(30.)),
-        "height_range" => o += &slider("paint-height", "paint-height", "Height of the band", "mm", (0.1, 8., 0.1), p["height"].as_f64().unwrap_or(1.)),
-        _ => o += &slider("paint-radius", "paint-radius", "Size", "mm", (0.4, 8., 0.2), p["radius"].as_f64().unwrap_or(2.)),
+        "height_range" => o += &length_slider(s, "paint-height", "Height of the band", (0.1, 8., 0.1), p["height"].as_f64().unwrap_or(1.)),
+        _ => o += &length_slider(s, "paint-radius", "Size", (0.4, 8., 0.2), p["radius"].as_f64().unwrap_or(2.)),
     }
     if tool == "Support painting" { o += &tick("paint-overhangs", "paint-overhangs", "Only where it hangs over", p["overhangs_only"] == true); }
     o += &wide("paint-clear", "paint-clear", "trash", "Erase everything");
@@ -214,11 +242,10 @@ pub fn list(s: &State) -> String {
             let at = p["instances"][0]["plate"].as_i64().unwrap_or(-1);
             if at != k { continue }
             let name = part_name(p);
-            let size: Vec<String> = p["size"].as_array().map(|a| a.iter().map(|v| number(v.as_f64().unwrap_or(0.), 1)).collect()).unwrap_or_default();
             let copies = p["instances"].as_array().map_or(1, Vec::len);
             let tags: Vec<&str> = [("supports_painted", "supports painted"), ("seam_painted", "seam painted"), ("mm_painted", "colors painted")].iter().filter(|t| p[t.0] == true).map(|t| t.1).collect();
-            let _ = write!(rows, r#"<li{}><button class="name" id="part-{i}" data-do="pick:{i}" aria-pressed="{}"><b>{name}</b><small>{} mm{}{}</small></button>{}{}<button class="quiet square" id="part-del-{i}" data-do="remove:{i}" aria-label="Remove {name}">{}</button></li>"#,
-                if s.chosen(i) { r#" class="on""# } else { "" }, s.chosen(i), size.join(" × "), if copies > 1 { format!(", {copies} times") } else { String::new() }, if tags.is_empty() { String::new() } else { format!(", {}", tags.join(", ")) },
+            let _ = write!(rows, r#"<li{}><button class="name" id="part-{i}" data-do="pick:{i}" aria-pressed="{}"><b>{name}</b><small>{}{}{}</small></button>{}{}<button class="quiet square" id="part-del-{i}" data-do="remove:{i}" aria-label="Remove {name}">{}</button></li>"#,
+                if s.chosen(i) { r#" class="on""# } else { "" }, s.chosen(i), s.size(&p["size"], 1.), if copies > 1 { format!(", {copies} times") } else { String::new() }, if tags.is_empty() { String::new() } else { format!(", {}", tags.join(", ")) },
                 slot(i, -1, p["extruder"].as_u64().unwrap_or(0), &name), own(i, -1, p, &name), icon("trash"));
             let vols = p["volumes"].as_array().cloned().unwrap_or_default();
             if vols.len() > 1 {

@@ -207,6 +207,9 @@ input[type=range].plain, .slide input, #move { appearance: none; width: 100%; he
 .say { border-left: 3px solid var(--info); padding: 2px 0 2px 12px; display: grid; gap: 4px; } .say.warn { border-color: var(--warn); } .say.bad { border-color: var(--bad); } .say p { color: var(--ink2); } .say .wide { justify-self: start; width: auto; padding: 0 16px; margin-top: 4px; }
 progress { appearance: none; width: 100%; height: 6px; border: 0; background: var(--field); border-radius: 3px; overflow: hidden; } progress::-webkit-progress-bar { background: var(--field); } progress::-webkit-progress-value { background: var(--signal); } progress::-moz-progress-bar { background: var(--signal); } progress:indeterminate { background: linear-gradient(90deg, var(--field) 30%, var(--signal) 50%, var(--field) 70%) 0 / 200% 100%; animation: run 1.2s linear infinite; } @keyframes run { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 #dialog .check { min-height: 44px; } dialog > .check { padding: 0 20px; } #hits .check { padding: 2px 12px; } #hits .check span:first-child { display: grid; min-width: 0; overflow-wrap: anywhere; } #hits .brand-row { font-weight: 500; } #hits .brand-row small { margin-left: auto; } #hits .brand-row .ic { width: 16px; height: 16px; color: var(--ink3); } #hits .of { margin-left: 14px; border-left: 1px solid var(--line); }
+/* mm | in: in the bar where there is room, else under "About this page", and wherever sizes are typed */
+.seg.units { flex: none; grid-auto-columns: minmax(40px, 1fr); } #head .units { align-self: center; margin-right: 4px; } #head .units label { min-height: 38px; } .line .units { justify-self: start; width: 140px; } #tool header .units { margin-right: 4px; } #tool header .units label { min-height: 34px; font-size: 13px; }
+.us { margin-left: 7px; color: var(--ink3); white-space: nowrap; }
 /* the examples: two folded rows, the shelf, and the card of the guide below everything else, so that it covers nothing */
 .page h2.first { font-size: 28px; line-height: 1.2; } .folds { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
 .fold { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 16px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; } .fold:hover { border-color: var(--edge); background: var(--hover); } .fold[aria-expanded=true] { border-color: var(--signal); }
@@ -237,6 +240,7 @@ dialog > p, .line { padding: 0 20px 14px; } .line { display: grid; gap: 4px; } .
 
 /* a narrower window: smaller things first, then the layout of a phone */
 @media (max-width: 1180px) { .brand b { display: none; } #head .modes label { padding: 0 10px; } #head [role=tab] { padding: 0 12px; } #head .main { min-width: 150px; } }
+@media (max-width: 1100px) { #head .units { display: none; } } @media (min-width: 1101px) { #tool header .units { display: none; } }
 @media (max-width: 1000px) { main { grid-template-columns: 320px minmax(0, 1fr); } body:not([data-mode=easy]) main { grid-template-columns: 372px minmax(0, 1fr); } #head [role=tab] .ic { display: none; } #head { padding-left: 10px; } }
 /* a phone. The picture fills the screen; below it the line with the part and the main button, the workspaces, and the panel as a sheet that is
    pulled over the picture. --sheet: how high it is now, --low: where the picture ends, --guide: the card of the guide (page.rs, lay). */

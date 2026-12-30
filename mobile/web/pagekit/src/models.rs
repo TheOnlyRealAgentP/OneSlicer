@@ -225,10 +225,10 @@ pub fn quick(s: &State, q: &Quick) -> String {
     }
     if q.step == Step::Ready {
         let f = |k: &str| s.result[k].as_f64().unwrap_or(0.);
-        o += &format!(r#"<p class="big">{}</p><p>{} g, {} layers</p>"#, clock(f("time")), number(f("weight"), 1), number(f("layers"), 0));
+        o += &format!(r#"<p class="big">{}</p><p>{} {}, {} layers</p>"#, clock(f("time")), number(f("weight"), 1), crate::view::beside("g", s, || crate::units::ounces(f("weight"))), number(f("layers"), 0));
     }
     for n in &q.notes {
-        let t = |k: &str| esc(n[k].as_str().unwrap_or(""));
+        let t = |k: &str| esc(&crate::words::measured(n[k].as_str().unwrap_or(""), s.unit()));
         o += &format!(r#"<div class="say {}"><b>{}</b>{}{}</div>"#, match n["tone"].as_str() { Some("stop") => "bad", Some("warn") => "warn", _ => "info" }, t("text"), if t("hint").is_empty() { String::new() } else { format!("<p>{}</p>", t("hint")) },
             if n["fix"] == "supports" && q.step == Step::Ready { r#"<button class="wide" id="quick-supports" data-do="quick-supports">Add supports and slice again</button>"# } else { "" });
     }

@@ -6,6 +6,7 @@ use crate::{
     models::{self, Arrival, Browser, Quick, Step, Way},
     panel, settings,
     state::{Along, Choice, Dialog, Mode, Phase, Slot, State, Tab, css, file_name},
+    units::{self, Unit},
     view,
     words::{self, Notice, Tone},
 };
@@ -1453,8 +1454,10 @@ fn act(what: &str, value: &str, from: &Element) {
         "give" => {
             let (field, axis) = rest.split_once(':').map(|(f, a)| (f.to_string(), num(a))).unwrap_or_default();
             let fixed = field == "drop" || field.starts_with("reset");
-            let v = if fixed { Some(0.) } else { value.trim().replace(',', ".").replace('\u{2212}', "-").parse::<f64>().ok().filter(|v| v.is_finite() && v.abs() < 1e5 && (*v > 0. || !["size", "scale"].contains(&field.as_str()))) };
-            let Some(v) = v else { return not_taken(value, if field == "position" { "Place" } else if field.contains("rotation") { "Angle" } else { "Size" }, if field == "size" || field == "scale" { "a number larger than 0" } else { "a number" }) };
+            let length = ["position", "size"].contains(&field.as_str());
+            let unit = with(|a| a.s.unit());
+            let v = if fixed { Some(0.) } else if length { units::read(value, unit).filter(|v| v.abs() < 1e5 && (*v > 0. || field != "size")) } else { value.trim().replace(',', ".").replace('\u{2212}', "-").parse::<f64>().ok().filter(|v| v.is_finite() && v.abs() < 1e5 && (*v > 0. || !["size", "scale"].contains(&field.as_str()))) };
+            let Some(v) = v else { if length && unit == Unit::Inch { return not_taken(value, if field == "position" { "Place" } else { "Size" }, "a length like 1 1/2, 1.5 or 38 mm") } return not_taken(value, if field == "position" { "Place" } else if field.contains("rotation") { "Angle" } else { "Size" }, if field == "size" || field == "scale" { "a number larger than 0" } else { "a number" }) };
             let q = json!({"field": field, "axis": axis, "value": v, "coords": if field == "scale" { "object" } else { "world" }, "uniform": with(|a| a.s.uniform)});
             job("", async move { call("gizmo.input", q).await?; refresh().await })
         }
@@ -1472,9 +1475,10 @@ fn act(what: &str, value: &str, from: &Element) {
             }
             refresh().await
         }) }
-        "cut-z" => match value.trim().replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite()) {
+        // the slider tells mm, the field what the person measures in
+        "cut-z" => match if from.id() == "cut-z" { value.parse::<f64>().ok() } else { units::read(value, with(|a| a.s.unit())) } {
             Some(z) => job("", async move { let c = call("gizmo.cut_set", json!({"z": z})).await?; with(|a| a.s.info["cut"] = c); Ok(()) }),
-            None => not_taken(value, "Height of the cut", "a number"),
+            None => not_taken(value, "Height of the cut", if with(|a| a.s.unit()) == Unit::Inch { "a length like 1 1/2, 1.5 or 38 mm" } else { "a number" }),
         },
         "cut-reset" => job("", async { let c = call("gizmo.cut_set", json!({"reset": true})).await?; with(|a| a.s.info["cut"] = c); Ok(()) }),
         "cut-opt" => { with(|a| { if !a.s.cut.is_object() { a.s.cut = json!({}); } a.s.cut[rest] = json!(value == "true"); }); render() }
@@ -1747,6 +1751,7 @@ fn act(what: &str, value: &str, from: &Element) {
             look(json!({"do": "preview_set", "set": {"layer_range": range}}));
             render();
         }
+        "unit" => { with(|a| { a.s.choice.inches = Some(rest == "in"); a.anew = true; a.anew_tool = true; }); remember(); render(); if with(|a| a.s.dialog.is_some()) { with(|a| a.shown.remove("dialog")); render() } }
         "shade" => { let next = if dark() { "light" } else { "dark" }; with(|a| a.s.choice.shade = next.into()); recolor() }
         "shaded" => { with(|a| a.s.choice.shade = rest.into()); recolor() }
         "scheme" => { with(|a| a.s.choice.scheme = value.into()); recolor() }
@@ -1831,9 +1836,11 @@ fn drag(key: &str, value: &str) {
 }
 /// A slider in the box of a tool: its number follows the hand, and so does the cut.
 fn slide(x: &Element, value: &str) {
-    if let Some(e) = el(&format!("{}-text", x.id())) { let t = e.text_content().unwrap_or_default(); let unit = t.split_once(' ').map_or("", |t| t.1); e.set_text_content(Some(&format!("{} {unit}", words::number(value.parse().unwrap_or(0.), 2)))); }
+    let (v, unit) = (value.parse().unwrap_or(0.), with(|a| a.s.unit()));
+    if x.has_attribute("data-length") { if let Some(e) = el(&format!("{}-text", x.id())) { e.set_text_content(Some(&units::said(v, unit, 2))); } }
+    else if let Some(e) = el(&format!("{}-text", x.id())) { let t = e.text_content().unwrap_or_default(); let unit = t.split_once(' ').map_or("", |t| t.1); e.set_text_content(Some(&format!("{} {unit}", words::number(value.parse().unwrap_or(0.), 2)))); }
     if x.id() != "cut-z" { return }
-    if let Some(e) = el("cut-z-now") { e.unchecked_into::<HtmlInputElement>().set_value(&middle::fixed(value.parse().unwrap_or(0.), 2)); }
+    if let Some(e) = el("cut-z-now") { e.unchecked_into::<HtmlInputElement>().set_value(&with(|a| crate::tools::length(&a.s, v))); }
     if with(|a| { a.cut_next = value.parse().ok(); std::mem::replace(&mut a.cutting, true) }) { return }
     spawn_local(async {
         // only the last height counts, however fast the hand is
@@ -2500,6 +2507,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         a.s.choice = saved;
         a.s.recent = stored(RECENT).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         a.s.uniform = true;
+        a.s.usual = units::starts_with(&get(&nav, "language").as_string().unwrap_or_default());
         a.s.can_share = can_share(&nav);
         a.s.shelf.base = a.base.clone();
         a.s.shelf.count = el("models").and_then(|e| e.get_attribute("data-objects")).and_then(|n| n.parse().ok()).unwrap_or(0);
