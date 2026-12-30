@@ -1,0 +1,35 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "toothbrush_holder",
+  "line": "Three brushes, printed upside down, open below",
+  "name": "Toothbrush holder",
+  "order": 13,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Hole",
+      "max": 35.0,
+      "min": 10.0,
+      "name": "hole",
+      "step": 0.5,
+      "value": 16.0
+    },
+    {
+      "label": "Height",
+      "max": 130.0,
+      "min": 50.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 80.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "bath",
+    "stand",
+    "cup"
+  ]
+}

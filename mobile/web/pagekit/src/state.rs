@@ -50,6 +50,9 @@ pub struct Choice {
     pub arrive: String,
     pub site: String,
     pub install: String,
+    /// guided examples that were gone through; an example was opened or the line about them closed
+    pub learned: Vec<String>,
+    pub invited: bool,
     /// What differs from the presets, for each kind of preset: the engine forgets it when the page is closed.
     pub changed: BTreeMap<String, BTreeMap<String, Value>>,
 }
@@ -166,6 +169,11 @@ pub struct State {
     pub browser: crate::models::Browser,
     pub can_install: bool,
     pub quick: Option<crate::models::Quick>,
+    /// the examples on the Models page, the guided one that runs, and what its steps look at: slices that were finished, print files that were saved
+    pub shelf: crate::learn::Shelf,
+    pub guide: Option<crate::learn::Guide>,
+    pub slices: u32,
+    pub saves: u32,
     /// models that were opened before, and the time of now
     pub recent: Vec<crate::models::Recent>,
     pub now: f64,

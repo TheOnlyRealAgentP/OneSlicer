@@ -1,0 +1,44 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "washer",
+  "line": "Spreads the force of a screw, or fills a gap",
+  "name": "Washer",
+  "order": 22,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "100%"
+  },
+  "sizes": [
+    {
+      "label": "Hole",
+      "max": 60.0,
+      "min": 2.0,
+      "name": "hole",
+      "step": 0.1,
+      "value": 5.3
+    },
+    {
+      "label": "Width of the ring",
+      "max": 40.0,
+      "min": 2.0,
+      "name": "ring",
+      "step": 0.5,
+      "value": 5.0
+    },
+    {
+      "label": "Thickness",
+      "max": 10.0,
+      "min": 0.4,
+      "name": "thick",
+      "step": 0.2,
+      "value": 1.6
+    }
+  ],
+  "texts": [],
+  "words": [
+    "ring",
+    "shim",
+    "disc"
+  ]
+}

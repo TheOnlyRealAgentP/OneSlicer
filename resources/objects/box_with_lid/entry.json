@@ -1,0 +1,60 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "box_with_lid",
+  "line": "The lid sits in the box and lifts off",
+  "name": "Box with lid",
+  "order": 11,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 100.0,
+      "min": 30.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 80.0
+    },
+    {
+      "label": "Depth",
+      "max": 200.0,
+      "min": 30.0,
+      "name": "depth",
+      "step": 1.0,
+      "value": 60.0
+    },
+    {
+      "label": "Height",
+      "max": 200.0,
+      "min": 12.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 40.0
+    },
+    {
+      "label": "Wall",
+      "max": 3.2,
+      "min": 1.2,
+      "name": "wall",
+      "step": 0.4,
+      "value": 1.6
+    },
+    {
+      "label": "Play of the lid",
+      "max": 0.6,
+      "min": 0.1,
+      "name": "play",
+      "step": 0.05,
+      "value": 0.25
+    }
+  ],
+  "texts": [],
+  "words": [
+    "storage",
+    "container",
+    "case",
+    "cover"
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "coat_hook",
+  "line": "A long hook for coats and a short one below",
+  "name": "Coat hook",
+  "order": 15,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "25%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Height",
+      "max": 170.0,
+      "min": 95.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 115.0
+    },
+    {
+      "label": "Reach",
+      "max": 80.0,
+      "min": 35.0,
+      "name": "reach",
+      "step": 1.0,
+      "value": 55.0
+    },
+    {
+      "label": "Width",
+      "max": 40.0,
+      "min": 14.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 22.0
+    },
+    {
+      "label": "Thickness",
+      "max": 10.0,
+      "min": 5.0,
+      "name": "thick",
+      "step": 0.5,
+      "value": 7.0
+    },
+    {
+      "label": "Screw",
+      "max": 6.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "jacket",
+    "hanger",
+    "hat",
+    "wardrobe"
+  ]
+}

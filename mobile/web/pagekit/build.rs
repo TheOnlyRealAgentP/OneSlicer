@@ -28,6 +28,10 @@ fn sites() {
         println!("cargo:rerun-if-changed={}", file.display());
         out += &format!("#[path = {:?}]\npub mod {m};\n", file.display().to_string());
     }
+    // the guided examples and the shelf of objects (src/examples), as one module with its own parts
+    let from = from.join("../../examples/src").canonicalize().expect("src/examples of the engine");
+    for f in fs::read_dir(&from).unwrap() { println!("cargo:rerun-if-changed={}", f.unwrap().path().display()); }
+    out += &format!("#[path = {:?}]\npub mod examples;\n", from.join("lib.rs").display().to_string());
     fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("sites.rs"), out).unwrap();
 }
 

@@ -1,0 +1,45 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "tube_plug",
+  "line": "Closes the end of a tube and holds by its rings",
+  "name": "Tube plug",
+  "order": 25,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Inside of the tube",
+      "max": 80.0,
+      "min": 10.0,
+      "name": "inside",
+      "step": 0.1,
+      "value": 20.0
+    },
+    {
+      "label": "Wall of the tube",
+      "max": 6.0,
+      "min": 1.0,
+      "name": "wall",
+      "step": 0.1,
+      "value": 2.0
+    },
+    {
+      "label": "Length",
+      "max": 40.0,
+      "min": 9.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 15.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "pipe",
+    "cap",
+    "furniture",
+    "end",
+    "repair"
+  ]
+}

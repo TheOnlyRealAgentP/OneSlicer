@@ -1,0 +1,62 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "pegboard_hook",
+  "line": "Tilt it in at the top, then push it flat",
+  "name": "Pegboard hook",
+  "order": 13,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "30%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Reach",
+      "max": 100.0,
+      "min": 20.0,
+      "name": "reach",
+      "step": 1.0,
+      "value": 45.0
+    },
+    {
+      "label": "Width",
+      "max": 40.0,
+      "min": 9.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 14.0
+    },
+    {
+      "label": "Spacing of the holes",
+      "max": 40.0,
+      "min": 20.0,
+      "name": "spacing",
+      "step": 0.1,
+      "value": 25.4
+    },
+    {
+      "label": "Hole in the board",
+      "max": 10.0,
+      "min": 5.0,
+      "name": "hole",
+      "step": 0.1,
+      "value": 6.3
+    },
+    {
+      "label": "Thickness of the board",
+      "max": 12.0,
+      "min": 2.0,
+      "name": "board",
+      "step": 0.5,
+      "value": 6.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "tool",
+    "wall",
+    "holder",
+    "hanger"
+  ]
+}

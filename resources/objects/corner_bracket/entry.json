@@ -1,0 +1,62 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "corner_bracket",
+  "line": "Joins two boards at a right angle",
+  "name": "Corner bracket",
+  "order": 20,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "30%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "One side",
+      "max": 90.0,
+      "min": 25.0,
+      "name": "out",
+      "step": 1.0,
+      "value": 40.0
+    },
+    {
+      "label": "Other side",
+      "max": 90.0,
+      "min": 25.0,
+      "name": "down",
+      "step": 1.0,
+      "value": 40.0
+    },
+    {
+      "label": "Width",
+      "max": 40.0,
+      "min": 14.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 18.0
+    },
+    {
+      "label": "Thickness",
+      "max": 6.0,
+      "min": 2.4,
+      "name": "thick",
+      "step": 0.4,
+      "value": 4.0
+    },
+    {
+      "label": "Screw",
+      "max": 5.0,
+      "min": 2.5,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "angle",
+    "furniture",
+    "support",
+    "repair"
+  ]
+}

@@ -28,11 +28,15 @@ it the page calls itself a test copy.
 - `pagekit/`: the page itself in Rust. `state`, `view`, `panel`, `settings`, `tools`, `models`, `words`, `draw` know nothing of the browser and are tested with `cargo test`; `page` connects them.
   The settings of Intermediate and the drawings are `../lookkit` (`middle.rs`, `drawings.rs`), which the app uses too; the pages of Pro are `layout.json`, made by `../tools/gen_settings_layout.py`.
   Which links to the model sites count and what is said about a print is `src/modelsites` of the engine, which the app uses too.
-- `page/`: `start.js` (can this browser do it, threads or not), `worker.js` (loads the engine, draws the 3D view), `sw.js`, style sheet, icon
+  `learn` shows the examples: the guided ones and when a step of theirs is done are `src/examples`, the useful objects lie in `resources/objects`.
+  Pages fetch those only when somebody looks at them.
+- `page/`: `start.js` (can this browser do it, threads or not), `worker.js` (loads the engine, draws the 3D view), `sw.js`, style sheet; `icons/` is made by `../lookkit` (`src/bin/logo.rs`)
 - `setup.sh`, `where.sh`: the tools, and where the engine's source is
 - `test/page.mjs`: the page as a person uses it (its first line says how to start it; `test/models.py` makes most of the models). `test/settings.mjs`: its tests of Intermediate and Pro, among them that every setting of Intermediate changes the print file. `test/tools.mjs`: the tools, parts, plates and the preview, and `atonce`:
   slicing at the first moment with fresh engines, while other threads ask for the same plate. `test/models.mjs`: the Models page (links, ZIP files,
   files opened with the installed page, nothing sent) and the materials of every brand; a server on this computer stands in for the sites.
+  `test/learn.mjs`: the guided examples, gone through by pressing only what they mark, and the shelf. `pressed` in `page.mjs` uses every kind
+  of control once and names orders that no test uses.
   `test/look.mjs`: pictures of the modes. `test/data.mjs`: takes the engine's answers that `pagekit`'s own tests read (again after a change of presets or settings). `test/bench.mjs` with `test/trial/`: measuring. `test/linux.sh` and `test/compare.py`: print files
   against the normal engine
 

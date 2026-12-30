@@ -1,0 +1,51 @@
+{
+  "colors": 2,
+  "group": "home",
+  "id": "key_tag",
+  "line": "Your word on a tag for the key ring",
+  "name": "Key tag",
+  "order": 18,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 120.0,
+      "min": 35.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 55.0
+    },
+    {
+      "label": "Width",
+      "max": 60.0,
+      "min": 14.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 22.0
+    },
+    {
+      "label": "Thickness",
+      "max": 6.0,
+      "min": 2.0,
+      "name": "thick",
+      "step": 0.2,
+      "value": 3.0
+    }
+  ],
+  "texts": [
+    {
+      "label": "Text",
+      "max": 14,
+      "step": 5,
+      "value": "KEYS"
+    }
+  ],
+  "words": [
+    "keychain",
+    "label",
+    "name",
+    "ring"
+  ]
+}

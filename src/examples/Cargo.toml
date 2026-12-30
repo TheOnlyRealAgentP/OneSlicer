@@ -1,0 +1,17 @@
+[package]
+name = "examples"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "The guided examples: their list, models, steps and when a step is done"
+publish = false
+
+[lib]
+name = "examples"
+crate-type = ["rlib"]
+
+[dependencies]
+serde_json = "1"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

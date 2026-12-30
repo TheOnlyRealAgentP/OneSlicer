@@ -1,0 +1,44 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "soap_dish",
+  "line": "The soap lies on ribs, the water runs out in front",
+  "name": "Soap dish",
+  "order": 12,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 180.0,
+      "min": 80.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 115.0
+    },
+    {
+      "label": "Depth",
+      "max": 140.0,
+      "min": 60.0,
+      "name": "depth",
+      "step": 1.0,
+      "value": 80.0
+    },
+    {
+      "label": "Height",
+      "max": 40.0,
+      "min": 12.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 18.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "bath",
+    "sink",
+    "sponge",
+    "tray"
+  ]
+}

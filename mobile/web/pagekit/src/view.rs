@@ -236,6 +236,7 @@ pub fn over(s: &State) -> String {
     if s.phase == Phase::Ready && s.tab == Tab::Prepare {
         if s.parts().is_empty() && s.busy.is_none() {
             o += &format!(r#"<button class="drop" id="drop" data-do="open">{}<b>Open a model or drop it here</b><small>STL, 3MF, OBJ, AMF or ZIP. It stays on this device.</small></button>"#, icon("onplate"));
+            o += &crate::learn::invitation(s);
         } else if !s.parts().is_empty() && s.mode() != Mode::Easy {
             o += &crate::tools::bar(s);
             o += &crate::tools::plates(s, "plates", true);

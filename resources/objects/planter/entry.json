@@ -1,0 +1,45 @@
+{
+  "colors": 1,
+  "group": "garden",
+  "id": "planter",
+  "line": "With holes in the floor, so roots stay healthy",
+  "name": "Planter",
+  "order": 10,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "3"
+  },
+  "sizes": [
+    {
+      "label": "Diameter",
+      "max": 200.0,
+      "min": 60.0,
+      "name": "diameter",
+      "step": 1.0,
+      "value": 120.0
+    },
+    {
+      "label": "Height",
+      "max": 200.0,
+      "min": 50.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 110.0
+    },
+    {
+      "label": "Wall",
+      "max": 4.0,
+      "min": 1.6,
+      "name": "wall",
+      "step": 0.4,
+      "value": 2.4
+    }
+  ],
+  "texts": [],
+  "words": [
+    "pot",
+    "plant",
+    "flower",
+    "herbs"
+  ]
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the page's own part (Rust) and puts everything together. usage: page.sh OUT [options of make_page.py]     (engines first: engine.sh)
 set -euo pipefail
-W=$(cd "$(dirname "$0")" && pwd); S=${SLICERS:?set it to the project folder}; O=$1; shift; source "$W/rust_env.sh"; B=$S/build/pagekit
+W=$(cd "$(dirname "$0")" && pwd); S=${SLICERS:?set it to the project folder}; O=$1; shift; source "$W/rust_env.sh"; B=${KIT:-$S/build/pagekit}   # each working tree needs one of its own
 # no paths of the machine it is built on inside the page, also none of Rust's own library
 (cd "$W/pagekit" && RUSTFLAGS="--remap-path-prefix=$HOME=~ --remap-path-prefix=$S=." cargo build -q --release --locked --target wasm32-unknown-unknown --target-dir "$B")
 "$S/env/rust/tools/bin/wasm-bindgen" --target web --no-typescript --out-name page --out-dir "$B/kit" "$B/wasm32-unknown-unknown/release/oneslicer_page.wasm"

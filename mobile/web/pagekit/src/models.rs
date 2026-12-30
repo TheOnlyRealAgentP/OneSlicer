@@ -162,9 +162,10 @@ pub fn page(s: &State) -> String {
     let cards: String = SITES.iter().enumerate().map(|(i, x)| format!(
         r#"<a class="site{}" id="site-{i}" data-do="site:{i}" href="{}" target="_blank" rel="noopener noreferrer"><b>{}</b><small id="site-says-{i}">{}</small>{}</a>"#,
         if s.choice.site == x.name { " last" } else { "" }, esc(&x.find(words)), esc(x.name), esc(&card_says(i, words)), icon("out"))).collect();
-    let mut o = String::from(r#"<div class="page">"#);
+    let mut o = String::from(r#"<div class="page"><h1 class="hide">Models</h1>"#);
     if !s.notices.is_empty() { o += &format!(r#"<div class="notes">{}</div>"#, s.notices.iter().enumerate().map(|(i, x)| note(i, x, true)).collect::<String>()); }
-    o += &format!(r#"<section aria-labelledby="h-find"><h1 id="h-find">Find a model</h1>
+    o += &crate::learn::section(s);
+    o += &format!(r#"<section aria-labelledby="h-find"><h2 class="first" id="h-find">Find a model</h2>
 <label class="find">{}<input type="search" id="words" data-do="words" value="{}" placeholder="What are you looking for?" aria-label="What are you looking for?" autocomplete="off" enterkeyhint="search"></label>
 <div class="sites">{cards}</div><p class="q">The sites open beside OneSlicer. Signing in there stays between you and the site.</p></section>"#, icon("search"), esc(words));
     let ways = if s.browser.drags() { r#"<b>Drop the file here</b>"# } else { "" };

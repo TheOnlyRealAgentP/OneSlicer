@@ -18,6 +18,7 @@ printers = ["dep:printers"]
 plugins = ["dep:pluginkit"]
 
 [dependencies]
+examples = { path = "../examples" }
 modelsites = { path = "../modelsites" }
 platekit = { path = "../platekit" }
 toolpaths = { path = "../toolpaths" }

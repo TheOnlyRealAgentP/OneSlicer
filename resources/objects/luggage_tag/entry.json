@@ -1,0 +1,57 @@
+{
+  "colors": 2,
+  "group": "home",
+  "id": "luggage_tag",
+  "line": "Two lines and a slot for the strap",
+  "name": "Luggage tag",
+  "order": 21,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 130.0,
+      "min": 65.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 90.0
+    },
+    {
+      "label": "Width",
+      "max": 80.0,
+      "min": 36.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 48.0
+    },
+    {
+      "label": "Thickness",
+      "max": 5.0,
+      "min": 2.0,
+      "name": "thick",
+      "step": 0.2,
+      "value": 3.0
+    }
+  ],
+  "texts": [
+    {
+      "label": "First line",
+      "max": 20,
+      "step": 5,
+      "value": "Name"
+    },
+    {
+      "label": "Second line",
+      "max": 20,
+      "step": 6,
+      "value": "Phone"
+    }
+  ],
+  "words": [
+    "travel",
+    "suitcase",
+    "bag",
+    "label"
+  ]
+}

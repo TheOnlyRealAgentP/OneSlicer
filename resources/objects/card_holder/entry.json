@@ -1,0 +1,44 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "card_holder",
+  "line": "Eight cards, easy to pick out",
+  "name": "Memory card holder",
+  "order": 15,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width of a card",
+      "max": 60.0,
+      "min": 10.0,
+      "name": "card",
+      "step": 0.5,
+      "value": 24.0
+    },
+    {
+      "label": "Thickness of a card",
+      "max": 6.0,
+      "min": 0.7,
+      "name": "thick",
+      "step": 0.1,
+      "value": 2.1
+    },
+    {
+      "label": "Depth",
+      "max": 40.0,
+      "min": 6.0,
+      "name": "deep",
+      "step": 1.0,
+      "value": 15.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "SD",
+    "camera",
+    "storage",
+    "slot"
+  ]
+}

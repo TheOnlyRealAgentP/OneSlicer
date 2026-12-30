@@ -31,6 +31,8 @@ export async function browser({ width = 1366, height = 768, touch = false, args 
   if (prefs) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify(prefs)); }
   const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, userDataDir: dir, protocolTimeout: 900e3, defaultViewport: { width, height, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 },
     args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', ...args], ...more });
+  // the same for everything that is waited for
+  let kind = Object.getPrototypeOf((await b.pages())[0]); while (!Object.hasOwn(kind, 'waitForFunction')) kind = Object.getPrototypeOf(kind); if (!kind.calm) { const w = kind.waitForFunction; kind.calm = true; kind.waitForFunction = function (f, x, ...a) { return w.call(this, f, { polling: 60, ...x }, ...a); }; }
   const c = await b.target().createCDPSession(); await c.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: down, eventsEnabled: true });
   b.down = down; b.dir = dir; b.end = async () => { await b.close(); if (!profile) fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(down, { recursive: true, force: true }); };
   return b;
@@ -42,7 +44,8 @@ export async function open(b, url, q = '') {
   await p.goto(url + q, { waitUntil: 'load' });
   return p;
 }
-export const has = (p, sel, t = 120e3) => p.waitForSelector(sel, { timeout: t, visible: true });
+// looks every 60 ms and not with every picture: on a busy computer the browser may draw none for a long time
+export const has = async (p, sel, t = 120e3) => { await p.waitForFunction(q => { const e = document.querySelector(q); if (!e) return false; const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.visibility !== 'collapse' && r.width > 0 && r.height > 0; }, { timeout: t, polling: 60 }, sel).catch(e => { throw new Error(`Waiting for ${sel}: ${e.message}`); }); return p.$(sel); };
 export const idle = (p, t = 300e3) => p.waitForFunction(() => document.body.dataset.busy === '' && !document.querySelector('.main.stop') && !document.querySelector('#side .wait[aria-busy]'), { timeout: t, polling: 50 });
 export const text = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => null);
 // One real click in the middle of a control, when it is in sight and nothing covers it. (The page draws its areas anew when something changes;

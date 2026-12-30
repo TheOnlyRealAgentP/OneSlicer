@@ -42,11 +42,11 @@ else ()
 endif ()
 set(_library "${_out}/${_triple}/release/${_file}")
 
-file(GLOB_RECURSE _sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.rs" "${_src}/platekit/src/*.rs" "${_src}/toolpaths/src/*.rs" "${_src}/printers/src/*.rs" "${_src}/modelsites/src/*.rs" "${_src}/pluginkit/src/*.rs" "${_src}/pluginkit/templates/*.py")
+file(GLOB_RECURSE _sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.rs" "${_src}/platekit/src/*.rs" "${_src}/examples/src/*.rs" "${_src}/toolpaths/src/*.rs" "${_src}/printers/src/*.rs" "${_src}/modelsites/src/*.rs" "${_src}/pluginkit/src/*.rs" "${_src}/pluginkit/templates/*.py")
 add_custom_command(OUTPUT "${_library}"
     # no paths of the machine it is built on inside the program
     COMMAND ${CMAKE_COMMAND} -E env ${_env} "RUSTFLAGS=--remap-path-prefix=${CMAKE_SOURCE_DIR}=. --remap-path-prefix=$ENV{HOME}=~${_flags}" ${CARGO_EXECUTABLE} ${_args}
-    DEPENDS ${_sources} "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.lock" "${_src}/platekit/Cargo.toml" "${_src}/toolpaths/Cargo.toml" "${_src}/printers/Cargo.toml" "${_src}/modelsites/Cargo.toml" "${_src}/pluginkit/Cargo.toml"
+    DEPENDS ${_sources} "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.lock" "${_src}/platekit/Cargo.toml" "${_src}/examples/Cargo.toml" "${_src}/toolpaths/Cargo.toml" "${_src}/printers/Cargo.toml" "${_src}/modelsites/Cargo.toml" "${_src}/pluginkit/Cargo.toml"
     COMMENT "Building the Rust parts"
     VERBATIM)
 add_custom_target(oneslicer_rs_cargo DEPENDS "${_library}")
@@ -59,7 +59,7 @@ if (UNIX AND NOT ANDROID)
 endif ()
 
 # the same library under the name of each part, with its header
-foreach (_part platekit toolpaths printers modelsites pluginkit)
+foreach (_part examples platekit toolpaths printers modelsites pluginkit)
     add_library(${_part} INTERFACE)
     target_include_directories(${_part} INTERFACE "${_src}/${_part}/include")
     target_link_libraries(${_part} INTERFACE oneslicer_rs)

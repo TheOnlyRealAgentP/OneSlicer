@@ -19,6 +19,7 @@ pub mod middle;
 pub mod order;
 #[cfg(target_arch = "wasm32")]
 mod page;
+pub mod learn;
 pub mod models;
 pub mod panel;
 #[path = "../../../lookkit/src/purge.rs"]

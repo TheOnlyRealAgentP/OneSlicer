@@ -4,6 +4,7 @@
 extern crate pluginkit as _;
 #[cfg(feature = "printers")]
 extern crate printers as _;
+extern crate examples as _;
 extern crate modelsites as _;
 extern crate platekit as _;
 extern crate toolpaths as _;

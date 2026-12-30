@@ -1,0 +1,45 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "spacer",
+  "line": "A sleeve between two parts, for a screw through it",
+  "name": "Spacer",
+  "order": 21,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Hole",
+      "max": 40.0,
+      "min": 3.0,
+      "name": "hole",
+      "step": 0.1,
+      "value": 5.3
+    },
+    {
+      "label": "Wall",
+      "max": 15.0,
+      "min": 1.6,
+      "name": "wall",
+      "step": 0.2,
+      "value": 3.0
+    },
+    {
+      "label": "Height",
+      "max": 100.0,
+      "min": 1.2,
+      "name": "height",
+      "step": 0.2,
+      "value": 10.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "standoff",
+    "sleeve",
+    "bushing",
+    "distance"
+  ]
+}

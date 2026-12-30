@@ -7,7 +7,7 @@ Needs fonttools and brotli for the font. OUT is only replaced when nothing in it
 import sys
 sys.dont_write_bytecode = True   # such files hold the path they were made at
 import private
-import argparse, gzip, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile
+import argparse, gzip, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 
 W = Path(__file__).resolve().parent
@@ -43,6 +43,7 @@ a = argparse.ArgumentParser()
 a.add_argument('out')
 a.add_argument('--mt'); a.add_argument('--st'); a.add_argument('--vendors', default='BBL'); a.add_argument('--caches')
 a.add_argument('--kit'); a.add_argument('--source', help='the public address of the source; the license asks for it as soon as the page is public'); a.add_argument('--trial', action='store_true')
+a.add_argument('--objects', default=str(RES / 'objects'), help='the useful objects: a folder with entry.json, model and picture for each')
 o = a.parse_args()
 if not o.trial:
     o.vendors = 'all'
@@ -96,6 +97,39 @@ def brands():
     return l
 
 
+def corners(f):
+    """The size of a model in mm, to say it before the model is fetched."""
+    if f.suffix == '.stl':
+        d = f.read_bytes()
+        n = struct.unpack_from('<I', d, 80)[0]
+        assert len(d) == 84 + 50 * n, f'{f.name} is no binary STL'
+        p = [struct.unpack_from('<9f', d, 96 + 50 * i) for i in range(n)]
+        p = [t[k:k + 3] for t in p for k in (0, 3, 6)]
+    else:
+        with zipfile.ZipFile(f) as z:
+            assert not [x for x in z.namelist() if re.search('config|gcode', x, re.I)], f'{f}: only the parts, no settings'
+            t = ''.join(z.read(x).decode() for x in z.namelist() if x.endswith('.model'))
+        assert 'transform=' not in t.replace('transform="1 0 0 0 1 0 0 0 1 0 0 0"', ''), f'{f}: moved parts'
+        p = [tuple(map(float, v)) for v in re.findall(r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', t)]
+    return [round(max(q[i] for q in p) - min(q[i] for q in p), 2) for i in range(3)]
+
+
+def objects(folder, out):
+    """The shelf of useful objects: a list for the page, and for each a picture and a model that are only fetched when they are looked at."""
+    l = []
+    for d in sorted(p for p in Path(folder).glob('*') if (p / 'entry.json').is_file()):
+        e = json.loads((d / 'entry.json').read_text())
+        assert e['id'] == d.name and re.fullmatch('[a-z0-9_]{1,64}', d.name), d
+        model = next(p for p in (d / 'model.stl', d / 'model.3mf') if p.is_file())
+        (out / 'objects' / d.name).mkdir(parents=True)
+        for p in (model, d / 'picture.png'):
+            shutil.copyfile(p, out / 'objects' / d.name / p.name)
+        l.append({k: e[k] for k in ('id', 'name', 'group', 'line', 'order', 'words', 'settings') if k in e} | {'model': f'objects/{d.name}/{model.name}', 'picture': f'objects/{d.name}/picture.png', 'size': corners(model)})
+    if l:
+        (out / 'objects/index.json').write_text(json.dumps(l, separators=(',', ':'), ensure_ascii=False))
+    return len(l)
+
+
 def app_name():
     return re.search(r'"([^"]+)"', (W / '../core/src/AppName.h').read_text()).group(1)
 
@@ -110,6 +144,10 @@ if not o.trial:
     with tempfile.TemporaryDirectory() as t:
         subprocess.run([sys.executable, str(W / '../tools/gen_settings_layout.py'), str(ORCA), f'{t}/l.json', str(W / '../layout/layout_overrides.json')], check=True, stdout=subprocess.DEVNULL)
         (out / 'layout.json').write_text(json.dumps(json.loads(Path(f'{t}/l.json').read_text()), separators=(',', ':'), ensure_ascii=False))
+    (out / 'examples').mkdir()
+    for p in sorted((RES / 'examples').glob('*.png')):
+        shutil.copyfile(p, out / 'examples' / p.name)
+    things = objects(o.objects, out)
     b = brands()
     (out / 'brands.json').write_text(json.dumps(b, separators=(',', ':'), ensure_ascii=False))
     # Latin, Greek and Cyrillic letters, all weights; the widths are not used here
@@ -134,13 +172,13 @@ if not o.trial:
         shutil.copy(W / 'page/icons' / p, top / old)
     source = f'The complete source, with everything needed to build it: <a href="{o.source}">{o.source}</a>' if o.source else '<strong>This is a test copy that is not public.</strong> Before it becomes public, the address of the source has to stand here.'
     for f in ('index.html', 'sw.js', 'manifest.webmanifest', 'source.html'):
-        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source)
+        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source).replace('@OBJECTS@', str(things))
         assert not re.search('@[A-Z]+@', t), f
         (top / f).write_text(t)
     shutil.copy(ORCA / 'LICENSE.txt', top / 'LICENSE.txt')
     subprocess.run([sys.executable, str(W / 'licenses.py'), str(top / 'licenses.txt'), str(Path(os.environ['SLICERS']) / 'build/web-deps-mt/src')], check=True)
     (top / '.nojekyll').write_text('')
-    print(f'{name}, version {version}: {len(b)} brands, {sum(len(x["models"]) for x in b)} printers')
+    print(f'{name}, version {version}: {len(b)} brands, {sum(len(x["models"]) for x in b)} printers, {things} objects')
 big = [p for p in top.rglob('*') if p.is_file() and p.stat().st_size >= 100_000_000]
 assert not big, f'too large for GitHub Pages: {big}'
 raw, gz = map(sum, zip(*sizes.values()))

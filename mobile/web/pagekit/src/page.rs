@@ -1,6 +1,7 @@
 //! Wires the views to the document and to the engine's worker. One rule keeps it simple: nothing borrows the state while it waits or
 //! while it calls something that could come back here.
 use crate::{
+    examples, learn::{self, Guide},
     middle::{self, Def, Kind as What},
     models::{self, Arrival, Browser, Quick, Step, Way},
     panel, settings,
@@ -24,6 +25,8 @@ const PRESETS: &str = "oneslicer-web.presets";
 /// models that were opened before: the list here, the files in a box of the browser's storage
 const RECENT: &str = "oneslicer-web.recent";
 const RECENT_BOX: &str = "oneslicer-recent";
+/// while a guided example runs: what it changed, so that a page closed in the middle of it gives that back at the next visit
+const GUIDE: &str = "oneslicer-web.guide";
 const KINDS: [&str; 3] = ["print", "filament", "printer"];
 type Job = Pin<Box<dyn Future<Output = Result<(), String>>>>;
 
@@ -67,8 +70,11 @@ struct App {
     arrived: Vec<(Vec<File>, String)>,
     /// a ZIP file whose models are being chosen: where it lies, where its models are from, and what they are for ("": ask)
     zip: Option<(String, String, String)>,
-    /// the site the models come from that are being opened now
+    /// the site the models come from that are being opened now, and settings that only they get
     from: String,
+    own: Value,
+    /// the control the guide marks now
+    marked: String,
     /// settings are being put on again: questions about them were answered when they were set
     quiet: bool,
     /// a slider of the settings is held: its area is not drawn anew meanwhile
@@ -272,6 +278,7 @@ fn died(why: &str) {
         a.s.tool.clear();
         a.s.scope = None;
         a.s.quick = None;
+        a.s.guide = None;
         if a.s.dialog == Some(Dialog::Quick) { a.s.dialog = None; }
         a.s.tab = Tab::Prepare;
         a.files.clear();
@@ -330,7 +337,12 @@ async fn run_first() -> Result<(), String> {
         return Ok(());
     }
     if with(|a| a.s.mode()) == Mode::Pro { need_pro().await?; }
-    set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c), Along::All).await
+    set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c), Along::All).await?;
+    // the page was closed in the middle of a guided example: its settings go back, its part is gone anyway
+    let Some(keep) = stored(GUIDE).filter(|_| with(|a| a.s.guide.is_none())).and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return Ok(()) };
+    commands(with(|a| learn::leave(&a.s, &keep)).into_iter().filter(|c| c.0 == "config.set").collect()).await?;
+    keep_guide(None);
+    refresh().await
 }
 
 /// What only Pro needs: its pages, the engine's descriptions and lists.
@@ -547,6 +559,7 @@ async fn refresh() -> Result<(), String> {
     });
     if with(|a| a.s.phase == Phase::Ready) { remember(); }
     if with(|a| !a.s.tool.is_empty()) { tool_info().await?; }
+    guide_look();
     render();
     Ok(())
 }
@@ -814,6 +827,116 @@ fn room() -> Option<(i32, i32, i32)> {
     if right >= 520 { Some((x + width, right, high)) } else if left >= 520 { Some((from, left, high)) } else { None }
 }
 
+// ---- the examples ------------------------------------------------------------------------------------------------------------------------
+
+/// Is this the moment to bring something onto the plate? If not, it is said why.
+fn can_bring(what: &str) -> bool {
+    let n = with(|a| if a.s.phase != Phase::Ready { Some(("Choose your printer first", format!("Then {what}."))) } else if a.s.slicing.is_some() { Some(("A plate is being sliced", format!("When it is done, {what}."))) } else { None });
+    if let Some((t, x)) = n { with_note(Notice::new(Tone::Info, t, x, &[])); return false }
+    true
+}
+/// A file of the page itself.
+async fn own_file(url: &str) -> Option<JsValue> {
+    let r: web_sys::Response = JsFuture::from(window().fetch_with_str(url)).await.ok()?.unchecked_into();
+    if !r.ok() { return None }
+    JsFuture::from(r.array_buffer().ok()?).await.ok()
+}
+/// The list of useful objects: fetched when the shelf is first opened.
+async fn fetch_objects() {
+    let url = with(|a| format!("{}objects/index.json", a.base));
+    let l = own_file(&url).await.and_then(|b| serde_json::from_slice::<Value>(&Uint8Array::new(&b).to_vec()).ok()).filter(Value::is_array);
+    with(|a| { a.s.shelf.failed = l.is_none(); a.s.shelf.entries = l.unwrap_or_default(); });
+    render();
+}
+/// An object from the shelf: sliced and ready to print, or onto the plate.
+fn get_object(id: &str, print: bool) {
+    let Some((e, file)) = with(|a| learn::object(&a.s, id)) else { return };
+    if !can_bring("take it from the shelf") { return }
+    let name = e["name"].as_str().unwrap_or("Object").to_string();
+    job(&format!("Fetching {name}"), async move {
+        let b = own_file(&with(|a| format!("{}{file}", a.base))).await.ok_or("It could not be fetched. Is there a network?")?;
+        let f = File::new_with_u8_array_sequence(&Array::of1(&b), &format!("{name}.{}", file.rsplit('.').next().unwrap_or("stl"))).map_err(|e| error_text(&e))?;
+        // after this job: the next one, or a dialog
+        spawn_local(async move {
+            sleep(0).await;
+            with(|a| { a.from = "Useful objects".into(); a.own = e["settings"].clone(); });
+            if print { quick(vec![f]) } else { open_files(vec![f]) }
+        });
+        Ok(())
+    });
+}
+
+async fn commands(l: Vec<(String, Value)>) -> Result<(), String> {
+    for (c, v) in l {
+        if c == "config.set" { put("print", v["key"].as_str().unwrap_or(""), v["value"].as_str().unwrap_or("")).await?; } else { call(&c, v).await?; }
+    }
+    Ok(())
+}
+fn keep_guide(keep: Option<&Value>) {
+    if let Ok(Some(st)) = window().local_storage() { let _ = match keep { Some(k) => st.set_item(GUIDE, &k.to_string()), None => st.remove_item(GUIDE) }; }
+}
+/// Puts an example on a plate of its own. `guided`: and leads through it.
+fn learn(id: String, guided: bool) {
+    if !can_bring("open the example") { return }
+    close_tool();
+    with(|a| { a.s.choice.invited = true; a.s.scope = None; });
+    remember();
+    job("Getting the example ready", async move {
+        give_back().await?;
+        let Some((e, stl)) = learn::one(&id).zip(examples::model(&id)) else { return Ok(()) };
+        let name = format!("{}.stl", e["name"].as_str().unwrap_or("Example"));
+        let path = format!("/in/{name}");
+        let data = Uint8Array::from(&stl[..]).buffer();
+        let file = File::new_with_u8_array_sequence(&Array::of1(&data), &name).map_err(|e| error_text(&e))?;
+        ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", data.clone().into())], Some(data.into())).await?;
+        let q = with(|a| learn::open(&a.s, &id, &path, guided));
+        let r = commands(q["commands"].as_array().into_iter().flatten().map(|c| (c[0].as_str().unwrap_or("").to_string(), c[1].clone())).collect()).await;
+        let _ = ask(vec![("type", "remove".into()), ("path", path.as_str().into())], None).await;
+        r?;
+        with(|a| a.files.push(file));
+        if guided { keep_guide(Some(&q["keep"])); }
+        refresh().await?;
+        show_tab(Tab::Prepare);
+        look(json!({"do": "zoom_to", "name": "all", "room": 0.75}));
+        if guided { with(|a| { let start = learn::now(&a.s); a.s.guide = Some(Guide { id, step: 0, keep: q["keep"].clone(), start, closing: false }); }); say(&with(|a| learn::spoken(&a.s))); }
+        Ok(())
+    });
+}
+/// Ends the guided example that runs, if one does: plate and settings are as they were before it.
+async fn give_back() -> Result<(), String> {
+    let Some(g) = with(|a| { a.s.scope = None; a.s.guide.take() }) else { return Ok(()) };
+    refresh().await?;
+    commands(with(|a| learn::leave(&a.s, &g.keep))).await?;
+    keep_guide(None);
+    let name = learn::one(&g.id).and_then(|e| e["name"].as_str().map(|n| format!("{n}.stl"))).unwrap_or_default();
+    with(|a| {
+        a.files.retain(|f| f.name() != name);
+        // what was made of the other plates still stands
+        let had = if g.keep["empty"] == true { 0 } else { g.keep["plates"].as_u64().unwrap_or(1) as usize };
+        a.s.results.retain(|n, _| *n < had);
+        a.s.result = Value::Null;
+    });
+    refresh().await
+}
+/// One step on or back; the step after the last is the word at the end.
+fn guide_step(by: i64) {
+    let learned = with(|a| {
+        let now = learn::now(&a.s);
+        let g = a.s.guide.as_mut()?;
+        let n = learn::one(&g.id)?["steps"].as_array()?.len();
+        g.step = (g.step as i64 + by).clamp(0, n as i64) as usize;
+        (g.start, g.closing) = (now, false);
+        (g.step == n && !a.s.choice.learned.contains(&g.id)).then(|| g.id.clone())
+    });
+    if let Some(id) = learned { with(|a| a.s.choice.learned.push(id)); remember(); }
+    say(&with(|a| learn::spoken(&a.s)));
+    render();
+}
+/// Something changed: is the step done that waits for it?
+fn guide_look() {
+    if with(|a| a.s.guide.as_ref().is_some_and(|g| !g.closing && learn::done(&a.s, g))) { guide_step(1) }
+}
+
 /// Those of the files the page can open; for the others it is said why not.
 fn can_open(files: Vec<File>) -> Vec<File> {
     with(|a| a.s.notices.retain(|n| n.tone == Tone::Info));
@@ -851,11 +974,12 @@ fn open_files(files: Vec<File>) {
 /// project was made for, when it is another one, and whether it was opened whole.
 async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), String> {
     let (mut made_for, mut all) = (String::new(), false);
+    let own = with(|a| a.own.take());
     for f in good {
         let name = f.name();
         doing(Some(&name));
         let buf = JsFuture::from(f.array_buffer()).await.map_err(|_| format!("{name} could not be read."))?;
-        let path = format!("/in/{}", name.chars().map(|c| if c.is_ascii_alphanumeric() || ".-_".contains(c) { c } else { '_' }).collect::<String>());
+        let path = format!("/in/{}", name.chars().map(|c| if c.is_alphanumeric() || " .-_()+,&".contains(c) { c } else { '_' }).collect::<String>());
         let project = if name.to_lowercase().ends_with(".3mf") && f.size() < 100e6 { crate::project::read(&Uint8Array::new(&buf).to_vec()) } else { None };
         ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", buf.clone())], Some(buf)).await?;
         let (before, had, said) = with(|a| (a.s.parts().len(), a.s.slots().len(), a.s.notices.len()));
@@ -884,6 +1008,8 @@ async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), Strin
             continue;
         }
         if now <= before { with(|a| a.s.notices.truncate(said)); return Err(format!("There is no model in {name}, or it is damaged.")); }
+        // what this model needs to come out right is set for it alone
+        for obj in before..now { for (key, value) in own.as_object().into_iter().flatten() { call("objconfig.set", json!({"obj": obj, "vol": -1, "key": key, "value": value})).await?; } }
         remember_model(&f).await;
         with(|a| a.files.push(f));
         if before > 0 && !can_ask && home_known {
@@ -1003,6 +1129,8 @@ async fn after_slice() {
         look(json!({"do": "preview_set", "set": {"view_type": if many { view::BY_MATERIAL } else { view::BY_LINE }}}));
         say(&with(|a| format!("Sliced: {}, {} grams, {} layers", words::clock(a.s.result["time"].as_f64().unwrap_or(0.)), words::number(a.s.result["weight"].as_f64().unwrap_or(0.), 1), a.s.result["layers"])));
     }
+    if !done.is_empty() { with(|a| a.s.slices += 1); }
+    guide_look();
     if waits { quick_done(); } else if with(|a| a.s.dialog.is_none()) { next_arrival(); }
     render();
 }
@@ -1017,7 +1145,7 @@ fn show_tab(t: Tab) {
     look(json!({"do": "preview", "on": t == Tab::Preview, "plate": plate()}));
     render();
     // the other panel begins at its top
-    if let Some(e) = el("side").filter(|_| was != t) { e.set_scroll_top(0); }
+    if let Some(e) = el("side").filter(|_| was != t) { e.set_scroll_top(0); with(|a| a.marked.clear()); mark(); }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1030,7 +1158,8 @@ enum Save {
 /// Saves with the browser's own dialog where there is one (it can write straight to a card), else as a download.
 fn save(what: Save) {
     let project = what == Save::Project;
-    let (model, bambu) = with(|a| (a.s.parts().first().and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default(), a.s.bambu()));
+    // named after what lies on the plate that is saved; a project after its first part
+    let (model, bambu) = with(|a| (a.s.parts().iter().find(|p| project || a.s.here(p)).and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default(), a.s.bambu()));
     let name = if project { file_name(&model, true).replace(".gcode.3mf", ".3mf") } else if what == Save::All { file_name(&format!("{} all plates", file_name(&model, false).trim_end_matches(".gcode")), bambu) } else { file_name(&model, bambu) };
     let packed = project || bambu;
     let w = window();
@@ -1058,6 +1187,7 @@ fn save(what: Save) {
             match write.await { Ok(_) => done = true, Err(e) => return Err(format!("The file could not be written: {}. Is the card full, taken out or write-protected?", error_text(&e))) }
         }
         if !done { download(&data, &name)?; }
+        if !project { with(|a| a.s.saves += 1); guide_look(); }
         with_note(Notice::new(Tone::Info, "Saved", if done { format!("{name}, {}", words::megabytes(bytes)) } else { format!("{name}, {}, in the folder for downloads", words::megabytes(bytes)) }, &[]));
         Ok(())
     });
@@ -1098,6 +1228,30 @@ fn act(what: &str, value: &str, from: &Element) {
         }
         "link-text" => with(|a| a.s.link = value.into()),
         "link" => take_link(&with(|a| a.s.link.clone())),
+        "fold" => {
+            let get = with(|a| { let x = &mut a.s.shelf; let f = if rest == "objects" { &mut x.objects } else { &mut x.guides }; *f = !*f; x.objects && x.entries.is_null() && !x.failed });
+            render();
+            if get { spawn_local(fetch_objects()) }
+        }
+        "objects-again" => { with(|a| a.s.shelf.failed = false); render(); spawn_local(fetch_objects()) }
+        "shelf" => { with(|a| a.s.shelf.group = rest.into()); render() }
+        "shelf-search" => {
+            with(|a| a.s.shelf.search = value.into());
+            if let Some(e) = el("shelf-hits") { e.set_inner_html(&with(|a| learn::hits(&a.s))); }
+            // the page as it is now, so that the next picture does not take the typed word away
+            with(|a| { let now = models::page(&a.s); a.shown.insert("models", now); });
+        }
+        "get" => { let (how, id) = rest.split_once(':').unwrap_or_default(); get_object(id, how == "print") }
+        "learn" | "learn-plain" => learn(rest.into(), verb == "learn"),
+        "guide" => match rest {
+            "next" => guide_step(1),
+            "back" => guide_step(-1),
+            "leave" => job("Putting everything back", async { give_back().await?; show_tab(Tab::Prepare); look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }),
+            "keep" => { with(|a| a.s.guide = None); keep_guide(None); render() }
+            _ => { with(|a| if let Some(g) = &mut a.s.guide { g.closing = rest == "close"; }); render(); }
+        },
+        "invite" => { with(|a| a.s.shelf.guides = true); show_tab(Tab::Models); if let Some(e) = el("models") { e.set_scroll_top(0); } }
+        "invite-no" => { with(|a| a.s.choice.invited = true); remember(); render() }
         "beside" => { beside(rest); with(|a| a.s.notices.retain(|n| !n.fixes.iter().any(|f| f.0 == what))); render() }
         "open-download" => open_download(),
         "recent" => { let id = rest.parse().unwrap_or(0); spawn_local(open_recent(id)) }
@@ -1794,6 +1948,7 @@ fn render() {
     // what lies below the Models page is not for the keys
     for id in ["side", "stage", "tool"] { if let Some(e) = el(id) { let _ = if tab == Tab::Models { e.set_attribute("inert", "") } else { e.remove_attribute("inert") }; } }
     area("models", with(|a| models::page(&a.s)));
+    area("guide", with(|a| learn::card(&a.s)));
     let _ = body.set_attribute("data-mode", match with(|a| a.s.mode()) { Mode::Easy => "easy", Mode::Middle => "middle", Mode::Pro => "pro" });
     let _ = body.set_attribute("data-done", &with(|a| a.done).to_string());
     let _ = body.set_attribute("data-busy", if with(|a| a.s.busy.is_some()) { "1" } else { "" });
@@ -1813,6 +1968,7 @@ fn render() {
             if let (Some(l), Ok(Some(now))) = (el("hits"), doc().query_selector("#hits [aria-current]")) { l.set_scroll_top((now.get_bounding_client_rect().top() - l.get_bounding_client_rect().top()) as i32 - 90); } }
         if !open && d.open() { with(|a| a.modal = false); d.close(); }
     }
+    mark();
     if let (Some(box_), Some(input)) = (el("scale"), el("layer")) {
         let input: HtmlInputElement = input.unchecked_into();
         match scale {
@@ -1833,6 +1989,23 @@ fn render() {
             None => { let _ = box_.set_attribute("hidden", ""); }
         }
     }
+}
+
+/// Marks the control the guide speaks of: the first of its places that can be seen.
+fn mark() {
+    let seen = |e: &Element| e.get_bounding_client_rect().width() > 0.;
+    let hit = with(|a| learn::marks(&a.s)).into_iter().find_map(|q| doc().query_selector(&q).ok().flatten().filter(seen).map(|e| (q, e)));
+    if let Ok(l) = doc().query_selector_all(".marked") {
+        for e in (0..l.length()).filter_map(|i| l.get(i)?.dyn_into::<Element>().ok()) { if hit.as_ref().is_none_or(|h| h.1 != e) { let _ = e.class_list().remove_1("marked"); } }
+    }
+    let Some((q, e)) = hit else { return with(|a| a.marked.clear()) };
+    let _ = e.class_list().add_1("marked");
+    // once it is brought into sight; after that the panel stays where the person moves it
+    let key = with(|a| a.s.guide.as_ref().map(|g| format!("{} {} {q}", g.id, g.step)).unwrap_or_default());
+    if with(|a| std::mem::replace(&mut a.marked, key.clone())) != key { if let Some(p) = el("side").filter(|p| p.contains(Some(&e))) {
+        let (r, b) = (e.get_bounding_client_rect(), p.get_bounding_client_rect());
+        if r.top() < b.top() + 60. || r.bottom() > b.bottom() - 20. { p.set_scroll_top(p.scroll_top() + (r.top() - b.top() - (b.height() - r.height()) / 2.) as i32); }
+    } }
 }
 
 fn draw_moves(m: Option<(i64, i64, i64, String)>) {
@@ -1999,6 +2172,8 @@ pub fn start(base: String, kind: String, threads: u32) {
         a.s.choice = saved;
         a.s.recent = stored(RECENT).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         a.s.uniform = true;
+        a.s.shelf.base = a.base.clone();
+        a.s.shelf.count = el("models").and_then(|e| e.get_attribute("data-objects")).and_then(|n| n.parse().ok()).unwrap_or(0);
     });
     if let Some(w) = window().local_storage().ok().flatten().and_then(|s| s.get_item(DOING).ok().flatten()) { doing(None); with(|a| a.s.notices.push(words::ended_last_time(&w))); }
     recolor();
@@ -2132,7 +2307,7 @@ fn typing() -> bool {
 }
 
 /// these answer to every letter, the others when the person is done
-const WHILE_TYPING: [&str; 8] = ["query", "layer", "low", "move", "search", "preset-name", "words", "link-text"];
+const WHILE_TYPING: [&str; 9] = ["query", "layer", "low", "move", "search", "preset-name", "words", "link-text", "shelf-search"];
 
 /// the control an event belongs to, when it is one of these kinds and can be used
 fn target(e: &JsValue, tags: &[&str]) -> Option<(Element, String)> {

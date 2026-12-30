@@ -1,0 +1,51 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "cable_clip",
+  "line": "Holds a cable to a desk or wall with one screw",
+  "name": "Cable clip",
+  "order": 13,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Cable",
+      "max": 20.0,
+      "min": 3.0,
+      "name": "cable",
+      "step": 0.5,
+      "value": 6.0
+    },
+    {
+      "label": "Width",
+      "max": 30.0,
+      "min": 9.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 10.0
+    },
+    {
+      "label": "Wall",
+      "max": 3.0,
+      "min": 1.2,
+      "name": "wall",
+      "step": 0.2,
+      "value": 1.8
+    },
+    {
+      "label": "Screw",
+      "max": 4.0,
+      "min": 2.5,
+      "name": "screw",
+      "step": 0.1,
+      "value": 3.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "wire",
+    "cord",
+    "holder"
+  ]
+}
