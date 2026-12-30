@@ -4,6 +4,9 @@
 // say "Starting" for ever, because its work was done by the second. So it loads itself once more then.
 let left = false;
 addEventListener('pageshow', e => { if (e.persisted && left) location.reload(); });
+// The browser says once that the page can be installed as an app: the Models page offers it then, nothing else does.
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.installer = e; document.dispatchEvent(new Event('installable')); });
+addEventListener('appinstalled', () => { delete window.installer; document.dispatchEvent(new Event('installable')); });
 const base = new URL('.', import.meta.url).href, root = document.baseURI, q = new URLSearchParams(location.search);
 const never = (title, text) => { const s = document.querySelector('#side section'); s.className = 'wait'; s.setAttribute('role', 'alert'); s.removeAttribute('aria-busy'); s.innerHTML = '<h2></h2><p></p>'; s.querySelector('h2').textContent = title; s.querySelector('p').textContent = text; };
 // one function with the older kind of exceptions, one with 128-bit numbers: the engine is made of both

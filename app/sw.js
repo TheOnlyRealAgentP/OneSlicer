@@ -2,7 +2,7 @@
 // 2. What the page has needed once is kept, so it works without a network. Everything of one version lies in its own folder and never
 //    changes, so it is taken from here first; only the start page is looked up anew.
 // Other pages may live at the same address (user.github.io): only what carries this name is touched.
-const V = '913be6fa6f64', MINE = 'oneslicer-web-', NAME = MINE + V;
+const V = '20c9dcca0acf', MINE = 'oneslicer-web-', NAME = MINE + V;
 const kept = async key => { for (const n of await caches.keys()) if (n.startsWith(MINE)) { const r = await (await caches.open(n)).match(key); if (r) return r; } };
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -25,7 +25,9 @@ async function answer(req) {
   if (!k) return now;
   return Promise.race([now.then(r => r.ok ? r : k, () => k), new Promise(r => setTimeout(r, 3000, k))]);
 }
+// 3. Nothing is sent: whatever is not a request for a file of this page is refused.
 self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' && e.request.url.startsWith(self.registration.scope)) return e.respondWith(Response.error());
   if (e.request.method === 'GET' && e.request.url.startsWith(self.registration.scope)) e.respondWith(answer(e.request).then(isolated));
 });
 // The page says what it needs once it runs; older versions go when this one is complete.
