@@ -1158,8 +1158,8 @@ enum Save {
 /// Saves with the browser's own dialog where there is one (it can write straight to a card), else as a download.
 fn save(what: Save) {
     let project = what == Save::Project;
-    // named after what lies on the plate that is saved; a project after its first part
-    let (model, bambu) = with(|a| (a.s.parts().iter().find(|p| project || a.s.here(p)).and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default(), a.s.bambu()));
+    // named after what lies on the plate that is saved; all plates and the project after their first part
+    let (model, bambu) = with(|a| (a.s.parts().iter().find(|p| what != Save::Print || a.s.here(p)).and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default(), a.s.bambu()));
     let name = if project { file_name(&model, true).replace(".gcode.3mf", ".3mf") } else if what == Save::All { file_name(&format!("{} all plates", file_name(&model, false).trim_end_matches(".gcode")), bambu) } else { file_name(&model, bambu) };
     let packed = project || bambu;
     let w = window();
