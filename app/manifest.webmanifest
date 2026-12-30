@@ -12,21 +12,33 @@
   "theme_color": "#18191b",
   "icons": [
     {
-      "src": "icon.svg",
+      "src": "icons-6a519f2a/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     },
     {
-      "src": "icon-192.png",
+      "src": "icons-6a519f2a/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "icons-6a519f2a/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icons-6a519f2a/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons-6a519f2a/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "file_handlers": [

@@ -1,8 +1,8 @@
 // 1. GitHub Pages cannot send the two headers that a browser wants before it gives a page threads: they are added here.
-// 2. What the page has needed once is kept, so it works without a network. Everything of one version lies in its own folder and never
-//    changes, so it is taken from here first; only the start page is looked up anew.
+// 2. What the page has needed once is kept, so it works without a network. The files of one version and the icons lie in folders named
+//    after their contents and never change, so they are taken from here first; only the start page is looked up anew.
 // Other pages may live at the same address (user.github.io): only what carries this name is touched.
-const V = '20c9dcca0acf', MINE = 'oneslicer-web-', NAME = MINE + V;
+const V = 'b31b85b9a3b1', MINE = 'oneslicer-web-', NAME = MINE + V;
 const kept = async key => { for (const n of await caches.keys()) if (n.startsWith(MINE)) { const r = await (await caches.open(n)).match(key); if (r) return r; } };
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -12,7 +12,7 @@ const isolated = r => {
   h.set('Cross-Origin-Opener-Policy', 'same-origin'); h.set('Cross-Origin-Embedder-Policy', 'require-corp'); h.set('Cross-Origin-Resource-Policy', 'same-origin');
   return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
 };
-const fixed = u => u.href.startsWith(self.registration.scope + 'v-');
+const fixed = u => ['v-', 'icons-'].some(f => u.href.startsWith(self.registration.scope + f));
 async function answer(req) {
   const u = new URL(req.url), key = u.origin + u.pathname, box = await caches.open(NAME);
   if (fixed(u)) {
