@@ -1,0 +1,62 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "hole_plate",
+  "line": "As many holes as fit, always in the middle",
+  "name": "Plate with holes",
+  "order": 28,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "3"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 200.0,
+      "min": 40.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 100.0
+    },
+    {
+      "label": "Depth",
+      "max": 200.0,
+      "min": 40.0,
+      "name": "depth",
+      "step": 1.0,
+      "value": 60.0
+    },
+    {
+      "label": "Thickness",
+      "max": 10.0,
+      "min": 2.0,
+      "name": "thick",
+      "step": 0.5,
+      "value": 4.0
+    },
+    {
+      "label": "Hole",
+      "max": 8.0,
+      "min": 2.0,
+      "name": "hole",
+      "step": 0.1,
+      "value": 4.3
+    },
+    {
+      "label": "Between the holes",
+      "max": 40.0,
+      "min": 14.0,
+      "name": "apart",
+      "step": 1.0,
+      "value": 20.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "mounting",
+    "grid",
+    "perforated",
+    "base",
+    "bracket"
+  ]
+}

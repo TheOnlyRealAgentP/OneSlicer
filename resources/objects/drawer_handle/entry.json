@@ -1,0 +1,55 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "drawer_handle",
+  "line": "Two screws from behind; the spacing is up to you",
+  "name": "Drawer handle",
+  "order": 28,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "35%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Between the screws",
+      "max": 170.0,
+      "min": 50.0,
+      "name": "apart",
+      "step": 0.5,
+      "value": 96.0
+    },
+    {
+      "label": "Room for the fingers",
+      "max": 45.0,
+      "min": 18.0,
+      "name": "reach",
+      "step": 1.0,
+      "value": 24.0
+    },
+    {
+      "label": "Width",
+      "max": 25.0,
+      "min": 10.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 14.0
+    },
+    {
+      "label": "Screw",
+      "max": 5.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "pull",
+    "cabinet",
+    "door",
+    "kitchen",
+    "grip"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "scoop",
+  "line": "Holds the volume you type, level with its rim",
+  "name": "Measuring scoop",
+  "order": 17,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Milliliters",
+      "max": 250.0,
+      "min": 5.0,
+      "name": "volume",
+      "step": 1.0,
+      "unit": "ml",
+      "value": 30.0
+    },
+    {
+      "label": "Handle",
+      "max": 110.0,
+      "min": 30.0,
+      "name": "handle",
+      "step": 1.0,
+      "value": 60.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "coffee",
+    "powder",
+    "spoon",
+    "ml",
+    "baking"
+  ]
+}

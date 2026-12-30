@@ -40,11 +40,24 @@ it the page calls itself a test copy.
   `test/look.mjs`: pictures of the modes. `test/data.mjs`: takes the engine's answers that `pagekit`'s own tests read (again after a change of presets or settings). `test/bench.mjs` with `test/trial/`: measuring. `test/linux.sh` and `test/compare.py`: print files
   against the normal engine
 
+## On a phone
+Up to 760 points wide, or lying and up to 460 high, the page is built differently (`State::phone`; `[data-phone]` in the style sheet; `page.rs`, "a small screen"):
+the picture fills the screen, the panel is a sheet with three heights, a tool takes its place and is as low as it can be. One finger turns, two
+move and enlarge, two taps show everything, a long press chooses. The canvas always ends where the sheet begins, so a part is never behind it.
+What the picture has too many points for is drawn with fewer while it moves (`worker.js`). The plate is put into the browser's storage when the page
+goes out of sight, because a phone may end it there. `test/phone.mjs` has the tests, `test/slow.mjs` measures with a slow line and little time on the
+processor. Rules inside of rules in `app.css` are written out by `make_page.py`: older phones don't know them.
+
+Not possible, or not known: Chrome on Android takes no 3MF or G-code files into the system's menu for sharing (the button is only shown where
+the browser says it does); Safari has not been tried.
+
 ## Left out
 STEP and SVG as models (OpenCASCADE), Draco, FBX/GLB (Assimp), pictures to print colors (OpenCV), hollowing for resin printers (OpenVDB),
 the CAD part, Python plugins, everything that needs a network connection (sending to printers, accounts, updates).
 
 ## Traps
+- Chrome started by a test asks systemd for a group of its own: then no limit on memory holds, and it goes on when the test is stopped.
+  `drive.mjs` takes the session's bus away from it.
 - `size_t` has 32 bits here: `x = v.size() - 1` into a 64-bit number is 4294967295 for an empty `v`, not -1 (fixed in `SkeletalTrapezoidation.cpp`).
 - WebAssembly cannot change the rounding direction. CGAL needs `CGAL_ALWAYS_ROUND_TO_NEAREST`, or its exact tests can get a wrong sign.
 - TBB gives its threads 64 KB of stack in its WebAssembly settings and adds a second kind of exceptions; `deps.sh` changes both.

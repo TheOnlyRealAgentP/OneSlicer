@@ -1,0 +1,53 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "week_box",
+  "line": "Seven compartments under a lid that slides open day by day",
+  "name": "Box for the week",
+  "order": 31,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Compartment, width",
+      "max": 27.0,
+      "min": 14.0,
+      "name": "cell",
+      "step": 1.0,
+      "value": 22.0
+    },
+    {
+      "label": "Compartment, depth",
+      "max": 60.0,
+      "min": 16.0,
+      "name": "deep",
+      "step": 1.0,
+      "value": 24.0
+    },
+    {
+      "label": "Compartment, height",
+      "max": 50.0,
+      "min": 10.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 17.0
+    },
+    {
+      "label": "Play of the lid",
+      "max": 0.4,
+      "min": 0.15,
+      "name": "play",
+      "step": 0.05,
+      "value": 0.25
+    }
+  ],
+  "texts": [],
+  "words": [
+    "pill",
+    "medicine",
+    "vitamins",
+    "travel",
+    "days"
+  ]
+}

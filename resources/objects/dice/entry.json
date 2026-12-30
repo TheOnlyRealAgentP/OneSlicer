@@ -1,0 +1,28 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "dice",
+  "line": "Opposite sides add up to seven",
+  "name": "Dice",
+  "order": 27,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Size",
+      "max": 50.0,
+      "min": 10.0,
+      "name": "size",
+      "step": 1.0,
+      "value": 18.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "game",
+    "cube",
+    "toy",
+    "play"
+  ]
+}

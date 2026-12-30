@@ -1,0 +1,37 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "circle_template",
+  "line": "Twelve circles from 3 to 30 mm to draw along",
+  "name": "Circle template",
+  "order": 25,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Thickness",
+      "max": 3.0,
+      "min": 1.2,
+      "name": "thick",
+      "step": 0.2,
+      "value": 1.6
+    },
+    {
+      "label": "Added for the pencil",
+      "max": 1.5,
+      "min": 0.0,
+      "name": "pencil",
+      "step": 0.1,
+      "value": 0.6
+    }
+  ],
+  "texts": [],
+  "words": [
+    "stencil",
+    "school",
+    "drawing",
+    "round",
+    "pencil"
+  ]
+}

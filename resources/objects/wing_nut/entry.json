@@ -1,0 +1,39 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "wing_nut",
+  "line": "For the fingers, on printed and on bought metric bolts",
+  "name": "Wing nut",
+  "order": 19,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "40%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Thread",
+      "max": 16.0,
+      "min": 6.0,
+      "name": "thread",
+      "step": 2.0,
+      "value": 8.0
+    },
+    {
+      "label": "Play",
+      "max": 0.35,
+      "min": 0.1,
+      "name": "play",
+      "step": 0.05,
+      "value": 0.3
+    }
+  ],
+  "texts": [],
+  "words": [
+    "thread",
+    "metric",
+    "butterfly",
+    "clamp",
+    "fastener"
+  ]
+}

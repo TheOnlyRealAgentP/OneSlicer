@@ -75,6 +75,8 @@ pub enum Tab {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
     Printer,
+    /// how much is shown: on a phone, where the bar has no room for the three of them
+    Modes,
     /// the material of this slot
     Material(usize),
     About,
@@ -168,7 +170,16 @@ pub struct State {
     pub link: String,
     pub browser: crate::models::Browser,
     pub can_install: bool,
+    /// the system's menu for sharing takes print files
+    pub can_share: bool,
     pub quick: Option<crate::models::Quick>,
+    /// a small screen: the picture fills it and the panel is a sheet; `lying`: held sideways, then the panel stands at the left
+    pub phone: bool,
+    pub lying: bool,
+    /// how far the sheet is open: 0 closed, 1 half, 2 full
+    pub sheet: u8,
+    /// how much of the engine was fetched: bytes, and of how many
+    pub fetched: (f64, f64),
     /// the examples on the Models page, the guided one that runs, and what its steps look at: slices that were finished, print files that were saved
     pub shelf: crate::learn::Shelf,
     pub guide: Option<crate::learn::Guide>,
@@ -358,9 +369,13 @@ impl State {
     pub fn customized(&self) -> bool {
         self.changes_in("print").iter().any(|k| !EASY_KEYS.contains(&k.as_str())) || !self.changes_in("filament").is_empty() || !self.changes_in("printer").is_empty()
     }
-    /// The last slice does not fit any more, but can still be looked at: says what changed.
+    /// The old slice can still be looked at: its picture was made. That happens a moment after the slice, and only when the preview is shown.
+    pub fn old_picture(&self) -> bool {
+        self.old().is_some() && self.picture()["layers"].as_array().is_some_and(|l| !l.is_empty())
+    }
+    /// The last slice does not fit any more: says what changed.
     pub fn old(&self) -> Option<&'static str> {
-        if self.sliced() || self.result["state"] != "done" || self.picture()["layers"].as_array().is_none_or(Vec::is_empty) || self.slicing.is_some() { return None }
+        if self.sliced() || self.result["state"] != "done" || self.slicing.is_some() { return None }
         if self.result["plate"].as_u64().unwrap_or(0) as usize != self.plate() || !self.parts().iter().any(|p| self.here(p)) { return None }
         Some(if self.result["mark"] != self.values["#"]["v"] { "Settings changed" } else { "The plate changed" })
     }
@@ -473,6 +488,10 @@ pub mod tests {
         assert_eq!(s.strength(), Some("strong"));
         s.values["#"]["v"] = json!("78");
         assert!(!s.sliced(), "a changed setting makes the slice stale");
+        // it is said also when nobody has looked at the preview yet; there is just nothing to look at
+        assert_eq!((s.old(), s.old_picture()), (Some("Settings changed"), false));
+        s.preview = json!({"plate": 0, "layers": [0.2]});
+        assert!(s.old_picture());
         assert!(!State::default().can_slice() && State::default().qualities().is_empty());
     }
     #[test]

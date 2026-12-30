@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const mode = async (p, m) => { await press(p, `.modes label:has(#mode-${m})`); await idle(p); };
+export const mode = async (p, m) => { if (await p.$('#mode-now')) { await press(p, '#mode-now'); await has(p, '#dialog .much'); } await press(p, await p.$('#dialog .much') ? `#mode-${m}` : `label:has(#mode-${m})`); await idle(p); };
 export const value = (p, k) => p.$eval(`#val-${k}, #now-${k}`, e => e.matches('input[type=checkbox]') ? e.checked : e.value ?? e.innerText.replace(/\s+/g, ' ').trim());
 export const say = async (p, t) => { await has(p, '#dialog .answers'); await p.evaluate(t => [...document.querySelectorAll('.answers button')].find(b => b.innerText.trim() === t).click(), t); await new Promise(r => setTimeout(r, 150)); await idle(p); };
 /// types over what stands in a field and leaves it with Enter

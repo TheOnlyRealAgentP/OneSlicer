@@ -1,0 +1,61 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "cover_plate",
+  "line": "Closes a hole in the wall or an empty box",
+  "name": "Cover plate",
+  "order": 25,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 200.0,
+      "min": 80.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 82.0
+    },
+    {
+      "label": "Height",
+      "max": 200.0,
+      "min": 40.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 82.0
+    },
+    {
+      "label": "Thickness",
+      "max": 5.0,
+      "min": 1.6,
+      "name": "thick",
+      "step": 0.4,
+      "value": 2.4
+    },
+    {
+      "label": "Between the screws",
+      "max": 66.0,
+      "min": 30.0,
+      "name": "apart",
+      "step": 0.1,
+      "value": 60.0
+    },
+    {
+      "label": "Screw",
+      "max": 4.5,
+      "min": 2.5,
+      "name": "screw",
+      "step": 0.1,
+      "value": 3.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "wall",
+    "blank",
+    "socket",
+    "lid",
+    "repair"
+  ]
+}

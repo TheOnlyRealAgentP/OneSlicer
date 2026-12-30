@@ -1,0 +1,45 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "sponge_holder",
+  "line": "The sponge stands on ribs and dries from all sides",
+  "name": "Sponge holder",
+  "order": 18,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 200.0,
+      "min": 80.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 115.0
+    },
+    {
+      "label": "Depth",
+      "max": 100.0,
+      "min": 32.0,
+      "name": "depth",
+      "step": 1.0,
+      "value": 48.0
+    },
+    {
+      "label": "Height",
+      "max": 100.0,
+      "min": 35.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 55.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "sink",
+    "dish",
+    "brush",
+    "cloth",
+    "bath"
+  ]
+}

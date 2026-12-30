@@ -139,6 +139,7 @@ pub fn place(q: &Value) -> Value {
         commands.push(json!(["plate.add", {}]));
     }
     commands.push(json!(["project.load", {"paths": [file.to_string_lossy()]}]));
+    commands.push(json!(["object.rename", {"obj": objects, "name": e["name"]}]));
     let empty = Map::new();
     for (key, value) in e["settings"].as_object().unwrap_or(&empty) {
         commands.push(json!(["objconfig.set", {"obj": objects, "key": key, "value": value}]));
@@ -190,7 +191,8 @@ mod tests {
         let q = json!({"id": "box", "resources": dir, "folder": dir, "objects": 2});
         let c = place(&q)["commands"].clone();
         assert_eq!(c[0][0], "plate.add");
-        assert_eq!(c[2], json!(["objconfig.set", {"obj": 2, "key": "wall_loops", "value": "3"}]));
+        assert_eq!(c[2], json!(["object.rename", {"obj": 2, "name": "Box: 1/2"}]));
+        assert_eq!(c[3], json!(["objconfig.set", {"obj": 2, "key": "wall_loops", "value": "3"}]));
         assert!(dir.join("Box_ 1_2.stl").is_file());
         assert!(place(&json!({"id": "../box", "resources": dir}))["error"].is_string());
         let mut sized = entry("tag", "home", "Tag", 1);

@@ -1,0 +1,36 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "ruler",
+  "line": "Fifteen centimeters, with a hole to hang it up",
+  "name": "Ruler",
+  "order": 20,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 50.0,
+      "min": 22.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 30.0
+    },
+    {
+      "label": "Thickness",
+      "max": 4.0,
+      "min": 2.0,
+      "name": "thick",
+      "step": 0.2,
+      "value": 2.6
+    }
+  ],
+  "texts": [],
+  "words": [
+    "measure",
+    "school",
+    "scale",
+    "mm"
+  ]
+}

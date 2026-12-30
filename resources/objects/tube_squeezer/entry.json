@@ -1,0 +1,38 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "tube_squeezer",
+  "line": "Push it along the tube, and the last bit comes out",
+  "name": "Tube squeezer",
+  "order": 32,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Width of the tube",
+      "max": 120.0,
+      "min": 25.0,
+      "name": "tube",
+      "step": 1.0,
+      "value": 55.0
+    },
+    {
+      "label": "Slot",
+      "max": 3.0,
+      "min": 1.0,
+      "name": "slot",
+      "step": 0.1,
+      "value": 1.6
+    }
+  ],
+  "texts": [],
+  "words": [
+    "toothpaste",
+    "bath",
+    "paint",
+    "cream",
+    "press"
+  ]
+}

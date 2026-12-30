@@ -116,8 +116,9 @@ pub fn before_opening(name: &str, bytes: f64, limit: f64) -> Result<Option<Notic
 
 /// MB the engine may take on a device with that many GB (0: the browser does not tell). The page needs about 700 MB more around it, and the
 /// system wants its share; what is in the engine's way then ends in a message, not in a dead page.
-pub fn heap_limit(memory: f64) -> f64 {
-    if memory == 0. { 4096. } else if memory <= 2. { 900. } else if memory <= 4. { 1280. } else if memory < 8. { 2048. } else { 4096. }
+/// iPhones and iPads (`apple`) do not tell either, and WebKit's own reports speak of a few hundred MB to a little over 1 GB before the page is ended.
+pub fn heap_limit(memory: f64, apple: bool) -> f64 {
+    if apple { 1280. } else if memory == 0. { 4096. } else if memory <= 2. { 900. } else if memory <= 4. { 1280. } else if memory < 8. { 2048. } else { 4096. }
 }
 
 /// Does this error mean that the memory was used up?
@@ -230,8 +231,8 @@ mod tests {
 
     #[test]
     fn files() {
-        let (small, large) = (heap_limit(4.), heap_limit(8.));
-        assert_eq!((small, large, heap_limit(0.), heap_limit(2.)), (1280., 4096., 4096., 900.));
+        let (small, large) = (heap_limit(4., false), heap_limit(8., false));
+        assert_eq!((small, large, heap_limit(0., false), heap_limit(2., false)), (1280., 4096., 4096., 900.));
         assert_eq!(before_opening("a.STL", 1e6, small), Ok(None));
         assert!(before_opening("a.step", 1e6, small).unwrap_err().title.contains("STEP"));
         assert!(before_opening("a.gcode.3mf", 1e6, small).is_ok());

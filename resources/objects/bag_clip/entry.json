@@ -1,0 +1,36 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "bag_clip",
+  "line": "Lay the bag over the rod and slide the rail onto it",
+  "name": "Bag clip",
+  "order": 15,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 205.0,
+      "min": 60.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 120.0
+    },
+    {
+      "label": "Room for the bag",
+      "max": 1.0,
+      "min": 0.3,
+      "name": "play",
+      "step": 0.1,
+      "value": 0.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "seal",
+    "chips",
+    "coffee",
+    "freezer"
+  ]
+}

@@ -41,10 +41,16 @@ pub struct Guide {
 fn ask(q: Value) -> Value {
     serde_json::from_str(&examples::ask(&q.to_string())).unwrap_or_default()
 }
+/// These need what the page does not have yet: a change of the color at a height, layers of varying height, the design tool.
+const NOT_HERE: [&str; 3] = ["colors", "curves", "change"];
 /// The guided examples, and the settings they touch.
 pub fn all() -> (Vec<Value>, Vec<String>) {
     let l = ask(json!({"op": "list"}));
-    (l["examples"].as_array().cloned().unwrap_or_default(), l["keys"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_string)).collect())
+    let whole = l["examples"].as_array().cloned().unwrap_or_default();
+    let here = |e: &Value| !NOT_HERE.iter().any(|n| e["id"] == *n);
+    // the one after this, passing over what is not here
+    let follows = |e: &Value| { let mut id = e["next"].clone(); for _ in 0..whole.len() { match whole.iter().find(|x| x["id"] == id) { Some(x) if !here(x) => id = x["next"].clone(), _ => break } } id };
+    (whole.iter().filter(|e| here(e)).map(|e| { let mut x = e.clone(); x["next"] = follows(e); x }).collect(), l["keys"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_string)).collect())
 }
 pub fn one(id: &str) -> Option<Value> {
     all().0.into_iter().find(|e| e["id"] == id)
@@ -63,7 +69,8 @@ pub fn settings(s: &State) -> Value {
 /// How things are, for the question whether a step is done.
 pub fn now(s: &State) -> Value {
     let height = s.check["parts"].as_array().into_iter().flatten().filter_map(|p| p["height"].as_f64()).fold(0., f64::max);
-    json!({"sliced": s.sliced(), "slices": s.slices, "saves": s.saves, "height": height, "settings": settings(s)})
+    let outside = s.parts().iter().filter(|p| s.here(p) || s.nowhere(p)).any(|p| p["instances"].as_array().is_some_and(|l| l.iter().any(|i| i["outside"] == true)));
+    json!({"outside": outside, "sliced": s.sliced(), "slices": s.slices, "saves": s.saves, "height": height, "parts": s.parts().iter().filter(|p| s.here(p) || s.nowhere(p)).count(), "settings": settings(s)})
 }
 pub fn open(s: &State, id: &str, file: &str, guided: bool) -> Value {
     ask(json!({"op": "open", "id": id, "file": file, "guided": guided, "plates": s.plates(), "plate": s.plate(), "objects": s.parts(), "settings": settings(s)}))
@@ -74,6 +81,17 @@ pub fn done(s: &State, g: &Guide) -> bool {
 /// The commands that give back what was there: only what the example brought goes.
 pub fn leave(s: &State, keep: &Value) -> Vec<(String, Value)> {
     ask(json!({"op": "leave", "keep": keep, "plates": s.plates(), "objects": s.parts(), "settings": settings(s)}))["commands"].as_array().into_iter().flatten().filter_map(|c| Some((c[0].as_str()?.to_string(), c[1].clone()))).collect()
+}
+
+/// A part that is longer than the plate reaches over the one before it, and the engine counts it there. So it is moved until it only reaches over
+/// the free side of its own: which part, and how far in mm.
+pub fn aside(s: &State) -> Option<(usize, f64)> {
+    let parts = s.parts();
+    let (i, p) = parts.iter().enumerate().next_back()?;
+    if s.here(p) || s.plate() == 0 { return None }
+    let left = s.check["origin"][0].as_f64()? + s.check["bed"][0].as_f64()?;
+    let now = p["instances"][0]["offset"][0].as_f64()? - p["size"][0].as_f64()? / 2.;
+    Some((i, left - 10. - now))
 }
 
 // ---- the shelf ----------------------------------------------------------------------------------------------------------------------------
@@ -153,10 +171,26 @@ fn said(s: &State, id: &str, step: &Value) -> (String, String) {
         ("", "first_print") if !matches!(s.browser, Browser::Android | Browser::Apple) => (title, "Drag to look around it. The wheel zooms, and with the right button the view moves.".into()),
         // a page has no way to a printer over the network
         ("export", _) => (title, if s.bambu() { "Save it to the microSD card, then choose it on the printer. Nothing starts by itself." } else { "Save it to the card or stick of your printer, then choose it there. Nothing starts by itself." }.into()),
+        // where things are here
+        ("hold", _) => (title, "In Intermediate, under Plate, choose a brim around the outside. It holds small and tall parts.".into()),
+        ("mode", _) => (title, "In Intermediate, under Special, switch Vase on. Accept what it changes.".into()),
+        ("tool:orient", _) => (title, "Press Lay flat. Flat on the plate they print quickly and stand firm.".into()),
+        ("tool:cut", _) => (title, "In Intermediate, choose Cut, add pins if you like, and keep both halves.".into()),
         _ => (title, words),
     }
 }
 
+/// A setting in Pro: its row, else the page it is on, else the tab of the print settings.
+fn pro_row(s: &State, key: &str) -> Vec<String> {
+    let rows = s.rows("print");
+    let at = rows.iter().position(|r| r.key == key);
+    let mut l: Vec<String> = at.map(|i| format!("#raw-print-{i}")).into_iter().collect();
+    if let Some(i) = at { l.push(format!("#page-{}", rows[i].page.to_lowercase().replace(' ', "-"))); }
+    // another kind of settings is shown: its page of the same name is not the one that is meant
+    if crate::panel::tab(s) != "print" { l.clear(); }
+    l.push("#kind-print".into());
+    l
+}
 /// Where the control of a step is, the best place first: the page marks the first one that can be seen. What lies behind another tab, group or page
 /// is reached through that.
 pub fn marks(s: &State) -> Vec<String> {
@@ -170,25 +204,23 @@ pub fn marks(s: &State) -> Vec<String> {
         match s.mode() {
             Mode::Easy => vec![easy.into()],
             Mode::Middle => vec![format!("#set-{key}"), format!("#group-{group}")],
-            Mode::Pro => {
-                let rows = s.rows("print");
-                let at = rows.iter().position(|r| r.key == key);
-                let mut l: Vec<String> = at.map(|i| format!("#raw-print-{i}")).into_iter().collect();
-                if let Some(i) = at { l.push(format!("#page-{}", rows[i].page.to_lowercase().replace(' ', "-"))); }
-                // another kind of settings is shown: its page of the same name is not the one that is meant
-                if crate::panel::tab(s) != "print" { l.clear(); }
-                l.push("#kind-print".into());
-                l
-            }
+            Mode::Pro => pro_row(s, key),
         }
     };
     match target {
         "slice" => vec!["#go[data-do=slice]".into(), "#go2[data-do=slice]".into()],
         "export" => if s.sliced() { vec!["#go[data-do=save]".into(), "#go2[data-do=save]".into()] } else { vec!["#go".into(), "#go2".into()] },
-        "preview" => if s.tab == Tab::Preview { vec!["#scale".into()] } else { tab("preview") },
+        "preview" | "layers" => if s.tab == Tab::Preview { vec!["#scale".into()] } else { tab("preview") },
         "supports" => setting(".switch:has(#supports)", "enable_support", "supports"),
         "strength" => setting(".card:has(#strength-strong)", "wall_loops", "walls"),
-        "tool:layflat" => if s.tab != Tab::Prepare { tab("prepare") } else { vec!["#tool-laydown".into()] },
+        "mode" => if s.mode() == Mode::Easy && s.tab == Tab::Prepare { vec!["#mode-now".into(), ".modes label:has(#mode-middle)".into()] } else { setting("", "spiral_mode", "special") },
+        "tool:cut" => if s.tab != Tab::Prepare { tab("prepare") } else if s.mode() == Mode::Easy { vec!["#mode-now".into(), ".modes label:has(#mode-middle)".into()] } else { vec!["#cut-go".into(), "#tool-cut".into()] },
+        "arrange" => if s.tab != Tab::Prepare { tab("prepare") } else { vec!["#tool-arrange".into()] },
+        "material" => if s.tab != Tab::Prepare { tab("prepare") } else { vec!["#mat-0".into()] },
+        "hold" => if s.mode() == Mode::Easy && s.tab == Tab::Prepare { vec!["#mode-now".into(), ".modes label:has(#mode-middle)".into()] } else { setting("", "brim_type", "plate") },
+        // the way is the button in the note about it
+        "" if e["steps"][g.step]["waits"] == true => if s.tab != Tab::Prepare { tab("prepare") } else { vec![".note [data-do=arrange]".into(), "#tool-arrange".into()] },
+        "tool:layflat" | "tool:orient" => if s.tab != Tab::Prepare { tab("prepare") } else { vec!["#tool-laydown".into()] },
         _ => vec![],
     }
 }
@@ -218,6 +250,11 @@ pub fn card(s: &State) -> String {
 pub fn spoken(s: &State) -> String {
     let Some((g, e)) = s.guide.as_ref().and_then(|g| Some((g, one(&g.id)?))) else { return String::new() };
     match e["steps"].get(g.step) { Some(step) => { let (t, w) = said(s, &g.id, step); format!("Step {}: {t}. {w}", g.step + 1) } None => format!("Done. {}", text(&e, "learned")) }
+}
+
+/// While a guide runs its own words count: hints about the plate that say the same wait. What is really wrong is said all the same.
+pub fn holds_back(s: &State) -> bool {
+    s.guide.as_ref().is_some_and(|g| !g.closing && one(&g.id).is_some_and(|e| !e["steps"][g.step].is_null()))
 }
 
 /// The line under the empty plate, until an example was opened or the line closed.
@@ -274,6 +311,32 @@ mod tests {
         assert!(object(&s, "../x").is_none() && object(&sample(), "clip").is_none());
     }
 
+    #[test]
+    fn only_examples_that_can_be_gone_through_here() {
+        let l = all().0;
+        let ids: Vec<&str> = l.iter().map(|e| e["id"].as_str().unwrap()).collect();
+        assert!(ids.len() >= 7 && NOT_HERE.iter().all(|n| !ids.contains(n)));
+        for e in &l { assert!(ids.contains(&e["next"].as_str().unwrap()), "{} leads to {}", e["id"], e["next"]); }
+        // the note about what hangs waits while the guide speaks of it, a part that is too tall does not
+        let mut s = running("supports", 1);
+        assert!(holds_back(&s));
+        s.guide.as_mut().unwrap().closing = true;
+        assert!(!holds_back(&s) && !holds_back(&sample()) && !holds_back(&running("supports", 5)));
+    }
+
+    #[test]
+    fn a_long_part_belongs_to_its_own_plate() {
+        let mut s = sample();
+        let part = |plate: i64| json!({"name": "Rail", "size": [420, 24, 8], "instances": [{"plate": plate, "offset": [435.2, 128, 4]}]});
+        s.project = json!({"objects": [{"name": "Mine", "instances": [{"plate": 0}]}, part(0)], "plates": [{}, {}], "current_plate": 1});
+        s.check = json!({"origin": [307.2, 0], "bed": [0, 0, 256, 256]});
+        let (i, x) = aside(&s).unwrap();
+        // its left end lies 10 mm before the plate, 41 mm behind the one before
+        assert!(i == 1 && (435.2 + x - 210. - 297.2).abs() < 1e-9);
+        s.project["objects"][1] = part(1);
+        assert_eq!(aside(&s), None);
+    }
+
     fn running(id: &str, step: usize) -> State {
         let mut s = sample();
         s.guide = Some(Guide { id: id.into(), step, keep: json!({"id": id, "plates": 1, "plate": 0, "empty": true, "settings": {}}), ..Default::default() });
@@ -318,14 +381,14 @@ mod tests {
         s.project = json!({"objects": [part("Mine.stl", 0)], "plates": [{}], "current_plate": 0});
         let q = open(&s, "supports", "/in/Supports.stl", true);
         let names = |l: &[(String, Value)]| l.iter().map(|c| c.0.clone()).collect::<Vec<_>>();
-        assert_eq!(q["commands"].as_array().unwrap().iter().map(|c| c[0].as_str().unwrap()).collect::<Vec<_>>(), ["plate.add", "config.set", "project.load"]);
+        assert_eq!(q["commands"].as_array().unwrap().iter().map(|c| c[0].as_str().unwrap()).collect::<Vec<_>>(), ["plate.add", "config.set", "project.load", "object.rename"]);
         s.values["enable_support"]["v"] = json!("0");
-        s.project = json!({"objects": [part("Mine.stl", 0), part("Supports.stl", 1)], "plates": [{}, {}], "current_plate": 1});
+        s.project = json!({"objects": [part("Mine.stl", 0), part("Supports", 1)], "plates": [{}, {}], "current_plate": 1});
         let l = leave(&s, &q["keep"]);
         assert_eq!(names(&l), ["config.set", "selection.set", "selection.delete", "plate.delete", "plate.select"]);
         assert_eq!(l[1].1, json!({"items": [{"obj": 1, "inst": -1, "vol": -1}]}));
         // something of the person's own lies on the plate of the example by now
-        s.project["objects"] = json!([part("Mine.stl", 0), part("Supports.stl", 1), part("Box", 1)]);
+        s.project["objects"] = json!([part("Mine.stl", 0), part("Supports", 1), part("Box", 1)]);
         assert_eq!(names(&leave(&s, &q["keep"])), ["config.set", "selection.set", "selection.delete", "plate.select"]);
     }
 

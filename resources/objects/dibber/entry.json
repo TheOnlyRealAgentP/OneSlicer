@@ -1,0 +1,39 @@
+{
+  "colors": 1,
+  "group": "garden",
+  "id": "dibber",
+  "line": "Makes holes for seeds; a ring every centimeter",
+  "name": "Dibber",
+  "order": 14,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "30%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Diameter",
+      "max": 40.0,
+      "min": 12.0,
+      "name": "diameter",
+      "step": 1.0,
+      "value": 20.0
+    },
+    {
+      "label": "Length of the shaft",
+      "max": 150.0,
+      "min": 80.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 100.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "seed",
+    "bulb",
+    "plant",
+    "tool",
+    "depth"
+  ]
+}

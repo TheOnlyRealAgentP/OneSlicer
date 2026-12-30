@@ -31,9 +31,11 @@ fn button(id: &str, does: &str, ic: &str, name: &str, off: bool) -> String {
 pub fn bar(s: &State) -> String {
     let p = &s.project;
     let mut o = String::from(r#"<div class="tools all" role="toolbar" aria-label="Tools"><div>"#);
-    o += &button("tool-undo", "undo", "undo", "Undo", p["can_undo"] != true);
-    o += &button("tool-redo", "redo", "redo", "Redo", p["can_redo"] != true);
-    o += "</div><div>";
+    if !s.phone {
+        o += &button("tool-undo", "undo", "undo", "Undo", p["can_undo"] != true);
+        o += &button("tool-redo", "redo", "redo", "Redo", p["can_redo"] != true);
+        o += "</div><div>";
+    }
     o += &button("tool-open", "open", "plus", "Add", false);
     o += &button("tool-arrange", "arrange", "arrange", "Arrange", false);
     o += &button("tool-laydown", "laydown", "onplate", "Lay flat", false);

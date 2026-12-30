@@ -57,7 +57,7 @@ shutil.rmtree(out, ignore_errors=True)
 top, out = out, out if o.trial else out / 'v'
 (out / 'res').mkdir(parents=True)
 if o.trial:
-    for f in [*(W / 'test/trial').iterdir(), W / 'page/worker.js']:
+    for f in (W / 'test/trial').iterdir():
         shutil.copy(f, out / f.name)
 sizes = {}
 base = []
@@ -81,6 +81,11 @@ for kind in ('mt', 'st'):
             shutil.copy(Path(src) / f, out / kind / f)
 if o.trial:
     (out / 'version.json').write_text(json.dumps({'kinds': [k for k in ('mt', 'st') if getattr(o, k)], 'vendors': o.vendors.split(','), 'stamp': stamp()}))
+
+
+# the worker tells how much of the engine has come: for that it knows how large it is
+worker = out / 'worker.js'
+worker.write_text((W / 'page/worker.js').read_text().replace('@BYTES@', json.dumps({k: (out / k / 'engine.wasm').stat().st_size for k in ('mt', 'st') if getattr(o, k)})))
 
 
 def brands():
@@ -130,14 +135,71 @@ def objects(folder, out):
     return len(l)
 
 
+def pieces(t):
+    """The rules and declarations of a block of CSS: (what stands before the brace or the whole declaration, what is inside or None)."""
+    at = 0
+    while t[at:].strip():
+        brace, end = t.find('{', at), t.find(';', at)
+        if end >= 0 and (brace < 0 or end < brace):
+            yield t[at:end].strip(), None
+            at = end + 1
+            continue
+        if brace < 0:   # the last one may stand without its semicolon
+            yield t[at:].strip(), None
+            return
+        depth, i = 1, brace + 1
+        while depth:
+            depth += {'{': 1, '}': -1}.get(t[i], 0)
+            i += 1
+        yield t[at:brace].strip(), t[brace + 1:i - 1]
+        at = i
+
+
+def commas(t):
+    """A list of selectors, without falling for the commas inside of :is(…)."""
+    out, depth = [''], 0
+    for c in t:
+        depth += {'(': 1, ')': -1}.get(c, 0)
+        if c == ',' and not depth:
+            out.append('')
+        else:
+            out[-1] += c
+    return [s.strip() for s in out]
+
+
+def flat(css):
+    """Rules inside of rules are written out: browsers know them only since the end of 2023. One level is all that is used."""
+    css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+    out = []
+    for head, body in pieces(css):
+        if body is None or head.startswith('@') or '{' not in body:
+            out.append(f'{head};' if body is None else f'{head} {{{body}}}')
+            continue
+        own = []
+        for h, b in pieces(body):
+            if b is None:
+                own.append(h)
+                continue
+            assert '{' not in b, h
+            if own:
+                out.append(f'{head} {{ {"; ".join(own)}; }}')
+                own = []
+            out.append(', '.join(s.replace('&', head) if '&' in s else f'{head} {s}' for s in commas(h)) + f' {{{b}}}')
+        if own:
+            out.append(f'{head} {{ {"; ".join(own)}; }}')
+    text = '\n'.join(re.sub(r'\s+', ' ', r) for r in out)
+    assert '&' not in text, 'a rule that is not written out'
+    return text
+
+
 def app_name():
     return re.search(r'"([^"]+)"', (W / '../core/src/AppName.h').read_text()).group(1)
 
 
 if not o.trial:
     name = app_name()
-    for f in ('worker.js', 'start.js', 'app.css'):
-        shutil.copy(W / 'page' / f, out / f)
+    shutil.copy(W / 'page/start.js', out / 'start.js')
+    (out / 'app.css').write_text(flat((W / 'page/app.css').read_text()))
     for f in ('page.js', 'page_bg.wasm'):
         shutil.copy(Path(o.kit) / f, out / f)
     # the pages of Pro: where the program's desktop version has each setting

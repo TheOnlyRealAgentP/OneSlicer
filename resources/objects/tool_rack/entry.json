@@ -1,0 +1,56 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "tool_rack",
+  "line": "For screwdrivers and pliers, with two screws in the wall",
+  "name": "Tool rack",
+  "order": 15,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "25%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Tools",
+      "max": 8.0,
+      "min": 3.0,
+      "name": "tools",
+      "step": 1.0,
+      "unit": "",
+      "value": 6.0
+    },
+    {
+      "label": "Hole",
+      "max": 20.0,
+      "min": 6.0,
+      "name": "hole",
+      "step": 0.5,
+      "value": 12.0
+    },
+    {
+      "label": "Height at the wall",
+      "max": 80.0,
+      "min": 30.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 45.0
+    },
+    {
+      "label": "Screw",
+      "max": 5.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "screwdriver",
+    "holder",
+    "shelf",
+    "wall",
+    "pegboard"
+  ]
+}

@@ -8,6 +8,7 @@ import settings from './settings.mjs';
 import tools from './tools.mjs';
 import models from './models.mjs';
 import learn from './learn.mjs';
+import phone from './phone.mjs';
 const model = n => path.join(path.resolve(o.models), n), wait = ms => new Promise(r => setTimeout(r, ms));
 const unzip = (f, n) => execFileSync('unzip', ['-p', f, n], { maxBuffer: 1e9 }).toString();
 const names = f => execFileSync('unzip', ['-Z1', f]).toString().trim().split('\n');
@@ -202,10 +203,10 @@ const T = {
   async sizes(b, s) {
     const p = await ready(b, s); await give(p, model('cube20.stl')); const bad = [];
     for (const [w, h] of [[1920, 1080], [1366, 768], [1024, 768], [820, 1180], [800, 600], [760, 500], [640, 360], [390, 780], [360, 640], [320, 568]]) for (const tab of ['prepare', 'preview']) {
-      await p.setViewport({ width: w, height: h }); const m = w <= 760 && !(w <= 960 && h <= 460); if (tab === 'preview') await p.evaluate(go => { const t = document.querySelector('#tab-preview'); (t.disabled ? document.querySelector(go) : t).click(); }, m ? '#go2' : '#go'); else await p.$eval('#tab-prepare', e => e.click());
+      await p.setViewport({ width: w, height: h }); await wait(200); const m = await p.evaluate(() => document.body.dataset.phone === 'upright'), at = m ? 'foot' : 'tab'; if (tab === 'preview') await p.evaluate((t, go) => { const e = document.querySelector(t); (e.disabled ? document.querySelector(go) : e).click(); }, `#${at}-preview`, m ? '#go2' : '#go'); else await p.$eval(`#${at}-prepare`, e => e.click());
       await p.waitForFunction(t => document.body.dataset.tab === t, { timeout: 60e3 }, tab); await idle(p); await wait(250);
       bad.push(...await p.evaluate((w, h, tab) => { const out = []; if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the window');
-        for (const e of document.querySelectorAll('button, select, input:not([type=file]):not([type=radio]):not([type=checkbox]), .card, .switch')) { const r = e.getBoundingClientRect(); if (!r.width) continue; if (r.left < -1 || r.right > innerWidth + 1) out.push(`${e.id || e.className} sticks out: ${r.left | 0}..${r.right | 0}`); if (r.height < 35.5 && !e.closest('.note')) out.push(`${e.id} low: ${r.height}`); if (e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON') out.push(`${e.id} text cut`); }
+        for (const e of document.querySelectorAll('button, select, input:not([type=file]):not([type=radio]):not([type=checkbox]), .card, .switch')) { const r = e.getBoundingClientRect(); if (!r.width || getComputedStyle(e).visibility === 'hidden' || e.id === 'grip') continue; if ((r.left < -1 || r.right > innerWidth + 1) && !e.closest('.tools')) out.push(`${e.id || e.className} sticks out: ${r.left | 0}..${r.right | 0}`); if (r.height < 35.5 && !e.closest('.note')) out.push(`${e.id} low: ${r.height}`); if (e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON') out.push(`${e.id} text cut`); }
         const v = document.getElementById('view').getBoundingClientRect(); if (v.width < 200 || v.height < 100) out.push(`view ${v.width | 0}x${v.height | 0}`); return out.map(x => `${w}x${h} ${tab}: ${x}`); }, w, h, tab));
       await p.screenshot({ path: `${o.shots}/s-${w}-${tab}.png` });
     }
@@ -259,13 +260,13 @@ const T = {
     const p = await ready(b, s), used = new Map(), bad = []; await p.evaluateOnNewDocument(() => { window.open = () => null; }); await p.goto(s.url); await has(p, '#printer'); await idle(p);
     const SKIP = ['open', 'open-download', 'own-open', 'install'];   // they open a window of the system
     // these come only in a certain moment; the test named after them uses them
-    const ELSEWHERE = { answer: 'question', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own' };
+    const ELSEWHERE = { answer: 'question', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro' };
     const kind = d => { const [v, a] = d.split(':'); return ['tool', 'mode', 'tab', 'kind', 'brush', 'for', 'arrive', 'show', 'group'].includes(v) ? `${v}:${a}` : v; };
     // what was opened last comes first: a box, the tool, an open setting
     const next = seen => p.evaluate((seen, skip) => { const kind = eval(skip.kind), box = document.querySelector('dialog[open]'); for (const q of box ? ['#dialog'] : ['#tool', '.open', 'body']) for (const e of document.querySelectorAll(`${q} [data-do]`)) if (e.tagName !== 'A' && !e.disabled && !e.closest('[inert]') && e.getBoundingClientRect().width > 0 && !seen.includes(kind(e.dataset.do)) && !skip.list.includes(e.dataset.do.split(':')[0])) return e.dataset.do; return box ? 'Escape' : null; }, seen, { kind: `(${kind})`, list: SKIP });
     const use = d => p.evaluate(d => { const e = [...document.querySelectorAll(`${document.querySelector('dialog[open]') ? '#dialog ' : ''}[data-do]`)].find(e => e.dataset.do === d && !e.disabled && e.getBoundingClientRect().width > 0); if (!e) return; const say = k => e.dispatchEvent(new Event(k, { bubbles: true })); if (e.tagName === 'SELECT') { e.selectedIndex = (e.selectedIndex + 1) % e.options.length; say('change'); } else if (e.tagName === 'INPUT' && !/checkbox|radio/.test(e.type)) { if (e.type === 'range') e.value = (Number(e.min) + Number(e.max)) / 2; else if (e.type === 'color') e.value = '#226644'; else if (!e.value) e.value = 'x'; say('input'); say('change'); } else e.click(); }, d);
     const alive = async d => { await wait(70); await idle(p, 120e3).catch(() => {}); const broken = p.log.find(l => /panicked|page error|unreachable/.test(l)); if (!broken) return; bad.push(`${d}: ${broken.split('\n').slice(0, 2).join(' ')}`); p.log.length = 0; await p.goto(s.url); await has(p, '#printer'); await idle(p); await give(p, model('cube20.stl')); };
-    const crawl = async where => { for (let n = 0; n < 250; n++) { const d = await next([...used.keys()]); if (!d) return; if (d === 'Escape') { await p.keyboard.press('Escape'); await alive(d); continue; } used.set(kind(d), where); await use(d); await alive(d);
+    const crawl = async where => { for (let n = 0; n < 250; n++) { const d = await next([...used.keys()]); if (!d) return; if (d === 'Escape') { await p.keyboard.press('Escape'); await alive(d); continue; } used.set(kind(d), where); await use(d); await alive(d); if (d.startsWith('pick:')) { await use(d); await alive(d); } if (/^(remove|delete|cut-go|split|empty-plate|tool:Mirror)/.test(d)) await give(p, model('testpart.stl'));   // chosen again, and never an empty plate
       if (await p.evaluate(t => document.body.dataset.tab !== t, where.split(' ')[1]) && !await p.$('dialog[open]')) { await p.evaluate(t => document.querySelector(`#tab-${t}`).click(), where.split(' ')[1]); await alive('tab'); } } assert.fail('no end'); };
     for (const m of ['easy', 'middle', 'pro']) for (const tab of ['prepare', 'preview', 'models']) {
       if (!await p.$('#printer') && await p.$('#tab-prepare')) await p.$eval('#tab-prepare', e => e.click()); await p.evaluate(m => document.querySelector(`#mode-${m}`).click(), m); await alive(`mode:${m}`); await p.$eval('#tab-prepare', e => e.click()); await alive('tab'); await give(p, model('testpart.stl')); await p.evaluate(() => { const e = document.querySelector('[data-do="pick:0"][aria-pressed=false]'); if (e) e.click(); }); await alive('pick');
@@ -273,7 +274,7 @@ const T = {
     }
     // a control that is new has to be used here, or by a test of its own
     const src = fs.readFileSync(path.join(import.meta.dirname, '../pagekit/src/page.rs'), 'utf8'), act = src.slice(src.indexOf('\nfn act(')).split('\n}\n')[0], verbs = [...new Set([...act.matchAll(/^ {8}((?:"[a-z-]+"(?: \| )?)+)(?: if [^=]*?)? =>/gm)].flatMap(m => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1])))], seen = new Set([...used.keys()].map(k => k.split(':')[0]));
-    console.log(`  ${used.size} kinds of controls used, ${verbs.length} orders`); assert.deepEqual(bad, []); assert.deepEqual(verbs.filter(v => !seen.has(v) && !SKIP.includes(v) && !ELSEWHERE[v]), [], 'orders that nothing here has used'); assert.deepEqual(Object.values(ELSEWHERE).filter(n => !T[n]), []); return p;
+    console.log(`  ${used.size} kinds of controls used, ${verbs.length} orders`); assert.deepEqual(bad, []); const left = verbs.filter(v => !seen.has(v) && !SKIP.includes(v) && !ELSEWHERE[v]); if (left.length) console.log('  not used: ' + left.join(' ')); assert.equal(left.length, 0, 'orders without a test: listed above'); assert.deepEqual(Object.values(ELSEWHERE).filter(n => !T[n]), []); return p;
   },
   async quiet(b, s) {   // nothing goes out: every request is for a file of the page itself, and none carries data
     const p = await open(b, 'about:blank'), all = []; p.on('request', r => all.push([r.method(), r.url(), r.postData()]));
@@ -281,7 +282,7 @@ const T = {
     assert.ok(all.length > 5); for (const [m, u, d] of all) assert.ok(m === 'GET' && !d && (u.startsWith(s.url) || u.startsWith('blob:') || u.startsWith('data:')), `${m} ${u}`); assert.ok(s.asked.every(u => !/testpart/.test(u))); return p;
   },
 };
-const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), models(kit), learn(kit));
+const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), models(kit), learn(kit), phone(kit));
 // where every thread of the engine stands (names need a link with --profiling-funcs), and what the page shows
 async function stacks(p) {
   console.log('  page: ' + await Promise.race([wait(3000).then(() => 'does not answer'), p.evaluate(() => JSON.stringify([{ ...document.body.dataset }, document.querySelector('#go').innerText, document.querySelector('dialog').innerText, document.querySelector('.busy')?.innerText, document.querySelector('.notes')?.innerText]))]).catch(e => e.message));

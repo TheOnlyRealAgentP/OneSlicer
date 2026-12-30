@@ -8,7 +8,7 @@ export const o = {}; for (let i = 2; i < process.argv.length; i++) { const k = p
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 export const PREFIX = '/OneSlicer/app/';
 export async function serve(dir) {
-  const zip = new Map(), s = { sent: 0, asked: [], down: false, dir: path.resolve(dir) };
+  const zip = new Map(), s = { sent: 0, asked: [], down: false, rate: 0, dir: path.resolve(dir) };   // rate: bytes in a second, 0 for as fast as it goes
   const server = http.createServer((q, r) => {
     const u = decodeURIComponent(new URL(q.url, 'http://x').pathname);
     if (s.down) return q.socket.destroy();
@@ -20,7 +20,8 @@ export async function serve(dir) {
     const body = plain ? fs.readFileSync(p) : zip.get(key); s.sent += body.length;
     r.setHeader('Content-Type', types[path.extname(p)] ?? 'application/octet-stream'); r.setHeader('Cache-Control', 'max-age=600');
     if (!plain) r.setHeader('Content-Encoding', 'gzip');
-    r.end(body);
+    if (!s.rate) return r.end(body);
+    let at = 0; const part = () => { if (r.destroyed) return; const n = Math.ceil((s.rate || 1e9) / 20); r.write(body.subarray(at, at += n)); if (at < body.length) setTimeout(part, 50); else r.end(); }; part();
   }).listen(0, '127.0.0.1');
   await new Promise(r => server.on('listening', r));
   s.url = `http://127.0.0.1:${server.address().port}${PREFIX}`; s.stop = () => { server.closeAllConnections(); server.close(); };
@@ -29,7 +30,9 @@ export async function serve(dir) {
 export async function browser({ width = 1366, height = 768, touch = false, args = [], profile, prefs, ...more } = {}) {
   const dir = profile ?? fs.mkdtempSync(path.join(o.tmp, 'profile-')), down = fs.mkdtempSync(path.join(o.tmp, 'down-'));
   if (prefs) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify(prefs)); }
-  const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, userDataDir: dir, protocolTimeout: 900e3, defaultViewport: { width, height, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 },
+  // Without the session's bus Chrome stays in the group that this test runs in. Otherwise systemd gives it one of its own: then no limit on
+  // memory holds for it, and it goes on when the test is stopped.
+  const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:' }, userDataDir: dir, protocolTimeout: 900e3, defaultViewport: { width, height, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 },
     args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', ...args], ...more });
   // the same for everything that is waited for
   let kind = Object.getPrototypeOf((await b.pages())[0]); while (!Object.hasOwn(kind, 'waitForFunction')) kind = Object.getPrototypeOf(kind); if (!kind.calm) { const w = kind.waitForFunction; kind.calm = true; kind.waitForFunction = function (f, x, ...a) { return w.call(this, f, { polling: 60, ...x }, ...a); }; }
@@ -45,13 +48,15 @@ export async function open(b, url, q = '') {
   return p;
 }
 // looks every 60 ms and not with every picture: on a busy computer the browser may draw none for a long time
-export const has = async (p, sel, t = 120e3) => { await p.waitForFunction(q => { const e = document.querySelector(q); if (!e) return false; const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.visibility !== 'collapse' && r.width > 0 && r.height > 0; }, { timeout: t, polling: 60 }, sel).catch(e => { throw new Error(`Waiting for ${sel}: ${e.message}`); }); return p.$(sel); };
+export const has = async (p, sel, t = 120e3) => { await p.waitForFunction(q => { const e = document.querySelector(q); if (!e) return false; if (document.body.dataset.phone && document.body.dataset.sheet === '0' && e.closest('#side')) return true;   /* in the closed sheet of a phone: press opens it */ const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.visibility !== 'collapse' && r.width > 0 && r.height > 0; }, { timeout: t, polling: 60 }, sel).catch(e => { throw new Error(`Waiting for ${sel}: ${e.message}`); }); return p.$(sel); };
 export const idle = (p, t = 300e3) => p.waitForFunction(() => document.body.dataset.busy === '' && !document.querySelector('.main.stop') && !document.querySelector('#side .wait[aria-busy]'), { timeout: t, polling: 50 });
 export const text = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => null);
 // One real click in the middle of a control, when it is in sight and nothing covers it. (The page draws its areas anew when something changes;
 // puppeteer's own click can then fail after it has clicked, and a second one would press what is there by then.)
 export const press = async (p, sel) => {
   for (let i = 0; ; i++) {
+    if (await p.evaluate(sel => { const b = document.body.dataset, e = document.querySelector(sel), open = b.phone && b.sheet === '0' && e?.closest('#side') && !document.querySelector('dialog[open]'); if (open) document.querySelector('#grip').click(); return open; }, sel))
+      for (let was = '', same = 0; same < 4;) { const now = await p.evaluate(() => { const r = document.querySelector('#side').getBoundingClientRect(); return `${r.x},${r.y},${r.height}`; }); same = now === was ? same + 1 : 0; was = now; await new Promise(r => setTimeout(r, 60)); }
     await has(p, sel);
     const at = await p.evaluate(sel => { const e = document.querySelector(sel); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, on = document.elementFromPoint(x, y); return on && (e.contains(on) || on.contains(e)) ? [x, y] : { by: on ? `${on.tagName} ${on.id} ${on.className} "${(on.innerText ?? '').slice(0, 60)}"` : 'nothing', at: [r.x, r.y, r.width, r.height].map(Math.round), panel: [document.querySelector('#side').scrollTop, innerHeight], tab: document.body.dataset.tab, busy: document.body.dataset.busy, dialog: document.querySelector('dialog').open }; }, sel);
     if (Array.isArray(at)) return p.mouse.click(...at);

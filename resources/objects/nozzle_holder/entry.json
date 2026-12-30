@@ -1,0 +1,47 @@
+{
+  "colors": 1,
+  "group": "printer",
+  "id": "nozzle_holder",
+  "line": "Spare nozzles screw in and stand in a row",
+  "name": "Nozzle holder",
+  "order": 14,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Nozzles",
+      "max": 10.0,
+      "min": 2.0,
+      "name": "nozzles",
+      "step": 1.0,
+      "unit": "",
+      "value": 6.0
+    },
+    {
+      "label": "From one to the next",
+      "max": 20.0,
+      "min": 12.0,
+      "name": "apart",
+      "step": 1.0,
+      "value": 15.0
+    },
+    {
+      "label": "Play",
+      "max": 0.25,
+      "min": 0.1,
+      "name": "play",
+      "step": 0.05,
+      "value": 0.25
+    }
+  ],
+  "texts": [],
+  "words": [
+    "spare",
+    "m6",
+    "thread",
+    "hotend",
+    "tool"
+  ]
+}

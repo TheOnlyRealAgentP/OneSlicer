@@ -27,6 +27,9 @@ const RECENT: &str = "oneslicer-web.recent";
 const RECENT_BOX: &str = "oneslicer-recent";
 /// while a guided example runs: what it changed, so that a page closed in the middle of it gives that back at the next visit
 const GUIDE: &str = "oneslicer-web.guide";
+/// what lay on the plate of a phone when it was put away: the system may end a page that nobody looks at. When and what here, the project beside
+/// the recent models.
+const KEPT: &str = "oneslicer-web.kept";
 const KINDS: [&str; 3] = ["print", "filament", "printer"];
 type Job = Pin<Box<dyn Future<Output = Result<(), String>>>>;
 
@@ -68,6 +71,16 @@ struct App {
     fresh: Vec<usize>,
     /// models that came in and wait: for the answer what they are for, or for the engine to be there
     arrived: Vec<(Vec<File>, String)>,
+    /// the printer was asked for before the engine was there
+    asked: bool,
+    /// models that were opened before the engine or the printer was there
+    early: Vec<File>,
+    /// the plate as it was last put away on a phone, whether that is going on now, and how often something changed
+    put_away: String,
+    putting: bool,
+    changes: u32,
+    /// a print file that is made and waits for the tap that shares it
+    ready_file: Option<File>,
     /// a ZIP file whose models are being chosen: where it lies, where its models are from, and what they are for ("": ask)
     zip: Option<(String, String, String)>,
     /// the site the models come from that are being opened now, and settings that only they get
@@ -75,6 +88,15 @@ struct App {
     own: Value,
     /// the control the guide marks now
     marked: String,
+    /// the sheet of a phone is being dragged: where the finger came down, how high it was, where the finger is and since when, and whether it moved
+    slide: Option<Slide>,
+    slid: bool,
+    /// fingers on a small picture: the last tap (time and place), the press that may become a long one, and that it did
+    tap: (f64, f64, f64),
+    press: u32,
+    long: bool,
+    /// where the magnifier looks
+    glass: Option<(f64, f64)>,
     /// settings are being put on again: questions about them were answered when they were set
     quiet: bool,
     /// a slider of the settings is held: its area is not drawn anew meanwhile
@@ -89,6 +111,15 @@ struct App {
     painted: bool,
     /// without threads: the plate as it was before the slice that runs, because stopping it means starting the engine again
     kept: Option<File>,
+}
+
+#[derive(Clone, Copy)]
+struct Slide {
+    from: f64,
+    height: f64,
+    at: (f64, f64),
+    speed: f64,
+    moved: bool,
 }
 
 thread_local! {
@@ -188,6 +219,11 @@ fn from_worker(e: MessageEvent) {
             let _ = if get(&m, "error").is_undefined() { ok.call1(&JsValue::NULL, &get(&m, "data")) } else { no.call1(&JsValue::NULL, &get(&m, "error")) };
         }
         "died" => died(&data),
+        "fetched" => {
+            let v: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+            with(|a| a.s.fetched = (v[0].as_f64().unwrap_or(0.), v[1].as_f64().unwrap_or(0.)));
+            if with(|a| a.s.phase == Phase::Starting) { render() }
+        }
         "heap" => with(|a| a.heap = data.parse::<f64>().unwrap_or(0.) / 1048576.),
         "log" => web_sys::console::log_1(&data.into()),
         _ => {
@@ -333,16 +369,74 @@ async fn run_first() -> Result<(), String> {
     let c = with(|a| a.s.choice.clone());
     if with(|a| !a.s.brands.iter().any(|b| b.id == c.brand && b.models.iter().any(|m| m.0 == c.model))) {
         settle();
-        with(|a| { a.s.phase = Phase::FirstPrinter; a.s.dialog = Some(Dialog::Printer); a.s.query.clear(); });
+        // it was asked while the engine was on its way: it may still be open with something typed, or it was closed, and then it stays closed
+        with(|a| { a.s.phase = Phase::FirstPrinter; if !a.asked { a.s.dialog = Some(Dialog::Printer); a.s.query.clear(); } });
         return Ok(());
     }
     if with(|a| a.s.mode()) == Mode::Pro { need_pro().await?; }
-    set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c), Along::All).await?;
+    // chosen a moment ago, while the engine was on its way: then nothing is there that could be put on again, and the maker's own material is taken
+    let old = Some(c.clone()).filter(|c| !c.slots.is_empty());
+    if old.is_none() { with(|a| a.s.choice.brand.clear()); }
+    let along = if old.is_some() { Along::All } else { Along::Nozzle };
+    set_printer(c.brand, c.model, c.nozzle, old, along).await?;
+    take_out().await?;
     // the page was closed in the middle of a guided example: its settings go back, its part is gone anyway
     let Some(keep) = stored(GUIDE).filter(|_| with(|a| a.s.guide.is_none())).and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return Ok(()) };
     commands(with(|a| learn::leave(&a.s, &keep)).into_iter().filter(|c| c.0 == "config.set").collect()).await?;
     keep_guide(None);
     refresh().await
+}
+
+// ---- a phone that ends the page while nobody looks ---------------------------------------------------------------------------------------------
+
+fn at_kept() -> Array {
+    Array::of1(&"./recent/kept".into())
+}
+/// what is on the plate, in one text: when it is the same as last time nothing has to be put away
+fn on_plate() -> String {
+    with(|a| { let mut p = a.s.project.clone(); if let Some(o) = p.as_object_mut() { for k in ["selection", "can_undo", "can_redo"] { o.remove(k); } } format!("{p}{}", a.s.values["#"]["v"]) })
+}
+/// Puts the open project into the browser's storage, on a phone only. `now`: the page goes out of sight, and may not come back.
+fn put_away(now: bool) {
+    let (phone, busy, any, guided, facets) = with(|a| (a.s.phone, a.putting || a.s.phase != Phase::Ready || a.s.slicing.is_some() || a.s.busy.is_some(), !a.s.parts().is_empty(), a.s.guide.is_some(), a.s.parts().iter().filter_map(|p| p["facets"].as_f64()).sum::<f64>()));
+    if !phone || busy || guided || !now && facets > 200e3 { return }
+    let is = if any { on_plate() } else { String::new() };
+    if with(|a| a.put_away == is) { return }
+    with(|a| { a.putting = true; a.put_away = is; });
+    spawn_local(async move {
+        let r = async {
+            let b = box_of(RECENT_BOX).await?;
+            let st = window().local_storage().ok().flatten()?;
+            if !any { let _ = st.remove_item(KEPT); return later(&b, "delete", &at_kept()).await.map(|_| ()) }
+            let path = "/out/kept-away.3mf";
+            call("project.save", json!({"path": path})).await.ok()?;
+            let data = ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await.ok()?;
+            let to = at_kept();
+            to.push(&web_sys::Response::new_with_opt_buffer_source(Some(data.unchecked_ref())).ok()?.into());
+            later(&b, "put", &to).await?;
+            st.set_item(KEPT, &json!({"when": js_sys::Date::now(), "model": with(|a| a.s.choice.model.clone())}).to_string()).ok()
+        }.await;
+        with(|a| { a.putting = false; if r.is_none() { a.put_away.clear(); } });
+    });
+}
+/// The plate of last time is there again.
+async fn take_out() -> Result<(), String> {
+    if !with(|a| a.s.phone && a.s.parts().is_empty() && a.early.is_empty() && a.arrived.is_empty()) { return Ok(()) }
+    let Some(k) = stored(KEPT).and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return Ok(()) };
+    // it is tried once: a project that ends the page must not do so for ever
+    if let Ok(Some(st)) = window().local_storage() { let _ = st.remove_item(KEPT); }
+    let file = async { let r: web_sys::Response = later(&box_of(RECENT_BOX).await?, "match", &at_kept()).await?.dyn_into().ok()?; JsFuture::from(r.array_buffer().ok()?).await.ok() }.await;
+    let Some(b) = file else { return Ok(()) };
+    let path = "/in/kept.3mf";
+    ask(vec![("type", "write".into()), ("path", path.into()), ("data", b.clone())], Some(b)).await?;
+    let whole = with(|a| k["model"] == a.s.choice.model.as_str());
+    let r = call("project.load", json!({"paths": [path], "load_config": whole, "ask_multi": false})).await;
+    let _ = ask(vec![("type", "remove".into()), ("path", path.into())], None).await;
+    if r.is_err() { return Ok(()) }
+    if whole { adopt().await?; } else { refresh().await?; }
+    look(json!({"do": "zoom_to", "name": "all", "room": 0.75}));
+    if !with(|a| a.s.parts().is_empty()) { with_note(Notice::new(Tone::Info, "Your plate is as you left it", format!("From {}. It was kept on this device only.", words::ago(js_sys::Date::now(), k["when"].as_f64().unwrap_or(0.))), &[("empty-plate", "Start with an empty one")])); }
+    Ok(())
 }
 
 /// What only Pro needs: its pages, the engine's descriptions and lists.
@@ -419,7 +513,12 @@ async fn set_printer(brand: String, model: String, nozzle: String, old: Option<C
     canvas();
     look(json!({"do": "zoom_to", "name": "plate"}));
     keep_offline();
-    spawn_local(async { sleep(0).await; next_arrival() });
+    spawn_local(async {
+        sleep(0).await;
+        let early = with(|a| { let l = std::mem::take(&mut a.early); if !l.is_empty() { a.s.notices.retain(|n| !["The engine is on its way", "Choose your printer first"].contains(&n.title.as_str())); } l });
+        if !early.is_empty() { open_files(early); }
+        next_arrival();
+    });
     Ok(())
 }
 
@@ -561,6 +660,8 @@ async fn refresh() -> Result<(), String> {
     if with(|a| !a.s.tool.is_empty()) { tool_info().await?; }
     guide_look();
     render();
+    // a moment after the last change
+    if with(|a| a.s.phone) { let n = with(|a| { a.changes += 1; a.changes }); spawn_local(async move { sleep(4000).await; if with(|a| a.changes == n) { put_away(false) } }); }
     Ok(())
 }
 
@@ -866,9 +967,13 @@ fn get_object(id: &str, print: bool) {
     });
 }
 
+/// The settings among them go on together and in two rounds: some change others when they are set, and the engine's questions about that were
+/// answered when the example set them.
 async fn commands(l: Vec<(String, Value)>) -> Result<(), String> {
+    let (set, l): (Vec<_>, Vec<_>) = l.into_iter().partition(|c| c.0 == "config.set");
+    put_on(set.into_iter().map(|(_, v)| ("print".to_string(), v["key"].as_str().unwrap_or("").to_string(), v["value"].clone())).collect()).await?;
     for (c, v) in l {
-        if c == "config.set" { put("print", v["key"].as_str().unwrap_or(""), v["value"].as_str().unwrap_or("")).await?; } else { call(&c, v).await?; }
+        call(&c, v).await?;
     }
     Ok(())
 }
@@ -896,6 +1001,11 @@ fn learn(id: String, guided: bool) {
         with(|a| a.files.push(file));
         if guided { keep_guide(Some(&q["keep"])); }
         refresh().await?;
+        if let Some((i, x)) = with(|a| learn::aside(&a.s)) {
+            call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?;
+            call("selection.translate", json!({"delta": [x, 0, 0]})).await?;
+            refresh().await?;
+        }
         show_tab(Tab::Prepare);
         look(json!({"do": "zoom_to", "name": "all", "room": 0.75}));
         if guided { with(|a| { let start = learn::now(&a.s); a.s.guide = Some(Guide { id, step: 0, keep: q["keep"].clone(), start, closing: false }); }); say(&with(|a| learn::spoken(&a.s))); }
@@ -953,7 +1063,8 @@ fn can_open(files: Vec<File>) -> Vec<File> {
 fn open_files(files: Vec<File>) {
     if files.is_empty() { return }
     if with(|a| a.s.phase != Phase::Ready) {
-        return with_note(Notice::new(Tone::Info, "Choose your printer first", "Then open the model.", &[]));
+        let starts = with(|a| { a.early.extend(files); a.s.phase == Phase::Starting });
+        return with_note(if starts { Notice::new(Tone::Info, "The engine is on its way", "The model opens as soon as it is here.", &[]) } else { Notice::new(Tone::Info, "Choose your printer first", "Then the model opens.", &[]) });
     }
     let good = can_open(files);
     if good.is_empty() { with(|a| a.done += 1); return render() }
@@ -1141,7 +1252,7 @@ fn plate() -> usize {
 
 fn show_tab(t: Tab) {
     if t == Tab::Preview { close_tool(); }
-    let was = with(|a| { a.s.now = js_sys::Date::now(); std::mem::replace(&mut a.s.tab, t) });
+    let was = with(|a| { a.s.now = js_sys::Date::now(); if a.s.phone && !a.s.lying && a.s.tab != t { a.s.sheet = 0; } std::mem::replace(&mut a.s.tab, t) });
     look(json!({"do": "preview", "on": t == Tab::Preview, "plate": plate()}));
     render();
     // the other panel begins at its top
@@ -1158,9 +1269,8 @@ enum Save {
 /// Saves with the browser's own dialog where there is one (it can write straight to a card), else as a download.
 fn save(what: Save) {
     let project = what == Save::Project;
-    // named after what lies on the plate that is saved; all plates and the project after their first part
-    let (model, bambu) = with(|a| (a.s.parts().iter().find(|p| what != Save::Print || a.s.here(p)).and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default(), a.s.bambu()));
-    let name = if project { file_name(&model, true).replace(".gcode.3mf", ".3mf") } else if what == Save::All { file_name(&format!("{} all plates", file_name(&model, false).trim_end_matches(".gcode")), bambu) } else { file_name(&model, bambu) };
+    let bambu = with(|a| a.s.bambu());
+    let name = if project { file_name(&with(|a| a.s.parts().first().and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default()), true).replace(".gcode.3mf", ".3mf") } else { print_name(what == Save::All) };
     let packed = project || bambu;
     let w = window();
     let picker: Option<Function> = get(&w, "showSaveFilePicker").dyn_into().ok();
@@ -1171,11 +1281,11 @@ fn save(what: Save) {
     });
     job("Writing the file", async move {
         let to = match promise { Some(p) => match JsFuture::from(p).await { Ok(h) => Some(h), Err(e) if text(&e, "name") == "AbortError" => return Ok(()), Err(_) => None }, None => None };
-        let path = "/out/print";
-        if project { call("project.save", json!({"path": "/out/print.3mf"})).await?; ask(vec![("type", "rename".into()), ("path", "/out/print.3mf".into()), ("to", path.into())], None).await?; }
-        else if packed { call("project.export_sliced", json!({"path": path, "plate": plate(), "all": what == Save::All})).await?; }
-        else { call("slice.export_gcode", json!({"path": path, "plate": plate()})).await?; }
-        let data = ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?;
+        let data = if project {
+            let path = "/out/print.3mf";
+            call("project.save", json!({"path": path})).await?;
+            ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?
+        } else { print_file(what == Save::All).await?.1 };
         let bytes = Uint8Array::new(&data).length() as f64;
         let mut done = false;
         if let Some(h) = to {
@@ -1188,9 +1298,46 @@ fn save(what: Save) {
         }
         if !done { download(&data, &name)?; }
         if !project { with(|a| a.s.saves += 1); guide_look(); }
-        with_note(Notice::new(Tone::Info, "Saved", if done { format!("{name}, {}", words::megabytes(bytes)) } else { format!("{name}, {}, in the folder for downloads", words::megabytes(bytes)) }, &[]));
+        with_note(Notice::new(Tone::Info, "Saved", if done { format!("{name}, {}", words::megabytes(bytes)) } else { format!("{name}, {}{}", words::megabytes(bytes), with(|a| a.s.browser).kept()) }, &[]));
         Ok(())
     });
+}
+
+/// Hands the print file to the system's own menu. That wants a tap, and making a large file can take longer than a tap counts: then it asks for one more.
+fn share() {
+    let nav = get(&window(), "navigator");
+    let go = move |f: File| {
+        let what = js(&json!({}));
+        let _ = Reflect::set(&what, &"files".into(), &Array::of1(&f));
+        let p = get(&nav, "share").dyn_into::<Function>().ok().and_then(|s| s.call1(&nav, &what).ok()).and_then(|p| p.dyn_into::<Promise>().ok());
+        spawn_local(async move {
+            let Some(p) = p else { return };
+            match JsFuture::from(p).await {
+                Ok(_) => { with(|a| { a.ready_file = None; a.s.saves += 1; a.s.notices.retain(|n| n.title != "The file is ready"); }); guide_look(); render(); }
+                Err(e) if text(&e, "name") == "AbortError" => {}
+                Err(e) if text(&e, "name") == "NotAllowedError" => { with(|a| a.ready_file = Some(f)); with_note(Notice::new(Tone::Info, "The file is ready", "", &[("share", "Share it")])); }
+                Err(_) => with_note(Notice::new(Tone::Warn, "The system did not take the file", "Save it instead.", &[("save", "Save")])),
+            }
+        });
+    };
+    if let Some(f) = with(|a| a.ready_file.take().filter(|_| a.s.sliced())) { return go(f) }
+    if !with(|a| a.s.sliced()) { return }
+    job("Making the print file", async move {
+        let (name, data) = print_file(false).await?;
+        go(File::new_with_u8_array_sequence(&Array::of1(&data), &name).map_err(|e| error_text(&e))?);
+        Ok(())
+    });
+}
+/// The print file of the plate that is shown, or of all plates in one: name and bytes.
+async fn print_file(all: bool) -> Result<(String, JsValue), String> {
+    let path = "/out/print";
+    if with(|a| a.s.bambu()) { call("project.export_sliced", json!({"path": path, "plate": plate(), "all": all})).await?; } else { call("slice.export_gcode", json!({"path": path, "plate": plate()})).await?; }
+    Ok((print_name(all), ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?))
+}
+/// Named after what lies on the plate that is saved; all plates after the first part of them.
+fn print_name(all: bool) -> String {
+    let (model, bambu) = with(|a| (a.s.parts().iter().find(|p| all || a.s.here(p)).and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default(), a.s.bambu()));
+    if all { file_name(&format!("{} all plates", file_name(&model, false).trim_end_matches(".gcode")), bambu) } else { file_name(&model, bambu) }
 }
 
 fn download(data: &JsValue, name: &str) -> Result<(), String> {
@@ -1251,6 +1398,8 @@ fn act(what: &str, value: &str, from: &Element) {
             _ => { with(|a| if let Some(g) = &mut a.s.guide { g.closing = rest == "close"; }); render(); }
         },
         "invite" => { with(|a| a.s.shelf.guides = true); show_tab(Tab::Models); if let Some(e) = el("models") { e.set_scroll_top(0); } }
+        "empty-plate" => { with(|a| a.s.notices.retain(|n| !n.fixes.iter().any(|f| f.0 == what))); job("", async { call("objects.delete_all", json!({})).await?; with(|a| { a.files.clear(); a.s.results.clear(); a.s.result = Value::Null; }); refresh().await }) }
+        "share" => share(),
         "invite-no" => { with(|a| a.s.choice.invited = true); remember(); render() }
         "beside" => { beside(rest); with(|a| a.s.notices.retain(|n| !n.fixes.iter().any(|f| f.0 == what))); render() }
         "open-download" => open_download(),
@@ -1288,8 +1437,11 @@ fn act(what: &str, value: &str, from: &Element) {
             render();
         }),
         "install-no" => { with(|a| a.s.choice.install = "no".into()); remember(); render() }
-        "tab" => show_tab(if rest == "preview" && with(|a| a.s.sliced() || a.s.old().is_some()) { Tab::Preview } else { Tab::Prepare }),
+        "tab" => show_tab(if rest == "preview" && with(|a| a.s.sliced() || a.s.old_picture()) { Tab::Preview } else { Tab::Prepare }),
+        "sheet" => { if !with(|a| std::mem::take(&mut a.slid)) { let n = with(|a| u8::from(a.s.sheet == 0)); sheet(n) } }
+        "modes" => dialog(Some(Dialog::Modes)),
         "mode" => {
+            if with(|a| a.s.dialog == Some(Dialog::Modes)) { dialog(None); }
             if rest == "easy" { close_tool(); }
             with(|a| a.s.scope = None);
             with(|a| { a.s.choice.mode = rest.into(); a.s.search.clear(); a.s.only_changed = false; a.s.open.clear(); });
@@ -1501,11 +1653,18 @@ fn act(what: &str, value: &str, from: &Element) {
         "answer" => { let id = rest.parse::<i64>().unwrap_or(0); dialog(None); tell("answer", &[("data", js(&json!({"id": id})))]); }
         "close-note" => { with(|a| { if num(rest) < a.s.notices.len() { a.s.notices.remove(num(rest)); } }); render() }
         "query" => { with(|a| a.s.query = value.into()); hits() }
+        "maker" => {
+            with(|a| a.s.query = rest.into());
+            if let Some(q) = el("query") { q.unchecked_into::<HtmlInputElement>().set_value(rest); }
+            hits();
+        }
+        "to-objects" => { with(|a| a.s.shelf.objects = false); show_tab(Tab::Models); act("fold:objects", "", from); if let Some(e) = el("models") { e.set_scroll_top(0); } }
         "take" => {
             let (b, m) = rest.split_once(':').map(|(b, m)| (num(b), num(m))).unwrap_or_default();
             let Some((brand, model, nozzle)) = with(|a| a.s.brands.get(b).and_then(|x| x.models.get(m).map(|y| (x.id.clone(), y.0.clone(), y.1.first().cloned().unwrap_or_default())))) else { return };
             if lost(&["printer", "filament", "print"], what, value) { return }
             dialog(None);
+            if with(|a| a.s.phase == Phase::Starting) { with(|a| { let c = &mut a.s.choice; (c.brand, c.model, c.nozzle) = (brand, model, nozzle); }); remember(); return render() }
             job(&format!("Setting up {model}"), set_printer(brand, model, nozzle, None, Along::Nozzle));
         }
         "nozzle" => { if lost(&["printer"], what, value) { return } let c = with(|a| a.s.choice.clone()); job("Changing the nozzle", set_printer(c.brand.clone(), c.model.clone(), value.into(), Some(c), Along::Nozzle)) }
@@ -1589,6 +1748,7 @@ fn act(what: &str, value: &str, from: &Element) {
             render();
         }
         "shade" => { let next = if dark() { "light" } else { "dark" }; with(|a| a.s.choice.shade = next.into()); recolor() }
+        "shaded" => { with(|a| a.s.choice.shade = rest.into()); recolor() }
         "scheme" => { with(|a| a.s.choice.scheme = value.into()); recolor() }
         _ => {}
     }
@@ -1911,7 +2071,12 @@ fn area(id: &'static str, html: String) {
     let focus = doc().active_element().filter(|f| e.contains(Some(f)));
     let typed = focus.as_ref().and_then(|f| f.dyn_ref::<HtmlInputElement>()).filter(|i| ["text", "search"].contains(&i.type_().as_str()) && i.value() != i.default_value()).map(|i| (i.value(), i.selection_start().ok().flatten(), i.selection_end().ok().flatten()));
     let focus = focus.map(|f| f.id());
+    // rows that were moved to the side stay where they are
+    const ROWS: &str = ".tools, .rail, .chips";
+    let rows = |e: &Element| -> Vec<Element> { e.query_selector_all(ROWS).map(|l| (0..l.length()).filter_map(|i| l.get(i)?.dyn_into().ok()).collect()).unwrap_or_default() };
+    let moved: Vec<(String, i32)> = rows(&e).iter().map(|r| (r.class_name(), r.scroll_left())).filter(|r| r.1 > 0).collect();
     e.set_inner_html(part);
+    if !moved.is_empty() { for r in rows(&e) { if let Some(m) = moved.iter().find(|m| m.0 == r.class_name()) { r.set_scroll_left(m.1); } } }
     if let Some(e) = el(id) { e.set_scroll_top(top); }
     with(|a| a.shown.insert(id, html));
     let Some(f) = focus.filter(|f| !f.is_empty()).and_then(|f| el(&f)) else { return };
@@ -1968,6 +2133,7 @@ fn render() {
             if let (Some(l), Ok(Some(now))) = (el("hits"), doc().query_selector("#hits [aria-current]")) { l.set_scroll_top((now.get_bounding_client_rect().top() - l.get_bounding_client_rect().top()) as i32 - 90); } }
         if !open && d.open() { with(|a| a.modal = false); d.close(); }
     }
+    lay();
     mark();
     if let (Some(box_), Some(input)) = (el("scale"), el("layer")) {
         let input: HtmlInputElement = input.unchecked_into();
@@ -1991,10 +2157,138 @@ fn render() {
     }
 }
 
+// ---- a small screen ----------------------------------------------------------------------------------------------------------------------
+
+const PHONE: &str = "(max-width: 760px), (max-width: 960px) and (max-height: 460px)";
+const LYING: &str = "(max-width: 960px) and (max-height: 460px)";
+fn is(query: &str) -> bool {
+    window().match_media(query).ok().flatten().is_some_and(|m| m.matches())
+}
+/// How large the screen is decides how the page is built. Turned to its side the panel stands open beside the picture; upright the picture comes first.
+fn screen() {
+    let (phone, lying) = (is(PHONE), is(LYING));
+    let new = with(|a| { let s = &mut a.s; let new = (s.phone, s.lying) != (phone, lying); if new { (s.phone, s.lying) = (phone, lying); s.sheet = u8::from(lying); } new });
+    if new { render(); } else { lay(); }
+}
+/// The three heights of the sheet, for the room there is. The full one leaves the bar at the top.
+fn heights() -> [f64; 3] {
+    let all = doc().query_selector("main").ok().flatten().map_or(600., |e| f64::from(e.client_height()));
+    let guide = el("guide").map_or(0., |e| e.get_bounding_client_rect().height());
+    let top = el("head").map_or(52., |e| e.get_bounding_client_rect().bottom());
+    let full = (all - guide - top - 30.).max(120.);
+    [0., (all * 0.46).round().min(full), full.round()]
+}
+fn css_var(name: &str, v: Option<f64>) {
+    let st = doc().body().unwrap().style();
+    let _ = match v { Some(v) => st.set_property(name, &format!("{v:.0}px")), None => st.remove_property(name).map(|_| ()) };
+}
+/// A row that goes on beyond the edge fades out there, so that it can be seen that it does.
+fn fades() {
+    let Ok(l) = doc().query_selector_all(".tools, .rail, .chips") else { return };
+    for e in (0..l.length()).filter_map(|i| l.get(i)?.dyn_into::<HtmlElement>().ok()) {
+        let (x, more) = (e.scroll_left(), e.scroll_width() - e.client_width());
+        let st = e.style();
+        let _ = st.set_property("--fade-left", if x > 4 { "30px" } else { "0px" });
+        let _ = st.set_property("--fade-right", if x < more - 4 { "30px" } else { "0px" });
+    }
+}
+/// Puts sheet, tool and picture in their places: the picture ends where they begin, so that the part is never behind them.
+fn lay() {
+    let body: HtmlElement = doc().body().unwrap();
+    let (phone, lying, n, sliding, never) = with(|a| (a.s.phone, a.s.lying, a.s.sheet, a.slide.is_some_and(|s| s.moved), matches!(a.s.phase, Phase::Never(..))));
+    let n = if never { 2 } else { n };
+    let _ = if phone { body.set_attribute("data-phone", if lying { "lying" } else { "upright" }) } else { body.remove_attribute("data-phone") };
+    let _ = body.set_attribute("data-sheet", &n.to_string());
+    if phone { fades(); }
+    if !phone || lying { for v in ["--sheet", "--low", "--guide"] { css_var(v, None); } return }
+    if sliding { return }
+    let h = heights();
+    let tool = if body.has_attribute("data-tool") { el("tool").map(|e| e.get_bounding_client_rect().height()) } else { None };
+    css_var("--guide", el("guide").map(|e| e.get_bounding_client_rect().height()));
+    let low = tool.unwrap_or(h[n as usize].min(h[1]));
+    // it grows over the picture first, and then the picture gets out of its way; the other way around the picture is there before it is seen
+    let was = body.style().get_property_value("--low").ok().and_then(|v| v.trim_end_matches("px").parse::<f64>().ok()).unwrap_or(0.);
+    let _ = body.class_list().toggle_with_force("grows", low > was);
+    css_var("--sheet", Some(if tool.is_some() { 0. } else { h[n as usize] }));
+    css_var("--low", Some(low));
+}
+fn sheet(n: u8) {
+    with(|a| a.s.sheet = n);
+    if n == 0 { if let Some(e) = doc().active_element().filter(|e| el("side").is_some_and(|s| s.contains(Some(e)))) { let _ = e.unchecked_into::<HtmlElement>().blur(); } }
+    render();
+}
+/// A finger on the grip or on the line that says what lies on the plate.
+fn slide_sheet(kind: &str, e: &PointerEvent) {
+    let y = f64::from(e.client_y());
+    let now = js_sys::Date::now();
+    match kind {
+        "down" => {
+            if !with(|a| a.s.phone && !a.s.lying) { return }
+            let Some(x) = e.target().and_then(|t| t.dyn_into::<Element>().ok()).and_then(|t| t.closest("#grip, #info").ok().flatten()) else { return };
+            let _ = x.set_pointer_capture(e.pointer_id());
+            let h = heights()[with(|a| a.s.sheet) as usize];
+            with(|a| { a.slid = false; a.slide = Some(Slide { from: y, height: h, at: (y, now), speed: 0., moved: false }); });
+        }
+        "move" => {
+            let Some((s, begins)) = with(|a| {
+                let s = a.slide.as_mut()?;
+                let begins = !s.moved && (y - s.from).abs() > 6.;
+                s.moved |= begins;
+                if now > s.at.1 { s.speed = 0.6 * (s.at.0 - y) / (now - s.at.1) + 0.4 * s.speed; s.at = (y, now); }
+                Some((*s, begins))
+            }) else { return };
+            if !s.moved { return }
+            if begins { let _ = doc().body().unwrap().class_list().add_1("sliding"); }
+            css_var("--sheet", Some((s.height + s.from - y).clamp(0., heights()[2])));
+        }
+        _ => {
+            let Some(s) = with(|a| a.slide.take()) else { return };
+            if !s.moved { return }
+            let _ = doc().body().unwrap().class_list().remove_1("sliding");
+            // where it would come to rest: a quick move of the thumb goes one further
+            let h = heights();
+            let to = s.height + s.from - y + s.speed * 160.;
+            let n = (0..3).min_by(|a, b| (h[*a] - to).abs().total_cmp(&(h[*b] - to).abs())).unwrap_or(0) as u8;
+            // the click that follows is part of this
+            with(|a| a.slid = true);
+            spawn_local(async { sleep(60).await; with(|a| a.slid = false) });
+            sheet(n);
+        }
+    }
+}
+/// The glass beside a finger that holds a handle or paints: what is under the finger, twice as large.
+fn glass(at: Option<(f64, f64)>) {
+    let was = with(|a| std::mem::replace(&mut a.glass, at));
+    let Some(g) = el("glass") else { return };
+    if at.is_none() { let _ = g.set_attribute("hidden", ""); return }
+    if was.is_some() { return }
+    spawn_local(async {
+        while let Some((x, y)) = with(|a| a.glass) {
+            let (Some(g), Some(v)) = (el("glass"), el("view")) else { return };
+            let (g, v): (web_sys::HtmlCanvasElement, web_sys::HtmlCanvasElement) = (g.unchecked_into(), v.unchecked_into());
+            const SIDE: f64 = 116.;
+            let (_, _, k) = size();
+            let _ = g.remove_attribute("hidden");
+            let (cx, cy, w) = (x / k, y / k, f64::from(v.client_width()));
+            // above the finger, or beside it where there is no room
+            let above = cy - SIDE - 34.;
+            let (left, top) = if above > 56. { ((cx - SIDE / 2.).clamp(6., w - SIDE - 6.), above) } else { (if cx > w / 2. { cx - SIDE - 48. } else { cx + 48. }, (cy - SIDE / 2.).max(56.)) };
+            let _ = g.unchecked_ref::<HtmlElement>().style().set_property("transform", &format!("translate({left:.0}px, {top:.0}px)"));
+            if let Some(c) = g.get_context("2d").ok().flatten().and_then(|c| c.dyn_into::<web_sys::CanvasRenderingContext2d>().ok()) {
+                let part = SIDE / 2. * k;
+                let _ = c.draw_image_with_html_canvas_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(&v, x - part / 2., y - part / 2., part, part, 0., 0., f64::from(g.width()), f64::from(g.height()));
+            }
+            sleep(33).await;
+        }
+    });
+}
+
 /// Marks the control the guide speaks of: the first of its places that can be seen.
 fn mark() {
     let seen = |e: &Element| e.get_bounding_client_rect().width() > 0.;
     let hit = with(|a| learn::marks(&a.s)).into_iter().find_map(|q| doc().query_selector(&q).ok().flatten().filter(seen).map(|e| (q, e)));
+    // it is in the closed sheet: what opens that is marked
+    let hit = hit.map(|(q, e)| if with(|a| a.s.phone && !a.s.lying && a.s.sheet == 0) && el("side").is_some_and(|s| s.contains(Some(&e))) { ("#info".to_string(), el("info").unwrap_or(e)) } else { (q, e) });
     if let Ok(l) = doc().query_selector_all(".marked") {
         for e in (0..l.length()).filter_map(|i| l.get(i)?.dyn_into::<Element>().ok()) { if hit.as_ref().is_none_or(|h| h.1 != e) { let _ = e.class_list().remove_1("marked"); } }
     }
@@ -2059,7 +2353,7 @@ fn canvas() {
     off.set_width(w);
     off.set_height(h);
     let o = Object::new();
-    for (k, v) in [("type", JsValue::from("canvas")), ("canvas", off.clone().into()), ("width", w.into()), ("height", h.into())] { let _ = Reflect::set(&o, &k.into(), &v); }
+    for (k, v) in [("type", JsValue::from("canvas")), ("canvas", off.clone().into()), ("width", w.into()), ("height", h.into()), ("phone", with(|a| a.s.phone).into())] { let _ = Reflect::set(&o, &k.into(), &v); }
     if let Some(wk) = with(|a| a.worker.clone()) { let _ = wk.post_message_with_transfer(&o, &Array::of1(&off)); }
 }
 fn at(e: &PointerEvent) -> (f64, f64) {
@@ -2069,14 +2363,17 @@ fn at(e: &PointerEvent) -> (f64, f64) {
 fn pointer(kind: &str, e: PointerEvent) {
     let (x, y) = at(&e);
     let id = e.pointer_id();
+    // a finger on a phone: one turns the view, also when it comes down on a part, for the part fills much of a small picture
+    let hand = e.pointer_type() == "touch" && with(|a| a.s.phone);
     match kind {
         "down" => {
+            if hand { press_begins(x, y); }
             let _ = e.target().unwrap().unchecked_into::<Element>().set_pointer_capture(id);
             let one = with(|a| {
                 a.fingers.retain(|f| f.0 != id);
                 a.fingers.push((id, x, y));
                 if a.fingers.len() == 1 { a.moved = 0.; a.painted = false; }
-                let one = a.fingers.len() == 1 && e.button() == 0 && !e.shift_key() && a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none();
+                let one = a.fingers.len() == 1 && e.button() == 0 && !e.shift_key() && a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none() && (!hand || !a.s.tool.is_empty());
                 // the engine says whether this takes hold of a selected part; until then nothing moves
                 a.drag = if one { None } else { Some(false) };
                 a.at = (x, y);
@@ -2099,7 +2396,7 @@ fn pointer(kind: &str, e: PointerEvent) {
             if now.len() == 1 {
                 match with(|a| a.drag) {
                     None => return,
-                    Some(true) => { if far { look(json!({"do": "drag_move", "x": x, "y": y})); } return }
+                    Some(true) => { if far { look(json!({"do": "drag_move", "x": x, "y": y})); if hand { glass(Some((x, y))); } } return }
                     Some(false) => {}
                 }
                 look(json!({"do": if e.buttons() & 2 != 0 || e.shift_key() { "pan" } else { "orbit" }, "x": dx, "y": dy}));
@@ -2115,7 +2412,9 @@ fn pointer(kind: &str, e: PointerEvent) {
                 a.fingers.retain(|f| f.0 != id);
                 (last, a.moved, a.drag, a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none())
             });
+            if hand { glass(None); }
             if drag == Some(true) || drag.is_none() { look(json!({"do": "drag_end"})); }
+            if hand && last && kind == "up" && with(|a| a.s.tool.is_empty()) { return tapped(x, y, moved, free) }
             if last && moved < 6. && kind == "up" && free && e.button() == 0 {
                 let (tool, pins) = with(|a| (a.s.tool.clone(), a.s.info["cut"]["editing"] == true));
                 if tool == "Cut" { if pins { job("", async move { call("gizmo.cut_connector_tap", json!({"x": x, "y": y})).await?; tool_info().await }); } }
@@ -2123,6 +2422,32 @@ fn pointer(kind: &str, e: PointerEvent) {
             }
         }
     }
+}
+/// A finger that stays where it came down chooses the part under it, at once and with a short buzz where the phone has one.
+fn press_begins(x: f64, y: f64) {
+    let n = with(|a| { a.press += 1; a.long = false; a.press });
+    spawn_local(async move {
+        sleep(450).await;
+        let free = with(|a| a.press == n && a.fingers.len() == 1 && a.moved < 12. && a.s.tool.is_empty() && a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none());
+        if !free { return }
+        with(|a| a.long = true);
+        let nav = get(&window(), "navigator");
+        if let Ok(f) = get(&nav, "vibrate").dyn_into::<Function>() { let _ = f.call1(&nav, &12.into()); }
+        look(json!({"do": "pick", "x": x, "y": y}));
+    });
+}
+/// A short tap chooses, a second one right after it shows everything.
+fn tapped(x: f64, y: f64, moved: f64, free: bool) {
+    with(|a| a.press += 1);
+    if moved >= 12. || with(|a| std::mem::take(&mut a.long)) { return }
+    let now = js_sys::Date::now();
+    let (t, tx, ty) = with(|a| std::mem::replace(&mut a.tap, (now, x, y)));
+    if now - t < 320. && (x - tx).hypot(y - ty) < 80. {
+        with(|a| a.tap = (0., 0., 0.));
+        return look(json!({"do": "zoom_to", "name": if with(|a| a.s.parts().is_empty()) { "plate" } else { "all" }, "room": 0.75}));
+    }
+    if !free { return }
+    spawn_local(async move { sleep(330).await; if with(|a| a.tap.0 == now) { look(json!({"do": "pick", "x": x, "y": y})); } });
 }
 fn view_key(e: &KeyboardEvent) -> bool {
     let (w, h, _) = size();
@@ -2162,16 +2487,20 @@ fn keep_offline() {
 pub fn start(base: String, kind: String, threads: u32) {
     console_error_panic_hook::set_once();
     let nav = get(&window(), "navigator");
+    let agent = get(&nav, "userAgent").as_string().unwrap_or_default();
+    let browser = Browser::of(&agent, get(&nav, "maxTouchPoints").as_f64().unwrap_or(0.) > 1.);
     let saved = window().local_storage().ok().flatten().and_then(|s| s.get_item(KEEP).ok().flatten()).and_then(|t| serde_json::from_str::<Choice>(&t).ok()).unwrap_or_default();
     with(|a| {
         a.base = base;
         a.kind = kind;
         a.s.threads = threads as usize;
         a.s.memory = get(&nav, "deviceMemory").as_f64().unwrap_or(0.);
-        a.s.limit = words::heap_limit(a.s.memory);
+        a.s.browser = browser;
+        a.s.limit = words::heap_limit(a.s.memory, browser == Browser::Apple);
         a.s.choice = saved;
         a.s.recent = stored(RECENT).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         a.s.uniform = true;
+        a.s.can_share = can_share(&nav);
         a.s.shelf.base = a.base.clone();
         a.s.shelf.count = el("models").and_then(|e| e.get_attribute("data-objects")).and_then(|n| n.parse().ok()).unwrap_or(0);
     });
@@ -2264,6 +2593,42 @@ pub fn start(base: String, kind: String, threads: u32) {
         if let Ok(o) = web_sys::ResizeObserver::new(c.as_ref().unchecked_ref()) { with(|a| a.sizes = Some(o)); }
         c.forget();
     }
+    for (k, n) in [("pointerdown", "down"), ("pointermove", "move"), ("pointerup", "up"), ("pointercancel", "up")] {
+        listen(&d, k, true, move |e| slide_sheet(n, e.unchecked_ref()));
+    }
+    // while something is typed on a phone, the bars make room for it
+    for (k, on) in [("focusin", true), ("focusout", false)] {
+        listen(&d, k, true, move |e| {
+            let text = e.unchecked_ref::<Event>().target().and_then(|t| t.dyn_into::<Element>().ok()).filter(|t| t.closest("dialog").ok().flatten().is_none()).is_some_and(|t| t.tag_name() == "TEXTAREA" || t.dyn_ref::<HtmlInputElement>().is_some_and(|i| ["text", "search"].contains(&i.type_().as_str())));
+            let _ = doc().body().unwrap().toggle_attribute_with_force("data-typing", on && text);
+            if with(|a| a.s.phone) { spawn_local(async { sleep(30).await; lay() }); }
+        });
+    }
+    // Safari lays the keyboard over the page and tells it only here; the others make the page smaller themselves
+    let seen = get(&window(), "visualViewport");
+    if let Some(v) = seen.dyn_ref::<web_sys::EventTarget>() {
+        let v2 = seen.clone();
+        listen(v, "resize", true, move |_| {
+            if !with(|a| a.s.phone) { return }
+            let (h, all) = (get(&v2, "height").as_f64().unwrap_or(0.), window().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(0.));
+            let zoomed = get(&v2, "scale").as_f64().unwrap_or(1.) > 1.01;
+            let st = doc().body().unwrap().style();
+            let _ = if h > 100. && h < all - 80. && !zoomed { st.set_property("height", &format!("{h:.0}px")) } else { st.remove_property("height").map(|_| ()) };
+            window().scroll_to_with_x_and_y(0., 0.);
+            lay();
+            if let Some(e) = doc().active_element().filter(|_| typing()) { let o = web_sys::ScrollIntoViewOptions::new(); o.set_block(web_sys::ScrollLogicalPosition::Center); e.scroll_into_view_with_scroll_into_view_options(&o); }
+        });
+    }
+    let c = Closure::wrap(Box::new(|_: JsValue| if with(|a| a.s.phone) { fades() }) as Box<dyn Fn(JsValue)>);
+    let _ = d.add_event_listener_with_callback_and_bool("scroll", c.as_ref().unchecked_ref(), true);   // scrolling is only told on the way down
+    c.forget();
+    for q in [PHONE, LYING] { if let Ok(Some(m)) = window().match_media(q) { listen(&m, "change", true, |_| screen()); } }
+    if let Some(m) = doc().query_selector("main").ok().flatten() {
+        let c = Closure::wrap(Box::new(|| if with(|a| a.s.phone) { spawn_local(async { lay() }) }) as Box<dyn FnMut()>);
+        if let Ok(o) = web_sys::ResizeObserver::new(c.as_ref().unchecked_ref()) { o.observe(&m); for id in ["tool", "guide"] { if let Some(e) = el(id) { o.observe(&e); } } std::mem::forget(o); }
+        c.forget();
+    }
+    screen();
     for k in ["dragover", "dragleave", "drop"] {
         listen(&d, k, false, move |e| {
             let e: web_sys::DragEvent = e.unchecked_into();
@@ -2280,9 +2645,8 @@ pub fn start(base: String, kind: String, threads: u32) {
     }
     if let Ok(Some(m)) = window().match_media("(prefers-color-scheme: light)") { listen(&m, "change", true, |_| recolor()); }
     // installed as an app: files that are opened with it, and what the browser says about installing
-    let agent = get(&nav, "userAgent").as_string().unwrap_or_default();
-    let touch = get(&nav, "maxTouchPoints").as_f64().unwrap_or(0.) > 1.;
-    with(|a| { a.s.browser = Browser::of(&agent, touch); a.s.can_install = !get(&window(), "installer").is_undefined(); });
+    with(|a| { a.s.can_install = !get(&window(), "installer").is_undefined(); });
+    listen(&d, "visibilitychange", true, |_| if text(&doc(), "visibilityState") == "hidden" { put_away(true) });
     listen(&d, "installable", true, |_| { with(|a| a.s.can_install = !get(&window(), "installer").is_undefined()); render() });
     let q = get(&window(), "launchQueue");
     if let Ok(f) = get(&q, "setConsumer").dyn_into::<Function>() {
@@ -2297,10 +2661,19 @@ pub fn start(base: String, kind: String, threads: u32) {
         let brands = async { let r: web_sys::Response = JsFuture::from(window().fetch_with_str(&url)).await.ok()?.unchecked_into(); JsFuture::from(r.text().ok()?).await.ok()?.as_string() }.await;
         with(|a| a.s.brands = brands.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default());
         if with(|a| a.s.brands.is_empty()) { return never("The page could not be fetched completely", "Check the network and reload.") }
+        // the first question can be answered while the engine is on its way
+        if with(|a| { let c = &a.s.choice; !a.s.brands.iter().any(|b| b.id == c.brand && b.models.iter().any(|m| m.0 == c.model)) }) { with(|a| a.asked = true); dialog(Some(Dialog::Printer)); }
         start_engine().await;
     });
 }
 
+/// Does the system's menu take print files? Safari does; Chrome only takes pictures, texts and the like.
+fn can_share(nav: &JsValue) -> bool {
+    let Ok(f) = File::new_with_u8_array_sequence(&Array::of1(&Uint8Array::new_with_length(1)), "print.gcode.3mf") else { return false };
+    let what = js(&json!({}));
+    let _ = Reflect::set(&what, &"files".into(), &Array::of1(&f));
+    !get(nav, "share").is_undefined() && get(nav, "canShare").dyn_into::<Function>().ok().and_then(|c| c.call1(nav, &what).ok()).is_some_and(|r| r.is_truthy())
+}
 /// is something being typed? Then the keys are for the text
 fn typing() -> bool {
     doc().active_element().is_some_and(|e| e.tag_name() == "TEXTAREA" || e.dyn_ref::<HtmlInputElement>().is_some_and(|i| ["text", "search"].contains(&i.type_().as_str())))

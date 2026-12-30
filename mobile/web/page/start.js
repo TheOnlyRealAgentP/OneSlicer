@@ -29,8 +29,10 @@ async function go() {
     } catch (e) { console.log('no service worker: ' + e.message); }
   }
   const kind = q.get('kind') ?? (crossOriginIsolated ? 'mt' : 'st'), cores = navigator.hardwareConcurrency || 2;
-  // more than 8 threads bring little and take memory; with 4 GB or less, 4 are enough
-  const threads = kind === 'st' ? 1 : Number(q.get('threads')) || Math.min(cores, navigator.deviceMemory && navigator.deviceMemory <= 4 ? 4 : 8);
+  // more than 8 threads bring little and take memory; with 4 GB or less, 4 are enough. iPhones and iPads do not tell how much they have, and end a
+  // page that takes more than they like.
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  const threads = kind === 'st' ? 1 : Number(q.get('threads')) || Math.min(cores, (navigator.deviceMemory ?? 8) <= 4 || apple ? 4 : 8);
   const page = await import('./page.js');
   await page.default({ module_or_path: new URL('page_bg.wasm', base) });
   page.start(base, kind, threads);

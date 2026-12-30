@@ -1,0 +1,44 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "cable_winder",
+  "line": "For earphones and charging cables on the way",
+  "name": "Cable winder",
+  "order": 18,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 160.0,
+      "min": 50.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 80.0
+    },
+    {
+      "label": "Width",
+      "max": 90.0,
+      "min": 32.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 45.0
+    },
+    {
+      "label": "Cable",
+      "max": 7.0,
+      "min": 1.5,
+      "name": "cable",
+      "step": 0.5,
+      "value": 3.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "travel",
+    "wire",
+    "cord",
+    "organizer"
+  ]
+}

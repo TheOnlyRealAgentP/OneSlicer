@@ -2,7 +2,7 @@
 //! the same for the app (through the engine) and for the web page.
 //!
 //! - `{"op":"list"}`: the examples with their steps.
-//! - `{"op":"open", "id", "folder", "guided", "plates", "plate", "objects", "settings": {key: value}}`: writes the model
+//! - `{"op":"open", "id", "folder", "guided", "plates", "plate", "objects", "project": name, "settings": {key: value}}`: writes the model
 //!   and gives the commands that put it on a free plate, and `keep`, what "leave" needs.
 //! - `{"op":"check", "id", "step", "start": state, "now": state}`: is the step done.
 //! - `{"op":"leave", "keep", "plates", "objects": [{"name", "plates" or "instances"}], "settings": {key: value}}`: the commands that give back what was there before.
@@ -11,7 +11,9 @@
 //! - `{"op":"make", "id", "resources", "sizes", "texts"}`: what the design tool builds it from with other values.
 //! - `{"op":"place", "id", "resources", "folder", "objects"}`: the commands that put one on a plate.
 //!
-//! A state: `{"sliced": bool, "slices": n, "saves": n, "height": mm, "settings": {key: value}}`.
+//! A state: `{"sliced": bool, "slices": n, "saves": n, "height": mm, "settings": {key: value}, "changes": n (color
+//! changes and pauses on the plate), "varied": bool, "parts": n (on the plate), "outside": bool (one reaches over
+//! the edge), "designing": bool}`.
 //! A command: `[name, arguments]`, as the engine takes them.
 mod content;
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
@@ -87,9 +89,8 @@ fn open(q: &Value) -> Value {
     // the objects of the project, or only their number
     let there = objects(&q["objects"]);
     let empty = there.is_empty() && q["objects"].as_u64().unwrap_or(0) == 0;
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     // objects of the person's that happen to carry the name: they stay theirs when the example is left
-    let had = there.iter().filter(|(n, _)| *n == name).count();
+    let had = there.iter().filter(|(n, _)| *n == e.name).count();
     let mut commands = Vec::new();
     // what the person has stays untouched: the example gets a plate of its own
     if !empty {
@@ -109,13 +110,22 @@ fn open(q: &Value) -> Value {
         }
     }
     commands.push(json!(["project.load", {"paths": [file.to_string_lossy()]}]));
-    json!({"commands": commands, "keep": {"id": e.id, "plates": plates, "plate": plate, "empty": empty, "name": name, "had": had, "settings": before}})
+    // the part is called like the example, without the file's ending
+    commands.push(json!(["object.rename", {"obj": there.len().max(q["objects"].as_u64().unwrap_or(0) as usize), "name": e.name}]));
+    json!({"commands": commands, "keep": {"id": e.id, "plates": plates, "plate": plate, "empty": empty, "name": e.name, "had": had, "project": q["project"], "settings": before}})
 }
 
 fn leave(q: &Value) -> Value {
     let keep = &q["keep"];
     let mut commands = Vec::new();
     if let Some(before) = keep["settings"].as_object() {
+        // spiral vase insists on its own values: it goes off before they are given back, and on after them
+        let mut before: Vec<(&String, &Value)> = before.iter().collect();
+        before.sort_by_key(|(key, value)| match (key.as_str(), value.as_str()) {
+            ("spiral_mode", Some("0")) => 0,
+            ("spiral_mode", _) => 2,
+            _ => 1,
+        });
         for (key, value) in before {
             let Some(value) = value.as_str() else { continue };
             if q["settings"][key].as_str() != Some(value) {
@@ -150,6 +160,10 @@ fn leave(q: &Value) -> Value {
         }
     }
     commands.push(json!(["plate.select", {"plate": keep["plate"].as_u64().unwrap_or(0).min(plates - 1)}]));
+    // a project that had no objects took the example's name: it gets its own back, unless it was given another since
+    if keep["empty"].as_bool().unwrap_or(false) && !name.is_empty() && q["project"].as_str() == Some(name) {
+        commands.push(json!(["project.name", {"name": keep["project"].as_str().unwrap_or("")}]));
+    }
     json!({ "commands": commands })
 }
 
@@ -164,7 +178,13 @@ fn done(done: &Done, start: &Value, now: &Value) -> bool {
         Done::LowerThan(mm) => now["height"].as_f64().is_some_and(|h| h > 0.0 && h <= *mm),
         Done::AtLeast(key, least) => setting(key).and_then(|v| v.parse::<f64>().ok()).is_some_and(|v| v >= *least),
         Done::Is(key, value) => setting(key) == Some(value),
+        Done::NoneOf(key, values) => setting(key).is_some_and(|v| !values.contains(&v)),
         Done::Saved => more("saves"),
+        Done::Changed => now["changes"].as_u64().unwrap_or(0) > 0,
+        Done::Varied => now["varied"].as_bool().unwrap_or(false),
+        Done::Parts(n) => now["parts"].as_u64().unwrap_or(0) >= *n,
+        Done::OnPlate(n) => now["parts"].as_u64().unwrap_or(0) >= *n && now["outside"].as_bool() == Some(false),
+        Done::Designing => now["designing"].as_bool().unwrap_or(false),
     }
 }
 
@@ -227,6 +247,7 @@ mod tests {
 
     #[test]
     fn every_example_is_whole() {
+        assert_eq!(EXAMPLES.len(), 10);
         for e in EXAMPLES {
             let (volume, low) = solid(e.model);
             assert!(volume > 100.0 && low.abs() < 1e-6, "{}: {volume} {low}", e.id);
@@ -239,7 +260,7 @@ mod tests {
             }
             // whatever a step asks to change is given back too
             for s in e.steps {
-                if let Done::Is(key, _) | Done::AtLeast(key, _) = s.done {
+                if let Done::Is(key, _) | Done::AtLeast(key, _) | Done::NoneOf(key, _) = s.done {
                     assert!(e.touches.contains(&key), "{key}");
                 }
             }
@@ -257,9 +278,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let settings = json!({"enable_support": "1", "support_type": "normal(auto)"});
         let cube = json!({"name": "cube.stl", "plates": [0]});
-        let part = |plate: u64| json!({"name": "Supports.stl", "instances": [{"plate": plate}]});
+        let part = |plate: u64| json!({"name": "Supports", "instances": [{"plate": plate}]});
         let a = q(json!({"op": "open", "id": "supports", "folder": dir, "guided": true, "plates": 2, "plate": 1, "objects": [cube], "settings": settings}));
-        assert_eq!(names(&a), ["plate.add", "config.set", "project.load"]);
+        assert_eq!(names(&a), ["plate.add", "config.set", "project.load", "object.rename"]);
+        assert_eq!(a["commands"][3][1], json!({"obj": 1, "name": "Supports"}));
         assert!(dir.join("Supports.stl").is_file());
         let changed = json!({"enable_support": "0", "support_type": "tree(auto)"});
         let leave = |keep: &Value, plates: u64, objects: Value| q(json!({"op": "leave", "keep": keep, "plates": plates, "objects": objects, "settings": changed}));
@@ -277,7 +299,9 @@ mod tests {
         assert_eq!(names(&back), ["config.set", "config.set", "plate.select"]);
         // on an empty project the example uses the plate that is there, and only its part goes
         let b = q(json!({"op": "open", "id": "supports", "folder": dir, "guided": false, "plates": 1, "plate": 0, "objects": [], "settings": settings}));
-        assert_eq!(names(&b), ["project.load"]);
+        assert_eq!(names(&b), ["project.load", "object.rename"]);
+        let renamed = q(json!({"op": "leave", "keep": b["keep"], "plates": 1, "objects": [part(0)], "settings": {}, "project": "Supports"}));
+        assert_eq!(renamed["commands"][3], json!(["project.name", {"name": ""}]));
         let back = leave(&b["keep"], 1, json!([theirs, part(0)]));
         assert_eq!(names(&back), ["selection.set", "selection.delete", "plate.select"]);
         // an object of the person's that carries the example's name stays
@@ -286,6 +310,18 @@ mod tests {
         let back = leave(&c["keep"], 2, json!([own, part(1)]));
         assert_eq!(back["commands"][0][1]["items"], json!([{"obj": 1, "inst": -1, "vol": -1}]));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn spiral_vase_goes_off_first_and_on_last() {
+        let leave = |before: Value, now: Value| {
+            let r = q(json!({"op": "leave", "keep": {"settings": before, "plates": 1}, "plates": 1, "objects": [], "settings": now}));
+            r["commands"].as_array().unwrap().iter().filter(|c| c[0] == "config.set").map(|c| c[1]["key"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        };
+        let off = json!({"detect_thin_wall": "0", "spiral_mode": "0", "wall_loops": "2"});
+        let on = json!({"detect_thin_wall": "1", "spiral_mode": "1", "wall_loops": "1"});
+        assert_eq!(leave(off.clone(), on.clone()), ["spiral_mode", "detect_thin_wall", "wall_loops"]);
+        assert_eq!(leave(on, off), ["detect_thin_wall", "wall_loops", "spiral_mode"]);
     }
 
     #[test]
@@ -302,6 +338,13 @@ mod tests {
         assert!(check("strength", 1, json!({}), json!({"height": 14.0})));
         assert!(!check("strength", 2, json!({}), json!({"settings": {"wall_loops": "3"}})));
         assert!(check("strength", 2, json!({}), json!({"settings": {"wall_loops": "4"}})));
+        assert!(!check("first_layer", 1, json!({}), json!({"settings": {"brim_type": "auto_brim"}})));
+        assert!(check("first_layer", 1, json!({}), json!({"settings": {"brim_type": "outer_only"}})));
+        assert!(check("colors", 1, json!({}), json!({"changes": 1})) && !check("colors", 1, json!({}), json!({"changes": 0})));
+        assert!(check("large", 1, json!({}), json!({"parts": 2})) && !check("large", 1, json!({}), json!({"parts": 1})));
+        assert!(check("large", 2, json!({}), json!({"height": 12.0})) && !check("large", 2, json!({}), json!({"height": 150.0})));
+        assert!(check("large", 3, json!({}), json!({"parts": 2, "outside": false})));
+        assert!(!check("large", 3, json!({}), json!({"parts": 2, "outside": true})) && !check("large", 3, json!({}), json!({"parts": 2})));
         for bad in ["", "{", "{}", r#"{"op":"check","id":"x"}"#, r#"{"op":"open","id":"nothing"}"#] {
             assert!(ask(bad).contains("error"), "{bad}");
         }
