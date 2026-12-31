@@ -296,10 +296,30 @@ static json arrange_options(const json &a)
     if (a.contains("gap")) cfg.set("arrange", "min_object_distance", Slic3r::float_to_string_decimal_point(std::clamp(a["gap"].get<double>(), 0., 100.)));
     if (a.contains("turn")) cfg.set("arrange", "enable_rotation", a["turn"].get<bool>() ? "1" : "0");
     if (a.contains("by_color")) cfg.set("arrange", "allow_multi_materials_on_same_plate", a["by_color"].get<bool>() ? "0" : "1");
+    if (a.contains("spare")) cfg.set("arrange", "spare_plate", a["spare"].get<bool>() ? "1" : "0");
     const std::string gap = cfg.get("arrange", "min_object_distance");
-    return {{"gap", gap.empty() ? 0. : Slic3r::string_to_double_decimal_point(gap)},
+    return {{"spare", cfg.get("arrange", "spare_plate") == "1"}, {"gap", gap.empty() ? 0. : Slic3r::string_to_double_decimal_point(gap)},
             {"turn", cfg.get("arrange", "enable_rotation") == "1"},
             {"by_color", cfg.get("arrange", "allow_multi_materials_on_same_plate") == "0"}};
+}
+
+// Everything on a plate goes the same way, right after arranging it, as one step with that: {plate, dx, dy} in mm (lookkit/src/wear.rs)
+static json arrange_shift(const json &a)
+{
+    Plater   &p     = Plater::get();
+    Model    &model = p.model();
+    const int plate = a.value("plate", p.current_plate);
+    if (plate < 0 || plate >= int(p.plates.size())) throw CommandError("no such plate");
+    const Vec3d by(a.value("dx", 0.), a.value("dy", 0.), 0.);
+    for (const auto &[o, i] : p.plates[plate].instances) {
+        if (o >= int(model.objects.size()) || i >= int(model.objects[o]->instances.size())) continue;
+        ModelInstance *mi = model.objects[o]->instances[i];
+        mi->set_offset(mi->get_offset() + by);
+        model.objects[o]->invalidate_bounding_box();
+    }
+    p.update_plates();
+    p.changed();
+    return p.state();
 }
 
 // OrientJob: selected objects (or the current plate's)
@@ -530,6 +550,7 @@ static json fill_bed(const json &a)
 static Commands reg({
     {"arrange", arrange},
     {"arrange.options", arrange_options},
+    {"arrange.shift", arrange_shift},
     {"fill_bed", fill_bed},
     {"orient", orient},
     {"object.center", center},

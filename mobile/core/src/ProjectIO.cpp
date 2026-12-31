@@ -241,6 +241,7 @@ json export_sliced(const json &a)
     if (a.value("all", false)) plate = PLATE_ALL_IDX;
     SaveStrategy strategy = SaveStrategy::Silence | SaveStrategy::SplitModel | SaveStrategy::WithGcode | SaveStrategy::SkipModel;
     if (core.app_config->get_bool("export_statistics")) strategy = strategy | SaveStrategy::WithStatistics;
+    if (!a.value("pictures", true)) strategy = strategy | SaveStrategy::SkipAuxiliary;   // for the printer alone, as when it is sent
     export_3mf(path, strategy, plate);
     return nullptr;
 }

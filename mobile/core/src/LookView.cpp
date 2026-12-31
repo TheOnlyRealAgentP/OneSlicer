@@ -138,15 +138,17 @@ static json check(const json &a)
         if (o >= int(m.objects.size()) || i >= int(m.objects[o]->instances.size())) continue;
         const ModelObject *mo = m.objects[o];
         toolpaths_stands s{};
+        std::vector<toolpaths_part> parts;
         for (const ModelVolume *v : mo->volumes) {
             if (!v->is_model_part()) continue;
             const Transform3d t = mo->instances[i]->get_matrix() * v->get_matrix();
-            double row[12];
-            for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) row[r * 4 + c] = t(r, c);
             const indexed_triangle_set &its = v->mesh().its;
             static_assert(sizeof(Vec3f) == 12 && sizeof(Vec3i32) == 12);
-            stands_add(&s, its.vertices.empty() ? nullptr : its.vertices.front().data(), its.vertices.size(), its.indices.empty() ? nullptr : its.indices.front().data(), its.indices.size(), row, angle);
+            toolpaths_part part{its.vertices.empty() ? nullptr : its.vertices.front().data(), its.vertices.size(), its.indices.empty() ? nullptr : its.indices.front().data(), its.indices.size(), {}};
+            for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) part.matrix_3x4_rows[r * 4 + c] = t(r, c);
+            parts.push_back(part);
         }
+        stands_add(&s, parts.data(), parts.size(), angle);
         const BoundingBoxf3 bb = mo->instance_bounding_box(i);
         list.push_back({{"obj", o}, {"inst", i}, {"name", mo->name}, {"foot", s.foot}, {"hangs", s.hangs}, {"from", s.from}, {"height", bb.max.z()}, {"outside", p.plates[plate].outside.count({o, i}) > 0}});
     }

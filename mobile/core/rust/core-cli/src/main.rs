@@ -34,6 +34,7 @@ core_cli [OPTIONS] -e STEP ...    runs single steps
 A step is a line `NAME {JSON}`. A name with a dot is a command of the app (project.load, presets.select, config.set,
 slice.export_gcode, project.save ...); core/src has them all. The other steps:
   printer  {\"name\", \"process\", \"filaments\": [...]}      adds the printer if needed and chooses it
+  presets  {\"files\": [...], \"first\"}               opens files with presets as the app does; gives what is told
   slice    {\"plate\", \"expect\", \"cancel_after_ms\"}      slices and waits; expect: done, error, empty, canceled
   gcode    {\"file\", \"plate\"}                            saves the print file
   preview  {\"plate\", \"view_type\", \"layer_range\" ...}  shows the layers; gives the legend and slider values

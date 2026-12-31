@@ -70,6 +70,8 @@ pub struct Choice {
     /// how much is purged between the colors: the factor of each nozzle, and the amount for each change
     pub factors: Vec<f64>,
     pub amounts: Vec<f64>,
+    /// keyboard shortcuts with other keys than usual, as the engine writes them; it forgets them when the page is closed
+    pub keys: BTreeMap<String, Value>,
 }
 
 impl Choice {
@@ -94,6 +96,8 @@ pub enum Tab {
     Preview,
     Models,
     Design,
+    /// something made from a photo, a text or numbers; it belongs to Models
+    Make,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +112,10 @@ pub enum Dialog {
     Keys,
     /// what color changes throw away (`State::purging`)
     Purging,
+    /// several presets in one file (`State::bundle`)
+    Bundle,
+    /// what the project says about itself, and its pictures (`State::leaflet`)
+    Leaflet,
     /// all parts in one table (`State::table`)
     Table,
     /// a printer of the person's own, or the plate of the one that is set (`State::own_plate`)
@@ -138,6 +146,8 @@ pub enum Dialog {
     Quick,
     /// "What it costs"
     Cost,
+    /// "My spools" (`State::stock`)
+    Stock(crate::stock_box::What),
     /// the models in a ZIP file, by their place in it, and whether they are wanted; how many there are that cannot be opened here
     Zip(String, Vec<(String, bool)>, usize),
     /// Pro: what is done to a model before it is changed in the design tool (`State::design`)
@@ -240,8 +250,14 @@ pub struct State {
     /// the engine's list of keyboard shortcuts, and whether this is a Mac
     pub key_pages: serde_json::Value,
     pub mac: bool,
+    /// the shortcut that gets other keys now
+    pub key_edit: Option<crate::keys::Edit>,
     pub purging: crate::purging::Purging,
+    pub bundle: crate::bundle::Bundle,
+    pub leaflet: crate::leaflet::Leaflet,
     pub table: crate::table::Table,
+    /// the values the slicer fills into own code, in the box of such a setting
+    pub holders: crate::placeholders::Holders,
     /// other sizes for a useful object, on its card
     pub sizes: crate::sizes::Sizes,
     /// the mixed colors of this project, as the engine tells them (`filaments.state`)
@@ -253,11 +269,20 @@ pub struct State {
     pub heights_by_hand: Option<bool>,
     /// "What it costs"
     pub costs: crate::costs::Costs,
+    /// "My spools": what is open, typed and said; the lists themselves are in stock_box.rs
+    pub stock: crate::stock_box::View,
+    /// the person's own Spoolman behind the open connection
+    pub shelves: crate::spoolman_box::View,
+    /// "Prints": which part, what is open and typed
+    pub made: crate::prints_box::View,
+    /// "Compare": the tries and how far they are
+    pub tries: crate::compare_box::View,
     /// the version of the program, the same as on Android and Linux, and which build of the page this is
     pub release: String,
     pub build: String,
     /// the design tool
     pub design: crate::design::Design,
+    pub make: crate::maker::Make,
     /// what people measure in where the browser is
     pub usual: Unit,
     /// models that were opened before, and the time of now
@@ -343,6 +368,10 @@ pub fn asked() -> Value {
 }
 
 impl State {
+    /// The tab that is marked: what one makes from a photo or a text belongs to Models.
+    pub fn shows(&self, t: Tab) -> bool {
+        self.tab == t || t == Tab::Models && self.tab == Tab::Make
+    }
     pub fn mode(&self) -> Mode {
         match self.choice.mode.as_str() { "middle" => Mode::Middle, "pro" => Mode::Pro, _ => Mode::Easy }
     }

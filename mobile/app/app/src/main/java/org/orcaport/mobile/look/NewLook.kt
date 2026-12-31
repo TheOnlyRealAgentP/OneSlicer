@@ -36,6 +36,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -192,7 +193,7 @@ fun DesignLook(app: AppState) {
     // the app may have started right here, with a file from another app: printer, material and quality are asked for as well
     if (app.ready) LookEffects(app, st)
     // the plate is shown again when this is left in any way
-    DisposableEffect(Unit) { onDispose { if (st.page != Page.Design) Native.vpFree(0.0, 0.0, 0.0, 0.0) } }
+    DisposableEffect(Unit) { onDispose { if (!st.ownView) Native.vpFree(0.0, 0.0, 0.0, 0.0) } }
     Box(Modifier.fillMaxSize()) { RealScene(app, st, onMenu = { }); App(st.ui, st, platform) }
 }
 
@@ -336,6 +337,7 @@ internal class AndroidPlatform(private val app: AppState, private val st: LookSt
     override val files = object : FileHost { override suspend fun open(kinds: FileKinds, several: Boolean) = emptyList<PickedFile>(); override suspend fun save(name: String, write: suspend (String) -> Unit) = false }
     override val permissions = object : PermissionHost { override fun has(what: Permission) = false; override suspend fun ask(what: Permission) = false }
     override val schemes = RustSchemes
+    override suspend fun printPicture(id: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(app.shelf.picture(id).path)?.asImageBitmap() }.getOrNull() }
     override val still = Settings.Global.getFloat(app.appContext!!.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
     @Composable

@@ -34,6 +34,7 @@ fn limits() -> Limits {
 struct House {
     printers: Vec<Standin>,
     station: Station,
+    hub: Arc<Hub>,
     /// everything the app hears
     log: Arc<Mutex<Vec<(String, Value)>>>,
     folder: PathBuf,
@@ -53,6 +54,7 @@ impl Drop for House {
             self.empties();
         }
         let _ = std::fs::remove_dir_all(&self.folder);
+        let _ = std::fs::remove_dir_all(self.folder.with_extension("prints"));
     }
 }
 
@@ -63,12 +65,14 @@ impl House {
 
     fn with(names: &[&str], largest: u64, browsers: Vec<Browser>) -> Self {
         let printers: Vec<_> = names.iter().map(|n| Standin::start(n, 0).unwrap()).collect();
-        let hub = Arc::new(Hub::new(HubConfig { limits: limits(), ..HubConfig::default() }, Box::new(|_, _| {}), Box::new(|_, _| {})));
         let log: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
         let heard = log.clone();
         let folder = std::env::temp_dir().join(format!("station-{}", station::crypt::hex(&random::<8>())));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("old.part"), "left over").unwrap();
+        // the queue lies beside the station's own folder, never in it
+        let hub_config = HubConfig { limits: limits(), folder: Some(folder.with_extension("prints")), ..HubConfig::default() };
+        let hub = Arc::new(Hub::new(hub_config, Box::new(|_, _| {}), Box::new(|_, _| {})));
         let config = Config { origins: vec![PAGE.into()], page: None, folder: folder.clone(), browsers, largest };
         let station = Station::new(config, Box::new(hub.clone()), Box::new(move |k, d| heard.lock().unwrap().push((k.into(), d.clone()))));
         hub.listen(Arc::new(station.ear()));
@@ -77,7 +81,7 @@ impl House {
         }
         let state =
             station.call("station.start", &json!({"name": "Workshop", "port": 0, "names": {names[0]: "The one by the window"}})).unwrap();
-        let house = Self { printers, station, log, folder, address: format!("127.0.0.1:{}", state["port"]) };
+        let house = Self { printers, station, hub: hub.clone(), log, folder, address: format!("127.0.0.1:{}", state["port"]) };
         for name in names {
             house.until(name, || hub.call("printers.status", &json!({"id": name})).unwrap()["state"] == "online");
         }
@@ -172,6 +176,8 @@ fn order(printer: &str, name: &str, slots: &[Option<&str>]) -> Order {
         plate: None,
         filaments,
         other_model: false,
+        later: false,
+        spool: None,
     }
 }
 
@@ -268,6 +274,309 @@ fn a_k2_takes_gcode_and_only_its_own() {
         assert!(Instant::now() < end);
     };
     assert_eq!(kind, "busy");
+}
+
+/// Waits for the news that fits.
+fn news<T>(page: &mut Client, what: &str, fits: impl Fn(News) -> Option<T>) -> T {
+    let end = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < end {
+        if let Some(out) = page.next_news(Duration::from_secs(5)).unwrap().and_then(&fits) {
+            return out;
+        }
+    }
+    panic!("never heard: {what}");
+}
+
+#[test]
+fn a_part_is_left_out_by_the_one_who_printed_it() {
+    let house = House::new(&["creality-k2", "bambu-p2s"]);
+    house.station.call("station.ask", &json!({"ask": "never"})).unwrap();
+    house.printers.iter().for_each(|p| p.machine().print_time = Duration::from_secs(120));
+    let (mut page, _) = house.open(&house.pair("Chrome"));
+    let (mut other, _) = house.open(&house.pair("Tablet"));
+    let names = "EXCLUDE_OBJECT_DEFINE NAME=Clip_id_0_copy_0 CENTER=50,50 POLYGON=[[40,40],[60,40],[60,60]]\nEXCLUDE_OBJECT_DEFINE NAME=Clip_id_0_copy_1 CENTER=90,50 POLYGON=[[80,40],[99,40],[99,60]]\n";
+    let clips = [names.as_bytes(), &gcode("Creality K2 Plus", 1000)].concat();
+    let bambu = printers::parts::test_project(&[(7, "Clip"), (9, "Clip")], true);
+    for (printer, file, second, wish) in [
+        ("creality-k2", clips, "CLIP_ID_0_COPY_1", order("creality-k2", "clips", &[Some("1-0")])),
+        ("bambu-p2s", bambu, "9", Order { other_model: true, ..order("bambu-p2s", "clips", &[]) }),
+    ] {
+        let at = usize::from(printer != "creality-k2");
+        let end = page.print(wish, &file, &mut |_| {}).unwrap();
+        assert_eq!(end.stage, Stage::Started, "{end:?}");
+        house.until("the print", || house.printers[at].machine().doing == printers::standin::Doing::Printing);
+        house.printers[at].machine().pause();
+        let named = printer.to_owned();
+        let shown = news(&mut page, "that it can", |n| match n {
+            News::Printers(all) => all.into_iter().find(|p| p.id == named && p.state == "paused" && p.can.iter().any(|c| c == "skip" || c == "may_skip")),
+            _ => None,
+        });
+        // a Creality printer without the newest software only says it when it is asked
+        assert_eq!(shown.can.iter().any(|c| c == "may_skip"), printer.starts_with("creality"));
+        assert!(shown.mine && shown.parts.is_some());
+        // the other browser sees neither names nor a way
+        assert_eq!(other.ask(Request::Parts { printer: named.clone() }).unwrap_err().kind, "refused");
+        let skip = |parts: &[&str]| Request::Skip { printer: named.clone(), parts: parts.iter().map(|p| (*p).to_owned()).collect() };
+        assert_eq!(other.ask(skip(&[second])).unwrap_err().kind, "refused");
+        page.ask(Request::Parts { printer: named.clone() }).unwrap();
+        let plate = news(&mut page, "the plate", |n| if let News::Plate(p) = n { Some(p) } else { None });
+        assert_eq!((plate.printer.as_str(), plate.trouble.as_ref(), plate.parts.len()), (printer, None, 2), "{plate:?}");
+        assert_eq!((plate.parts[1].id.as_str(), plate.parts[1].name.as_str(), plate.parts[1].outlines.len()), (second, "Clip (2)", 1));
+        let word = |page: &mut Client| {
+            news(page, "the word", |n| if let News::Skipped { trouble, .. } = n { Some(trouble.map(|t| t.kind)) } else { None })
+        };
+        page.ask(skip(&[second])).unwrap();
+        assert_eq!(word(&mut page), None);
+        assert_eq!(house.printers[at].machine().skipped, [second]);
+        page.ask(skip(&[&plate.parts[0].id])).unwrap();
+        assert!(matches!(word(&mut page).as_deref(), Some("refused" | "unsupported")), "the last one stays");
+        assert_eq!(house.printers[at].machine().skipped.len(), 1);
+    }
+    while let Some(n) = other.next_news(Duration::from_millis(200)).unwrap() {
+        match n {
+            News::Printers(all) => assert!(all.iter().all(|p| p.parts.is_none())),
+            other => assert!(!matches!(other, News::Plate(_) | News::Skipped { .. }), "{other:?}"),
+        }
+    }
+}
+
+#[test]
+fn prints_that_wait_on_the_station() {
+    let house = House::new(&["creality-k2", "bambu-a1"]);
+    house.station.call("station.ask", &json!({"ask": "never"})).unwrap();
+    house.printers[0].machine().print_time = Duration::from_secs(2);
+    let (one, two) = (house.pair("Chrome on a Chromebook"), house.pair("Tablet"));
+    let ((mut page, welcome), (mut other, _)) = (house.open(&one), house.open(&two));
+    assert!(welcome.queue);
+    let queue = |page: &mut Client| match page.ask(Request::Queue).unwrap() {
+        Outcome::Queue(queue) => queue,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(queue(&mut page), Queue::default());
+    let later = |name: &str| Order { later: true, ..order("creality-k2", name, &[Some("1-0")]) };
+    let code = [
+        gcode("Creality K2 Plus", 1000),
+        b"; filament_type = PLA;PETG\n; filament_colour = #FF0000;#00FF00\n; filament used [g] = 6.5, 0\n".to_vec(),
+    ]
+    .concat();
+    // the first one prints now; the others wait, also while the printer is busy
+    assert_eq!(page.print(order("creality-k2", "now", &[Some("1-0")]), &code, &mut |_| {}).unwrap().stage, Stage::Started);
+    for name in ["first", "second"] {
+        let end = page.print(later(name), &code, &mut |_| {}).unwrap();
+        assert_eq!((end.stage, end.trouble), (Stage::Queued, None));
+    }
+    let told = news(&mut page, "the queue", |n| if let News::Queue(q) = n { Some(q).filter(|q| q.waiting.len() == 2) } else { None });
+    let first = &told.waiting[0];
+    assert_eq!(
+        (first.name.as_str(), first.printer.as_deref(), first.takes, first.mine, first.going),
+        ("first.gcode", Some("creality-k2"), Takes::Gcode, true, false)
+    );
+    assert_eq!(
+        (first.model.as_str(), first.grams, first.used.as_slice(), first.filaments[1].material.as_str()),
+        ("Creality K2 Plus", 6.5, &[true, false][..], "PETG")
+    );
+    // others see that something waits, and leave it alone
+    let theirs = queue(&mut other).waiting;
+    assert!(theirs.len() == 2 && !theirs[0].mine);
+    let id = first.id.clone();
+    for ask in [
+        Request::Remove { id: id.clone() },
+        Request::Move { id: id.clone(), to: 1 },
+        Request::Time { id: id.clone(), at: None, with: None },
+    ] {
+        assert_eq!(other.ask(ask).unwrap_err().kind, "refused");
+    }
+    let start = |id: &str| {
+        Request::Start(Start {
+            spool: None,
+            id: id.into(),
+            printer: "creality-k2".into(),
+            level_bed: Some(false),
+            timelapse: None,
+            filaments: vec![Filament { material: "PLA".into(), color: "#FF0000".into(), slot: Some("1-0".into()) }],
+        })
+    };
+    assert_eq!(other.ask(start(&id)).unwrap_err().kind, "refused");
+    page.ask(Request::Move { id: told.waiting[1].id.clone(), to: 0 }).unwrap();
+    assert_eq!(queue(&mut page).waiting.iter().map(|w| w.name.as_str()).collect::<Vec<_>>(), ["second.gcode", "first.gcode"]);
+    // a start: only when the printer is free, and the station may want a tap of its own
+    house.until("the end of the first print", || house.printers[0].machine().doing == printers::standin::Doing::Finished);
+    house.station.call("station.ask", &json!({"ask": "always"})).unwrap();
+    house.until("a free printer", || {
+        house.hub.call("printers.status", &json!({"id": "creality-k2"})).unwrap()["status"]["state"] == "finished"
+    });
+    let Outcome::Job(job) = page.ask(start(&id)).unwrap() else { panic!() };
+    house.tap(true);
+    let end =
+        news(&mut page, "the end", |n| if let News::Job(j) = n { Some(j).filter(|j| j.job == job.job && j.stage.is_end()) } else { None });
+    assert_eq!((end.stage, end.trouble), (Stage::Started, None));
+    assert_eq!(queue(&mut page).waiting.len(), 1);
+    assert!(house.orders(0).contains("\"enableSelfTest\": Number(0)"), "{}", house.orders(0));
+    // a set time: only if the owner of the station allows it, and never past the station's own question
+    let rest = told.waiting[1].id.clone();
+    let with = Start {
+        spool: None,
+        id: rest.clone(),
+        printer: "creality-k2".into(),
+        level_bed: None,
+        timelapse: None,
+        filaments: vec![Filament { material: "PETG".into(), color: "#00FF00".into(), slot: Some("1-1".into()) }],
+    };
+    let time = |at: i64| Request::Time { id: rest.clone(), at: Some(at), with: Some(with.clone()) };
+    let soon = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 + 3600;
+    assert_eq!(page.ask(time(soon)).unwrap_err().kind, "refused", "the station asks each time");
+    house.station.call("station.ask", &json!({"ask": "never"})).unwrap();
+    assert_eq!(page.ask(time(soon)).unwrap_err().kind, "unsupported");
+    house.hub.call("printers.queue_times", &json!({"on": true})).unwrap();
+    house.until("a free printer", || {
+        house.hub.call("printers.status", &json!({"id": "creality-k2"})).unwrap()["status"]["state"] == "finished"
+    });
+    page.ask(time(soon)).unwrap();
+    let now = queue(&mut page);
+    assert_eq!((now.times, now.waiting[0].at), (true, Some(soon)));
+    let kept = house.hub.call("printers.queue", &json!({})).unwrap()["waiting"][0]["options"].clone();
+    assert_eq!(
+        (&kept["filaments"][0]["slot"], &kept["level_bed"]),
+        (&json!("1-1"), &json!(true)),
+        "what was chosen, and the rest as before"
+    );
+    page.ask(Request::Remove { id: rest }).unwrap();
+    assert!(queue(&mut page).waiting.is_empty());
+}
+
+/// Nobody but the browser that printed it hears of a print, and how it went is still known when the page comes back.
+#[test]
+fn what_became_of_a_print() {
+    let house = House::new(&["moonraker"]);
+    house.station.call("station.ask", &json!({"ask": "never", "reports": true})).unwrap();
+    house.printers[0].machine().print_time = Duration::from_millis(800);
+    let (pass, other) = (house.pair("Chrome"), house.pair("Firefox"));
+    let (mut page, hello) = house.open(&pass);
+    let (mut stranger, _) = house.open(&other);
+    assert!(hello.prints && !hello.spools);
+    let prints = |page: &mut Client| match page.ask(Request::Prints).unwrap() {
+        Outcome::Prints(prints) => prints,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((prints(&mut page), prints(&mut stranger)), (vec![], vec![]));
+    let job = page.print(order("moonraker", "cube.gcode", &[]), &gcode("Klipper", 30_000), &mut |_| {}).unwrap();
+    assert_eq!(job.stage, Stage::Started);
+    let first = prints(&mut page).remove(0);
+    assert_eq!(
+        (first.name.as_str(), first.how.as_str(), first.printer.as_str(), first.state.as_str()),
+        ("cube.gcode", "station", "The one by the window", "printing")
+    );
+    assert_eq!((first.mark.len(), first.reported_by.as_str(), first.facts["project"].clone()), (32, "station", json!(false)));
+    let end = news(&mut page, "the end", |n| if let News::Print(p) = n { Some(p).filter(|p| p.state != "printing") } else { None });
+    assert_eq!((end.mark.as_str(), end.state.as_str(), end.reported_by.as_str()), (first.mark.as_str(), "good", "station"));
+    drop(page);
+    let (mut page, _) = house.open(&pass);
+    assert_eq!(prints(&mut page), [end]);
+    assert_eq!(prints(&mut stranger), []);
+}
+
+/// The page sees how high the plate is.
+#[test]
+fn a_bed_mesh() {
+    let house = House::new(&["moonraker", "creality-k2"]);
+    let (mut page, hello) = house.open(&house.pair("Chrome"));
+    let can = |id: &str| hello.printers.iter().find(|p| p.id == id).unwrap().can.contains(&"mesh".to_owned());
+    assert!(can("moonraker") && !can("creality-k2"));
+    let mut look = |printer: &str, name: Option<&str>| {
+        page.ask(Request::Mesh { printer: printer.into(), name: name.map(str::to_owned) }).unwrap();
+        news(&mut page, "the mesh", |n| {
+            if let News::Mesh { mesh, area, trouble, .. } = n { Some((station::mesh::Mesh::read(&mesh), area, trouble)) } else { None }
+        })
+    };
+    let (mesh, area, trouble) = look("moonraker", None);
+    let mesh = mesh.unwrap();
+    assert_eq!(
+        (mesh.name.as_str(), mesh.loaded, mesh.saved.len(), mesh.highest().z, area, trouble),
+        ("default", true, 2, 0.19, Some([0.0, 0.0, 350.0, 350.0]), None)
+    );
+    assert_eq!(look("moonraker", Some("hot")).0.unwrap().rows, [[0.0, 0.1], [0.05, 0.4]]);
+    let (none, _, trouble) = look("creality-k2", None);
+    assert!(none.is_none() && trouble.is_some());
+}
+
+/// The page reads the spools of the person's Spoolman and tells it what is owed, through the station, once.
+#[test]
+fn spools_of_spoolman() {
+    let shelf = printers::standin::spoolman::Spoolman::start(0).unwrap();
+    {
+        let mut store = shelf.store();
+        store.answer("POST", "/v1/filament", &[], &json!({"name": "Galaxy", "material": "PLA", "weight": 1000, "density": 1.24, "diameter": 1.75, "vendor": {"name": "V"}, "extra": {"secret": "x"}}));
+        for _ in 0..250 {
+            store.answer("POST", "/v1/spool", &[], &json!({"filament_id": 1}));
+        }
+    }
+    let house = House::new(&["moonraker"]);
+    let pass = house.pair("Chrome");
+    let (mut page, hello) = house.open(&pass);
+    assert_eq!(hello.printers[0].reports, None);
+    let owed = |grams: f64| vec![Owed { spool: "x".into(), spoolman: 7, grams, set: None, registered: None }];
+    let no = page.ask(Request::Spools { owed: owed(5.0), fresh: true });
+    assert!(matches!(&no, Err(t) if t.kind == "not_found") || matches!(&no, Ok(Outcome::No(t)) if t.kind == "not_found"), "{no:?}");
+    house.hub.call("printers.spoolman_set", &json!({"address": shelf.address})).unwrap();
+    house.until("the address", || house.hub.call("printers.spoolman", &json!({})).unwrap()["address"] == shelf.address.as_str());
+    let (mut page, hello) = house.open(&pass);
+    assert!(hello.spools);
+    let round = |page: &mut Client, wish: Request| {
+        assert_eq!(page.ask(wish).unwrap(), Outcome::Done);
+        let mut said = Vec::new();
+        loop {
+            let one = news(page, "the spools", |n| if let News::Spools(s) = n { Some(s) } else { None });
+            let last = matches!(one, Spools::Done { .. } | Spools::Trouble(_));
+            said.push(one);
+            if last {
+                return said;
+            }
+        }
+    };
+    let used = || shelf.store().answer("GET", "/v1/spool/7", &[], &Value::Null).1["used_weight"].as_f64();
+    let said = round(&mut page, Request::Spools { owed: owed(5.0), fresh: true });
+    assert_eq!(said[0], Spools::Told { spool: "x".into(), grams: 5.0 });
+    let lists: Vec<_> = said.iter().filter_map(|s| if let Spools::List(l) = s { Some(l.len()) } else { None }).collect();
+    assert_eq!((lists, said.last()), (vec![100, 100, 50], Some(&Spools::Done { currency: "EUR".into() })));
+    assert!(!format!("{said:?}").contains("secret"));
+    assert_eq!(used(), Some(5.0));
+    // the page was closed before it had written that down
+    drop(page);
+    let (mut page, _) = house.open(&pass);
+    let said = round(&mut page, Request::Spools { owed: owed(5.0), fresh: true });
+    assert_eq!((said[0].clone(), used()), (Spools::Told { spool: "x".into(), grams: 5.0 }, Some(5.0)));
+    assert_eq!(page.ask(Request::Heard { spool: "x".into(), grams: 5.0 }).unwrap(), Outcome::Done);
+    let said = round(&mut page, Request::Spools { owed: owed(2.5), fresh: false });
+    assert_eq!((said[0].clone(), used()), (Spools::Told { spool: "x".into(), grams: 2.5 }, Some(7.5)));
+    page.ask(Request::Heard { spool: "x".into(), grams: 2.5 }).unwrap();
+    // a printer that reports by itself hears from which spool this print is, or that Spoolman does not know it
+    {
+        let printer = &house.printers[0];
+        printer.machine().shelf = Some(shelf.shelf.clone());
+        printer.machine().spool = Some(3);
+        printer.machine().print_time = Duration::from_millis(300);
+        house.hub.call("printers.disconnect", &json!({"id": "moonraker"})).unwrap();
+        house.hub.call("printers.connect", &printer.connect).unwrap();
+        house
+            .until("the printer", || house.hub.call("printers.status", &json!({"id": "moonraker"})).unwrap()["status"]["spool"]["id"] == 3);
+        let (mut page, hello) = house.open(&pass);
+        assert_eq!(hello.printers[0].reports, Some(SpoolNumber { number: Some(3) }));
+        house.station.call("station.ask", &json!({"ask": "never"})).unwrap();
+        page.ask(Request::Prints).unwrap();
+        for (chosen, now, by) in [(Some(Some(7)), Some(7), "moonraker"), (None, Some(7), "moonraker"), (Some(None), None, "")] {
+            let wish = Order { spool: chosen.map(|number| SpoolNumber { number }), ..order("moonraker", "cube.gcode", &[]) };
+            assert_eq!(page.print(wish, &gcode("Klipper", 9_000), &mut |_| {}).unwrap().stage, Stage::Started);
+            assert_eq!(printer.machine().spool, now);
+            let end = news(&mut page, "the end", |n| if let News::Print(p) = n { Some(p).filter(|p| p.state == "good") } else { None });
+            assert_eq!(end.reported_by, by);
+        }
+    }
+    shelf.store().down = true;
+    let said = round(&mut page, Request::Spools { owed: vec![], fresh: false });
+    assert!(
+        matches!(&said[..], [Spools::Trouble(t)] if t.text == "Spoolman does not answer." && !format!("{t:?}").contains("127.0.0.1")),
+        "{said:?}"
+    );
 }
 
 #[test]

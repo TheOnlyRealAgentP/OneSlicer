@@ -10,6 +10,7 @@ pub mod dxf;
 pub mod formula;
 pub mod gear;
 pub mod leaf;
+pub mod maker;
 pub mod many;
 pub mod letters;
 pub mod ffi;

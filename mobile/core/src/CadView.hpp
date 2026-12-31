@@ -23,8 +23,10 @@ void project_closed();
 // models from a file were added: who made them and what is allowed stays known
 void came_from(const Slic3r::Model &file, const Slic3r::Model &into, const std::vector<size_t> &objects);
 void project_opened(Slic3r::Model &into, const Slic3r::Model &from, const std::vector<size_t> &objects);
+// a command of cadkit (cad_call) and its answer; an error is thrown as a whole sentence
+nlohmann::json ask(const nlohmann::json &command);
 // the box of the design, to look at it; false when there is nothing
-bool box(double low[3], double high[3]);
+int box(double low[3], double high[3]);   // 0: nothing is there, 1: a design, 2: what a maker made
 
 } // namespace cad_view
 } // namespace orca

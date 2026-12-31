@@ -36,6 +36,8 @@ Your printer's preset begins with the plate the printer is sold with. Printers t
 
 **Arrange all objects** in the row of tools gives every part a good place. You can set the **Gap between parts**, whether **Parts may be turned**, and **One plate per color**. With several plates you choose between **This plate** and **All plates**.
 
+**Use a different spot each time** means less wear: small prints go where the plate has been used least. The program knows that from your [prints](prints.md) on this printer. It is off until you switch it on. Round plates, locked plates and plates with a purge tower are arranged as usual.
+
 **Auto orient** turns parts so that they stand well and need few supports.
 
 ## Several plates {#several}

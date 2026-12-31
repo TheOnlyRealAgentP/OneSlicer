@@ -1,0 +1,62 @@
+# Print again: the project of a print is opened from the list; and arrange with another place each time
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press Intermediate
+sleep 1200
+files /w/tmp/desk/again.3mf
+key CONTROL+S
+sleep 3000
+press Slice plate
+until Total estimation
+sleep 1500
+files /w/tmp/desk/again.gcode
+press Export G-code file
+until Exported successfully
+sleep 2000
+press Prepare
+sleep 800
+engine print.facts {}
+press Arrange all objects
+until Use a different spot each time
+sleep 500
+press Use a different spot each time
+sleep 400
+shot /w/tmp/desk/again_arrange.png
+press Arrange
+sleep 2500
+engine print.facts {}
+other
+shot /w/tmp/desk/again_moved.png
+# the project as it was printed comes back from the list
+press No spool is chosen for filament 1
+until There is no spool in “My spools” yet.
+sleep 500
+press My spools
+sleep 1200
+press More
+sleep 500
+click Prints
+until Not rated
+sleep 800
+click again
+until Delete this print
+sleep 800
+shot /w/tmp/desk/again_list.png
+press Print again
+sleep 1500
+shot /w/tmp/desk/again_asks.png
+# what was moved since is not kept: that is asked first, as with every project
+until The current project has unsaved changes.
+press No
+sleep 5000
+engine print.facts {}
+other
+shot /w/tmp/desk/again_back.png
+close
+sleep 1200
+maybe No
+sleep 1200

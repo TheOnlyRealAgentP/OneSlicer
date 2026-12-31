@@ -10,10 +10,35 @@ use std::time::Duration;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(name) = args.first() else {
-        println!("standins NAME [FIRST PORT]\n{}", NAMES.join("\n"));
+        println!("standins NAME [FIRST PORT]\n{}\nspoolman\ncable", NAMES.join("\n"));
         return;
     };
     let base = args.get(1).and_then(|p| p.parse().ok()).unwrap_or(47_000);
+    #[cfg(target_os = "linux")]
+    if name == "cable" {
+        let plug = printers::standin::cable::Plug::new(115_200).expect("a pseudo terminal");
+        (plug.board().slow, plug.board().each) = (8_000, 30);
+        println!("{}", serde_json::json!({"id": "cable", "family": "usb", "address": plug.address}));
+        let mut told = 0;
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            let done = plug.board().done.len();
+            if done / 500 != told / 500 {
+                println!("{done} lines");
+            }
+            told = done;
+        }
+    }
+    if name == "spoolman" {
+        let shelf = printers::standin::spoolman::Spoolman::start(base).expect("a free port");
+        shelf.store().answer("POST", "/v1/filament", &[], &serde_json::json!({"name": "Galaxy black", "material": "PLA", "color_hex": "1D1D22", "weight": 1000, "density": 1.24, "diameter": 1.75}));
+        shelf.store().answer("POST", "/v1/spool", &[], &serde_json::json!({"filament_id": 1}));
+        println!("{}", shelf.address);
+        loop {
+            std::thread::sleep(Duration::from_millis(200));
+            std::mem::take(&mut shelf.store().asked).iter().filter(|a| !a.starts_with("GET")).for_each(|a| println!("{a}"));
+        }
+    }
     let printer = match Standin::start(name, base) {
         Ok(printer) => printer,
         Err(e) => {
@@ -31,6 +56,7 @@ fn main() {
             "cut_file" => f.cut_file = Some(value),
             "drip" => f.drip = Some(Duration::from_millis(value)),
             "refuse_start" => f.refuse_start = value > 0,
+            "pictures" => f.pictures = value > 0,
             _ => eprintln!("unknown fault {name}"),
         });
     }

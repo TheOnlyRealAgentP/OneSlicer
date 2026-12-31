@@ -80,6 +80,8 @@ fun NumberField(
     always: Boolean = false,
     /** the text goes out as it was typed: money is read with the signs of the country */
     asTyped: Boolean = false,
+    /** what was typed counts also when the page is left with the field still open */
+    keep: Boolean = false,
 ) {
     fun out(t: String) = t.trim().let { if (asTyped) it else it.replace(',', '.') }
     val c = Bench.colors
@@ -94,6 +96,7 @@ fun NumberField(
         if (focused) text = text.copy(selection = TextRange(0, text.text.length))
         else if (text.text != value) wrong = !onCommit(out(text.text))
     }
+    if (keep) { val last by androidx.compose.runtime.rememberUpdatedState { if (focused && !wrong && text.text != value) onCommit(out(text.text)) }; androidx.compose.runtime.DisposableEffect(Unit) { onDispose { last() } } }
     val edge = when { !enabled -> c.line; wrong -> c.bad; focused -> c.signal; over -> c.ink2; else -> c.edge }
     // the text itself is a small thing to hit: a touch anywhere in the frame, also on the unit, means the field
     val into = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -160,26 +163,42 @@ fun Pick(value: String, onClick: () -> Unit, modifier: Modifier = Modifier, name
     }
 }
 
-/** A short text. It is taken when the field is left or with Enter, with [live] also while it is typed. */
+/** A short text. It is taken when the field is left or with Enter, with [live] also while it is typed. [own]: the keyboard neither learns nor corrects it, and it is taken as it is. */
 @Composable
-fun TextField(value: String, name: String, onCommit: (String) -> Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, changed: Boolean = false, hint: String = "Empty", live: Boolean = false) {
+fun TextField(value: String, name: String, onCommit: (String) -> Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, changed: Boolean = false, hint: String = "Empty", live: Boolean = false, keep: Boolean = false, own: Boolean = false) {
+    fun said(t: String) = if (own) t else t.trim()
     val c = Bench.colors
     val i = remember { MutableInteractionSource() }
     val focused by i.collectIsFocusedAsState()
     val focus = LocalFocusManager.current
     var text by if (live) remember { mutableStateOf(value) } else remember(value) { mutableStateOf(value) }
-    LaunchedEffect(focused) { if (!focused && text != value && !onCommit(text.trim())) text = value }
+    LaunchedEffect(focused) { if (!focused && text != value && !onCommit(said(text))) text = value }
+    if (keep) { val last by androidx.compose.runtime.rememberUpdatedState { if (focused && text != value) onCommit(said(text)) }; androidx.compose.runtime.DisposableEffect(Unit) { onDispose { last() } } }
     if (live) {
         // what comes back while somebody types is older than what is in the field
         LaunchedEffect(value, focused) { if (!focused) text = value }
-        LaunchedEffect(text) { if (focused && text != value && text.isNotBlank()) { kotlinx.coroutines.delay(200); onCommit(text.trim()) } }
+        LaunchedEffect(text) { if (focused && text != value && text.isNotBlank()) { kotlinx.coroutines.delay(200); onCommit(said(text)) } }
     }
     Row(modifier.room(0.dp).well(if (focused) c.signal else if (enabled) c.edge else c.line, focused).mark(changed && !focused, c.signal, Side.Start, 3.dp).heightIn(min = 34.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f), Alignment.CenterStart) {
             if (text.isEmpty() && !focused) Txt(hint, style = Bench.type.body, color = c.ink3, lines = 1)
             BasicTextField(text, { text = it }, Modifier.fillMaxWidth().semantics { contentDescription = name }, enabled = enabled, singleLine = true, interactionSource = i, textStyle = Bench.type.body.copy(color = if (enabled) c.ink else c.inkOff),
-                cursorBrush = SolidColor(c.signal), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+                cursorBrush = SolidColor(c.signal), keyboardOptions = if (own) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done) else KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
         }
+    }
+}
+
+/** A field of a form with a button of its own: every key counts at once. */
+@Composable
+fun FormField(text: String, name: String, onText: (String) -> Unit, modifier: Modifier = Modifier, unit: String = "", number: Boolean = false, wrong: Boolean = false, hint: String = "") {
+    val c = Bench.colors; val i = remember { MutableInteractionSource() }; val focused by i.collectIsFocusedAsState(); val into = remember { androidx.compose.ui.focus.FocusRequester() }; val focus = LocalFocusManager.current
+    Row(modifier.room(0.dp).pointerInput(Unit) { detectTapGestures { into.requestFocus() } }.well(when { wrong -> c.bad; focused -> c.signal; else -> c.edge }, focused || wrong).heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f), if (number) Alignment.CenterEnd else Alignment.CenterStart) {
+            if (text.isEmpty() && hint.isNotEmpty()) Txt(hint, style = Bench.type.body, color = c.ink3, lines = 1)
+            BasicTextField(text, onText, Modifier.fillMaxWidth().focusRequester(into).semantics { contentDescription = if (unit.isEmpty()) name else "$name, $unit" }, singleLine = true, interactionSource = i, cursorBrush = SolidColor(c.signal),
+                textStyle = Bench.type.strong.copy(color = c.ink, textAlign = if (number) TextAlign.End else TextAlign.Start), keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+        }
+        if (unit.isNotEmpty()) Txt(unit, Modifier.padding(start = 4.dp), Bench.type.small, c.ink3, 1)
     }
 }
 

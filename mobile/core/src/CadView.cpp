@@ -84,15 +84,29 @@ void start()
 
 // ---- drawing (GL thread) ----
 
-struct Gpu { GLuint vao{0}, vbo{0}, ibo{0}, lines_vao{0}, lines_vbo{0}, marked_vao{0}, marked_ibo{0}; GLsizei triangles{0}, marked{0}, lines{0}; uint32_t tint{0}; };
+struct Gpu { GLuint vao{0}, vbo{0}, ibo{0}, lines_vao{0}, lines_vbo{0}, marked_vao{0}, marked_ibo{0}; bool glows{false}; GLsizei triangles{0}, marked{0}, lines{0}; uint32_t tint{0}; };
 // what was added to an opened model and what was taken away; blue and orange can be told apart by everybody (CadPage.kt shows the same)
 const ColorRGBA TINTS[] = {{}, {0.20f, 0.56f, 0.90f, 1.f}, {0.93f, 0.49f, 0.16f, 1.f}};
+ColorRGBA tint(uint32_t t, const ColorRGBA &usual)
+{
+    if (t >> 24) return {float(t >> 16 & 255) / 255.f, float(t >> 8 & 255) / 255.f, float(t & 255) / 255.f, 1.f};
+    return t == 1 || t == 2 ? TINTS[t] : usual;
+}
 std::map<uint64_t, Gpu> s_gpu;
 std::vector<uint64_t>   s_layers;
 std::vector<float>      s_ghost;
 uint64_t                s_scene{~uint64_t(0)};
 unsigned                s_context{0};
-GLuint                  s_lit{0}, s_flat{0};
+GLuint                  s_lit{0}, s_flat{0}, s_glow{0};
+// a lithophane with a warm lamp behind it: as bright as its corners say, with a little light from the front so that it keeps its shape
+const char *GLOW_VS = R"(#version 300 es
+layout(location = 0) in vec3 v_position; layout(location = 1) in vec3 v_normal; layout(location = 2) in float v_glow;
+uniform mat4 mvp; out float glow; out float side;
+void main() { glow = v_glow; side = v_normal.y; gl_Position = mvp * vec4(v_position, 1.0); })";
+const char *GLOW_FS = R"(#version 300 es
+precision mediump float;
+in float glow; in float side; out vec4 color;
+void main() { color = vec4(glow * vec3(1.0, 0.95, 0.84) + (1.0 - glow) * vec3(0.10, 0.085, 0.07) * (1.0 - 0.6 * side), 1.0); })";
 
 void drop(Gpu &g)
 {
@@ -118,6 +132,7 @@ void upload()
         s_scene = ~uint64_t(0);
         s_lit = gl::program(gl::LIT_VS, gl::LIT_FS);
         s_flat = gl::program(gl::FLAT_VS, gl::FLAT_FS);
+        s_glow = gl::program(GLOW_VS, GLOW_FS);
     }
     CadScene *scene = cad_scene(s_scene);
     if (!scene) return;
@@ -141,11 +156,14 @@ void upload()
             glGenBuffers(1, &g.marked_ibo);
             glGenBuffers(1, &g.lines_vbo);
             glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
-            glBufferData(GL_ARRAY_BUFFER, 2 * size, nullptr, GL_STATIC_DRAW);
+            g.glows = l.glow != nullptr;
+            glBufferData(GL_ARRAY_BUFFER, 2 * size + (g.glows ? size / 3 : 0), nullptr, GL_STATIC_DRAW);
+            if (g.glows) glBufferSubData(GL_ARRAY_BUFFER, 2 * size, size / 3, l.glow);
             glBufferSubData(GL_ARRAY_BUFFER, 0, size, l.corners);
             glBufferSubData(GL_ARRAY_BUFFER, size, size, l.normals);
             glBindVertexArray(g.vao);
             attributes(g.vbo, size);
+            if (g.glows) { glEnableVertexAttribArray(2); glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 0, reinterpret_cast<void *>(2 * size)); }
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ibo);
             glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(l.triangle_count * 12), l.triangles, GL_STATIC_DRAW);
             glBindVertexArray(g.marked_vao);
@@ -594,7 +612,8 @@ json print_with(const json &)
     auto thick = [&](const char *n, const char *t) { return std::max(c.opt_int(n) * layer, c.opt_int(n) > 0 ? c.opt_float(t) : 0.); };
     const auto *density = c.option<ConfigOptionFloats>("filament_density");
     return say({{"do", "print_with"}, {"walls", walls > 0 ? wide("outer_wall_line_width") + (walls - 1) * wide("inner_wall_line_width") - walls * lap : 0.}, {"top", thick("top_shell_layers", "top_shell_thickness")},
-        {"bottom", thick("bottom_shell_layers", "bottom_shell_thickness")}, {"nozzle", nozzle}, {"infill", c.option<ConfigOptionPercent>("sparse_infill_density")->value / 100.}, {"density", density && density->get_at(0) > 0 ? density->get_at(0) : 1.24}});
+        {"bottom", thick("bottom_shell_layers", "bottom_shell_thickness")}, {"nozzle", nozzle}, {"infill", c.option<ConfigOptionPercent>("sparse_infill_density")->value / 100.}, {"density", density && density->get_at(0) > 0 ? density->get_at(0) : 1.24},
+        {"filaments", c.option<ConfigOptionStrings>("filament_colour") ? c.option<ConfigOptionStrings>("filament_colour")->values.size() : 1}});
 }
 
 // A useful object with other sizes: the design tool builds it (cadkit, without a session) into a binary STL at "stl".
@@ -630,6 +649,8 @@ Commands reg({{"cad.print", print}, {"cad.edit", edit}, {"cad.open_file", open_f
 // not on the engine thread: the design tool answers while the slicer works
 PureCommands pure({
     {"cad.call", [](const json &a) { start(); return say(a); }},
+    // the build with this number is wanted from a maker now; answered beside everything else, so work on an older one stops at once
+    {"make.hurry", [](const json &a) { cad_hurry(a.value("number", uint64_t(0))); return json(nullptr); }},
     // the 3D view shows the design (on) or the plate
     {"cad.view", [](const json &a) {
         start();
@@ -689,12 +710,15 @@ bool touch(const Camera &cam, int phase, double px, double py)
     return cad_touch(phase, ray) != 0;
 }
 
-bool box(double low[3], double high[3])
+int box(double low[3], double high[3])
 {
-    json s = say({{"do", "show"}});
-    if (s["low"] == s["high"]) return false;   // nothing is there, not even a drawing
-    for (int i = 0; i < 3; ++i) { low[i] = s["low"][i]; high[i] = s["high"][i]; }
-    return true;
+    start();
+    return cad_bounds(low, high);
+}
+json ask(const json &command)
+{
+    start();
+    return say(command);
 }
 
 void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
@@ -718,7 +742,18 @@ void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f 
     glEnable(GL_POLYGON_OFFSET_FILL);
     lit(view, proj);
     glPolygonOffset(1.f, 1.f);
-    for (uint64_t k : s_layers) { const Gpu &g = s_gpu[k]; color(s_lit, g.tint == 1 || g.tint == 2 ? TINTS[g.tint] : look.model); glBindVertexArray(s_gpu[k].vao); glDrawElements(GL_TRIANGLES, s_gpu[k].triangles, GL_UNSIGNED_INT, nullptr); }
+    for (uint64_t k : s_layers) { const Gpu &g = s_gpu[k]; if (g.glows) continue; color(s_lit, tint(g.tint, look.model)); glBindVertexArray(s_gpu[k].vao); glDrawElements(GL_TRIANGLES, s_gpu[k].triangles, GL_UNSIGNED_INT, nullptr); }
+    if (std::any_of(s_layers.begin(), s_layers.end(), [](uint64_t k) { return s_gpu[k].glows; })) {
+        glUseProgram(s_glow);
+        glUniformMatrix4fv(glGetUniformLocation(s_glow, "mvp"), 1, GL_FALSE, vp.data());
+        // no edges are drawn on it, so it needs no room for them: the offset grows with the slope, and at steep edges the dark back came through.
+        // What looks away is never seen in a closed body
+        glPolygonOffset(0.f, 0.f);
+        glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glFrontFace(GL_CCW);
+        for (uint64_t k : s_layers) if (s_gpu[k].glows) { glBindVertexArray(s_gpu[k].vao); glDrawElements(GL_TRIANGLES, s_gpu[k].triangles, GL_UNSIGNED_INT, nullptr); }
+        glDisable(GL_CULL_FACE);
+        glUseProgram(s_lit);
+    }
     // what is selected, on top of the same surface
     glPolygonOffset(0.5f, 0.5f);
     const ColorRGBA &m = look.model, &s = look.select;

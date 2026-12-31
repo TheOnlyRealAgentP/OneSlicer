@@ -353,7 +353,7 @@ fn a_rounding_comes_along_when_the_face_is_pulled() {
 /// What hollowing means for the filament: said with the settings that are on, and again when they change.
 #[test]
 fn hollow_and_filament() {
-    let p = |infill: f64| cadkit::weigh::Printing { walls: 0.82, top: 1.0, bottom: 0.6, infill, density: 1.24, nozzle: 0.4 };
+    let p = |infill: f64| cadkit::weigh::Printing { walls: 0.82, top: 1.0, bottom: 0.6, infill, density: 1.24, nozzle: 0.4, filaments: 1 };
     let grams = |s: &Solid, infill: f64| cadkit::weigh::grams(s, &p(infill), &Job::new()).unwrap();
     // a cube of 20: its skin worked out by hand
     let cube = solidkit::make::cuboid(vec3(20.0, 20.0, 20.0), 1).unwrap();

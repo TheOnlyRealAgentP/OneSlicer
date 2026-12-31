@@ -3,7 +3,7 @@
 //! A WebSocket on port 9999 reports what changes and takes orders; files go to the web server of the printer. The newest
 //! software encrypts both. There is no sign-in. Numbers often come as texts, and many fields differ from model to model.
 
-use super::{Link, LocalFile, Sent, Uploader, plain_letter, safe_name, wrong_sort};
+use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, wrong_sort};
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
 use crate::json::{self, Look};
@@ -12,6 +12,7 @@ use crate::net::Net;
 use crate::net::http::{Feed, Http, Login};
 use crate::net::url::{self, Place};
 use crate::net::ws::{Message, Ws};
+use crate::parts::{self, Plan};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -71,6 +72,11 @@ pub struct Creality {
     boxes_asked: Option<Instant>,
     no_boxes: bool,
     files: Option<Vec<String>>,
+    /// The file being printed, and its parts once somebody asked.
+    job: String,
+    plan: Plan,
+    /// The picture it was read from.
+    picture: String,
 }
 
 impl Creality {
@@ -106,6 +112,9 @@ impl Creality {
             boxes_asked: None,
             no_boxes: false,
             files: None,
+            job: String::new(),
+            plan: Plan::default(),
+            picture: String::new(),
         };
         out.get("ReqPrinterPara")?;
         let end = Instant::now() + net.limits.reply;
@@ -205,6 +214,10 @@ impl Creality {
             self.status = status(&self.raw);
             return;
         }
+        let parts = parts::creality(&value);
+        if PICTURES.iter().any(|key| value.at("result").has(key)) {
+            value = value.at("result").clone();
+        }
         let Some(map) = value.as_object_mut() else { return };
         BULKY.iter().for_each(|key| {
             map.remove(*key);
@@ -214,7 +227,21 @@ impl Creality {
         let paused = matches!(self.status.state, State::Paused | State::Pausing);
         self.runout.before(paused, Instant::now());
         json::merge(&mut self.raw, value);
+        if let Some(parts) = parts {
+            self.know(Plan { parts, ..Plan::default() }, false);
+        }
         self.status = status(&self.raw);
+        let job = self.status.job.as_ref().filter(|_| self.status.state.has_job()).map(|j| j.file.clone()).unwrap_or_default();
+        if job != self.job {
+            // what is known about the parts belongs to one print
+            self.job = job;
+            self.plan = Plan::default();
+            self.picture.clear();
+            for key in ["_parts", "_pictures", "_told", "_asked", "current_object", "excluded_objects"].iter().chain(&PICTURES) {
+                self.raw[*key] = Value::Null;
+            }
+            self.status = status(&self.raw);
+        }
         let paused = matches!(self.status.state, State::Paused | State::Pausing);
         self.raw["_old_runout"] = json!(self.runout.after(no_filament(&self.raw), paused, Instant::now()));
         self.status = status(&self.raw);
@@ -277,6 +304,66 @@ impl Creality {
             format!("{root}/printer_data/gcodes/")
         });
         Ok(folder + name)
+    }
+
+    fn know(&mut self, plan: Plan, pictures: bool) {
+        self.raw["_parts"] = json!(plan.ids());
+        self.raw["_pictures"] = json!(pictures);
+        self.raw["_told"] = json!(true);
+        self.plan = plan;
+        self.status = status(&self.raw);
+    }
+
+    /// The way of the newest software: the printer has a picture in which each part has its number as color. It takes it from
+    /// the print file, so there is none for files that were made without. `Ok(false)`: no picture.
+    fn ask_pictures(&mut self) -> Result<bool> {
+        self.raw["exclude_object_pick_image"] = Value::Null;
+        self.get("reqExcludeObjectImages")?;
+        let there = |s: &Self| s.raw.raw("exclude_object_pick_image").is_some();
+        self.until(Duration::from_secs(8), there)?;
+        let path = self.raw.raw("exclude_object_pick_image").unwrap_or_default().to_owned();
+        let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
+        if name.is_empty() {
+            return Ok(false);
+        }
+        if self.picture == path && !self.plan.parts.is_empty() {
+            self.know(self.plan.clone(), true);
+            return Ok(true);
+        }
+        let picture = self.http.get(&format!("/downloads/pickview/{}", url::encode(name))).max(8 << 20).send()?.good()?;
+        let own = self.raw.at("exclude_object_names");
+        let inside = own.as_str().and_then(|text| json::parse(text.as_bytes()).ok());
+        let names: Vec<(u32, String)> = inside
+            .as_ref()
+            .unwrap_or(own)
+            .list("")
+            .iter()
+            .filter_map(|n| Some((n.int("object_id").and_then(|id| u32::try_from(id).ok())?, n.raw("name")?.to_owned())))
+            .collect();
+        let Some(plan) = parts::from_picture(&picture.body, &names).filter(|p| !p.parts.is_empty()) else { return Ok(false) };
+        self.picture = path;
+        self.know(plan, true);
+        Ok(true)
+    }
+
+    /// Asks for the parts of the running print. Only when a person wants to see them: old software may not know the question.
+    fn ask_parts(&mut self) -> Result<()> {
+        let newest = has_pictures(&self.raw);
+        if newest && self.ask_pictures()? {
+            return Ok(());
+        }
+        self.raw["_parts"] = Value::Null;
+        self.get("reqPrintObjects")?;
+        if self.until(Duration::from_secs(6), |s| s.raw.has("_parts"))? {
+            return if self.plan.parts.is_empty() { Err(super::no_parts()) } else { Ok(()) };
+        }
+        self.raw["_asked"] = json!(true);
+        self.status = status(&self.raw);
+        Err(Error::new(Kind::Unsupported).say("This printer's software does not take this from here.").hint(if newest {
+            "For this print, use its screen. Prints that are sent from here with \"Exclude objects\" switched on have what it needs."
+        } else {
+            "Use its screen. A newer software for the printer may help."
+        }))
     }
 
     fn start(&mut self, file: &str, options: &Options) -> Result<()> {
@@ -493,7 +580,34 @@ pub fn status(raw: &Value) -> Status {
     if out.slots.iter().any(|s| !s.external) {
         out.can.push(Can::PickSlots);
     }
+    out.can.push(Can::Names);
+    let pictures = raw.flag("_pictures") == Some(true);
+    out.with_parts(parts::Now {
+        count: raw.has("_parts").then(|| raw.list("_parts").len()),
+        skipped: if pictures { parts::numbers_in(raw.at("excluded_object_ids")) } else { parts::names_in(raw.at("excluded_objects")) },
+        current: if pictures {
+            raw.int("current_object_id").filter(|id| *id >= 0).map(|id| id.to_string())
+        } else {
+            raw.raw("current_object").filter(|c| !c.is_empty()).map(str::to_owned)
+        },
+    });
+    // Only the newest software says by itself that it can leave out parts. With any other it takes a question, and then either
+    // the parts come or nothing.
+    if !raw.has("_told") && !has_pictures(raw) {
+        let asked = raw.flag("_asked") == Some(true);
+        out.can.retain(|c| *c != Can::Skip || !asked);
+        out.can.iter_mut().filter(|c| **c == Can::Skip).for_each(|c| *c = Can::MaySkip);
+    }
     out
+}
+
+/// What the newest software says about the parts of a print.
+const PICTURES: [&str; 5] =
+    ["exclude_object_top_image", "exclude_object_pick_image", "current_object_id", "excluded_object_ids", "exclude_object_names"];
+
+/// The printer leaves out parts by their numbers in a picture, which has to be in the print file.
+fn has_pictures(raw: &Value) -> bool {
+    raw.list("features").iter().any(|f| f.as_str() == Some("printInfo.objectExclusionInfoFromImage"))
 }
 
 /// The printer's mark for "no filament".
@@ -714,17 +828,52 @@ impl Link for Creality {
                 self.set(json!({"cleanErr": 1}))?;
                 self.until(short, |s| s.raw.int("err.errcode") == Some(0))?;
             }
+            Action::Skip { parts, .. } => {
+                // the newest word on what is out already and what is being printed
+                self.ask_parts()?;
+                let now = self.status.parts.clone().unwrap_or_default();
+                let all = self.plan.ids();
+                let pictures = self.raw.flag("_pictures") == Some(true);
+                let fresh = parts::check(&all, &now.skipped, parts)?;
+                if now.current.as_ref().is_some_and(|c| fresh.contains(c)) {
+                    return Err(Error::new(Kind::Busy)
+                        .say("This part is being printed at this moment.")
+                        .hint("Creality printers only leave out the others. Try again when the printer is at another part."));
+                }
+                for id in &fresh {
+                    self.set(match id.parse::<u32>() {
+                        Ok(number) if pictures => json!({"excludeObjectIds": [number]}),
+                        _ => json!({"excludeObjects": [id]}),
+                    })?;
+                }
+                let gone = |s: &Self| s.status.parts.as_ref().is_some_and(|p| fresh.iter().all(|f| p.skipped.contains(f)));
+                for _ in 0..5 {
+                    if self.until(Duration::from_secs(2), gone)? {
+                        return Ok(());
+                    }
+                    self.get(if pictures { "reqExcludeObjectImages" } else { "reqPrintObjects" })?;
+                }
+                return Err(Error::new(Kind::Timeout)
+                    .say("The printer did not confirm that it leaves out this part.")
+                    .hint("Look at the plate again, or at the screen of the printer."));
+            }
             Action::Refresh => {
                 self.get("ReqPrinterPara")?;
                 self.get("spaceInfo")?;
                 self.ask_boxes()?;
             }
+            Action::Spool { .. } | Action::Move { .. } | Action::Home { .. } => return Err(super::unsupported()),
         }
         Ok(())
     }
 
     fn uploader(&self, net: Net) -> Result<Box<dyn Uploader>> {
-        Ok(Box::new(Sender { http: Http::new(net, self.http.place.clone(), Login::None) }))
+        Ok(Box::new(Sender { http: Http::new(net, self.http.place.clone(), Login::None), pictures: has_pictures(&self.raw) }))
+    }
+
+    fn parts(&mut self, _net: Net) -> Result<Layout> {
+        self.ask_parts()?;
+        Ok(Layout::Known(self.plan.clone()))
     }
 
     fn camera(&mut self, net: Net) -> Result<Camera> {
@@ -764,6 +913,8 @@ impl Link for Creality {
 
 struct Sender {
     http: Http,
+    /// The printer wants pictures in its files.
+    pictures: bool,
 }
 
 impl Uploader for Sender {
@@ -774,6 +925,10 @@ impl Uploader for Sender {
     fn send(&mut self, file: &mut LocalFile, name: &str, _: Option<&Options>, told: &mut dyn FnMut(u64)) -> Result<Sent> {
         if !(name.ends_with(".gcode") || name.ends_with(".3mf")) {
             return Err(wrong_sort("Creality printers need a .gcode file."));
+        }
+        if self.pictures && name.ends_with(".gcode") {
+            // without them it prints as well, only no part can be left out then
+            let _ = file.rewrite(|from, to| crate::marks::mark(from, to));
         }
         let size = file.size;
         let feed = Feed { before: Vec::new(), file: &mut file.file, from: 0, size, after: Vec::new(), told };

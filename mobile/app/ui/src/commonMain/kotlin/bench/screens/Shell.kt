@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -91,7 +92,8 @@ private fun PaddingValues.bars(): Bars { val d = LocalLayoutDirection.current; r
 @Composable
 fun Window(open: Boolean = false, content: @Composable (Lanes, Bars) -> Unit) {
     val bars = LocalPlatform.current.bars().bars()
-    BoxWithConstraints(if (open) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(Bench.colors.ground)) {
+    // A page with a ground of its own covers what is behind it for every finger and mouse button, too: what nothing on the page wants ends here.
+    BoxWithConstraints(if (open) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(Bench.colors.ground).pointerInput(Unit) {}) {
         val scale = LocalDensity.current.fontScale
         val lanes = remember(maxWidth, maxHeight, bars.top, bars.bottom, bars.start, bars.end, scale) { Lanes.of(maxWidth - bars.start - bars.end, maxHeight - bars.top - bars.bottom, scale) }
         CompositionLocalProvider(LocalLanes provides lanes) { content(lanes, bars) }
@@ -305,7 +307,7 @@ private fun More(s: UiState, a: Actions) {
         IconBtn(Icons.More, "More", { open = true })
         Menu(open, { open = false }, listOfNotNull(
             MenuItem("Redo", Icons.Redo, enabled = s.canRedo) { a.redo() }, MenuItem(if (s.lessonInMm) "This lesson is in mm" else if (Units.inches) "Sizes in mm" else "Sizes in inches", Icons.Ruler, enabled = !s.lessonInMm) { a.option("inches", !Units.inches) }, if (Has.Search in s.has) MenuItem("Find anything", Icons.Search) { a.page(Page.Command) } else null, MenuItem.LINE,
-            if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Colors and layout", Icons.Look) { a.page(Page.Look) },
+            if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, if (Has.Spools in s.has) MenuItem("My spools", Icons.Spool) { a.page(Page.Spools) } else null, if (Has.Spools in s.has) MenuItem("Prints", Icons.History) { a.page(Page.Prints) } else null, stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Colors and layout", Icons.Look) { a.page(Page.Look) },
         ))
     }
 }
@@ -333,7 +335,7 @@ const val STATION = "Print from the web page"
 private fun stationItem(s: UiState, a: Actions) = if (Has.Station in s.has) MenuItem(STATION, Icons.Globe, if (s.station) "On" else null, on = s.station) { a.classic("station") } else null
 
 fun fileMenu(s: UiState, a: Actions) = listOfNotNull(
-    MenuItem("New", Icons.Newfile, "Ctrl N") { a.save("new") }, MenuItem("Open", Icons.Folder, "Ctrl O") { a.open() }, if (Has.Sites in s.has) MenuItem("Find a model online", Icons.Globe) { a.page(Page.Sites) } else null, if (Has.Sites in s.has) MenuItem("Examples and useful objects", Icons.Learn) { a.fix("examples-menu") } else null, if (Has.Design in s.has) MenuItem("Design a part", Icons.Sketch) { a.page(Page.Design) } else null, MenuItem.LINE,
+    MenuItem("New", Icons.Newfile, "Ctrl N") { a.save("new") }, MenuItem("Open", Icons.Folder, "Ctrl O") { a.open() }, if (Has.Sites in s.has) MenuItem("Find a model online", Icons.Globe) { a.page(Page.Sites) } else null, if (Has.Sites in s.has) MenuItem("Examples and useful objects", Icons.Learn) { a.fix("examples-menu") } else null, if (Has.Design in s.has) MenuItem("Design a part", Icons.Sketch) { a.page(Page.Design) } else null, MenuItem("Settings from a print file", Icons.Gear) { a.settingsFile() }, MenuItem.LINE,
     MenuItem("Save", Icons.Save, "Ctrl S") { a.save() }, MenuItem("Save as", null) { a.save("as") }, MenuItem("Share", Icons.Share) { a.save("share") },
 )
 
@@ -343,7 +345,7 @@ fun MainMenu(s: UiState, a: Actions, modifier: Modifier = Modifier) {
     val c = Bench.colors
     Box(modifier.press({ open = true }, label = "$APP_NAME menu", shape = androidx.compose.ui.graphics.RectangleShape), Alignment.Center) {
         AppMark(size = 26.dp, ink = c.ink, lit = c.main)
-        Menu(open, { open = false }, fileMenu(s, a) + listOfNotNull(MenuItem.LINE, MenuItem("Printers", Icons.Printer) { a.go(Step.Print) }, if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Colors and layout", Icons.Look) { a.page(Page.Look) }, MenuItem("Wiki", Icons.Globe) { a.fix("wiki:") }, MenuItem("About $APP_NAME", Icons.Info) { a.page(Page.Command, "about") }))
+        Menu(open, { open = false }, fileMenu(s, a) + listOfNotNull(MenuItem.LINE, MenuItem("Printers", Icons.Printer) { a.go(Step.Print) }, if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, if (Has.Spools in s.has) MenuItem("My spools", Icons.Spool) { a.page(Page.Spools) } else null, if (Has.Spools in s.has) MenuItem("Prints", Icons.History) { a.page(Page.Prints) } else null, stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Colors and layout", Icons.Look) { a.page(Page.Look) }, MenuItem("Wiki", Icons.Globe) { a.fix("wiki:") }, MenuItem("About $APP_NAME", Icons.Info) { a.page(Page.Command, "about") }))
     }
 }
 

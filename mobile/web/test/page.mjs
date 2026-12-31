@@ -15,12 +15,21 @@ import plate from './plate.mjs';
 import heights from './heights.mjs';
 import calib from './calib.mjs';
 import cost from './cost.mjs';
+import spools from './spools.mjs';
+import prints from './prints.mjs';
+import compare from './compare.mjs';
 import stepfiles from './stepfiles.mjs';
 import keyboard from './keys.mjs';
 import purging from './purging.mjs';
 import inside from './inside.mjs';
+import maker from './maker.mjs';
 import ownplate from './ownplate.mjs';
+import cable from './cable.mjs';
+import takeover from './takeover.mjs';
 import table from './table.mjs';
+import placeholders from './placeholders.mjs';
+import bundle from './bundle.mjs';
+import leaflet from './leaflet.mjs';
 import mixing from './mixing.mjs';
 import design from './design.mjs';
 const model = n => path.join(path.resolve(o.models), n), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -287,11 +296,21 @@ const T = {
     for (const w of p.workers()) if (/\/worker\.js/.test(w.url())) await w.evaluate(() => { postMessage({ event: 'died', data: 'RuntimeError: unreachable' }); }); await wait(300); await has(p, '#printer', 30e3); await idle(p);
     assert.match(await notes(p), /engine stopped/); assert.ok(await p.$eval('#quality-fine', e => e.checked)); assert.equal((await parts(p)).length, 0); await give(p, model('cube20.stl')); await slice(p); return p;
   },
+  async beside(b, s) {   // while a file is written the view does not draw. What is asked beside the line of commands must not end that: neither the question nor its answer
+    const p = await ready(b, s), w = p.workers().find(w => /\/worker\.js/.test(w.url())), lines = await w.evaluate(async () => {
+      const { queue, beside } = self.peek(), send = self.postMessage, out = {}; let id = 1e6;
+      const ask = cmd => new Promise((done, no) => { const n = ++id; setTimeout(() => no(new Error(cmd + ' was not answered')), 60e3); self.postMessage = (m, ...a) => { send.call(self, m, ...a); if (m.event === 'result' && JSON.parse(m.data).id === n) done(); }; self.onmessage({ data: { type: 'call', id: n, cmd, args: {} } }); });
+      for (let calm = 0; calm < 20; calm++) { if (queue.length) calm = 0; await new Promise(r => setTimeout(r, 50)); }   // the page itself still asks for something after it is ready
+      try { for (const cmd of [...beside, 'app.get']) { queue.push('export.gcode'); await ask(cmd); out[cmd] = [...queue]; queue.length = 0; } } finally { self.postMessage = send; } return out; });
+    assert.ok(Object.keys(lines).length >= 5 && lines['mixed.blend'], Object.keys(lines).join()); const { 'app.get': own, ...others } = lines;
+    for (const [cmd, l] of Object.entries(others)) assert.deepEqual(l, ['export.gcode'], `the answer to ${cmd} leaves the file that is written alone`);
+    assert.equal(own.length, 1, 'a command of the line leaves it with its answer'); await press(p, '#shade'); await idle(p); return p;
+  },
   async pressed(b, s) {   // every kind of control is used once, wherever it is found, also inside of boxes: none of them may end the page
     const p = await ready(b, s), used = new Map(), bad = []; await p.evaluateOnNewDocument(() => { window.open = () => null; }); await p.goto(s.url); await has(p, '#printer'); await idle(p);
     const SKIP = ['open', 'open-download', 'own-open', 'install'];   // they open a window of the system
     // these come only in a certain moment; the test named after them uses them
-    const ELSEWHERE = { answer: 'question', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table' };
+    const ELSEWHERE = { answer: 'question', hold: 'placeholders', 'hold-find': 'placeholders', bundle: 'bundles', leaflet: 'leaflet', apart: 'apart', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table', cable: 'cable' };
     const kind = d => { const [v, a] = d.split(':'); return ['tool', 'mode', 'tab', 'kind', 'brush', 'for', 'arrive', 'show', 'group', 'fold', 'page', 'heights', 'changes'].includes(v) ? `${v}:${a}` : v; };
     // what was opened last comes first: a box, the tool, an open setting; what leads away from there comes after everything else in it
     const LAST = ['close', 'own-back', 'kind', 'group', 'page', 'fold', 'delete', 'plate-del', 'tab'], next = seen => p.evaluate((seen, skip) => { const kind = eval(skip.kind), box = document.querySelector('dialog[open]'), rank = e => { const [v, a] = e.dataset.do.split(':'); return skip.last.includes(v) || v === 'tool' && !a ? 1 : 0; };
@@ -321,7 +340,7 @@ const T = {
     }
     // a control that is new has to be used here, or by a test of its own; what needs a print station is in station.mjs
     const src = fs.readFileSync(path.join(import.meta.dirname, '../pagekit/src/page.rs'), 'utf8'), act = src.slice(src.search(/\n(?:pub\(crate\) )?fn act\(/)).split('\n}\n')[0], verbs = [...new Set([...act.matchAll(/^ {8}((?:"[a-z-]+"(?: \| )?)+)(?: if [^=]*?)? =>/gm)].flatMap(m => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1])))], seen = new Set([...used.keys()].map(k => k.split(':')[0]));
-    console.log(`  ${used.size} kinds of controls used, ${verbs.length} orders`); assert.deepEqual(bad, []); const station = fs.readFileSync(path.join(import.meta.dirname, 'station.mjs'), 'utf8'), left = verbs.filter(v => !seen.has(v) && !SKIP.includes(v) && !ELSEWHERE[v] && !(/^(net-|quick-print)/.test(v) && station.includes(`#${v}`))); if (left.length) console.log('  not used: ' + left.join(' ')); assert.equal(left.length, 0, 'orders without a test: listed above'); assert.deepEqual(Object.values(ELSEWHERE).filter(n => !T[n]), []); return p;
+    console.log(`  ${used.size} kinds of controls used, ${verbs.length} orders`); assert.deepEqual(bad, []); const station = fs.readFileSync(path.join(import.meta.dirname, 'station.mjs'), 'utf8'), left = verbs.filter(v => !seen.has(v) && !SKIP.includes(v) && !ELSEWHERE[v] && !(/^(net-|quick-print|skip|queue|shelves|plane)/.test(v) && new RegExp(`[#"]${v}\\b`).test(station))); if (left.length) console.log('  not used: ' + left.join(' ')); assert.equal(left.length, 0, 'orders without a test: listed above'); assert.deepEqual(Object.values(ELSEWHERE).filter(n => !T[n]), []); return p;
   },
   async quiet(b, s) {   // nothing goes out: every request is for a file of the page itself, and none carries data
     const p = await open(b, 'about:blank'), all = []; p.on('request', r => all.push([r.method(), r.url(), r.postData()]));
@@ -329,7 +348,7 @@ const T = {
     assert.ok(all.length > 5); for (const [m, u, d] of all) assert.ok(m === 'GET' && !d && (u.startsWith(s.url) || u.startsWith('blob:') || u.startsWith('data:')), `${m} ${u}`); assert.ok(s.asked.every(u => !/testpart/.test(u))); return p;
   },
 };
-const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), mixing(kit), design(kit));
+const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), placeholders(kit), bundle(kit), leaflet(kit), mixing(kit), design(kit), spools(kit), prints(kit), compare(kit), maker(kit), cable(kit), takeover(kit));
 // where every thread of the engine stands (names need a link with --profiling-funcs), and what the page shows
 async function stacks(p) {
   console.log('  page: ' + await Promise.race([wait(3000).then(() => 'does not answer'), p.evaluate(() => JSON.stringify([{ ...document.body.dataset }, document.querySelector('#go').innerText, document.querySelector('dialog').innerText, document.querySelector('.busy')?.innerText, document.querySelector('.notes')?.innerText]))]).catch(e => e.message));

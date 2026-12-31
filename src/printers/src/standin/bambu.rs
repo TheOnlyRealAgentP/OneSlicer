@@ -101,6 +101,7 @@ impl Talk {
             "hms": [],
             "lights_report": [{"node": "chamber_light", "mode": if machine.light { "on" } else { "off" }}],
             "wifi_signal": "-48dBm",
+            "s_obj": machine.skipped.iter().filter_map(|id| id.parse::<i64>().ok()).collect::<Vec<_>>(),
         });
         let trays = json!([
             {"id": "0", "tray_type": "PLA", "tray_color": "76D9F4FF", "cols": ["76D9F4FF"], "remain": 100, "nozzle_temp_min": "190", "nozzle_temp_max": "240", "tag_uid": "0000000000000000"},
@@ -115,6 +116,7 @@ impl Talk {
         } else {
             out["vir_slot"] = json!([external]);
             // bit 29 set: other programs may not give orders
+            out["plate_idx"] = json!(machine.plate);
             out["fun"] = json!(if faults.locked { "60029FD1A3FF9CB7" } else { "60029FD183FF9CB7" });
             out["ipcam"] = json!({"rtsp_url": "rtsps://10.0.0.9:322/streaming/live/1"});
         }
@@ -162,6 +164,17 @@ impl Talk {
                 ("print", "gcode_line") => gcode(&mut machine, line),
                 ("print", "print_speed") => machine.speed = [50, 100, 124, 166][line.parse::<usize>().unwrap_or(2) - 1],
                 ("print", "clean_print_error") => machine.error = 0,
+                ("print", "skip_objects") => {
+                    let file = machine.files.get(&machine.file).cloned().unwrap_or_default();
+                    let known = marks(&file, machine.plate);
+                    for id in body["obj_list"].as_array().expect("a list") {
+                        let id = id.as_i64().expect("numbers");
+                        assert!(known.contains(&id), "a part of this plate: {id}, there are {known:?}");
+                        if !machine.skipped.contains(&id.to_string()) {
+                            machine.skipped.push(id.to_string());
+                        }
+                    }
+                }
                 ("system", "ledctrl") => machine.light = body["led_mode"] == "on",
                 ("print", "project_file") => {
                     let url = body["url"].as_str().unwrap_or_default();
@@ -169,6 +182,10 @@ impl Talk {
                     let there = name.is_some_and(|n| machine.files.contains_key(n));
                     let plate = body["param"].as_str().is_some_and(|p| p.starts_with("Metadata/plate_") && p.ends_with(".gcode"));
                     fine = !faults.refuse_start && plate && !machine.doing.has_job();
+                    machine.plate = body["param"]
+                        .as_str()
+                        .and_then(|p| p.strip_prefix("Metadata/plate_")?.strip_suffix(".gcode")?.parse().ok())
+                        .unwrap_or(0);
                     match name {
                         Some(name) if fine && there => drop(machine.start(name)),
                         // it agrees first and finds out afterwards
@@ -190,6 +207,16 @@ impl Talk {
         }
         self.say(&json!({section: answer}))
     }
+}
+
+/// The numbers in the print code of one plate, as the printer finds them.
+fn marks(file: &[u8], plate: u32) -> Vec<i64> {
+    let mut file = io::Cursor::new(file);
+    let Ok(zip) = crate::zip::Zip::open(&mut file) else { return Vec::new() };
+    let code = zip.head(&mut file, &format!("Metadata/plate_{plate}.gcode"), 64 << 10).ok().flatten().unwrap_or_default();
+    let text = String::from_utf8_lossy(&code).into_owned();
+    let list = text.lines().find_map(|l| l.strip_prefix("; model label id: ")).unwrap_or_default();
+    list.split(',').filter_map(|n| n.trim().parse().ok()).collect()
 }
 
 fn gcode(machine: &mut Machine, lines: &str) {
@@ -310,6 +337,33 @@ pub(super) fn ftp(secure: Option<&Encryption>, socket: TcpStream, bench: &Bench,
                 Some(_) => "250 Delete operation successful.".to_owned(),
                 None => "550 Delete operation failed.".to_owned(),
             },
+            "RETR" => {
+                let Some(listener) = data.take() else {
+                    line.write_all(b"425 Use PORT or PASV first.\r\n")?;
+                    continue;
+                };
+                let (socket, _) = listener.accept()?;
+                let Some(file) = bench.machine().files.get(rest.trim_start_matches('/')).cloned() else {
+                    line.write_all(b"550 Failed to open file.\r\n")?;
+                    continue;
+                };
+                line.write_all(b"150 Opening BINARY mode data connection.\r\n")?;
+                line.flush()?;
+                match secure {
+                    Some(secure) => {
+                        let mut coded = secure.accept(socket)?;
+                        if !resumed(&coded) {
+                            line.write_all(b"522 SSL connection failed; session reuse required\r\n")?;
+                            continue;
+                        }
+                        coded.write_all(&file)?;
+                        coded.conn.send_close_notify();
+                        coded.flush()?;
+                    }
+                    None => { socket }.write_all(&file)?,
+                }
+                "226 Transfer complete.".to_owned()
+            }
             "STOR" if faults.no_card => "553 Could not create file.".to_owned(),
             "STOR" => {
                 let Some(listener) = data.take() else {

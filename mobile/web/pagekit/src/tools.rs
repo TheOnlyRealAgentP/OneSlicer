@@ -278,6 +278,7 @@ pub fn list(s: &State) -> String {
     }
     if s.mode() == crate::state::Mode::Pro { o += &crate::extra::button("add-ready", "x:menu:plate", "Add shapes and ready models", true); let _ = write!(o, r#"<div class="two">{}{}</div>"#, crate::extra::button("export-all", "x:export:all", "Export all as one STL", true), crate::extra::button("export-each", "x:export:stls", "Export as STLs", true)); }
     o += &crate::extra::button("parts-table", "table:open", "All parts in one table", true);
+    o += &crate::extra::button("leaflet", "leaflet:open", "Notes and pictures", true);
     o + &wide("open", "open", "folder", "Add a model")
 }
 

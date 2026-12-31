@@ -23,7 +23,8 @@ typedef struct {
     const float *lines;                      /* pairs of points, 3 numbers each */
     uint64_t corner_count, triangle_count, marked_count, line_points;
     uint64_t geometry;                       /* changes when corners, triangles or lines do */
-    uint32_t tint;                           /* 0 the part; when comparing 1 what was added, 2 what was taken away */
+    const float *glow;                       /* one number for each corner, 0 to 1: how bright it is with light behind it; null: seen in the light of the room */
+    uint32_t tint;                           /* 0 the part; when comparing 1 what was added, 2 what was taken away; 0x01RRGGBB: this color */
 } CadLayer;
 typedef struct CadScene CadScene;
 /* the scene if its number is not `known`, else null */
@@ -31,6 +32,8 @@ CadScene *cad_scene(uint64_t known);
 uint64_t cad_scene_number(const CadScene *scene);
 uint32_t cad_scene_layers(const CadScene *scene);
 void cad_scene_layer(const CadScene *scene, uint32_t index, CadLayer *out);
+/* the box around what is shown, 0: nothing is there */
+int32_t cad_bounds(double low[3], double high[3]);
 /* edges of a selected shape that cuts: pairs of points */
 const float *cad_scene_ghost(const CadScene *scene, uint64_t *points);
 void cad_scene_free(CadScene *scene);
@@ -46,6 +49,10 @@ CadPlate *cad_plate(int32_t original, char **error);
 /* one of the useful objects with other values, without the design tool: about = {"path": ".../design.json", "sizes": {"width": 60},
    "texts": {"3": "KEYS"}, "font": "...ttf"}. NULL and an error when these sizes don't go together. */
 CadPlate *cad_object(const char *about, char **error);
+/* What a maker made (cad_call "make_open" and the others). `key` of each part is its color: 0x01RRGGBB, 0: none. */
+CadPlate *cad_made(char **error);
+/* The build with this number is wanted from the maker now: work on an older one stops. Takes no time, from any thread. */
+void cad_hurry(uint64_t number);
 uint32_t cad_plate_parts(const CadPlate *plate);
 void cad_plate_part(const CadPlate *plate, uint32_t index, uint32_t *body, const char **name, const float **corners, uint64_t *corner_count, const uint32_t **triangles, uint64_t *triangle_count,
                     uint32_t *key, int32_t *same);   /* key: which part of the opened object it was (0: none); same: nothing was done to it */

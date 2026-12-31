@@ -17,6 +17,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.compose.foundation.rememberScrollState
@@ -241,6 +244,7 @@ private fun FilamentSlot(app: AppState, slot: Int, f: JSONObject, multi: Boolean
             app.presetLists("filament") { a, b -> list = a; more = b; open = true }
         }
         Spacer(Modifier.width(4.dp))
+        if (org.orcaport.mobile.ui.Skin.on && !f.optBoolean("mixed")) { SpoolAt(app, slot); Spacer(Modifier.width(4.dp)) }
         Box {
             val edit = { app.call("presets.select", jobj("type" to "filament", "name" to f.optString("name"))) { app.editing = "filament" } }
             // MenuFactory::filament_action_menu with several filaments on one extruder, the editor otherwise
@@ -267,6 +271,15 @@ private fun FilamentSlot(app: AppState, slot: Int, f: JSONObject, multi: Boolean
     if (color) ColorPickerDialog(parseColor(f.optString("color")), opacity = true, onDismiss = { color = false }) { hex ->
         color = false
         app.call("presets.filament_color", jobj("slot" to slot, "color" to hex)) { if (it is JSONObject) app.presets = it }
+    }
+}
+
+/** the number of the spool from "My spools" that hangs in this slot, or a sign for "none"; it leads to the choice */
+@Composable
+private fun SpoolAt(app: AppState, slot: Int) {
+    val c = desk(); val x = app.shelf.hung.getOrNull(slot); val none = x?.spool == null
+    Box(Modifier.heightIn(min = 32.dp).widthIn(min = 32.dp).clip(RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)).clickable { app.shelf.choose(slot + 1) }.semantics(mergeDescendants = true) { contentDescription = if (none) "No spool is chosen for filament ${slot + 1}" else x!!.text; role = androidx.compose.ui.semantics.Role.Button }.padding(horizontal = 6.dp), Alignment.Center) {
+        if (none) bench.icons.Ico(bench.icons.Icons.Spool, size = 18.dp, color = c.textDim) else Text("${x!!.number}", style = deskText(13, androidx.compose.ui.text.font.FontWeight.SemiBold))
     }
 }
 

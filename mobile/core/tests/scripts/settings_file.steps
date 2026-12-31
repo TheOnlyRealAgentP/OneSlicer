@@ -1,0 +1,22 @@
+# The settings of a print file as presets of one's own (SettingsFile.cpp). The file is read in Rust (src/printers/src/settings.rs, tested there)
+printer {"name": "Creality K1C 0.4 nozzle"}
+# first only what would change: what is the same already is not listed, what is no setting of ours is ignored, a word that means nothing is said
+settings.from_file {"print": {"wall_loops": "5", "sparse_infill_density": "33%", "layer_height": "0.2", "nothing_like_that": "1", "sparse_infill_pattern": "spaghetti", "inner_wall_speed": "61"}, "material": {"nozzle_temperature": "231", "filament_flow_ratio": "0.97,0.9"}}
+expect {"at": "/print/changes", "count": 3}
+expect {"at": "/print/changes/0/key", "is": "inner_wall_speed"}
+expect {"at": "/print/changes/2/new", "is": "5"}
+expect {"at": "/filament/changes", "count": 2}
+expect {"at": "/refused/0", "is": "sparse_infill_pattern"}
+# nothing was touched by looking
+compare.changed
+expect {"at": "/changed", "count": 0}
+# taken over: two presets with this name, chosen, and with these values
+settings.from_file {"name": "From a friend", "take": ["print", "filament"], "print": {"wall_loops": "5", "sparse_infill_density": "33%"}, "material": {"nozzle_temperature": "231"}}
+expect {"at": "/print/name", "is": "From a friend"}
+expect {"at": "/presets/print/name", "is": "From a friend"}
+# the same name again gets a number
+settings.from_file {"name": "From a friend", "take": ["print"], "print": {"wall_loops": "6"}}
+expect {"at": "/print/name", "is": "From a friend (2)"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+slice
+gcode "taken.gcode"

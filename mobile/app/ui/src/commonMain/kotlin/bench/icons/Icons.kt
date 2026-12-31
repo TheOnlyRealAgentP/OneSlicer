@@ -108,6 +108,7 @@ object Icons {
     val Warn: ImageVector by icon("warn", "l m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "l M12 9v4", "l M12 17h.01")
     val Bad: ImageVector by icon("bad", "l M12 16h.01", "l M12 8v4", "l M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z")
     val Good: ImageVector by icon("good", "l M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z", "l m16 9-5.5 5.5L8 12")
+    val Failed: ImageVector by icon("failed", "l M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z", "l m15 9-6 6", "l m9 9 6 6")
     val Help: ImageVector by icon("help", "l M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z", "l M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5", "l M12 17h.01")
     val Learn: ImageVector by icon("learn", "l M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z", "l M22 10v6", "l M6 12.5V16a6 3 0 0 0 12 0v-3.5")
     val Plugins: ImageVector by icon("plugins", "l M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z")
@@ -257,7 +258,7 @@ object Icons {
         "info" to { Info },
         "warn" to { Warn },
         "bad" to { Bad },
-        "good" to { Good },
+        "good" to { Good }, "failed" to { Failed },
         "help" to { Help },
         "learn" to { Learn },
         "plugins" to { Plugins },

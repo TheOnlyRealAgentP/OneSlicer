@@ -10,6 +10,7 @@ publish = false
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 lessons = { path = "../lessons" }
+makers = { path = "../makers" }
 solidkit = { path = "../solidkit" }
 ttf-parser = "0.25"
 

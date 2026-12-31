@@ -89,7 +89,7 @@ Questions can be asked in public on [GitHub](https://github.com/TheOnlyRealAgent
 What students can do with it:
 
 - prepare a print from a finished model, step by step: [Your first print](first-print.md),
-- set the size of [81 useful objects](useful-objects.md),
+- set the size of [82 useful objects](useful-objects.md),
 - design parts of their own with sizes in millimeters or inches, and make a [drawing sheet](design-paper.md) of them. There are [16 short lessons](design-lessons.md),
 - see before printing how long a print takes, how much filament it needs, and [what it costs](cost.md).
 

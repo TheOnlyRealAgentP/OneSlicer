@@ -11,5 +11,5 @@ fn main() {
     for k in 0..count { let o = 84 + 50 * k + 12; let i = c.len() as u32; for v in 0..3 { c.push([f(o + v * 12), f(o + v * 12 + 4), f(o + v * 12 + 8)]) } t.push([i, i + 1, i + 2]) }
     let mut s = solidkit::open::triangles(&c, &t, &Default::default(), &Job::new()).unwrap().solid;
     if a.len() > 6 { s = edit::hollow(&s, &[], n(6), 2, &Job::new()).unwrap() }
-    for infill in [n(4) / 100.0, 1.0] { let time = std::time::Instant::now(); let g = grams(&s, &Printing { walls: n(1), top: n(2), bottom: n(3), infill, density: n(5), nozzle: 0.4 }, &Job::new()).unwrap(); println!("{:.0} %: {g:.1} g  ({:.1} cm3, {:?})", infill * 100.0, s.volume() / 1000.0, time.elapsed()); }
+    for infill in [n(4) / 100.0, 1.0] { let time = std::time::Instant::now(); let g = grams(&s, &Printing { walls: n(1), top: n(2), bottom: n(3), infill, density: n(5), nozzle: 0.4, filaments: 1 }, &Job::new()).unwrap(); println!("{:.0} %: {g:.1} g  ({:.1} cm3, {:?})", infill * 100.0, s.volume() / 1000.0, time.elapsed()); }
 }

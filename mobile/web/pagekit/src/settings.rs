@@ -258,7 +258,8 @@ pub fn materials_for(script: &str, model: &str) -> (Vec<String>, Vec<String>) {
     (fit, usual)
 }
 
-/// The person's own presets out of the engine's files: {"process/My.json": text} -> [{at, kind, name, path}], by kind and name.
+/// The person's own presets out of the engine's files: {"process/My.json": text} -> [{at, kind, name, path, mark}], by kind and name. The mark is
+/// another one when what is in the file has changed.
 pub fn own(files: &Value) -> Vec<Value> {
     let mut l: Vec<(usize, String, String)> = files.as_object().into_iter().flatten().filter_map(|(path, t)| {
         let kind = ["process", "filament", "machine"].iter().position(|k| path.strip_prefix(k).is_some_and(|r| r.starts_with('/')))?;
@@ -266,7 +267,7 @@ pub fn own(files: &Value) -> Vec<Value> {
         Some((kind, j["name"].as_str().filter(|n| !n.is_empty())?.to_string(), path.clone()))
     }).collect();
     l.sort_by(|a, b| (a.0, a.1.to_lowercase()).cmp(&(b.0, b.1.to_lowercase())));
-    l.into_iter().enumerate().map(|(i, (k, name, path))| serde_json::json!({"at": i, "kind": TABS[k].0, "name": name, "path": path})).collect()
+    l.into_iter().enumerate().map(|(i, (k, name, path))| serde_json::json!({"at": i, "kind": TABS[k].0, "name": name, "path": path, "mark": crate::preset_files::mark(files[&path].as_str().unwrap_or(""))})).collect()
 }
 
 #[cfg(test)]

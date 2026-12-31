@@ -1,0 +1,40 @@
+# "Compare": the plate with other settings, sliced beside the project; then one of them is taken, and gives what was compared
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+compare.changed
+expect {"at": "/changed", "count": 0}
+slice
+gcode "before.gcode"
+# values on top of the preset that is set
+compare.slice {"plate": 0, "id": "strong", "values": {"wall_loops": "4", "sparse_infill_density": "30%"}}
+wait {"event": "compare", "with": {"id": "strong", "state": "done"}}
+# nothing of the project has changed: its print file is still the one of this plate
+project.state
+expect {"at": "/plates/0/sliced", "is": true}
+compare.changed
+expect {"at": "/changed", "count": 0}
+slice.export_gcode {"path": "${out}/still.gcode"}
+# no such preset, a value that is none, no such plate: an answer each time, and the next one works
+compare.slice {"plate": 0, "id": "x", "preset": "no such preset"}
+wait {"event": "compare", "with": {"id": "x", "state": "error"}}
+compare.slice {"plate": 0, "id": "y", "values": {"wall_loops": "many"}}
+wait {"event": "compare", "with": {"id": "y", "state": "error"}}
+compare.slice {"plate": 7, "id": "z"}
+wait {"event": "compare", "with": {"id": "z", "state": "error"}}
+# stopped
+project.load {"paths": ["${models}/good/ball_300k.stl"]}
+arrange
+compare.slice {"plate": 0, "id": "long"}
+wait {"event": "compare", "with": {"state": "progress"}}
+slice.cancel
+wait {"event": "compare", "with": {"id": "long", "state": "canceled"}}
+slice
+gcode "after_stop.gcode"
+# taken: exactly these values; what was changed before stays
+compare.use {"values": {"wall_loops": "4"}}
+compare.use {"values": {"sparse_infill_density": "30%"}}
+compare.changed
+expect {"at": "/changed/wall_loops", "is": "4"}
+expect {"at": "/changed", "count": 2}
+slice
+gcode "taken.gcode"

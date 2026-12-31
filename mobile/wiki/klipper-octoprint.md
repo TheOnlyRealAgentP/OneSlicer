@@ -14,6 +14,21 @@ Mainsail and Fluidd are pages for Klipper printers. Behind both is a program cal
 
 The file is checked after it was sent, so that a damaged one is never printed.
 
+## Bed level {#mesh}
+
+A Klipper printer can measure its plate at many points and print the first layer along the bumps. OneSlicer shows what it measured.
+
+1. Open **Device** and choose the printer. In the browser press **Print over the network** in the preview.
+2. Press **Bed level**.
+
+You see the plate from the front as a colored surface. Blue is too low, red is too high, gray is just right. The line above says by how much the highest and lowest points differ, and below the picture you read where they are. The slider **Turn** turns the picture. The bumps are drawn much larger than they are.
+
+If the printer keeps several measurements, choose one below the picture. **All numbers** shows every point in millimeters.
+
+The printer makes up for small differences while it prints. If it is more than a millimeter, look at the screws of the plate and at what lies under it.
+
+Nothing is measured from here. Start that at the printer or in Mainsail or Fluidd, with a warm and empty plate.
+
 ## OctoPrint, PrusaLink and others {#octoprint}
 
 These are under **Other connection** on the page **Device**. It is the way OrcaSlicer does it: the connection is kept with the printer, and the printer's own page can be opened.

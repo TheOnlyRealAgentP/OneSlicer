@@ -18,6 +18,10 @@ pub struct Layer {
     /// tells whether corners, triangles or lines changed
     pub geometry: u64,
     pub tint: Tint,
+    /// a color of its own, for things with several
+    pub color: Option<[u8; 3]>,
+    /// how bright each corner is with light behind it, 0 to 1; empty: it is seen in the light of the room
+    pub glow: Vec<f32>,
 }
 /// The color of a layer: the part, or in a comparison what was added or taken away.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,7 +85,7 @@ impl Scene {
             for s in solids {
                 let p = picture(s);
                 let lines = Arc::new(pairs(&p));
-                scene.layers.push(Layer { body: 0, picture: p, marked: Vec::new(), lines, geometry: s.fingerprint().wrapping_add(tint as u64), tint });
+                scene.layers.push(Layer { body: 0, picture: p, marked: Vec::new(), lines, geometry: s.fingerprint().wrapping_add(tint as u64), tint, color: None, glow: Vec::new() });
             }
         }
         scene
@@ -108,7 +112,7 @@ impl Scene {
                 _ => Vec::new(),
             };
             let marked = if faces.is_empty() { Vec::new() } else { picture.triangles.iter().zip(&picture.face_of_triangle).filter(|(_, f)| faces.contains(f)).map(|(t, _)| *t).collect() };
-            scene.layers.push(Layer { body: b.id, picture, marked, lines, geometry: id, tint: Tint::Part });
+            scene.layers.push(Layer { body: b.id, picture, marked, lines, geometry: id, tint: Tint::Part, color: None, glow: Vec::new() });
         }
         // edges that are picked and could not be changed, or the inside of a hollow
         if let Selection::Shape(step) = selection && let Some(x) = state.extra(*step) && (state.note(*step).is_some_and(|n| n.left_out) || x.out == Vec3::ZERO) {

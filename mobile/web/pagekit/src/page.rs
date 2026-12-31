@@ -11,7 +11,7 @@ use crate::{
     view,
     words::{self, Notice, Tone},
 };
-use station::{direct::Door, web::{Direct, Heard, Permission, Station, permission}, wire::{Filament, Job as Print, News, Order, Pass, Stage, Takes, Trouble}};
+use station::{direct::Door, web::{Direct, Heard, Permission, Station, permission}, wire::{Filament, Job as Print, News, Order, Pass, Printer, SpoolNumber, Stage, Takes, Trouble}};
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::{HashMap, VecDeque}, future::Future, pin::Pin};
@@ -21,6 +21,8 @@ use web_sys::{Document, Element, Event, File, HtmlElement, HtmlInputElement, Htm
 
 #[path = "designing.rs"]
 mod designing;
+#[path = "making.rs"]
+mod making;
 
 type Answer = Result<JsValue, String>;
 // other pages may live at the same address (user.github.io), so the names say whose they are
@@ -193,7 +195,7 @@ pub(crate) fn el(id: &str) -> Option<Element> {
 pub(crate) fn js(v: &Value) -> JsValue {
     js_sys::JSON::parse(&v.to_string()).unwrap_or(JsValue::NULL)
 }
-fn get(o: &JsValue, k: &str) -> JsValue {
+pub(crate) fn get(o: &JsValue, k: &str) -> JsValue {
     Reflect::get(o, &k.into()).unwrap_or(JsValue::UNDEFINED)
 }
 fn text(o: &JsValue, k: &str) -> String {
@@ -277,6 +279,7 @@ async fn asked_after(cmd: &str, args: Value) -> Result<Value, String> {
 fn asks(v: &Value) -> Option<Value> {
     // "how large shall it be?" for a shape of the menu
     if v["kind"] == "mixed_filament" { settle(); crate::mixing::ask(v.clone()); return None }
+    if v["kind"] == "color_decompose" { settle(); return crate::apart::ask(v.clone()) }
     if v["kind"] == "shape_size" { settle(); with(|a| a.s.dialog = Some(Dialog::Extra("shape".into(), v.clone()))); return None }
     // changed values are put on again after another preset is chosen
     if v["kind"] == "unsaved_changes" { return Some(json!({"action": "discard"})) }
@@ -399,6 +402,7 @@ fn on_event(event: &str, v: Value) {
                 if !a.all || n == a.s.plate() { a.s.result = v.clone(); }
             }
         }),
+        "compare" => return crate::compare_box::event(&v),
         "slice_finished" => { spawn_local(after_slice()); return }
         _ => return,
     }
@@ -410,6 +414,7 @@ fn died(why: &str) {
     doing(None);
     if with(|a| a.waiter.is_some()) { answer(json!({})); }   // no engine waits for it any more
     designing::gone();
+    making::gone();
     web_sys::console::error_1(&why.into());
     let (waiting, first) = with(|a| {
         if let Some(w) = a.worker.take() { w.terminate(); }
@@ -569,6 +574,7 @@ async fn take_out() -> Result<(), String> {
     let _ = ask(vec![("type", "remove".into()), ("path", path.into())], None).await;
     if r.is_err() { return Ok(()) }
     if whole { adopt().await?; } else { refresh().await?; }
+    crate::leaflet::arrived(KEPT_NAME).await;
     look(json!({"do": "zoom_to", "name": "all", "room": 0.75}));
     if !with(|a| a.s.parts().is_empty()) { with_note(Notice::new(Tone::Info, "Your plate is as you left it", format!("From {}. It was kept on this device only.", words::ago(js_sys::Date::now(), k["when"].as_f64().unwrap_or(0.))), &[("empty-plate", "Start with an empty one")])); }
     Ok(())
@@ -1106,7 +1112,7 @@ fn agent() -> String {
 }
 /// "Print" was pressed: with a station or printer that is known already this connects, else it is explained first.
 fn net_start() {
-    with(|a| { let n = &mut a.s.net; (n.asking, n.stopping, n.forgetting, n.moving, n.anyway) = (false, false, false, false, false); if !n.running() { n.job = None; } });
+    with(|a| { let n = &mut a.s.net; (n.asking, n.stopping, n.forgetting, n.moving, n.anyway) = (false, false, false, false, false); n.skip = None; if !n.running() { n.job = None; } });
     dialog(Some(Dialog::Net));
     if with(|a| a.s.net.known.is_some() && a.s.net.link == Link::Off && !a.s.net.running()) { net_open() }
     else if with(|a| a.s.net.link == Link::Open) { net_file() }
@@ -1128,11 +1134,22 @@ async fn net_failed(round: u32, t: Trouble) {
 /// The first connection: with the code of a station, or straight to a printer.
 fn net_pair() {
     let (way, address, code, key, browser) = with(|a| (a.s.net.way, a.s.net.address.trim().to_string(), a.s.net.code.chars().filter(char::is_ascii_digit).collect::<String>(), a.s.net.key.trim().to_string(), a.s.browser));
-    let missing = if address.is_empty() { Some(("The address is missing.", "The station and the printer show it, for example 192.168.1.20")) } else if way == To::Station && code.len() != 6 { Some(("The code has 6 digits.", "The station shows it after a tap on Connect the web page.")) } else { None };
+    let missing = if way == To::Cable { None } else if address.is_empty() { Some(("The address is missing.", "The station and the printer show it, for example 192.168.1.20")) } else if way == To::Station && code.len() != 6 { Some(("The code has 6 digits.", "The station shows it after a tap on Connect the web page.")) } else { None };
     if let Some((t, h)) = missing { with(|a| a.s.net.trouble = Some(Trouble::new("argument", t, h))); return render() }
     let round = net_round();
     with(|a| { let n = &mut a.s.net; (n.link, n.trouble, n.denied) = (Link::Pairing, None, false); });
     render();
+    if way == To::Cable {
+        spawn_local(async move {
+            let r = crate::cable::open().await;
+            if !net_said(round) { return }
+            match r {
+                Ok(()) => { with(|a| { let n = &mut a.s.net; n.link = Link::Open; n.printer = "cable".into(); }); crate::spoolman_box::opened(false); render(); net_file(); }
+                Err(t) => net_failed(round, t).await,
+            }
+        });
+        return;
+    }
     spawn_local(async move {
         let known = if way == To::Station { Station::pair(&address, &code, &network::label(browser, &agent())).await.map(Known::Station) }
             else { Direct::find(&address, &key).await.map_err(|t| network::silent(t, &window().location().origin().unwrap_or_default())).map(|(d, p)| Known::Direct(d.0, if p.name.is_empty() { address.clone() } else { p.name })) };
@@ -1153,13 +1170,26 @@ fn net_know(k: Option<Known>) {
     });
     net(|n| n.known = k);
 }
+/// The cable was pulled. What became of the print is said in the printer's own words.
+pub(crate) fn cable_gone() {
+    net_round();
+    with(|a| {
+        let n = &mut a.s.net;
+        if n.way != To::Cable { return }
+        let words = n.printers.first().and_then(|p| p.trouble.first().cloned()).unwrap_or_else(|| "The printer is not connected any more.".into());
+        (n.link, n.trouble, n.heats, n.made, n.asking, n.job) = (Link::Off, Some(Trouble::new("lost", words, "")), None, None, false, None);
+        n.printers.clear();
+    });
+    render();
+}
 /// Lets go of the connection. A print that runs goes on.
 fn net_drop() {
     let old = net(|n| { n.file = None; (n.station.take(), n.direct.take()) });
     drop(old);
-    with(|a| { let n = &mut a.s.net; n.link = Link::Off; n.printers.clear(); n.made = None; n.asking = false; });
+    crate::spoolman_box::closed();
+    with(|a| { let n = &mut a.s.net; n.link = Link::Off; n.printers.clear(); n.made = None; n.asking = false; n.skip = None; n.bed = None; n.queue = None; n.starting = None; });
 }
-fn net_open() {
+pub(crate) fn net_open() {
     let Some(known) = net(|n| n.known.clone()) else { return };
     let round = net_round();
     with(|a| { let n = &mut a.s.net; (n.link, n.trouble, n.denied, n.moving) = (Link::Opening, None, false, false); });
@@ -1168,13 +1198,26 @@ fn net_open() {
         let r = match known {
             Known::Station(pass) => Station::open(&pass, move |h| if net_said(round) { net_heard(h) }).await.map(|(s, w)| {
                 net(|n| if n.round == round { n.station = Some(s); });
-                (w.printers, w.largest, w.jobs.into_iter().filter(|j| !j.stage.is_end()).next_back())
+                if w.prints { spawn_local(async { if let (Some(s), _) = doors() { if let Ok(l) = s.prints().await { l.into_iter().for_each(crate::diary::told) } } }); }
+                (w.printers, w.largest, w.queue, w.jobs.into_iter().filter(|j| !j.stage.is_end()).next_back(), w.spools)
             }),
-            Known::Direct(door, _) => { let d = Direct(door); d.look().await.map(|p| { net(|n| if n.round == round { n.direct = Some(d); }); (vec![p], 0, None) }) }
+            Known::Direct(door, _) => {
+                let d = Direct(door);
+                match d.look().await {
+                    Ok(mut p) => {
+                        crate::diary::looked(&p);
+                        let reports = d.reports().await;
+                        p.reports = reports.map(|(number, _)| SpoolNumber { number });
+                        net(|n| if n.round == round { n.direct = Some(d); });
+                        Ok((vec![p], 0, false, None, reports.is_some()))
+                    }
+                    Err(t) => Err(t),
+                }
+            }
         };
         if !net_said(round) { return }
         match r {
-            Ok((printers, largest, job)) => {
+            Ok((printers, largest, queue, job, spools)) => {
                 with(|a| {
                     let (last, model) = (a.s.choice.printer.clone(), a.s.choice.model.clone());
                     let n = &mut a.s.net;
@@ -1184,6 +1227,8 @@ fn net_open() {
                 render();
                 net_file();
                 if with(|a| a.s.net.way == To::Direct) { net_look(round) }
+                if queue { crate::queueing::look(None); }
+                crate::spoolman_box::opened(spools);
             }
             Err(t) => net_failed(round, t).await,
         }
@@ -1198,7 +1243,8 @@ fn net_look(round: u32) {
             let Some(d) = net(|n| n.direct.clone()) else { return };
             let r = d.look().await;
             if !net_said(round) { return }
-            with(|a| match r { Ok(p) => a.s.net.printers = vec![p], Err(_) => for p in &mut a.s.net.printers { p.online = false; } });
+            if let Ok(p) = &r { crate::diary::looked(p) }
+            with(|a| match r { Ok(p) => { let reports = a.s.net.printers.first().and_then(|p| p.reports); a.s.net.printers = vec![Printer { reports, ..p }] } Err(_) => for p in &mut a.s.net.printers { p.online = false; } });
             render();
         }
     });
@@ -1206,9 +1252,15 @@ fn net_look(round: u32) {
 /// What the station says by itself.
 fn net_heard(h: Heard) {
     match h {
-        Heard::News(News::Printers(l)) => { with(|a| { let model = a.s.choice.model.clone(); let n = &mut a.s.net; n.printers = l; n.choose("", &model); n.suggest(); }); net_file() }
+        Heard::News(News::Printers(l)) => { with(|a| { let model = a.s.choice.model.clone(); let n = &mut a.s.net; n.printers = l; n.choose("", &model); n.suggest(); n.feed(); }); net_file() }
         Heard::News(News::Job(j)) => net_job(j),
         Heard::News(News::Taken { bytes, .. }) => with(|a| a.s.net.taken = bytes as f64),
+        Heard::News(News::Plate(p)) => crate::skipping::plate(p),
+        Heard::News(News::Skipped { printer, trouble }) => crate::skipping::word(&printer, trouble),
+        Heard::News(News::Queue(q)) => crate::queueing::look(Some(q)),
+        Heard::News(News::Mesh { printer, mesh, area, trouble }) => crate::mesh_box::heard(&printer, &mesh, area, trouble),
+        Heard::News(News::Print(p)) => return crate::diary::told(p),
+        Heard::News(News::Spools(w)) => return crate::spoolman_box::heard(w),
         Heard::News(News::Bye) => {}
         Heard::Gone => {
             // a print that is with the printer goes on without this page
@@ -1254,15 +1306,15 @@ fn net_file() {
         Ok(())
     });
 }
-/// Off it goes. `start`: the person has said that the plate is empty.
-fn net_send(start: bool) {
+/// Off it goes. `start`: the person has said that the plate is empty. `later`: into the queue of the station.
+fn net_send(start: bool, later: bool) {
     let made = with(|a| {
         let s = &a.s;
         let (p, m) = (s.net.chosen()?, s.net.made.as_ref()?);
-        if !s.sliced() || m.plate != s.plate() || s.values["#"]["v"] != m.mark.as_str() || !p.online || start && !(p.is_free() && s.net.complete()) { return None }
+        if !s.sliced() || m.plate != s.plate() || s.values["#"]["v"] != m.mark.as_str() || !p.online && !later || start && !(p.is_free() && s.net.complete()) { return None }
         let has = |w: &str| p.can.iter().any(|c| c == w);
         let filaments = m.filaments.iter().zip(&s.net.slots).map(|(f, slot)| Filament { slot: slot.clone(), ..f.clone() }).collect();
-        Some((s.net.way, Order { printer: p.id.clone(), name: m.name.clone(), size: m.bytes as u64, start, level_bed: has("level_bed").then_some(!s.net.unlevel), timelapse: has("timelapse").then_some(s.net.timelapse), plate: m.project.then_some(m.plate as u32 + 1), filaments, other_model: s.net.other }))
+        Some((s.net.way, Order { printer: p.id.clone(), name: m.name.clone(), size: m.bytes as u64, start, level_bed: has("level_bed").then_some(!s.net.unlevel), timelapse: has("timelapse").then_some(s.net.timelapse), plate: m.project.then_some(m.plate as u32 + 1), filaments, other_model: s.net.other, later, spool: crate::spoolman_box::chosen(s, p, s.presets["printer"]["model"].as_str().unwrap_or(""), &m.used) }))
     });
     let Some(((way, order), file)) = made.zip(net(|n| n.file.clone())) else {
         with(|a| { a.s.net.asking = false; a.s.net.made = None; a.s.net.trouble = Some(Trouble::new("file", "The plate has changed.", "Look at the slots again, then print.")); });
@@ -1283,10 +1335,23 @@ fn net_send(start: bool) {
     spawn_local(async move {
         let r = if way == To::Station {
             let Some(s) = net(|n| n.station.clone()) else { return };
+            crate::diary::sending(order.start.then(|| order.name.clone()));
             s.print(order, &file).await
+        } else if way == To::Cable {
+            let r = crate::cable::send(&order.name, &file).await.map(|()| Print { job: 0, printer: order.printer.clone(), name: order.name.clone(), stage: Stage::Started, percent: None, trouble: None });
+            if r.is_ok() { crate::diary::given(order.name.clone(), ""); }
+            r
         } else {
             let Some(d) = net(|n| n.direct.clone()) else { return };
-            d.print(&order, &file, |share| { with(|a| if let Some(j) = &mut a.s.net.job { j.percent = Some(share * 100.); }); render() }).await
+            // before the print starts, or its first meters would go to the spool before
+            let chosen = match order.spool { Some(s) if order.start => d.choose_spool(s.number).await.map(|()| s.number), _ => Ok(None) };
+            let r = match chosen { Err(t) => Err(t), Ok(_) => d.print(&order, &file, |share| { with(|a| if let Some(j) = &mut a.s.net.job { j.percent = Some(share * 100.); }); render() }).await };
+            if order.start && matches!(&r, Ok(j) if j.stage == Stage::Started) {
+                let number = d.reports().await.and_then(|(number, _)| number);
+                if net_said(round) { with(|a| if let Some(p) = a.s.net.printers.first_mut() { if p.reports.is_some() { p.reports = Some(SpoolNumber { number }); } }); }
+                crate::diary::given(order.name.clone(), if number.is_some() { "moonraker" } else { "" });
+            }
+            r
         };
         if !net_said(round) { return }
         match r {
@@ -1300,6 +1365,7 @@ fn net_send(start: bool) {
 /// Pause, go on, stop: only for the print of this browser.
 fn net_order(what: &'static str) {
     let Some(p) = with(|a| a.s.net.chosen().map(|p| p.id.clone())) else { return };
+    if with(|a| a.s.net.way == To::Cable) { with(|a| a.s.net.stopping = false); crate::cable::order(what); return render() }
     with(|a| { a.s.net.stopping = false; a.s.net.trouble = None; });
     render();
     spawn_local(async move {
@@ -1311,6 +1377,10 @@ fn net_order(what: &'static str) {
         if let Err(t) = r { with(|a| a.s.net.trouble = Some(t)); render(); }
     });
 }
+/// The open connection: to a station, or to a printer itself.
+pub(crate) fn doors() -> (Option<Station>, Option<Direct>) {
+    net(|n| (n.station.clone(), n.direct.clone()))
+}
 fn net_act(what: &str) {
     match what {
         "start" => net_start(),
@@ -1318,6 +1388,7 @@ fn net_act(what: &str) {
         "open" | "retry" => if with(|a| a.s.net.known.is_some()) { net_open() } else { with(|a| a.s.net.denied = false); if with(|a| a.s.net.address.is_empty()) { render() } else { net_pair() } },
         "anyway" => { with(|a| a.s.net.anyway = true); render() }
         "cancel" => { net_round(); net_drop(); render() }
+        "new" if with(|a| a.s.net.way == To::Cable) => { net_round(); net_drop(); with(|a| { a.s.net.heats = None; a.s.net.trouble = None; }); spawn_local(crate::cable::close()); render() }
         "new" => { net_round(); net_drop(); net_know(None); with(|a| a.s.net.trouble = None); render() }
         "move" => { with(|a| { a.s.net.moving = true; a.s.net.trouble = None; }); render() }
         "stay" => { with(|a| a.s.net.moving = false); render() }
@@ -1331,10 +1402,12 @@ fn net_act(what: &str) {
                 None => {}
             }
         }
+        "bed" => crate::mesh_box::act("open"),
         "ask" => { with(|a| a.s.net.asking = true); render() }
         "not-yet" => { with(|a| a.s.net.asking = false); render() }
-        "print" => net_send(true),
-        "send" => net_send(false),
+        "print" => net_send(true, false),
+        "send" => net_send(false, false),
+        "wait" => net_send(false, true),
         "done" => { with(|a| a.s.net.job = None); render() }
         "back" => { with(|a| a.s.net.job = None); render(); if with(|a| a.s.net.link == Link::Off) { net_open() } else { net_file() } }
         "cancel-job" => {
@@ -1493,6 +1566,7 @@ fn can_open(files: Vec<File>) -> Vec<File> {
 pub(crate) fn open_files(files: Vec<File>) {
     if files.is_empty() { return }
     if with(|a| a.s.tab == Tab::Design && a.s.phase == Phase::Ready) { return designing::open(files) }
+    if making::takes(&files) { return making::picture(files) }
     if with(|a| a.s.phase != Phase::Ready) {
         let starts = with(|a| { a.early.extend(files); a.s.phase == Phase::Starting });
         return with_note(if starts { Notice::new(Tone::Info, "The engine is on its way", "The model opens as soon as it is here.", &[]) } else { Notice::new(Tone::Info, "Choose your printer first", "Then the model opens.", &[]) });
@@ -1528,6 +1602,7 @@ async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), Strin
         let project = if name.to_lowercase().ends_with(".3mf") && f.size() < 100e6 { crate::project::read(&Uint8Array::new(&buf).to_vec()) } else { None };
         ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", buf.clone())], Some(buf)).await?;
         let (before, had, said) = with(|a| (a.s.parts().len(), a.s.slots().len(), a.s.notices.len()));
+        crate::leaflet::fresh().await;
         // A project for this printer is opened with everything it has. One for another printer gives its models and colors, because the person
         // has the printer they have. When something is on the plate already the engine asks which of the two it shall be.
         let home = project.as_ref().and_then(|p| with(|a| a.s.brands.iter().find(|b| b.models.iter().any(|m| m.0 == p.printer)).map(|b| b.id.clone())));
@@ -1546,6 +1621,7 @@ async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), Strin
             with(|a| { a.files = vec![f]; a.s.notices.truncate(said.min(a.s.notices.len())); });
             adopt().await?;
             if let Some(f) = with(|a| a.files.first().cloned()) { remember_model(&f).await; }
+            crate::leaflet::arrived(&name).await;
             all = true;
             continue;
         }
@@ -1558,6 +1634,7 @@ async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), Strin
         if let Some(p) = other.filter(|p| !p.is_empty() && before == 0) {
             with_note(Notice::new(Tone::Info, "Made for another printer", format!("{name} is a project for {p}. Its models and colors are here, printer and settings stay yours."), &[]));
         }
+        if before == 0 && project.is_some() { crate::leaflet::arrived(&name).await; }
         let colors = project.map(|p| p.colors).unwrap_or_default();
         if colors.len() > 1 {
             let now = call("presets.state", json!({})).await?["filaments"].as_array().map_or(0, Vec::len);
@@ -1605,18 +1682,22 @@ pub(crate) fn slice_this() {
     with(|a| a.all = false);
     slice();
 }
+/// what the page itself has put away, to open it again
+pub(crate) const KEPT_NAME: &str = "kept.3mf";
+/// the engine has threads: it hears while it slices, and can be stopped
+pub(crate) fn threads() -> bool { with(|a| a.kind == "mt") }
 fn slice() {
     if with(|a| a.s.busy.is_some()) { return with(|a| a.slice_after = true) }
     close_tool();
-    // turned, cut and painted parts are more than the files they came from
-    if with(|a| a.kind != "mt" && a.s.mode() != Mode::Easy && a.kept.is_none() && a.s.can_slice()) {
+    // turned, cut and painted parts are more than the files they came from, and so are notes and pictures
+    if with(|a| a.kind != "mt" && (a.s.mode() != Mode::Easy || a.s.leaflet.about_parts) && a.kept.is_none() && a.s.can_slice()) {
         return job("Getting ready", async {
             // when this does not work there is no slice either: it would only be tried again and again
             with(|a| a.slice_after = false);
             let path = "/out/kept.3mf";
             call("project.save", json!({"path": path})).await?;
             let data = ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?;
-            let f = File::new_with_u8_array_sequence(&Array::of1(&data), "kept.3mf").map_err(|e| error_text(&e))?;
+            let f = File::new_with_u8_array_sequence(&Array::of1(&data), KEPT_NAME).map_err(|e| error_text(&e))?;
             with(|a| { a.kept = Some(f); a.slice_after = true; });
             Ok(())
         })
@@ -1635,6 +1716,8 @@ fn slice() {
     });
 }
 
+/// what a press on the note about a finished plate does
+const SEE: &str = "tab:preview";
 async fn after_slice() {
     with(|a| a.kept = None);
     // without threads the result is here before the command's own answer
@@ -1663,7 +1746,11 @@ async fn after_slice() {
     // the plate that is shown, or else the first that worked
     if let Some(&n) = done.first().filter(|_| !done.contains(&plate())) { let _ = call("plate.select", json!({"plate": n})).await; let _ = refresh().await; }
     if !done.is_empty() {
-        show_tab(Tab::Preview);
+        // who makes or designs something meanwhile stays with it
+        if with(|a| matches!(a.s.tab, Tab::Design | Tab::Make)) {
+            let (time, grams) = with(|a| (words::clock(a.s.result["time"].as_f64().unwrap_or(0.)), words::number(a.s.result["weight"].as_f64().unwrap_or(0.), 1)));
+            with(|a| { a.s.notices.retain(|n| !n.fixes.iter().any(|f| f.0 == SEE)); a.s.notices.push(Notice::new(Tone::Info, "The plate is sliced", &format!("{time}, {grams} g"), &[(SEE, "Look at it")])); });
+        } else { show_tab(Tab::Preview) }
         let many = with(|a| a.s.slots().len() > 1);
         look(json!({"do": "preview_set", "set": {"view_type": if many { view::BY_MATERIAL } else { view::BY_LINE }}}));
         say(&with(|a| format!("Sliced: {}, {} grams, {} layers", words::clock(a.s.result["time"].as_f64().unwrap_or(0.)), words::number(a.s.result["weight"].as_f64().unwrap_or(0.), 1), a.s.result["layers"])));
@@ -1679,7 +1766,7 @@ fn plate() -> usize {
 }
 
 pub(crate) fn show_tab(t: Tab) {
-    if t == Tab::Preview { close_tool(); }
+    if t == Tab::Preview { close_tool(); with(|a| a.s.notices.retain(|n| !n.fixes.iter().any(|f| f.0 == SEE))); }
     let was = with(|a| { a.s.now = js_sys::Date::now(); if a.s.phone && !a.s.lying && a.s.tab != t { a.s.sheet = 0; } std::mem::replace(&mut a.s.tab, t) });
     look(json!({"do": "preview", "on": t == Tab::Preview, "plate": plate()}));
     render();
@@ -1735,7 +1822,7 @@ fn save(what: Save) {
             ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?
         } else { print_file(what == Save::All).await?.1 };
         hand_out(to, &data, &name).await?;
-        if !project { with(|a| a.s.saves += 1); guide_look(); }
+        if !project { with(|a| a.s.saves += 1); crate::prints_box::saved(name); guide_look(); }
         Ok(())
     });
 }
@@ -1771,7 +1858,7 @@ async fn print_file(all: bool) -> Result<(String, JsValue), String> {
 }
 async fn file_of(all: bool, project: bool) -> Result<(String, JsValue), String> {
     let path = "/out/print";
-    if project { call("project.export_sliced", json!({"path": path, "plate": plate(), "all": all})).await?; } else { call("slice.export_gcode", json!({"path": path, "plate": plate()})).await?; }
+    if project { call("project.export_sliced", json!({"path": path, "plate": plate(), "all": all, "pictures": false})).await?; } else { call("slice.export_gcode", json!({"path": path, "plate": plate()})).await?; }
     Ok((print_name(all, project), ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?))
 }
 /// Named after what lies on the plate that is saved; all plates after the first part of them.
@@ -1802,9 +1889,10 @@ pub(crate) fn with_note(n: Notice) {
 
 /// One control was used.
 pub(crate) fn act(what: &str, value: &str, from: &Element) {
-    if designing::act(what, value, from) { return }
+    if designing::act(what, value, from) || making::act(what, value, from) { return }
     let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
     let num = |t: &str| t.parse::<usize>().unwrap_or(0);
+    if matches!(verb, "save" | "save-all" | "share") && crate::stock_box::held(what) { return }
     match verb {
         "x" => crate::extra::run::act(rest, value, true),
         "tab" if rest == "models" => show_tab(Tab::Models),
@@ -1819,10 +1907,13 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "link-text" => with(|a| a.s.link = value.into()),
         "link" => take_link(&with(|a| a.s.link.clone())),
         "net" => net_act(rest),
+        "skip" => crate::skipping::act(rest),
+        "queue" => crate::queueing::act(rest),
+        "queue-at" | "queue-printer" | "queue-slot" => crate::queueing::choose(verb, rest, value),
         "net-address" => with(|a| a.s.net.address = value.into()),
         "net-code" => with(|a| a.s.net.code = value.into()),
         "net-key" => with(|a| a.s.net.key = value.into()),
-        "net-way" => { with(|a| { a.s.net.way = if rest == "direct" { To::Direct } else { To::Station }; a.s.net.trouble = None; }); render() }
+        "net-way" => { with(|a| { a.s.net.wired = crate::cable::able(); a.s.net.way = match rest { "direct" => To::Direct, "cable" => To::Cable, _ => To::Station }; a.s.net.trouble = None; }); render() }
         "net-printer" => { with(|a| { let n = &mut a.s.net; if let Some(p) = n.printers.get(num(rest)) { n.printer = p.id.clone(); n.slots.clear(); (n.other, n.stopping) = (false, false); n.suggest(); } }); render(); net_file() }
         "net-slot" => { with(|a| if let Some(x) = a.s.net.slots.get_mut(num(rest)) { *x = (!value.is_empty()).then(|| value.to_string()); }); render() }
         "net-level" => { with(|a| a.s.net.unlevel = value != "true"); render() }
@@ -1938,8 +2029,20 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "ownp" => crate::own_plate::act(rest, value),
         "table" => crate::table::act(rest, value),
         "mix" => crate::mixing::act(rest, value),
+        "apart" => crate::apart::act(rest, value),
+        "hold" => crate::placeholders::act(rest, value),
+        "hold-find" => crate::placeholders::act("find", value),
+        "bundle" => crate::bundle::act(rest, value),
+        "leaflet" => crate::leaflet::act(rest, value),
         "purging" => crate::purging::act(rest, value),
         "cost" => crate::costs::act(rest, value),
+        "stock" => crate::stock_box::act(rest, value),
+        "compare" => crate::compare_box::act(rest),
+        "prints" => crate::prints_box::act(rest, value),
+        "shelves" => crate::spoolman_box::act(rest),
+        "cable" => crate::cable::act(rest),
+        "plane" => crate::mesh_box::act(rest),
+        "plane-turn" => crate::mesh_box::turn(value),
         "changes" => crate::changes::act(rest),
         "step" => crate::step::act(rest),
         "calib" => crate::calib::act(rest, value),
@@ -2054,7 +2157,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
             }
         },
         "raw-back" => if let Some((t, _, r)) = raw(rest) { job("", async move { if with(|a| a.s.scope.is_some()) { own_reset(&r.key).await?; return refresh().await } let key = if r.index >= 0 { format!("{}#{}", r.key, r.index) } else { r.key }; call("config.reset", json!({"type": t, "key": key, "to": "saved"})).await?; refresh().await }) },
-        "code" => if let Some((t, i, _)) = raw(rest) { dialog(Some(Dialog::Code(t, i))) },
+        "code" => if let Some((t, i, _)) = raw(rest) { with(|a| a.s.holders = Default::default()); dialog(Some(Dialog::Code(t, i))) },
         "code-save" => if let (Some((t, _, r)), Some(e)) = (raw(rest), el("query")) { let v = e.unchecked_into::<web_sys::HtmlTextAreaElement>().value(); dialog(None); put_raw(t, r, v) },
         "preset" => { if lost(&["print"], what, value) { return } use_preset(rest, value.into(), vec![]) }
         "changes-take" => if let Some((_, w, v)) = changes() { let l = with(|a| a.s.choice.carry(Along::Preset)); if w.starts_with("preset") { use_preset("print", v, l) } },
@@ -2084,8 +2187,12 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
             let Some(Dialog::Save(kind)) = with(|a| a.s.dialog.clone()) else { return };
             let n = with(|a| a.s.name.0.trim().to_string());
             if n.is_empty() { return }
-            dialog(None);
             job("Saving the preset", async move {
+                if !with(|a| matches!(a.s.dialog, Some(Dialog::Save(_)))) { return Ok(()) }   // pressed twice
+                // Enter can be faster than the answer about the last letter
+                let said = call("presets.validate_name", json!({"type": kind, "name": n})).await?;
+                if said["level"] == "error" { with(|a| { a.s.name.1 = "error".into(); a.s.name.2 = said["info"].as_str().unwrap_or("").into(); }); hits(); return Ok(()) }
+                dialog(None);
                 call("presets.save", json!({"type": kind, "name": n})).await?;
                 let kept = keep_presets().await?;
                 refresh().await?;
@@ -2112,9 +2219,10 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "stop" => if with(|a| a.kind == "mt") { { with(|a| a.s.stopping = true); render(); spawn_local(async { let _ = call("slice.cancel", json!({})).await; }) } } else { restart() },
         "printer" => dialog(Some(Dialog::Printer)),
         "about" => dialog(Some(Dialog::About)),
-        "keys" => crate::keys::open(),
+        "keys" => crate::keys::act(rest),
         "close" => {
             if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Extra(k, _)) if k == "shape" || k == "mix") { answer(json!({"ok": false})); }
+            if let Some(Dialog::Extra(k, v)) = with(|a| a.s.dialog.clone()) { if k == "apart" { crate::apart::closed(&v) } }
             match with(|a| a.s.dialog.clone()) { Some(Dialog::Arrived(_)) => with(|a| { a.arrived.remove(0); }), Some(Dialog::Quick) => with(|a| a.s.quick = None), Some(Dialog::Zip(..)) => with(|a| a.zip = None), _ => {} }
             dialog(None);
             spawn_local(async { sleep(0).await; if with(|a| a.s.busy.is_none()) { next_arrival() } });
@@ -2187,7 +2295,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "laydown" => job("Laying it flat", async { call("orient", json!({"plate": plate()})).await?; call("arrange", json!({"plate": plate()})).await?; refresh().await }),
         // the button over the plate asks for the choices; "Arrange" in a warning does it at once, as in the app
         "arrange" if from.id() == "tool-arrange" && with(|a| a.s.guide.is_none() && crate::arrange_box::asks(&a.s)) => crate::arrange_box::run::open(),
-        "arrange" => job("Arranging", async { call("arrange", json!({"plate": plate()})).await?; refresh().await }),
+        "arrange" => job("Arranging", async { call("arrange", json!({"plate": plate()})).await?; crate::stock_box::spare().await?; refresh().await }),
         "turn" => { let axis = if rest == "x" { 0 } else { 2 }; job("Turning", async move { for i in chosen() { turn(i, axis).await?; } refresh().await }) }
         "copy" => job("Copying", async { let l: Vec<Value> = chosen().into_iter().map(|i| json!({"obj": i, "inst": -1, "vol": -1})).collect(); call("selection.set", json!({"items": l})).await?; call("objects.clone", json!({"copies": 1})).await?; call("arrange", json!({"plate": plate()})).await?; refresh().await }),
         "size" => dialog(Some(Dialog::Size)),
@@ -2228,7 +2336,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
             look(json!({"do": "preview_set", "set": {"layer_range": range}}));
             render();
         }
-        "unit" => { with(|a| { a.s.choice.inches = Some(rest == "in"); a.anew = true; a.anew_tool = true; }); remember(); render(); if with(|a| a.s.dialog.is_some()) { with(|a| a.shown.remove("dialog")); render() } }
+        "unit" => { with(|a| { a.s.choice.inches = Some(rest == "in"); a.anew = true; a.anew_tool = true; }); remember(); render(); making::units_changed(); if with(|a| a.s.dialog.is_some()) { with(|a| a.shown.remove("dialog")); render() } }
         "shade" => { let next = if dark() { "light" } else { "dark" }; with(|a| a.s.choice.shade = next.into()); recolor() }
         "shaded" => { with(|a| a.s.choice.shade = rest.into()); recolor() }
         "scheme" => { with(|a| a.s.choice.scheme = value.into()); recolor() }
@@ -2407,33 +2515,6 @@ async fn delete_preset(kind: String, name: String) -> Result<(), String> {
     with_note(Notice::new(Tone::Info, "Deleted", name, &[]));
     Ok(())
 }
-/// Preset files: those of OrcaSlicer (one preset as JSON, several in a packed file).
-fn open_presets(files: Vec<File>) {
-    if files.is_empty() { return }
-    dialog(None);
-    job("Opening the presets", async move {
-        keep_presets().await?;
-        let names = |a: &App| a.s.own.as_array().into_iter().flatten().map(|p| (p["kind"].clone(), p["name"].clone())).collect::<Vec<_>>();
-        let before = with(|a| names(a));
-        let mut paths = vec![];
-        for f in &files {
-            let buf = JsFuture::from(f.array_buffer()).await.map_err(|_| format!("{} could not be read.", f.name()))?;
-            let path = format!("/in/{}", f.name().chars().map(|c| if c == '/' { '_' } else { c }).collect::<String>());
-            ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", buf.clone())], Some(buf)).await?;
-            paths.push(path);
-        }
-        let r = call("configs.import", json!({"paths": paths})).await;
-        for p in &paths { let _ = ask(vec![("type", "remove".into()), ("path", p.as_str().into())], None).await; }
-        r?;
-        keep_presets().await?;
-        refresh().await?;
-        let new: Vec<String> = with(|a| names(a)).into_iter().filter(|p| !before.contains(p)).filter_map(|p| p.1.as_str().map(str::to_string)).collect();
-        with_note(if new.is_empty() { Notice::new(Tone::Warn, "No new preset", "Either they were here already, or they are based on a printer that is not chosen. Choose that printer first, then open the file again.", &[]) } else { Notice::new(Tone::Info, "Presets added", new.join(", "), &[]) });
-        dialog(Some(Dialog::Own));
-        Ok(())
-    });
-}
-
 /// Opens a tool, or closes the one that is open.
 fn open_tool(name: &str) {
     let name = if with(|a| a.s.tool == name) { String::new() } else { name.to_string() };
@@ -2540,7 +2621,7 @@ fn restart() {
 
 // ---- the picture -----------------------------------------------------------------------------------------------------------------
 
-fn dark() -> bool {
+pub(crate) fn dark() -> bool {
     match with(|a| a.s.choice.shade.clone()).as_str() {
         "dark" => true,
         "light" => false,
@@ -2604,7 +2685,14 @@ fn area(id: &'static str, html: String) {
     const ROWS: &str = ".tools, .rail, .chips";
     let rows = |e: &Element| -> Vec<Element> { e.query_selector_all(ROWS).map(|l| (0..l.length()).filter_map(|i| l.get(i)?.dyn_into().ok()).collect()).unwrap_or_default() };
     let moved: Vec<(String, i32)> = rows(&e).iter().map(|r| (r.class_name(), r.scroll_left())).filter(|r| r.1 > 0).collect();
+    // a box that says something new stays where it was scrolled to, and so does a table in it; another box begins at its top
+    let title = || el("dialog-title").and_then(|t| t.text_content());
+    let inner = |q: &str| if id == "dialog" { e.query_selector(q).ok().flatten() } else { None };
+    let before = (title(), [".for", ".grid"].map(|q| inner(q).map(|x| (x.scroll_left(), x.scroll_top()))));
+    let sheet = e.query_selector(":popover-open").ok().flatten().map(|s| s.id());   // an open "More" stays open
     e.set_inner_html(part);
+    if id == "dialog" && before.0 == title() { for (q, at) in [".for", ".grid"].iter().zip(before.1) { if let (Some(x), Some((left, top))) = (inner(q), at) { x.set_scroll_left(left); x.set_scroll_top(top); } } }
+    if let Some(s) = sheet.and_then(|s| el(&s)) { let _ = s.unchecked_into::<HtmlElement>().show_popover(); }
     if !moved.is_empty() { for r in rows(&e) { if let Some(m) = moved.iter().find(|m| m.0 == r.class_name()) { r.set_scroll_left(m.1); } } }
     if let Some(e) = el(id) { e.set_scroll_top(top); }
     with(|a| a.shown.insert(id, html));
@@ -2623,12 +2711,14 @@ fn settle() {
     let was = with(|a| { a.shown.remove("dialog"); a.s.dialog.take() });
     match was { Some(Dialog::Arrived(_)) => with(|a| { a.arrived.remove(0); }), Some(Dialog::Quick) => with(|a| a.s.quick = None), Some(Dialog::Zip(..)) => with(|a| a.zip = None), _ => {} }
     if matches!(was, Some(Dialog::Ask(..))) { answer(json!({})); }   // the engine waits for it
+    if let Some(Dialog::Extra(k, v)) = &was { if k == "apart" { crate::apart::closed(v) } }
     if matches!(&was, Some(Dialog::Extra(k, _)) if k == "shape" || k == "mix") { answer(json!({"ok": false})); }
 }
 
 pub(crate) fn render() {
     settle();
     designing::follow();
+    making::follow();
     let (head, side, over, foot, dlg, scale, label, tab, say_now, tool, moves) = with(|a| {
         let s = &a.s;
         let z = s.layer_heights().len();
@@ -2640,7 +2730,7 @@ pub(crate) fn render() {
     });
     if let Some(t) = say_now { say(&t) }
     let body: HtmlElement = doc().body().unwrap();
-    let _ = body.set_attribute("data-tab", match tab { Tab::Preview => "preview", Tab::Prepare => "prepare", Tab::Models => "models", Tab::Design => "design" });
+    let _ = body.set_attribute("data-tab", match tab { Tab::Preview => "preview", Tab::Prepare => "prepare", Tab::Models => "models", Tab::Design => "design", Tab::Make => "make" });
     // what lies below the Models page is not for the keys
     for id in ["side", "stage", "tool"] { if let Some(e) = el(id) { let _ = if tab == Tab::Models { e.set_attribute("inert", "") } else { e.remove_attribute("inert") }; } }
     area("models", with(|a| models::page(&a.s)));
@@ -2656,11 +2746,14 @@ pub(crate) fn render() {
     area("tool", tool);
     area("foot", foot);
     draw_moves(moves);
+    // the box was closed: nothing more is compared
+    if with(|a| a.s.tries.running && !a.s.tries.stopping && !matches!(a.s.dialog, Some(Dialog::Stock(crate::stock_box::What::Compare)))) { crate::compare_box::act("closed") }
     // nobody looks at the printer any more: the connection is let go, unless a file is on its way through it
-    if with(|a| a.s.dialog != Some(Dialog::Net) && a.s.net.link != Link::Off && !a.s.net.running()) { net_round(); net_drop(); }
+    if with(|a| !matches!(a.s.dialog, Some(Dialog::Net | Dialog::Stock(crate::stock_box::What::Spoolman))) && !a.s.shelves.busy && a.s.net.way != To::Cable && a.s.net.link != Link::Off && !a.s.net.running()) { net_round(); net_drop(); }
     let open = !dlg.is_empty();
     area("dialog", dlg);
-    if let Some(d) = el("dialog") { let _ = d.set_attribute("data-box", match with(|a| a.s.dialog.clone()) { Some(Dialog::Cost) => "cost", Some(Dialog::Table) => "table", _ => "" }); }
+    if open && with(|a| a.s.dialog == Some(Dialog::Stock(crate::stock_box::What::Prints))) { crate::prints_box::show_pictures() }
+    if let Some(d) = el("dialog") { let _ = d.set_attribute("data-box", with(|a| match &a.s.dialog { Some(Dialog::Cost) => "cost", Some(Dialog::Table) => "table", Some(Dialog::Stock(crate::stock_box::What::Spools | crate::stock_box::What::Prints)) => "stock", Some(Dialog::Stock(crate::stock_box::What::Compare)) => "tries", _ => "" })); }
     if let Some(d) = el("dialog") {
         let d: web_sys::HtmlDialogElement = d.unchecked_into();
         if open && !d.open() { let _ = d.show_modal(); with(|a| a.modal = true); if let Some(q) = el("query").or_else(|| doc().query_selector("#dialog .for .main").ok().flatten()) { let _ = q.unchecked_into::<HtmlElement>().focus(); }
@@ -2855,8 +2948,11 @@ fn draw_moves(m: Option<(i64, i64, i64, String)>) {
     area("move-text", words::escape(&text));
 }
 
+/// The dialog as it is now, after a part of it was drawn alone: so that the next drawing does not take the typed word away.
+pub(crate) fn drawn_dialog() { with(|a| { let now = view::dialog(&a.s); a.shown.insert("dialog", now); }) }
 pub(crate) fn dialog(d: Option<Dialog>) {
     settle();
+    if d != Some(Dialog::Leaflet) { crate::leaflet::forget(); }
     with(|a| { a.s.query.clear(); a.s.dialog = d });
     render();
 }
@@ -2864,9 +2960,9 @@ pub(crate) fn dialog(d: Option<Dialog>) {
 pub(crate) fn dialog_anew() {
     with(|a| a.shown.remove("dialog"));
 }
-fn hits() {
+pub(crate) fn hits() {
     if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Name(_))) { return }
-    let h = with(|a| match a.s.dialog { Some(Dialog::Printer) => view::printer_hits(&a.s), Some(Dialog::Size) => view::size_hits(&a.s), Some(Dialog::Save(_)) => view::name_said(&a.s), Some(Dialog::Name(_)) => String::new(), _ => view::material_hits(&a.s) });
+    let h = with(|a| match a.s.dialog { Some(Dialog::Printer) => view::printer_hits(&a.s), Some(Dialog::Size) => view::size_hits(&a.s), Some(Dialog::Save(_)) => view::name_said(&a.s), Some(Dialog::Name(_)) => String::new(), Some(Dialog::Code(..)) => crate::placeholders::list(&a.s), _ => view::material_hits(&a.s) });
     if let Some(e) = el("hits") { e.set_inner_html(&h); e.set_scroll_top(0); }
     with(|a| a.shown.remove("dialog"));
     // the area as it is now, so that the next picture does not take the typed word away
@@ -2964,7 +3060,7 @@ fn pointer(kind: &str, e: PointerEvent) {
             });
             if hand { glass(None); }
             if drag == Some(true) || drag.is_none() { look(json!({"do": "drag_end"})); }
-            if hand && last && kind == "up" && with(|a| a.s.tool.is_empty() && a.s.tab != Tab::Design) { return tapped(x, y, moved, free) }
+            if hand && last && kind == "up" && with(|a| a.s.tool.is_empty() && !matches!(a.s.tab, Tab::Design | Tab::Make)) { return tapped(x, y, moved, free) }
             // the other button: a piece of a cut changes sides; in Pro a part shows its menu
             if last && moved < 6. && kind == "up" && free && e.button() == 2 {
                 let (tool, pins, pro) = with(|a| (a.s.tool.clone(), a.s.info["cut"]["editing"] == true, a.s.mode() == Mode::Pro));
@@ -3078,6 +3174,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         a.s.build = a.base.trim_matches('/').rsplit('/').next().unwrap_or_default().trim_start_matches("v-").to_string();
         a.s.usual = units::starts_with(&get(&nav, "language").as_string().unwrap_or_default());
         a.s.costs = crate::costs::kept(get(&nav, "language").as_string().unwrap_or_default());
+        crate::stock_box::load();
         a.s.can_share = can_share(&nav);
         a.s.shelf.base = a.base.clone();
         a.s.shelf.count = el("models").and_then(|e| e.get_attribute("data-objects")).and_then(|n| n.parse().ok()).unwrap_or(0);
@@ -3087,7 +3184,7 @@ pub fn start(base: String, kind: String, threads: u32) {
     let d = doc();
     // several parts are chosen with Ctrl or Shift held
     for k in ["click", "pointerup"] { let c = Closure::wrap(Box::new(|e: web_sys::MouseEvent| with(|a| a.many = e.ctrl_key() || e.meta_key() || e.shift_key())) as Box<dyn Fn(web_sys::MouseEvent)>); let _ = d.add_event_listener_with_callback_and_bool(k, c.as_ref().unchecked_ref(), true); c.forget(); }
-    listen(&d, "click", true, |e| if let Some((x, what)) = target(&e, &["BUTTON"]) { act(&what, "", &x) });
+    listen(&d, "click", true, |e| if let Some((x, what)) = target(&e, &["BUTTON", "path"]) { act(&what, "", &x) });
     // a site: beside this window where there is room, else as the link it is; the words go along, or into the clipboard
     listen(&d, "click", false, |e| if let Some((x, what)) = target(&e, &["A"]) {
         let Some(site) = what.strip_prefix("site:").and_then(|i| crate::take::SITES.get(i.parse::<usize>().ok()?)) else { return };
@@ -3114,11 +3211,11 @@ pub fn start(base: String, kind: String, threads: u32) {
         if let Some(i) = e.unchecked_ref::<Event>().target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()).filter(|i| i.type_() == "file") {
             let l = i.files();
             let v = l.map(|l| (0..l.length()).filter_map(|k| l.get(k)).collect()).unwrap_or_default();
-            match i.id().as_str() { "presets" => open_presets(v), "download" => arrive(v, String::new()), _ => open_files(v) }
+            match i.id().as_str() { "presets" => crate::bundle::take(v), "download" => arrive(v, String::new()), "m-file" => making::picture(v), "stock-file" => crate::stock_box::open_file(v.into_iter().next()), _ => open_files(v) }
             i.set_value("");
         } else if let Some((x, what)) = target(&e, &["INPUT", "SELECT", "TEXTAREA"]) {
             let v = if let Some(i) = x.dyn_ref::<HtmlInputElement>() { if i.type_() == "checkbox" { i.checked().to_string() } else { i.value() } } else { words_of(&x) };
-            if !WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
+            if what.starts_with("m-live:") { making::let_go() } else if !WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
         }
     });
     listen(&d, "input", true, |e| if let Some((x, what)) = target(&e, &["INPUT", "TEXTAREA"]) {
@@ -3130,7 +3227,7 @@ pub fn start(base: String, kind: String, threads: u32) {
             if kind == "range" || x.tag_name() == "TEXTAREA" || kind == "text" && x.closest("#dialog").ok().flatten().is_some() { crate::extra::run::act(k, &v, false) }
         }
         else if let Some(k) = what.strip_prefix("drag:") { drag(k, &v) }
-        else if x.closest("#tool").ok().flatten().is_some() { slide(&x, &v) } else if WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
+        else if x.closest("#tool").ok().flatten().is_some() { slide(&x, &v) } else if what.starts_with("m-live:") || WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
     });
     // a slider that is let go where it was taken says nothing: then the panel goes on by itself
     for k in ["pointerup", "pointercancel"] {
@@ -3138,10 +3235,13 @@ pub fn start(base: String, kind: String, threads: u32) {
     }
     listen(&d, "keydown", false, |e| {
         let e: KeyboardEvent = e.unchecked_into();
+        if crate::keys::captured(&e) || crate::curve::key(&e) { e.prevent_default(); e.stop_propagation(); return }
         let ctrl = e.ctrl_key() || e.meta_key();
+        // these work where the engine's table does not reach, as long as they have their usual keys
+        let usual = |k: &str| with(|a| !a.s.choice.keys.contains_key(k));
         let on_view = doc().active_element().is_some_and(|x| x.id() == "view");
         let done = designing::key(&e) || match e.key().as_str() {
-            "o" if ctrl => { act("open", "", &doc().document_element().unwrap()); true }
+            "o" if ctrl && usual("open_project") => { act("open", "", &doc().document_element().unwrap()); true }
             "Enter" if ctrl => { if with(|a| a.s.sliced()) { save(Save::Print) } else { slice_this() } true }
             // Enter in a search field takes the first of what was found
             // so does a name for a preset
@@ -3151,9 +3251,9 @@ pub fn start(base: String, kind: String, threads: u32) {
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "link") => { act("link", "", &doc().document_element().unwrap()); true }
             "Enter" if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Extra(..))) && doc().active_element().is_some_and(|x| x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#dialog .answers button") { b.unchecked_into::<HtmlElement>().click(); } true }
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "query" && x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#hits button") { b.unchecked_into::<HtmlElement>().click(); } true }
-            "z" | "Z" if ctrl && !typing() => { act(if e.shift_key() { "redo" } else { "undo" }, "", &doc().document_element().unwrap()); true }
-            "y" if ctrl && !typing() => { act("redo", "", &doc().document_element().unwrap()); true }
-            "Delete" if !typing() && with(|a| (a.s.tab == Tab::Design || a.s.mode() != Mode::Easy && a.s.tab == Tab::Prepare) && a.s.dialog.is_none()) => { act("delete", "", &doc().document_element().unwrap()); true }
+            "z" | "Z" if ctrl && !typing() && usual("undo") && usual("redo") => { act(if e.shift_key() { "redo" } else { "undo" }, "", &doc().document_element().unwrap()); true }
+            "y" if ctrl && !typing() && usual("redo") => { act("redo", "", &doc().document_element().unwrap()); true }
+            "Delete" if !typing() && usual("delete_selected") && with(|a| (a.s.tab == Tab::Design || a.s.mode() != Mode::Easy && a.s.tab == Tab::Prepare) && a.s.dialog.is_none()) => { act("delete", "", &doc().document_element().unwrap()); true }
             "Escape" if with(|a| a.s.dialog.is_none() && !a.s.tool.is_empty()) => { open_tool(""); true }
             _ if crate::keys::pressed(&e) => true,
             _ if on_view && !ctrl => view_key(&e),
@@ -3166,6 +3266,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         listen(&x, "close", true, |_| render());
     }
     designing::start();
+    making::start();
     if let Some(stage) = el("stage") {
         for (k, n) in [("pointerdown", "down"), ("pointermove", "move"), ("pointerup", "up"), ("pointercancel", "up")] {
             listen(&stage, k, true, move |e| { let e: PointerEvent = e.unchecked_into(); if n != "down" || e.target().is_some_and(|t| t.unchecked_ref::<Element>().id() == "view") { pointer(n, e) } });
@@ -3183,7 +3284,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         c.forget();
     }
     for (k, n) in [("pointerdown", "down"), ("pointermove", "move"), ("pointerup", "up"), ("pointercancel", "up")] {
-        listen(&d, k, true, move |e| slide_sheet(n, e.unchecked_ref()));
+        listen(&d, k, true, move |e| { slide_sheet(n, e.unchecked_ref()); crate::curve::pointer(e.unchecked_ref(), n) });
     }
     // while something is typed on a phone, the bars make room for it
     for (k, on) in [("focusin", true), ("focusout", false)] {
@@ -3235,6 +3336,8 @@ pub fn start(base: String, kind: String, threads: u32) {
     if let Ok(Some(m)) = window().match_media("(prefers-color-scheme: light)") { listen(&m, "change", true, |_| recolor()); }
     // installed as an app: files that are opened with it, and what the browser says about installing
     with(|a| { a.s.can_install = !get(&window(), "installer").is_undefined(); });
+    // a print on the cable comes out of this page: the browser asks before it goes
+    listen(&window(), "beforeunload", false, |e| if crate::cable::busy() { e.unchecked_ref::<Event>().prevent_default(); });
     listen(&d, "visibilitychange", true, |_| if text(&doc(), "visibilityState") == "hidden" { put_away(true); designing::hidden() });
     listen(&d, "installable", true, |_| { with(|a| a.s.can_install = !get(&window(), "installer").is_undefined()); render() });
     let q = get(&window(), "launchQueue");
@@ -3277,7 +3380,7 @@ pub(crate) fn typing() -> bool {
 }
 
 /// these answer to every letter, the others when the person is done
-const WHILE_TYPING: [&str; 13] = ["d-text", "net-address", "net-code", "net-key", "query", "layer", "low", "move", "search", "preset-name", "words", "link-text", "shelf-search"];
+const WHILE_TYPING: [&str; 23] = ["prints:search", "prints:todo-what", "prints:todo-hours", "stock:search", "stock:new-price", "stock:new-full", "d-text", "net-address", "net-code", "net-key", "query", "layer", "low", "move", "search", "preset-name", "words", "link-text", "shelf-search", "leaflet:name", "leaflet:maker", "leaflet:text", "hold-find"];
 
 /// the control an event belongs to, when it is one of these kinds and can be used
 fn target(e: &JsValue, tags: &[&str]) -> Option<(Element, String)> {

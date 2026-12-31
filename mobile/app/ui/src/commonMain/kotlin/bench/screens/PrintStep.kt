@@ -161,11 +161,15 @@ private fun ColumnScope.ReadyPanel(s: UiState, a: Actions) {
     }
 }
 
+@Composable
+private fun DeviceRow(s: UiState, a: Actions) = OpenRow("Device", { a.classic("device") }, note = "${s.ownPrinter}: state, camera, filaments", icon = { Ico(Icons.Printer, color = Bench.colors.ink2) }, min = 60.dp, divider = true)
+
 /** A printer that does not talk to the app: what the job is, and the ways to get it there. */
 @Composable
 private fun PlainPrint(s: UiState, a: Actions) {
     val r = s.sliced
-    if (r == null) { Txt("Slice first. Then the print can be saved or sent.", Modifier.padding(Gap.l), color = Bench.colors.ink2); return }
+    // a print that runs is there whatever is on the plate here
+    if (r == null) { Txt("Slice first. Then the print can be saved or sent.", Modifier.padding(Gap.l), color = Bench.colors.ink2); Hair(); if (s.ownPrinter != null) DeviceRow(s, a); return }
     Column(Modifier.padding(horizontal = Gap.l, vertical = Gap.m)) {
         Time(r.minutes, style = Bench.type.large)
         Row(Modifier.fillMaxWidth().padding(top = Gap.s), Arrangement.SpaceBetween) { Readout(beside("Material", bench.model.Units.ounces(r.grams)), numbers(number(r.grams, 1) to "g")); Readout(beside("Length", bench.model.Units.feet(r.meters)), numbers(number(r.meters, 2) to "m")); Readout("Layers", numbers("${r.layers}" to "")) }
@@ -173,7 +177,7 @@ private fun PlainPrint(s: UiState, a: Actions) {
     Hair()
     OpenRow("Connection", { a.classic("connection") }, note = if (s.sendsTo != null) s.sendsTo else "Send prints over the network", icon = { Ico(Icons.Wifi, color = Bench.colors.ink2) }, min = 60.dp, divider = true)
     if (s.ownPrinter == null && s.sendsTo == null) OpenRow("Add your printer", { a.classic("device") }, note = "Then it prints from here", icon = { Ico(Icons.Printer, color = Bench.colors.ink2) }, min = 60.dp, divider = true)
-    if (s.ownPrinter != null) OpenRow("Device", { a.classic("device") }, note = "${s.ownPrinter}: state, camera, filaments", icon = { Ico(Icons.Printer, color = Bench.colors.ink2) }, min = 60.dp, divider = true)
+    if (s.ownPrinter != null) DeviceRow(s, a)
     if (s.sendsTo != null) OpenRow("The printer's own page", { a.classic("device") }, note = "State, camera, files", icon = { Ico(Icons.Globe, color = Bench.colors.ink2) }, min = 60.dp, divider = true)
     OpenRow("Save to card or stick", { a.save("card") }, icon = { Ico(Icons.Save, color = Bench.colors.ink2) }, min = 60.dp, divider = true)
     OpenRow("Share the G-code file", { a.save("shareprint") }, icon = { Ico(Icons.Share, color = Bench.colors.ink2) }, min = 60.dp, divider = true)

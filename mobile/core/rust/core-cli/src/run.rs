@@ -156,6 +156,7 @@ impl<'a> Runner<'a> {
             "wait" => self.wait(args),
             "answer" => self.answer(args),
             "try" => self.try_file(args),
+            "presets" => self.presets(args),
             "expect" => self.expect(args),
             "keep" => {
                 let (name, at) = (need(args, "name")?, args["at"].as_str().unwrap_or(""));
@@ -501,6 +502,41 @@ impl<'a> Runner<'a> {
             }
         }
         Ok(std::mem::take(&mut self.last))
+    }
+}
+
+impl Runner<'_> {
+    /// Files with presets, opened the way every version of the program does it (lookkit/src/preset_files.rs; in the app: PresetFiles.kt).
+    fn presets(&mut self, args: &Value) -> Outcome {
+        let ask = lookkit::preset_files::ask;
+        let first = args["first"] != false;
+        let root = self.engine.call("presets.folder", &json!({}))?;
+        let data = root.as_str().and_then(|r| r.split("/user/").next()).unwrap_or_default().to_string();
+        let files: Vec<Value> = args["files"].as_array().map_or(&[][..], |l| l).iter().map(|f| { let f = f.as_str().unwrap_or(""); json!({"path": f, "name": f.rsplit('/').next()}) }).collect();
+        let here = || ask(&json!({"do": "here", "root": root}));
+        let names = |l: &Value| -> Vec<String> { l.as_array().into_iter().flatten().filter_map(|p| p[1].as_str().map(str::to_string)).collect() };
+        let open = ask(&json!({"do": "open", "files": files, "out": self.file("presets"), "plates": format!("{data}/bed_textures"), "own": data}));
+        if let Some(e) = open["error"].as_str() { return Err(e.into()) }
+        let before = here();
+        // the second time: `came` is what the first time gave
+        let paths = if first { open["paths"].clone() } else {
+            let l = ask(&json!({"do": "again", "presets": open["presets"], "here": before, "came": args["came"]}));
+            l.as_array().into_iter().flatten().filter_map(|i| Some(open["paths"][i.as_u64()? as usize].clone())).collect()
+        };
+        let used = self.engine.call("presets.state", &json!({}))?;
+        self.engine.call("configs.import", &json!({"paths": paths, "overwrite": !first}))?;
+        let after = here();
+        for kind in ["printer", "filament", "print"] {
+            let new = |l: &Value| l.as_array().into_iter().flatten().find(|p| p[0] == kind && p[1] == used[kind]["name"]).cloned();
+            if used[kind]["dirty"] != true && new(&after).is_some() && new(&before) != new(&after) { self.engine.call("presets.discard", &json!({"type": kind}))?; }
+        }
+        let have = names(&after);
+        let left = first && open["presets"].as_array().into_iter().flatten().any(|p| !have.iter().any(|n| p["name"] == n.as_str()));
+        let models = if left { self.engine.call("printer.models", &json!({}))? } else { json!([]) };
+        let now = [&used["printer"]["model"], &used["printer"]["variant"]];
+        let mut said = ask(&json!({"do": "said", "presets": open["presets"], "before": before, "after": after, "models": models, "now": now, "first": first}));
+        said["own"] = json!(have);
+        Ok(said)
     }
 }
 

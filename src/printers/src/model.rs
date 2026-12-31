@@ -1,6 +1,7 @@
 //! What all printers have in common, whoever made them.
 
 use crate::json::{self, Look};
+use crate::parts;
 use crate::secret::Secret;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -21,6 +22,8 @@ pub enum Family {
     Flashforge,
     Mks,
     Esp3d,
+    /// Marlin on a USB cable
+    Usb,
 }
 
 /// What a person has to type in to sign in.
@@ -63,9 +66,10 @@ impl Family {
         Family::Flashforge,
         Family::Mks,
         Family::Esp3d,
+        Family::Usb,
     ];
     #[cfg(not(feature = "later"))]
-    pub const ALL: &'static [Family] = &[Family::Creality, Family::Moonraker, Family::Bambu];
+    pub const ALL: &'static [Family] = &[Family::Creality, Family::Moonraker, Family::Bambu, Family::Usb];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -82,6 +86,7 @@ impl Family {
             Family::Flashforge => "flashforge",
             Family::Mks => "mks",
             Family::Esp3d => "esp3d",
+            Family::Usb => "usb",
         }
     }
 
@@ -105,6 +110,7 @@ impl Family {
             Family::Flashforge => "Flashforge Adventurer 5M, AD5X, Creator 5",
             Family::Mks => "MKS Wi-Fi",
             Family::Esp3d => "ESP3D",
+            Family::Usb => "Marlin on a USB cable",
         }
     }
 
@@ -130,6 +136,9 @@ impl Family {
             Family::Flashforge => {
                 "On the printer open Settings, Network and switch on LAN Only Mode. Serial number and code are shown there."
             }
+            Family::Usb => {
+                "Plug the printer into this device and switch it on. The print comes from here, so this device has to stay on and connected until it is done."
+            }
             Family::Mks | Family::Esp3d => "The address is shown on the printer or in the settings of your router.",
         }
     }
@@ -138,7 +147,7 @@ impl Family {
     pub fn needs(self) -> (&'static [Need], &'static [Need]) {
         match self {
             Family::Bambu => (&[Need::Code], &[Need::Serial]),
-            Family::Creality | Family::CrealityBox | Family::ElegooCc | Family::Mks | Family::Esp3d => (&[], &[]),
+            Family::Creality | Family::CrealityBox | Family::ElegooCc | Family::Mks | Family::Esp3d | Family::Usb => (&[], &[]),
             Family::Moonraker => (&[], &[Need::Key, Need::User, Need::Password]),
             Family::OctoPrint => (&[Need::Key], &[]),
             Family::PrusaLink => (&[Need::Password], &[Need::User]),
@@ -471,6 +480,18 @@ pub enum Can {
     Light,
     Speed,
     ClearProblem,
+    /// Leave out one part of the running print.
+    Skip,
+    /// Perhaps it can do that; its software decides, and it says so only when it is asked.
+    MaySkip,
+    /// It could do that with a print file that names its parts.
+    Names,
+    /// Move the head and find the start position, while nothing is printed.
+    Move,
+    /// It knows how high its plate is, point by point.
+    Mesh,
+    /// It reports to a Spoolman by itself and can be told from which spool it prints.
+    Spool,
     /// Start options.
     PickSlots,
     LevelBed,
@@ -494,6 +515,12 @@ impl Can {
             Can::Light => "light",
             Can::Speed => "speed",
             Can::ClearProblem => "clear_problem",
+            Can::Skip => "skip",
+            Can::MaySkip => "may_skip",
+            Can::Names => "names",
+            Can::Spool => "spool",
+            Can::Move => "move",
+            Can::Mesh => "mesh",
             Can::PickSlots => "slots",
             Can::LevelBed => "level_bed",
             Can::Timelapse => "timelapse",
@@ -548,6 +575,10 @@ pub struct Status {
     pub light: Option<bool>,
     pub speed: Option<u16>,
     pub camera: CameraKind,
+    /// What is known about the single parts of the running print.
+    pub parts: Option<parts::Now>,
+    /// The spool it reports to, for printers that report to a Spoolman by themselves.
+    pub spool: Option<Reports>,
     pub can: Vec<Can>,
 }
 
@@ -567,6 +598,8 @@ impl Status {
             "light": self.light,
             "speed": self.speed,
             "camera": self.camera.name(),
+            "parts": self.parts.as_ref().map_or(Value::Null, parts::Now::json),
+            "spool": self.spool.as_ref().map_or(Value::Null, |s| json!({"id": s.number, "connected": s.connected})),
             "can": self.can.iter().map(|c| c.name()).collect::<Vec<_>>(),
         })
     }
@@ -574,6 +607,26 @@ impl Status {
     pub fn able(&self, can: Can) -> bool {
         self.can.contains(&can)
     }
+
+    /// Takes in what the printer says about the parts of its print, and whether one of them can be left out now.
+    pub fn with_parts(&mut self, now: parts::Now) {
+        if !self.state.has_job() || self.state == State::Stopping {
+            return;
+        }
+        if now.choice() {
+            self.can.push(Can::Skip);
+        }
+        self.parts = Some(now);
+    }
+}
+
+/// A printer that reports to a Spoolman by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reports {
+    /// The number of the spool there. Without one nothing is reported.
+    pub number: Option<i64>,
+    /// It reaches its Spoolman; otherwise it keeps the numbers until it does.
+    pub connected: bool,
 }
 
 /// One filament of the sliced project, in the order the file counts them.
@@ -598,6 +651,9 @@ pub struct Options {
     pub plate_type: Option<String>,
     /// Which plate of a project file, counted from 1.
     pub plate: u32,
+    /// For printers that report to a Spoolman by themselves: from which of its spools this is printed. `Some(None)`: from none
+    /// of them; `None`: leave it as it is.
+    pub spool: Option<Option<i64>>,
 }
 
 impl Options {
@@ -616,6 +672,7 @@ impl Options {
             check_first_layer: value.flag("check_first_layer"),
             plate_type: value.text("plate_type"),
             plate: value.int("plate").and_then(|p| u32::try_from(p).ok()).unwrap_or(1).max(1),
+            spool: value.get("spool").map(|s| s.as_i64().filter(|n| *n >= 0)),
         }
     }
 
@@ -655,6 +712,25 @@ pub enum Action {
         percent: u16,
     },
     ClearProblem,
+    /// Leaves these parts out of the running print.
+    Skip {
+        parts: Vec<String>,
+        /// Every part of the print, for printers that do not tell; filled in by the hub.
+        all: Vec<String>,
+    },
+    /// So many millimeters from where it is: `X`, `Y`, `Z`, or `E` for the filament.
+    Move {
+        axis: char,
+        mm: f64,
+    },
+    /// Finds the start position; no letters: of all axes.
+    Home {
+        axes: String,
+    },
+    /// From here on it prints from this spool of its Spoolman; `None`: from none.
+    Spool {
+        number: Option<i64>,
+    },
     /// Ask for everything again.
     Refresh,
 }
@@ -680,6 +756,10 @@ impl Action {
             Action::Light { .. } => "light",
             Action::Speed { .. } => "speed",
             Action::ClearProblem => "clear_problem",
+            Action::Skip { .. } => "skip",
+            Action::Spool { .. } => "spool",
+            Action::Move { .. } => "move",
+            Action::Home { .. } => "home",
             Action::Refresh => "refresh",
         }
     }
@@ -695,6 +775,9 @@ impl Action {
             Action::Light { .. } => Can::Light,
             Action::Speed { .. } => Can::Speed,
             Action::ClearProblem => Can::ClearProblem,
+            Action::Skip { .. } => Can::Skip,
+            Action::Spool { .. } => Can::Spool,
+            Action::Move { .. } | Action::Home { .. } => Can::Move,
             Action::Refresh => return None,
         })
     }
@@ -726,6 +809,31 @@ impl Action {
                 Action::Speed { percent: percent as u16 }
             }
             "clear_problem" => Action::ClearProblem,
+            "skip" => {
+                let parts: Vec<String> =
+                    value.list("parts").iter().take(parts::MAX).filter_map(|p| p.as_str()).map(str::to_owned).collect();
+                if parts.is_empty() {
+                    return Err(wrong("parts missing"));
+                }
+                Action::Skip { parts, all: Vec::new() }
+            }
+            "move" => {
+                let axis = value.raw("axis").and_then(|a| a.chars().next()).map(|a| a.to_ascii_uppercase());
+                let axis = axis.filter(|a| matches!(a, 'X' | 'Y' | 'Z' | 'E')).ok_or_else(|| wrong("axis missing"))?;
+                let mm = value.num("mm").filter(|mm| mm.abs() <= 200.0).ok_or_else(|| wrong("mm missing or too much"))?;
+                Action::Move { axis, mm }
+            }
+            "home" => {
+                let axes = value.raw("axes").unwrap_or_default().to_ascii_uppercase();
+                if axes.len() > 3 || axes.chars().any(|a| !matches!(a, 'X' | 'Y' | 'Z')) {
+                    return Err(wrong("odd axes"));
+                }
+                Action::Home { axes }
+            }
+            // null has to be said, too: from no spool
+            "spool" if value.get("spool").is_some_and(|s| s.is_null() || s.as_i64().is_some_and(|n| n >= 0)) => {
+                Action::Spool { number: value.at("spool").as_i64() }
+            }
             "refresh" => Action::Refresh,
             other => return Err(wrong(&format!("unknown action {}", json::clean_to(other, 40)))),
         })
@@ -778,6 +886,7 @@ mod tests {
             json!({"action": "bed", "degrees": 9000}),
             json!({"action": "start"}),
             json!({"action": "speed", "percent": 5}),
+            json!({"action": "skip", "parts": [5]}),
             json!([]),
         ] {
             assert_eq!(Action::read(&bad).unwrap_err().kind, crate::Kind::Argument, "{bad}");

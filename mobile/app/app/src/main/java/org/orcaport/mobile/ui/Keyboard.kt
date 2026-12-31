@@ -64,7 +64,7 @@ fun keyChord(e: KeyEvent): Pair<Int, Int>? {
 }
 
 /** the contexts a key is looked up in, after Global: the focused view's (a painting gizmo's tools first) */
-private fun AppState.keyContexts(): List<String> = when (tab) {
+private fun AppState.keyContexts(): List<String> = if (covered) emptyList() else when (tab) {
     MainTab.Prepare -> if (gizmo in PAINT_GIZMOS) listOf("painting", "plater") else listOf("plater")
     MainTab.Preview -> listOf("preview")
     else -> emptyList()
@@ -94,7 +94,7 @@ fun AppState.onShortcutKey(e: KeyEvent): Boolean {
         if (runShortcut(m.getString("key"), m.optInt("step"))) return true
     }
     if (designing) { if (chord.first == Wx.ESCAPE && chord.second == 0) look?.design?.escape(); return chord.first == Wx.ESCAPE }
-    if (tab != MainTab.Prepare || chord.second != 0) return false
+    if (tab != MainTab.Prepare || chord.second != 0 || covered) return false
     val hasSel = (project.optJSONArray("selection")?.length() ?: 0) > 0
     when (chord.first) {
         // GLCanvas3D::on_char: Esc closes the arrange / orient menus, else deselects (a gizmo handles it first)
@@ -109,6 +109,9 @@ fun AppState.onShortcutKey(e: KeyEvent): Boolean {
     }
     return true
 }
+
+/** a page such as "Prints" lies over the plate: single keys are not for what is behind it, and Escape goes back */
+val AppState.covered get() = look?.page.let { it != null && it != bench.model.Page.Path && it != bench.model.Page.Command && it != bench.model.Page.Design }
 
 /** the design tool is open: the plate is behind it and can't be seen */
 val AppState.designing get() = look?.page == bench.model.Page.Design

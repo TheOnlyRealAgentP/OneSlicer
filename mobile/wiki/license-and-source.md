@@ -43,6 +43,7 @@ OneSlicer stands on the work of many people:
 - [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer), which goes back to Bambu Studio, PrusaSlicer and Slic3r. The engine and the presets come from there.
 - [orcaslicer-android](https://github.com/LucasCoraca/orcaslicer-android) by Lucas Coraca, with which the Android app began.
 - [OpenCASCADE](https://dev.opencascade.org) for STEP files.
+- [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android), which taught the program what the chips in USB cables want to hear.
 - The font IBM Plex, under the SIL Open Font License. Many of the small pictures on buttons are from [Lucide](https://lucide.dev).
 
 The complete list with all licenses is in the program under **About OneSlicer**, and in the source.

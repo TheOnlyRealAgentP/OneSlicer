@@ -34,8 +34,12 @@ layer-heights
 several-filaments
 less-waste
 
-# Cost
+# Cost and filament at home
 cost
+compare
+spools
+spoolman
+prints
 
 # Printers
 add-a-printer
@@ -43,7 +47,9 @@ bambu-lab
 creality
 klipper-octoprint
 card-and-usb
+usb-cable
 print-station
+while-it-prints
 not-tested
 
 # Filaments
@@ -53,6 +59,7 @@ temperature-and-drying
 # Models
 model-sites
 useful-objects
+makers
 guided-examples
 
 # Design tool

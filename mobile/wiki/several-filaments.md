@@ -29,6 +29,27 @@ If your printer is [connected](add-a-printer.md), open **Device** and press **Us
 - *Letters:* give the [text](text-and-svg.md) another number.
 - *Only walls, infill or supports:* in Pro under Multimaterial, [Filament for Features](settings-multimaterial.md).
 
+## Mixed colors {#mixed}
+
+Two or three filaments of the same material can print thin layers in turn. From a distance they look like one new color. This takes a change of filament in nearly every layer, so it is for printers that change by themselves and don't waste much.
+
+Press **Mix a color** in the browser, **Add Mixed Filament** on Android and Linux. The new color stands below your filaments, with a number of its own.
+
+### From one color to the other {#gradient}
+
+Two filaments can also change over the height: one at the bottom, the other at the top. The switch is **From one to the other over the height** in the browser, **Gradient Effect** on Android and Linux. A line shows how much of the first filament is printed at which height:
+
+- Pull a point to move it.
+- Pull the line between two points to make a new one.
+- *In the browser:* choose a point to type its numbers or take it out. **Evenly again** makes the line straight.
+- *On Android and Linux:* a long press takes a point out.
+
+Every layer is split in two for this. The program turns on the setting it needs.
+
+### A color you don't have {#from-others}
+
+Choose the color you would like for a filament. Then press **Make this color from others** in the box of the filament in the browser, or **Decompose Color** in its menu on Android and Linux. The program looks for the mixture that comes nearest, from your filaments or from the basic colors of the maker, and shows both colors side by side. Basic colors that are missing are added to the list.
+
 ## The purge tower {#tower}
 
 After each change there is still the old color in the nozzle. The purge tower cleans it. It stands beside your parts and is as high as the last change.

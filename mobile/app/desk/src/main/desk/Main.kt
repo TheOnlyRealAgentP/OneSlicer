@@ -101,7 +101,7 @@ fun main(args: Array<String>) {
             if (asked) return
             asked = true
             app.scope.launch {
-                val stay = app.ready && (if (org.orcaport.mobile.printers.StationService.busy && !sure(window(), "A web page is using the print station. Close anyway?")) true else if (SendService.sending != null && !sure(window(), "A file is still being sent to the printer. Close anyway?")) true
+                val stay = app.ready && (if (org.orcaport.mobile.printers.StationService.busy && !sure(window(), "A web page is using the print station. Close anyway?")) true else if (SendService.holding != null && !sure(window(), "A print is running over the USB cable. It ends when this program is closed. Close anyway?")) true else if (SendService.waiting != null && !sure(window(), "A print starts by itself later. It will not when this program is closed. Close anyway?")) true else if (SendService.sending != null && !sure(window(), "A file is still being sent to the printer. Close anyway?")) true
                     else runCatching { app.engine.obj("project.new").optBoolean("canceled") }.getOrDefault(false))
                 asked = false
                 if (stay) return@launch

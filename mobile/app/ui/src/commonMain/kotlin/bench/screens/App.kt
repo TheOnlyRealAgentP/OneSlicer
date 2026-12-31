@@ -49,9 +49,13 @@ fun App(s: UiState, a: Actions, platform: Platform) = CompositionLocalProvider(L
                 Page.Learn -> LearnPage(s, a)
                 Page.Look -> LookPage(s, a)
                 Page.Cost -> CostPage(s, a)
+                Page.Spools -> SpoolsPage(s, a)
+                Page.Prints -> PrintsPage(s, a)
+                Page.Compare -> ComparePage(s, a)
                 Page.Plugins -> PluginsPage(s, a)
                 Page.Calibration -> CalibrationPage(s, a)
                 Page.Design -> s.cad?.let { CadPage(s, it, a) } ?: DesignPage(s, a)
+                Page.Make -> MakerPage(s, s.make ?: bench.model.MakeState(), a)
             }
             if (s.lesson != null) LessonLayer(s, a)
             if (s.page == Page.Command) CommandLayer(s, a)

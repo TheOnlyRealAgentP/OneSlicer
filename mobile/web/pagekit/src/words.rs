@@ -1,5 +1,6 @@
 //! What the page says: numbers with units, warnings with a way out, honest messages.
 use serde_json::Value;
+pub use crate::preset_files::printer_name;
 
 /// 32 min, 1 h 52 min, 2 d 3 h
 pub fn clock(seconds: f64) -> String {
@@ -35,19 +36,6 @@ pub fn escape(t: &str) -> String {
         }
     }
     out
-}
-
-/// "Bambu Lab A1 0.4 nozzle" -> ("Bambu Lab A1", 0.4)
-pub fn printer_name(full: &str) -> (String, f64) {
-    let t = full.trim().trim_end_matches(')').trim_end_matches("nozzle").trim_end_matches(' ').trim_end_matches("mm").trim_end();
-    if t.len() < full.trim().len() {
-        if let Some((head, last)) = t.rsplit_once([' ', '(']) {
-            if let Ok(n) = last.parse::<f64>() {
-                return (head.trim_end_matches(['(', ' ']).to_string(), n);
-            }
-        }
-    }
-    (full.trim().to_string(), 0.4)
 }
 
 /// A preset's name without the printer behind the @, and without the engine's word for a changed one: the page marks that itself.
@@ -94,7 +82,7 @@ pub fn before_opening(name: &str, bytes: f64, limit: f64) -> Result<Option<Notic
     let Some(kind) = file_kind(name) else {
         let ending = name.rsplit_once('.').map_or("", |x| x.1).to_lowercase();
         return Err(match ending.as_str() {
-            "gcode" => Notice::new(Tone::Bad, "This is a finished print file", "The page opens models: STL, 3MF, STEP, OBJ, AMF, and ZIP files with such models.", &[]),
+            "gcode" => Notice::new(Tone::Bad, "This is a finished print file", "The page opens models: STL, 3MF, STEP, OBJ, AMF, and ZIP files with such models. Its settings can be saved as your own presets: under “My presets”.", &[("own-presets", "My presets")]),
             _ => Notice::new(Tone::Bad, "This kind of file cannot be opened", "The page opens models: STL, 3MF, STEP, OBJ, AMF, and ZIP files with such models.", &[]),
         });
     };

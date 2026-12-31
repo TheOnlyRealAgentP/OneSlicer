@@ -1,0 +1,175 @@
+# Makers: a picture and a code become objects that can be printed, with settings, colors and a pause of their own.
+printer {"name": "Creality K1C 0.4 nozzle"}
+cad.call {"do": "make_list"}
+expect {"at": "", "count_min": 3}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "lithophane"}
+cad.call {"do": "make_picture", "path": "${here}/../../../../work/orca/src/makers/tests/pictures/plain.jpg", "name": "plain.jpg"}
+cad.call {"do": "make_set", "key": "width", "value": "60"}
+make.hurry {"number": 1}
+cad.call {"do": "make_build", "number": 1}
+expect {"at": "/ready", "is": true}
+keep {"name": "size", "at": "/size/2"}
+picture {"file": "lithophane.png", "view": "bench", "zoom_to": "all"}
+make.put
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/name", "is": "Lithophane"}
+expect {"at": "/objects/0/settings", "min": 4}
+expect {"at": "/made/pauses", "is": 0}
+cad.view {"on": false}
+slice
+write {"file": "slice.json", "at": ""}
+expect {"at": "/plates/0/time", "min": 600}
+gcode {"file": "lithophane.gcode"}
+
+# a code beside it: it gets a plate of its own, because everything above the pause has the other color
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "qr"}
+cad.call {"do": "make_set", "key": "link", "value": "example.com"}
+cad.call {"do": "make_build", "number": 2}
+expect {"at": "/ready", "is": true}
+picture {"file": "qr.png", "view": "bench", "zoom_to": "all"}
+make.put
+expect {"at": "/objects", "count": 2}
+expect {"at": "/plates", "count": 2}
+expect {"at": "/made/plate", "is": 1}
+expect {"at": "/made/pauses", "is": 1}
+expect {"at": "/objects/1/volumes", "count": 2}
+cad.view {"on": false}
+slice {"plate": 1}
+gcode {"file": "qr.gcode", "plate": 1}
+
+# with two materials: the plate looks like the filament that is there, the code gets a new one
+cad.call {"do": "make_set", "key": "colors", "value": "parts"}
+cad.call {"do": "make_build", "number": 3}
+make.put
+expect {"at": "/objects", "count": 3}
+expect {"at": "/made/pauses", "is": 0}
+keep {"name": "code", "at": "/objects/2/volumes/1/extruder"}
+presets.state
+expect {"at": "/filaments", "count_min": 2}
+project.save {"path": "${out}/makers.3mf"}
+cad.call {"do": "make_close"}
+
+
+# a logo in three colors, one on the other: three pauses
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "logo"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_build", "number": 10}
+expect {"at": "/ready", "is": true}
+picture {"file": "logo.png", "view": "bench", "zoom_to": "all"}
+make.put
+expect {"at": "/made/pauses", "is": 3}
+expect {"at": "/objects/3/volumes", "count": 4}
+expect {"at": "/made/plate", "is": 2}
+# the colors lie on the plate and on each other: nothing hangs in the air
+look.check {"plate": 2}
+expect {"at": "/parts/0/hangs", "is": 0}
+cad.view {"on": false}
+slice {"plate": 2}
+gcode {"file": "logo.gcode", "plate": 2}
+
+# the others, each ready to be printed. When a plate is full the engine asks for another one
+answer {"if": "no room left", "button": "New plate"}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "stamp"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "grip", "value": "knob"}
+cad.call {"do": "make_build", "number": 11}
+expect {"at": "/ready", "is": true}
+picture {"file": "stamp.png", "view": "bench", "zoom_to": "all"}
+make.put
+expect {"at": "/objects", "count": 5}
+expect {"at": "/objects/4/volumes", "count": 2}
+cad.call {"do": "make_open", "id": "cutter"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "stamp", "value": "on"}
+cad.call {"do": "make_build", "number": 12}
+expect {"at": "/ready", "is": true}
+picture {"file": "cutter.png", "view": "bench", "zoom_to": "all"}
+make.put
+expect {"at": "/objects", "count": 6}
+cad.call {"do": "make_open", "id": "gridfinity"}
+cad.call {"do": "make_set", "key": "label", "value": "on"}
+cad.call {"do": "make_set", "key": "across", "value": "3"}
+cad.call {"do": "make_build", "number": 13}
+expect {"at": "/ready", "is": true}
+picture {"file": "gridfinity.png", "view": "bench", "zoom_to": "all"}
+make.put
+expect {"at": "/objects", "count": 7}
+cad.view {"on": false}
+slice {"plate": 0}
+write {"file": "others.json", "at": ""}
+
+# each of the others by itself: it can be sliced, and the print is as high as the thing
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "stamp"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_build", "number": 21}
+expect {"at": "/ready", "is": true}
+make.put
+expect {"at": "/objects", "count": 1}
+cad.view {"on": false}
+look.check {"plate": 0}
+expect {"at": "/parts/0/height", "min": 21.98, "max": 22.02}
+slice {"plate": 0}
+expect {"at": "/plates/0/time", "min": 60}
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "cutter"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "stamp", "value": "on"}
+cad.call {"do": "make_build", "number": 22}
+expect {"at": "/ready", "is": true}
+make.put
+expect {"at": "/objects", "count": 1}
+cad.view {"on": false}
+look.check {"plate": 0}
+expect {"at": "/parts/0/height", "min": 14.98, "max": 15.02}
+slice {"plate": 0}
+expect {"at": "/plates/0/time", "min": 60}
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "relief"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "width", "value": "40"}
+cad.call {"do": "make_build", "number": 23}
+expect {"at": "/ready", "is": true}
+make.put
+expect {"at": "/objects", "count": 1}
+cad.view {"on": false}
+look.check {"plate": 0}
+expect {"at": "/parts/0/height", "min": 4.4, "max": 4.61}
+slice {"plate": 0}
+expect {"at": "/plates/0/time", "min": 60}
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "gridfinity"}
+cad.call {"do": "make_set", "key": "z", "value": "2"}
+cad.call {"do": "make_build", "number": 24}
+expect {"at": "/ready", "is": true}
+make.put
+expect {"at": "/objects", "count": 1}
+cad.view {"on": false}
+look.check {"plate": 0}
+expect {"at": "/parts/0/height", "min": 18.18, "max": 18.22}
+slice {"plate": 0}
+expect {"at": "/plates/0/time", "min": 60}
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "gridfinity"}
+cad.call {"do": "make_set", "key": "what", "value": "plate"}
+cad.call {"do": "make_set", "key": "columns", "value": "2"}
+cad.call {"do": "make_set", "key": "rows", "value": "1"}
+cad.call {"do": "make_set", "key": "magnets", "value": "on"}
+cad.call {"do": "make_build", "number": 25}
+expect {"at": "/ready", "is": true}
+make.put
+expect {"at": "/objects", "count": 1}
+cad.view {"on": false}
+look.check {"plate": 0}
+expect {"at": "/parts/0/height", "min": 7.83, "max": 7.869999999999999}
+slice {"plate": 0}
+expect {"at": "/plates/0/time", "min": 60}

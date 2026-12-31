@@ -19,6 +19,9 @@ pub struct Printing {
     pub density: f64,
     #[serde(default = "usual_nozzle")]
     pub nozzle: f64,
+    /// how many filaments are set up
+    #[serde(default)]
+    pub filaments: usize,
 }
 fn usual_nozzle() -> f64 {
     0.4

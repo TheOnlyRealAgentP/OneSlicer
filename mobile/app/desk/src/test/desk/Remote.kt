@@ -24,6 +24,19 @@ object Remote {
     private fun <T> ui(f: () -> T): T { var r: Result<T>? = null; SwingUtilities.invokeAndWait { r = runCatching(f) }; return r!!.getOrThrow() }
 
     @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
+    private fun whole(name: String): String? = ui {
+        val w = window(); var why: String? = "it is not there"
+        fun walk(n: SemanticsNode) {
+            if (n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == name } == true && n.boundsInWindow.width > 0) {
+                val l = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l); val b = n.positionInWindow.let { p -> Rect(p, androidx.compose.ui.geometry.Size(n.size.width.toFloat(), n.size.height.toFloat())) }
+                why = when { l.any { it.lineCount > 1 } -> "broken into ${l.first().lineCount} lines"; l.any { it.multiParagraph.maxIntrinsicWidth > it.size.width + 1 } -> "cut off"; n.boundsInWindow.width < b.width - 1 -> "partly covered"; b.left < 0 || b.right > w.contentPane.width -> "outside: $b"; else -> null }
+            }
+            n.children.forEach(::walk)
+        }
+        w.semanticsOwners.forEach { walk(it.rootSemanticsNode) }; why
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
     private fun nodes(): List<Pair<String, Rect>> = ui {
         val out = mutableListOf<Pair<String, Rect>>()
         fun walk(n: SemanticsNode) {
@@ -67,6 +80,14 @@ object Remote {
     private fun screen(): java.awt.image.BufferedImage { robot.waitForIdle(); val r = ui { val p = window().contentPane; java.awt.Rectangle(p.locationOnScreen, p.size) }; return robot.createScreenCapture(r) }
     private fun button(b: String) = when (b) { "right" -> InputEvent.BUTTON3_DOWN_MASK; "middle" -> InputEvent.BUTTON2_DOWN_MASK; else -> InputEvent.BUTTON1_DOWN_MASK }
 
+    private val heard = ArrayList<String>()   // what the engine answered
+
+    /** What lies behind a page: settings, parts and what is chosen, tool, tab, the camera, and every word there is, so an open menu too. */
+    private fun behind(app: AppState) = listOf(
+        "settings" to app.presets.toString(), "project" to app.project.toString(), "tool" to "${app.gizmo}", "tab" to app.tab.name,
+        "camera" to org.orcaport.mobile.engine.Native.vpCamera().joinToString(" ") { "%.3f".format(it) }, "words" to nodes().map { it.first }.sorted().joinToString(" | "))
+    private var kept = emptyList<Pair<String, String>>()
+
     private fun run(app: AppState, desk: Desk, line: String): String {
         val cmd = line.substringBefore(' '); val rest = line.substringAfter(' ', ""); val w = rest.split(' ')
         when (cmd) {
@@ -85,7 +106,7 @@ object Remote {
             "key" -> { val k = rest.split('+').map { val f = java.awt.event.KeyEvent::class.java.getField("VK_" + it.uppercase()); f.getInt(null) }; k.forEach(robot::keyPress); k.reversed().forEach(robot::keyRelease) }
             "type" -> ProcessBuilder("xdotool", "type", "--delay", "25", rest).inheritIO().start().waitFor()
             "shot" -> { javax.imageio.ImageIO.write(screen(), if (rest.endsWith(".jpg")) "jpg" else "png", File(rest)) }
-            "size" -> ui { window().setLocation(0, 0); window().setSize(w[0].toInt(), w[1].toInt()) }
+            "size" -> ui { window().minimumSize = java.awt.Dimension(200, 200); window().setLocation(0, 0); window().setSize(w[0].toInt(), w[1].toInt()) }
             "files" -> FileDialogs.answers += if (rest.isEmpty()) emptyList() else rest.split('|').map(::File)
             // a slow computer: every event of that kind takes so long to arrive. "slow 400 cad", "slow 0" ends it
             "slow" -> { val ms = w[0].toLong(); val kind = w.getOrElse(1) { "" }; org.orcaport.mobile.engine.Host.tap = if (ms == 0L) null else { k, _ -> if (k == kind) Thread.sleep(ms) } }
@@ -111,9 +132,18 @@ object Remote {
                 at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
             "maybe" -> { find(rest)?.let { at(it.center.x, it.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) } }   // a click where it is there
             "idle" -> { val end = System.currentTimeMillis() + (rest.toLongOrNull() ?: 60) * 1000; Thread.sleep(300); while (app.progress != null && System.currentTimeMillis() < end) Thread.sleep(100); Thread.sleep(300); return app.progress?.let { "busy: $it" } ?: "ok" }
+            // that word stands there whole, in one line and inside the window (a button that is too narrow breaks it or cuts it off)
+            "whole" -> { val end = System.currentTimeMillis() + 10_000; var why = whole(rest); while (why != null && System.currentTimeMillis() < end) { Thread.sleep(200); why = whole(rest) }; return why?.let { "not seen: $rest, $it" } ?: "ok" }
             "gone" -> { val end = System.currentTimeMillis() + 10_000; while (find(rest) != null && System.currentTimeMillis() < end) Thread.sleep(200); return if (find(rest) == null) "ok" else "not seen: that it is gone: $rest" }
             "until" -> { val end = System.currentTimeMillis() + 90_000; while (find(rest) == null) { if (System.currentTimeMillis() > end) return "never came: $rest"; Thread.sleep(200) }; return "ok" }   // (one look decides: a list that closes between two looks was a failure)
-            "engine" -> { val c = w[0]; return JSONObject(org.orcaport.mobile.engine.Native.call(c, rest.substringAfter(' ', "{}"))).toString().take(4000) }
+            "engine" -> { val c = w[0]; heard += JSONObject(org.orcaport.mobile.engine.Native.call(c, rest.substringAfter(' ', "{}"))).toString().take(4000); return heard.last() }
+            // the engine's last answer is another one than the answer before / the same
+            "other" -> return if (heard.size > 1 && heard.last() != heard[heard.size - 2]) "ok" else "not seen: another answer"
+            "same" -> return if (heard.size > 1 && heard.last() == heard[heard.size - 2]) "ok" else "not seen: the same answer"
+            // "before" remembers what lies behind a page, "untouched" tells what is different now
+            "before" -> kept = behind(app)
+            "untouched" -> { val now = behind(app); val i = now.indices.firstOrNull { now[it] != kept.getOrNull(it) } ?: return "ok"
+                val (was, new) = kept[i].second.split(" | ") to now[i].second.split(" | "); return "not seen: that nothing changed, ${now[i].first}: ${((new - was.toSet()) + (was - new.toSet()).map { "no more $it" }).joinToString(", ").take(300)}" }
             "state" -> return JSONObject().put("tab", app.tab.name).put("toast", app.toast).put("progress", app.progress).put("gizmo", app.gizmo).put("objects", app.project.optJSONArray("objects")?.length()).put("newLook", app.newLook)
                 .put("selection", app.project.optJSONArray("selection")).put("frames", Picture.frames).put("times", Picture.times.toString()).put("renderer", Picture.renderer).put("error", Picture.error.value ?: app.startupError).put("shown", desk.shown.toString()).toString()
             // the last page handed to the browser, as the browser gets it; "say TEXT" as its script would, "hear" what the program runs in it

@@ -30,7 +30,7 @@ if (EMSCRIPTEN)
     # A fault in the design tool is answered with a sentence, as elsewhere; in the form of exceptions that the C++ parts have.
     set(_flags " -Cpanic=unwind -Cllvm-args=-wasm-use-legacy-eh")
     # what is fetched over a network is made small. (In a browser the geometry was not faster with "2".)
-    foreach (_p cadkit solidkit lessons examples modelsites serde serde_core serde_json ttf-parser)
+    foreach (_p cadkit solidkit makers image-webp jpeg-decoder png lessons examples modelsites serde serde_core serde_json ttf-parser)
         list(APPEND _args --config "profile.release.package.${_p}.opt-level='s'")
     endforeach ()
     # Rust's own library has to be built the same way, for faults and for shared memory. The stable compiler only does that when told so
@@ -47,11 +47,11 @@ else ()
 endif ()
 set(_library "${_out}/${_triple}/release/${_file}")
 
-file(GLOB_RECURSE _sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.rs" "${_src}/platekit/src/*.rs" "${_src}/examples/src/*.rs" "${_src}/toolpaths/src/*.rs" "${_src}/printers/src/*.rs" "${_src}/station/src/*.rs" "${_src}/modelsites/src/*.rs" "${_src}/pluginkit/src/*.rs" "${_src}/cadkit/src/*.rs" "${_src}/cadkit/lessons/*.json" "${_src}/lessons/src/*.rs" "${_src}/solidkit/src/*.rs" "${_src}/pluginkit/templates/*.py")
+file(GLOB_RECURSE _sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.rs" "${_src}/platekit/src/*.rs" "${_src}/examples/src/*.rs" "${_src}/toolpaths/src/*.rs" "${_src}/printers/src/*.rs" "${_src}/station/src/*.rs" "${_src}/modelsites/src/*.rs" "${_src}/pluginkit/src/*.rs" "${_src}/cadkit/src/*.rs" "${_src}/cadkit/lessons/*.json" "${_src}/lessons/src/*.rs" "${_src}/makers/src/*.rs" "${_src}/solidkit/src/*.rs" "${_src}/pluginkit/templates/*.py")
 add_custom_command(OUTPUT "${_library}"
     # no paths of the machine it is built on inside the program
     COMMAND ${CMAKE_COMMAND} -E env ${_env} "RUSTFLAGS=--remap-path-prefix=${CMAKE_SOURCE_DIR}=. --remap-path-prefix=$ENV{HOME}=~${_flags}" ${CARGO_EXECUTABLE} ${_args}
-    DEPENDS ${_sources} "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.lock" "${_src}/platekit/Cargo.toml" "${_src}/examples/Cargo.toml" "${_src}/toolpaths/Cargo.toml" "${_src}/printers/Cargo.toml" "${_src}/station/Cargo.toml" "${_src}/modelsites/Cargo.toml" "${_src}/pluginkit/Cargo.toml" "${_src}/cadkit/Cargo.toml" "${_src}/lessons/Cargo.toml" "${_src}/solidkit/Cargo.toml"
+    DEPENDS ${_sources} "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.lock" "${_src}/platekit/Cargo.toml" "${_src}/examples/Cargo.toml" "${_src}/toolpaths/Cargo.toml" "${_src}/printers/Cargo.toml" "${_src}/station/Cargo.toml" "${_src}/modelsites/Cargo.toml" "${_src}/pluginkit/Cargo.toml" "${_src}/cadkit/Cargo.toml" "${_src}/lessons/Cargo.toml" "${_src}/makers/Cargo.toml" "${_src}/solidkit/Cargo.toml"
     COMMENT "Building the Rust parts"
     VERBATIM)
 add_custom_target(oneslicer_rs_cargo DEPENDS "${_library}")

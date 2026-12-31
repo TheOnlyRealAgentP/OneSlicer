@@ -15,6 +15,7 @@
 #include "Settings.hpp"
 #include "Slicer.hpp"
 #include "Preview.hpp"
+#include "ProjectInfo.hpp"
 #include "Published.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -334,6 +335,7 @@ static json load_files(const json &a)
                 std::vector<Preset *> project_presets;
                 LoadStrategy s = strategy;
                 if (this_load_config) s = s | LoadStrategy::CheckVersion | LoadStrategy::LoadAuxiliary;
+                else if (nothing_open && one_by_one) s = s | LoadStrategy::LoadAuxiliary;   // its models only, but its guide and pictures are about them
                 model = Model::read_from_archive(path.string(), &config_loaded, &config_substitutions, en_3mf_file_type, s, &plate_data, &project_presets, &file_version,
                     [&](int, int, int, bool &cancel) { cancel = false; });
                 // a "published" 3MF: the user's presets stay, only the author-selected keys are overlaid; its values travel
@@ -559,6 +561,10 @@ static json load_files(const json &a)
                 json st = p.state();
                 st["canceled"] = true;
                 return st;
+            }
+            if (is_project_file || (type_3mf && nothing_open)) {
+                project_info_take(model, p.model(), is_project_file);
+                if (loaded_published || !is_project_file) strip_published(p.model());
             }
             auto loaded = load_model_objects(model.objects, is_project_file);
             // models of a 3MF that is added to the open project: together, beside what is there

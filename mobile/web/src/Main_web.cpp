@@ -118,6 +118,7 @@ EMSCRIPTEN_KEEPALIVE void web_post(int id, const char *cmd, const char *args)
 {
 #ifdef __EMSCRIPTEN_PTHREADS__
     static bool designs = false;
+    if (!strcmp(cmd, "make.hurry")) return answer(id, cmd, run(cmd, args));   // it stops what the design tool's line works on, so it can't wait in it
     if (for_design(cmd)) {
         if (!designs) { designs = true; begin(g_design); }   // most visits never design
         return g_design.put({id, cmd, args});

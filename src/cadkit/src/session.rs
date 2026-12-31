@@ -533,6 +533,15 @@ impl Session {
         Ok(())
     }
 
+    /// The box around everything there is to see, drawings too.
+    pub fn bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        let s = self.shown();
+        (s.low != s.high).then_some((s.low, s.high))
+    }
+    pub fn font(&self) -> Option<Font> {
+        self.0.lock().store.font.clone()
+    }
+
     /// What the part would be printed with; from it follows what hollowing saves.
     pub fn set_printing(&self, p: Printing) {
         self.edit(|i| i.printing = Some(p).filter(Printing::is_sound));

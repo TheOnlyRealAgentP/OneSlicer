@@ -1,0 +1,98 @@
+# Files with presets become presets of the person's own, which can be changed and deleted: a printer with everything that belongs to it is
+# written, deleted here, and opened again; the same file twice; one preset changed in between; a file as an older version opened it; a damaged one.
+printer "Creality K1C 0.4 nozzle"
+picture {"file": "plate.png", "view": "top", "zoom_to": "plate", "width": 300, "height": 300}
+config.set {"type": "printer", "key": "bed_custom_texture", "value": "${out}/plate.png"}
+config.set {"type": "printer", "key": "retract_length_toolchange", "value": "3", "index": 0}
+presets.save {"type": "printer", "name": "Garage K1C"}
+config.set {"type": "print", "key": "wall_loops", "value": "5"}
+presets.save {"type": "print", "name": "Five walls"}
+config.set {"type": "filament", "key": "nozzle_temperature", "value": "233", "index": 0}
+presets.save {"type": "filament", "name": "Shop PLA"}
+expect {"at": "/printer/name", "is": "Garage K1C"}
+expect {"at": "/print/name", "is": "Five walls"}
+bundle.export {"type": "preset_bundle", "items": ["Garage K1C"], "dir": "${out}"}
+expect {"at": "/ok", "is": true}
+
+# gone here
+presets.delete {"type": "print"}
+presets.delete {"type": "filament"}
+presets.delete {"type": "printer"}
+expect {"at": "/printer/name", "is": "Creality K1C 0.4 nozzle"}
+presets.list {"type": "print"}
+! expect {"has": {"name": "Five walls"}}
+
+# opened: three presets like all others
+presets {"files": ["${out}/Garage K1C.orca_printer"]}
+expect {"at": "/title", "is": "Presets added"}
+expect {"at": "/own", "count": 3}
+expect {"at": "/to", "is": null}
+expect {"at": "/printer", "is": "Garage K1C"}
+presets.select {"type": "printer", "name": "Garage K1C"}
+expect {"at": "/printer/user", "is": true}
+expect {"at": "/printer/bundle", "is": false}
+config.get {"type": "printer"}
+keep {"name": "texture", "at": "/values/bed_custom_texture"}
+copy {"file": "${texture}", "to": "${out}/again.png"}
+same {"file": "${out}/again.png", "as": "${out}/plate.png"}
+
+# changed and saved under its own name, and deleted
+presets.select {"type": "print", "name": "Five walls"}
+config.set {"type": "print", "key": "wall_loops", "value": "6"}
+presets.save {"type": "print", "name": "Five walls"}
+expect {"at": "/print/dirty", "is": false}
+expect {"at": "/print/name", "is": "Five walls"}
+presets.select {"type": "filament", "name": "Shop PLA", "slot": 0}
+presets.delete {"type": "filament"}
+expect {"at": "/printer/name", "is": "Garage K1C"}
+
+# opened again: the engine asks about those that are here; the one in use is as the file says, and not marked as changed
+answer {"if": "same name", "button": "Yes to All"}
+presets {"files": ["${out}/Garage K1C.orca_printer"]}
+expect {"at": "/title", "is": "Presets added"}
+expect {"at": "/own", "count": 3}
+presets.state
+expect {"at": "/print/name", "is": "Five walls"}
+expect {"at": "/print/dirty", "is": false}
+config.get {"type": "print"}
+expect {"at": "/values/wall_loops", "is": "5"}
+presets {"files": ["${out}/Garage K1C.orca_printer"]}
+expect {"at": "/title", "is": "No new preset"}
+expect {"at": "/text", "is": "They were here already, just as they are in the file."}
+
+# as a version before 0.14.0 opened it: into a folder of its own. These keep working, a change of them is saved as a preset of one's own, and the
+# old one stays as it was
+presets.delete {"type": "print"}
+configs.import {"paths": ["${out}/Garage K1C.orca_printer"]}
+presets.list {"type": "print"}
+expect {"has": {"label": "Five walls", "bundle": true, "user": false, "compatible": true}}
+expect {"at": "/5/label", "is": "Five walls"}
+keep {"name": "old", "at": "/5/name"}
+! expect {"has": {"name": "Five walls"}}
+presets.select {"type": "print", "name": "${old}"}
+expect {"at": "/print/bundle", "is": true}
+config.get {"type": "print"}
+expect {"at": "/values/wall_loops", "is": "5"}
+config.set {"type": "print", "key": "wall_loops", "value": "8"}
+presets.suggest_name {"type": "print"}
+expect {"is": "Five walls - Copy"}
+presets.validate_name {"type": "print", "name": "Five walls - Copy"}
+expect {"at": "/level", "is": "ok"}
+presets.save {"type": "print", "name": "Five walls - Copy"}
+expect {"at": "/print/user", "is": true}
+expect {"at": "/print/bundle", "is": false}
+expect {"at": "/print/name", "is": "Five walls - Copy"}
+presets.select {"type": "print", "name": "${old}"}
+config.get {"type": "print"}
+expect {"at": "/values/wall_loops", "is": "5"}
+
+# who opens the same file again now gets presets of one's own beside the old ones
+answer {"if": "same name", "button": "Yes to All"}
+presets {"files": ["${out}/Garage K1C.orca_printer"]}
+expect {"at": "/title", "is": "Presets added"}
+expect {"at": "/own", "has": "Five walls"}
+presets.list {"type": "print"}
+expect {"has": {"name": "Five walls", "user": true, "bundle": false}}
+expect {"has": {"name": "${old}", "bundle": true}}
+presets.select {"type": "print", "name": "Five walls"}
+expect {"at": "/print/user", "is": true}

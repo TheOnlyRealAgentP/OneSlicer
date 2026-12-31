@@ -2,7 +2,7 @@
 
 use crate::error::{Error, Kind, Result};
 use crate::family::LocalFile;
-use crate::model::{Action, Can, Options, SentFile, State};
+use crate::model::{Action, Can, Family, Options, SentFile, State};
 use crate::net::Net;
 use crate::session::Session;
 use std::path::PathBuf;
@@ -63,7 +63,12 @@ fn work(session: &Session, net: &Net, wish: &Wish, tell: &mut dyn FnMut(Step)) -
             .hint("Wait until it is ready, or send the file without printing it.")
             .detail(status.state.name()));
     }
-    for (can, wanted) in [(Can::Upload, true), (Can::Start, wish.start)] {
+    // on a cable there is no place to put a file: it is printed from here or not at all
+    let local = session.target.family == Family::Usb;
+    if local && !wish.start {
+        return Err(Error::new(Kind::Unsupported).say("This printer prints from this device; there is nowhere to send the file.").hint(""));
+    }
+    for (can, wanted) in [(Can::Upload, !local), (Can::Start, wish.start)] {
         if wanted && !status.able(can) {
             return Err(match status.problems.iter().find(|p| p.code == "developer-mode") {
                 Some(problem) => Error::new(Kind::Locked).say(problem.text.clone()).hint(""),
@@ -75,6 +80,12 @@ fn work(session: &Session, net: &Net, wish: &Wish, tell: &mut dyn FnMut(Step)) -
         && free < file.size.saturating_add(SPARE)
     {
         return Err(Error::new(Kind::Full).detail(format!("{free} bytes free, {} needed", file.size)));
+    }
+    if let Some(number) = wish.options.spool.filter(|_| wish.start && status.able(Can::Spool))
+        && status.spool.is_some_and(|s| s.number != number)
+    {
+        // before the print starts, or its first meters would go to the spool before
+        session.act_now(Action::Spool { number })?;
     }
     let mut uploader = session.uploader(net.clone())?;
     let name = uploader.name(&wish.name);

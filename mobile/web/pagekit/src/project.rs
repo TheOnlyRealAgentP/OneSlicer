@@ -1,15 +1,12 @@
 //! The colors of a project file. When it is for another printer the engine opens only its models, because the printer and
 //! the presets here are the person's own; which color a slot has is worth keeping.
+use crate::unzip::find;
 use serde_json::Value;
 
 const SETTINGS: &str = "Metadata/project_settings.config"; // Bambu Studio, OrcaSlicer: JSON
 const OLDER: &str = "Metadata/Slic3r_PE.config"; // PrusaSlicer: "; key = value"
 /// no settings are longer; what claims to be is not unpacked
 const MOST: usize = 8 << 20;
-
-fn number(d: &[u8], at: usize, n: usize) -> Option<usize> {
-    Some(d.get(at..at + n)?.iter().rev().fold(0, |v, &b| v << 8 | b as usize))
-}
 
 /// One file out of a ZIP, when it is there and sound.
 fn entry(d: &[u8], name: &str) -> Option<Vec<u8>> {
@@ -26,24 +23,6 @@ fn head(d: &[u8], name: &str, most: usize) -> Option<Vec<u8>> {
         _ => None,
     }
 }
-/// Where it lies in the ZIP: how it is packed, its size, and its bytes.
-fn find<'a>(d: &'a [u8], name: &str) -> Option<(usize, usize, &'a [u8])> {
-    // the list of contents is found from the end; a remark of up to 64 KB may follow it
-    let end = (d.len().saturating_sub(22 + 65536)..=d.len().checked_sub(22)?).rev().find(|&i| d[i..].starts_with(b"PK\x05\x06"))?;
-    let mut at = number(d, end + 16, 4)?;
-    for _ in 0..number(d, end + 10, 2)? {
-        if !d.get(at..)?.starts_with(b"PK\x01\x02") { return None }
-        let (method, packed, size) = (number(d, at + 10, 2)?, number(d, at + 20, 4)?, number(d, at + 24, 4)?);
-        let (n, extra, remark, local) = (number(d, at + 28, 2)?, number(d, at + 30, 2)?, number(d, at + 32, 2)?, number(d, at + 42, 4)?);
-        if d.get(at + 46..at + 46 + n)? == name.as_bytes() {
-            let from = local + 30 + number(d, local + 26, 2)? + number(d, local + 28, 2)?;
-            return Some((method, size, d.get(from..from.checked_add(packed)?)?));
-        }
-        at += 46 + n + extra + remark;
-    }
-    None
-}
-
 /// What a project says about itself.
 #[derive(Debug, Default, PartialEq)]
 pub struct Project {

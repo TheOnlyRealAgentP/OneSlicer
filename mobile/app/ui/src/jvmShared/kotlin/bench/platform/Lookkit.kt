@@ -15,6 +15,10 @@ object Lookkit {
     /** a question to the logic behind the screens (easy.rs); nothing when the library is not there */
     @JvmStatic fun ask(what: String, question: String): String? = if (there) ask0(what, question) else null
 
+    /** "My spools" and the prints (store.rs): a question and its answer as JSON */
+    @JvmStatic private external fun stock0(question: String): String?
+    @JvmStatic fun stock(question: String): String? = if (there) stock0(question) else null
+
     /** sizes as text and back (units.rs) */
     @JvmStatic external fun length0(mm: Double, inches: Boolean, places: Int, how: Int): String?
     @JvmStatic external fun read0(text: String, inches: Boolean): Double

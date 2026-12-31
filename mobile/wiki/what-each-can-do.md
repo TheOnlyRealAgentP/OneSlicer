@@ -13,19 +13,29 @@ Android, Linux and the browser are one program with one version number. A new fe
 | Paint supports, seam, colors, fuzzy skin | yes | yes | yes |
 | Text, SVG, measure, combine, simplify, brim ears | yes | yes | yes |
 | Texture on a surface | yes | yes | not yet |
-| Mixed filaments, table of all parts | yes | yes | yes, without the curve of a gradient |
+| Mixed filaments, table of all parts | yes | yes | yes |
 | Design tool with lessons and drawing sheets | yes | yes | yes |
 | Preview, pause and color change at a height | yes | yes | yes |
 | Different layer heights | yes | yes | yes |
 | What it costs | yes | yes | yes |
+| [My spools](spools.md), [prints](prints.md), [compare settings](compare.md) | yes | yes | yes |
+| [Makers](makers.md) for reliefs, signs, codes and bins | yes | yes | yes |
 | Nine calibration prints | yes | yes | yes |
-| Keyboard shortcuts | yes, and you can change them | yes, and you can change them | yes |
+| Keyboard shortcuts, and other keys for them | yes | yes | yes |
+| Several presets in one file | yes | yes | yes |
+| Notes and pictures in a project | yes | yes | yes |
 | Useful objects, guided examples | yes | yes | yes |
 | Helper "What went wrong?" | yes | yes | no, but the [page here](print-problems.md) says the same |
 | STL, 3MF, STEP, OBJ, AMF, SVG, DXF | yes | yes | yes |
 | Model sites | inside the app | in your browser, downloads are found | beside the page |
 | Print on Bambu Lab and Creality | yes | yes | through a [print station](print-station.md) |
 | Print on Klipper and OctoPrint | yes | yes | through a station, or directly |
+| Skip a part while it prints | yes | yes | for prints it started |
+| [Queue](while-it-prints.md#queue), start at a set time | yes | yes | through a station |
+| Spools from [Spoolman](spoolman.md) | yes | yes | through a print station or a Klipper printer |
+| Print over a [USB cable](usb-cable.md). New: not yet tried with a real printer | yes | yes | Chrome and Edge on a computer or Chromebook |
+| [Bed level](klipper-octoprint.md#mesh), Klipper | yes | yes | through a station, or directly |
+| [Settings from a print file](presets.md#print-file) | yes | yes | yes |
 | Be a print station | yes | yes | no |
 | Camera and state of the printer | yes | yes | the state of the running print |
 | Save to a memory card | yes | yes | yes, you choose the folder |

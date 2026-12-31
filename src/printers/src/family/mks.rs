@@ -220,7 +220,13 @@ impl Link for Mks {
             Action::Bed { degrees } => self.line(&format!("M140 S{degrees:.0}")),
             Action::Speed { percent } => self.line(&format!("M220 S{percent}")),
             Action::Refresh => self.ask(),
-            Action::Chamber { .. } | Action::Light { .. } | Action::ClearProblem => Err(super::unsupported()),
+            Action::Chamber { .. }
+            | Action::Light { .. }
+            | Action::ClearProblem
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => Err(super::unsupported()),
         }
     }
 

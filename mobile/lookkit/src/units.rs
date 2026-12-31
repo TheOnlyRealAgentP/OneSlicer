@@ -49,8 +49,12 @@ pub fn area(mm2: f64, unit: Unit) -> (String, &'static str) {
 pub fn volume(mm3: f64, unit: Unit) -> (String, &'static str) {
     match unit { Unit::Mm => { let v = mm3 / 1000.0; (plain(v, if v.abs() < 1.0 { 2 } else { 1 }, true), "cm³") } Unit::Inch => (plain(mm3 / INCH.powi(3), 3, true), "in³") }
 }
-/// Beside grams, in the inch setting: `0.4 oz`.
-pub fn ounces(grams: f64) -> String { let v = grams / 28.349523125; format!("{} oz", plain(v, if v < 10.0 { 2 } else { 1 }, true)) }
+/// Beside grams, in the inch setting: `0.4 oz`, and from what reads as 16 oz on `2.2 lb`.
+pub fn ounces(grams: f64) -> String { pounds(grams, |v, places| plain(v, places, true)) }
+/// The same, the number written by `say` with at most so many places.
+pub fn pounds(grams: f64, say: impl Fn(f64, usize) -> String) -> String {
+    let v = grams / 28.349523125; if (v * 10.0).round() >= 160.0 { format!("{} lb", say(v / 16.0, 1)) } else { format!("{} oz", say(v, if v < 10.0 { 2 } else { 1 })) }
+}
 /// Beside meters of filament, in the inch setting: `12.4 ft`.
 pub fn feet(mm: f64) -> String { let v = mm / (12.0 * INCH); format!("{} ft", plain(v, if v < 100.0 { 1 } else { 0 }, true)) }
 /// Beside °C, in the inch setting.
@@ -236,7 +240,7 @@ mod tests {
     }
     #[test]
     fn beside_the_metric_ones() {
-        assert_eq!((ounces(11.35), ounces(1000.0), feet(3770.0), feet(330_000.0), fahrenheit(200.0), fahrenheit(-40.0)), ("0.4 oz".into(), "35.3 oz".into(), "12.4 ft".into(), "1083 ft".into(), 392, -40));
+        assert_eq!((ounces(11.35), ounces(1000.0), ounces(3000.0), ounces(450.0), ounces(452.0), ounces(453.6), feet(3770.0), feet(330_000.0), fahrenheit(200.0), fahrenheit(-40.0)), ("0.4 oz".into(), "2.2 lb".into(), "6.6 lb".into(), "15.9 oz".into(), "15.9 oz".into(), "1 lb".into(), "12.4 ft".into(), "1083 ft".into(), 392, -40));
         assert_eq!((area(1234.0, Mm), area(1234.0, Inch), volume(23_400.0, Mm), volume(23_400.0, Inch), volume(810.0, Mm)), (("12".into(), "cm²"), ("1.91".into(), "in²"), ("23.4".into(), "cm³"), ("1.428".into(), "in³"), ("0.81".into(), "cm³")));
     }
 }

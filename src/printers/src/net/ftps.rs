@@ -189,6 +189,41 @@ impl Ftp {
         self.net.tcp(&self.host, port.ok_or_else(|| broken("no port for the file"))?)
     }
 
+    /// Fetches a whole file. `NotFound` if it is not there.
+    pub fn download(&mut self, path: &str, max: u64, out: &mut dyn Write) -> Result<u64> {
+        let data = self.data()?;
+        let answer = self.ask(&format!("RETR {path}"))?;
+        if !matches!(answer.code, 125 | 150) {
+            return Err(if answer.code == 550 { Error::new(Kind::NotFound).detail("FTP: 550") } else { answer.error() });
+        }
+        let mut data = match &self.name {
+            Some(name) => self.net.encrypt(data, &self.host, self.port, Some(name.as_str()))?,
+            None => data,
+        };
+        let mut piece = vec![0; PIECE];
+        let mut got = 0;
+        loop {
+            self.net.stop.check()?;
+            match data.read_within(&mut piece, self.net.limits.stall)? {
+                Some(0) => break,
+                Some(count) => {
+                    got += count as u64;
+                    if got > max {
+                        return Err(Error::new(Kind::File).say("The file on the printer is too large to look into."));
+                    }
+                    out.write_all(&piece[..count]).map_err(unreadable)?;
+                }
+                None => return Err(Error::new(Kind::Timeout).detail("FTP: the file stopped coming")),
+            }
+        }
+        drop(data);
+        // some servers forget to say that it is over
+        match self.answer(Duration::from_secs(5))? {
+            Some(answer) if answer.code >= 400 => Err(answer.error()),
+            _ => Ok(got),
+        }
+    }
+
     /// Sends a file. An unfinished file is taken away again when that is possible.
     pub fn upload(&mut self, path: &str, feed: Feed<'_>) -> Result<()> {
         let out = self.store(path, feed);

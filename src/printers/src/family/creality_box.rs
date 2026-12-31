@@ -161,7 +161,13 @@ impl Link for CrealityBox {
             Action::Bed { degrees } => self.order("bedTemp2", &format!("{degrees:.0}")),
             Action::Speed { percent } => self.order("setFeedratePct", &percent.to_string()),
             Action::Refresh => self.ask(),
-            Action::Chamber { .. } | Action::Light { .. } | Action::ClearProblem => Err(super::unsupported()),
+            Action::Chamber { .. }
+            | Action::Light { .. }
+            | Action::ClearProblem
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => Err(super::unsupported()),
         }
     }
 

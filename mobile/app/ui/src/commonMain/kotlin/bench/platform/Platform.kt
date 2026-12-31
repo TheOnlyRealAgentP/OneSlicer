@@ -30,6 +30,8 @@ interface Platform {
     /** hand something over: a file to another app, a page to the browser */
     fun share(path: String, mime: String) {}
     fun openInBrowser(url: String) {}
+    /** the small picture of the plate that is kept with a print */
+    suspend fun printPicture(id: String): androidx.compose.ui.graphics.ImageBitmap? = null
 }
 
 @Immutable

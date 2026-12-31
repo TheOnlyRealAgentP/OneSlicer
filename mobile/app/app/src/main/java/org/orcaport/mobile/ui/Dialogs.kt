@@ -101,6 +101,7 @@ private fun StepMeshAsk(ask: Ask) {
     androidx.activity.compose.BackHandler { cancel() }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MessageAsk(ask: Ask) {
     val r = ask.request
@@ -127,7 +128,7 @@ private fun MessageAsk(ask: Ask) {
             }
         },
         confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {   // four answers don't fit beside each other on a phone
                 for (i in 0 until buttons.length()) {
                     val b = buttons.getJSONObject(i)
                     TextButton(onClick = { answer(b.getInt("id")) }) { Text(b.optString("label")) }

@@ -61,16 +61,7 @@ pub fn place_or(address: &str, usual: u16) -> Result<(String, u16), Trouble> {
     if good { Ok((name, port)) } else { Err(wrong()) }
 }
 
-/// An address that is only used inside a network, or this computer itself.
-pub fn is_home(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(ip) => ip.is_private() || ip.is_loopback() || ip.is_link_local(),
-        std::net::IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
-            Some(ip) => is_home(ip.into()),
-            None => ip.is_loopback() || ip.segments()[0] & 0xfe00 == 0xfc00 || ip.segments()[0] & 0xffc0 == 0xfe80,
-        },
-    }
-}
+pub use crate::spoolman::is_home;
 
 /// What the picture code on the station says: the page, and behind the `#`, which no server ever gets to see, where the
 /// station is and the code.
@@ -194,7 +185,7 @@ pub struct Printer {
     /// what is wrong, in words
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trouble: Vec<String>,
-    /// `start pause stop level_bed timelapse slots`
+    /// `start pause stop skip level_bed timelapse slots`
     #[serde(default)]
     pub can: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -202,6 +193,60 @@ pub struct Printer {
     /// this browser started the running print, so it may pause and stop it
     #[serde(default)]
     pub mine: bool,
+    /// what is known about the single parts of the running print
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<PartsNow>,
+    /// it reports what it uses to a Spoolman by itself: to this spool
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reports: Option<SpoolNumber>,
+}
+
+/// A spool by its number in Spoolman; none: no spool of Spoolman.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpoolNumber {
+    #[serde(default)]
+    pub number: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PartsNow {
+    /// `None`: not known before the parts were asked for
+    #[serde(default)]
+    pub count: Option<usize>,
+    /// ids of the parts that are left out
+    #[serde(default)]
+    pub skipped: Vec<String>,
+    /// the one being printed right now, if the printer tells
+    #[serde(default)]
+    pub now: Option<String>,
+}
+
+/// One part of the running print, seen from above; y goes toward the back of the plate.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub outlines: Vec<Vec<[f32; 2]>>,
+}
+
+impl From<crate::objects::Part> for Part {
+    fn from(p: crate::objects::Part) -> Self {
+        Self { id: p.id, name: p.name, outlines: p.outlines }
+    }
+}
+
+/// All parts of the running print, or why they are not known.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Plate {
+    pub printer: String,
+    #[serde(default)]
+    pub parts: Vec<Part>,
+    /// what the picture shows: left, front, right, back
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<[f32; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<Trouble>,
 }
 
 impl Printer {
@@ -304,6 +349,70 @@ pub struct Order {
     /// The person was told that the file was sliced for another model and wants to print it all the same.
     #[serde(default)]
     pub other_model: bool,
+    /// Not now: it waits in the station's queue. Only when [`Welcome::queue`] says that there is one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub later: bool,
+    /// From which spool it is printed, for a printer that [`reports`](Printer::reports). Without it the printer goes on with the last one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spool: Option<SpoolNumber>,
+}
+
+/// How a print out of the queue is started: `id` is that of the [`Waiting`] one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Start {
+    pub id: String,
+    pub printer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_bed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timelapse: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filaments: Vec<Filament>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spool: Option<SpoolNumber>,
+}
+
+/// A print file that waits on the station.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub id: String,
+    pub name: String,
+    /// for which printer; none: for any that takes it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printer: Option<String>,
+    pub takes: Takes,
+    /// what it was sliced for
+    #[serde(default)]
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u64>,
+    #[serde(default)]
+    pub grams: f64,
+    /// all filaments of the project, and which of them the plate needs
+    #[serde(default)]
+    pub filaments: Vec<Filament>,
+    #[serde(default)]
+    pub used: Vec<bool>,
+    /// it starts by itself then, in seconds since 1970
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    /// why it did not start
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<Trouble>,
+    /// it is on its way to the printer
+    #[serde(default)]
+    pub going: bool,
+    /// this browser put it there: only then it may start, move or remove it
+    #[serde(default)]
+    pub mine: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Queue {
+    pub waiting: Vec<Waiting>,
+    /// the station's owner allows starts at a set time
+    #[serde(default)]
+    pub times: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -325,8 +434,138 @@ pub enum Request {
     Stop {
         printer: String,
     },
+    /// What is on the plate; comes as [`News::Plate`]. Only when the printer `can` skip, and only for this browser's print.
+    Parts {
+        printer: String,
+    },
+    /// Leaves these parts out while the rest goes on. What the printer says to it comes as [`News::Skipped`].
+    Skip {
+        printer: String,
+        parts: Vec<String>,
+    },
+    /// What waits. From then on [`News::Queue`] tells every change.
+    Queue,
+    /// Starts one that waits. Only after the person has said that the plate is empty.
+    Start(Start),
+    /// `to` counts from 0 in the whole queue.
+    Move {
+        id: String,
+        to: usize,
+    },
+    Remove {
+        id: String,
+    },
+    /// It starts by itself then; without `at` it does not any more. Only after the person has said that the plate is empty and
+    /// stays so.
+    Time {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<i64>,
+        /// the printer and the slots that were chosen for it
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        with: Option<Start>,
+    },
+    /// How high the plate is; comes as [`News::Mesh`]. Only when the printer `can` tell. `name`: a saved measurement.
+    Mesh {
+        printer: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// The prints this browser has started, and how they went. From then on [`News::Print`] tells every change.
+    Prints,
+    /// Tells the station's Spoolman what is owed and asks for its list; everything comes as [`News::Spools`]. Only when
+    /// [`Welcome::spools`] says that there is one.
+    Spools {
+        #[serde(default)]
+        owed: Vec<Owed>,
+        /// The page was loaded again: what it was told and did not confirm is told once more.
+        #[serde(default)]
+        fresh: bool,
+    },
+    /// The page has written down what [`Spools::Told`] said.
+    Heard {
+        spool: String,
+        grams: f64,
+    },
     /// This browser wants to be forgotten.
     Forget,
+}
+
+/// What a spool was used and Spoolman does not know yet; less than nothing was given back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Owed {
+    /// the page's name for the spool, and its number in Spoolman
+    pub spool: String,
+    pub spoolman: i64,
+    pub grams: f64,
+    /// somebody weighed it or typed what is left
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<bool>,
+    /// when it was written into Spoolman: a number alone may be given again
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registered: Option<String>,
+}
+
+impl From<Owed> for crate::spoolman::Owed {
+    fn from(o: Owed) -> Self {
+        Self { spool: o.spool, number: o.spoolman, grams: o.grams, set: o.set, registered: o.registered }
+    }
+}
+
+/// What Spoolman says, one after the other; `Done` or `Trouble` is the last.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Spools {
+    /// it knows these grams now
+    Told {
+        spool: String,
+        grams: f64,
+    },
+    /// there is no such spool any more
+    Gone {
+        spool: String,
+        grams: f64,
+    },
+    Refused {
+        spool: String,
+        trouble: Trouble,
+    },
+    /// a part of the list, as Spoolman writes it, archived ones too
+    List(Vec<serde_json::Value>),
+    Done {
+        currency: String,
+    },
+    Trouble(Trouble),
+}
+
+/// A print this browser has started on a printer of the station.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Print {
+    /// 32 hex digits, the same everywhere
+    pub mark: String,
+    /// seconds since 1970
+    pub at: i64,
+    pub name: String,
+    /// `station` or `queue`
+    pub how: String,
+    /// the printer's name, and what it is
+    pub printer: String,
+    #[serde(default)]
+    pub model: String,
+    /// `printing`, then `good failed stopped unknown`
+    pub state: String,
+    /// how far it was, 0 to 1
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<f64>,
+    /// names of the parts that were left out, and how far the print was then
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<(String, Option<f64>)>,
+    /// `moonraker` or `station`: that one tells Spoolman what was used, so the page must not
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reported_by: String,
+    /// out of the print file: `seconds`, `nozzle`, `parts`, `filaments`
+    #[serde(default)]
+    pub facts: serde_json::Value,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -346,6 +585,15 @@ pub struct Welcome {
     pub jobs: Vec<Job>,
     /// the largest file it takes, in bytes
     pub largest: u64,
+    /// the station keeps a queue
+    #[serde(default)]
+    pub queue: bool,
+    /// it can tell about this browser's prints
+    #[serde(default)]
+    pub prints: bool,
+    /// it knows where the person's Spoolman is
+    #[serde(default)]
+    pub spools: bool,
 }
 
 /// Where a file is on its way from the page to the plate.
@@ -366,6 +614,8 @@ pub enum Stage {
     Started,
     /// the end: the file is on the printer
     Stored,
+    /// the end: it waits in the queue
+    Queued,
     /// the end
     Canceled,
     /// the end, see `trouble`
@@ -374,7 +624,7 @@ pub enum Stage {
 
 impl Stage {
     pub fn is_end(self) -> bool {
-        matches!(self, Self::Started | Self::Stored | Self::Canceled | Self::Failed)
+        matches!(self, Self::Started | Self::Stored | Self::Queued | Self::Canceled | Self::Failed)
     }
 }
 
@@ -397,6 +647,8 @@ pub enum Outcome {
     Welcome(Welcome),
     /// the file may come
     Job(Job),
+    Queue(Queue),
+    Prints(Vec<Print>),
     Done,
     No(Trouble),
 }
@@ -412,6 +664,28 @@ pub enum News {
     Taken {
         job: u64,
         bytes: u64,
+    },
+    /// the answer to [`Request::Parts`]
+    Plate(Plate),
+    /// the printer's word to [`Request::Skip`]
+    Skipped {
+        printer: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trouble: Option<Trouble>,
+    },
+    /// something in the queue has changed
+    Queue(Queue),
+    Print(Print),
+    Spools(Spools),
+    /// the answer to [`Request::Mesh`]: what [`crate::mesh::Mesh`] reads, and the plate
+    Mesh {
+        printer: String,
+        #[serde(default)]
+        mesh: serde_json::Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        area: Option<[f64; 4]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trouble: Option<Trouble>,
     },
     /// the station is being switched off
     Bye,

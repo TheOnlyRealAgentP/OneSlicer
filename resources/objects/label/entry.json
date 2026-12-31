@@ -1,0 +1,69 @@
+{
+  "colors": 2,
+  "group": "printer",
+  "id": "label",
+  "line": "Two lines, and a hole for a tie or a screw",
+  "name": "Label for spools and boxes",
+  "order": 16,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 200.0,
+      "min": 35.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 70.0
+    },
+    {
+      "label": "Height",
+      "max": 80.0,
+      "min": 14.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 24.0
+    },
+    {
+      "label": "Thickness",
+      "max": 5.0,
+      "min": 1.0,
+      "name": "thick",
+      "step": 0.2,
+      "value": 1.6
+    },
+    {
+      "label": "Hole",
+      "max": 8.0,
+      "min": 2.0,
+      "name": "hole",
+      "step": 0.1,
+      "value": 4.0
+    }
+  ],
+  "texts": [
+    {
+      "label": "First line",
+      "max": 18,
+      "step": 4,
+      "value": "PLA"
+    },
+    {
+      "label": "Second line",
+      "max": 28,
+      "step": 5,
+      "value": "White, 215 °C"
+    }
+  ],
+  "words": [
+    "spool",
+    "filament",
+    "tag",
+    "name",
+    "storage",
+    "bin",
+    "drawer",
+    "text"
+  ]
+}

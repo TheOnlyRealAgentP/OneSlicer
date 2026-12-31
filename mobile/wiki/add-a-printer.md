@@ -25,6 +25,15 @@ There are presets for more than 450 printers. The number under the picture is th
 > [!WARNING]
 > The first print with an own printer needs special care. Wrong start code can drive the nozzle into the plate. Stay beside the printer with a finger on its switch.
 
+### Values in your own code {#values}
+
+Start code, end code and the code for a layer can hold values that the slicer fills in, such as `[layer_z]` for the height of the layer. You don't have to know their names:
+
+1. In **Pro**, open the code under **Printer**.
+2. *In the browser:* press **Values that the slicer fills in**. *On Android and Linux:* the list stands beside the text.
+3. Search for a word, for example "temperature", and choose a value. Below it you read what it means.
+4. Put it in. It lands where the cursor stands.
+
 ## The connection {#connection}
 
 The printer has to be switched on and in the same network as your device.

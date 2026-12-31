@@ -12,13 +12,28 @@ pub mod crypt;
 pub mod direct;
 #[cfg(feature = "server")]
 mod ffi;
+/// The conversation with Marlin over a cable, also from the same file: the page speaks it through Web Serial.
+#[path = "../../printers/src/marlin.rs"]
+pub mod marlin;
+/// How high a plate is, and the picture of it, also from the same file.
+#[path = "../../printers/src/mesh.rs"]
+pub mod mesh;
 #[cfg(feature = "server")]
 pub mod native;
+/// The parts of a print by Klipper's names, also from the same file.
+#[path = "../../printers/src/objects.rs"]
+pub mod objects;
 /// The same rule as in the app, from the same file.
 #[path = "../../printers/src/pick.rs"]
 mod pick;
 #[cfg(feature = "server")]
 pub mod server;
+/// The settings in the print files of other slicers, also from the same file: the page has no other way to the engine's crates.
+#[path = "../../printers/src/settings.rs"]
+pub mod settings;
+/// How a Spoolman is asked, also from the same file.
+#[path = "../../printers/src/spoolman.rs"]
+pub mod spoolman;
 pub mod talk;
 #[cfg(feature = "web")]
 pub mod web;

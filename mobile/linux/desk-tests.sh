@@ -4,7 +4,7 @@
 set -uo pipefail
 H=$(cd "$(dirname "$(readlink -f "$0")")" && pwd); S=${SLICERS:-$(cd "$H/../.." && pwd)}; export SLICERS=$S
 D=$H/../app/desk/src/test/scripts; T=$S/tmp/desk${LANE:+-$LANE}; O=$S/tmp/desk-tests; mkdir -p "$O" "$T"; J=$H/../app/desk/build/program
-cp "$H"/../core/tests/files/{bracket.stl,lamp_two_parts.3mf,painted_tee.3mf,gasket.svg,slot_no_unit.dxf} "$T/"; [ -e "$T/vase.stl" ] || python3 "$H/../core/tests/vase.py" "$T/vase.stl" >/dev/null
+cp "$H"/../core/tests/files/{bracket.stl,lamp_two_parts.3mf,painted_tee.3mf,gasket.svg,slot_no_unit.dxf,garage_a1.orca_printer} "$T/"; [ -e "$T/vase.stl" ] || python3 "$H/../core/tests/vase.py" "$T/vase.stl" >/dev/null
 [ -n "${LANE:-}" ] || [ -e "$T/waves.stl" ] || python3 "$H/../core/tests/waves.py" "$T/waves.stl"
 # Benchy as people download it, from the model that OrcaSlicer brings along (11 MB, so it is not kept here)
 [ -z "${LANE:-}" ] || cp -a --reflink=auto "$S"/tmp/desk/{benchy,waves}.stl "$T/"   # made once, in the shared folder, before the lanes begin

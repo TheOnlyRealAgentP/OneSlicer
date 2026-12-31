@@ -63,11 +63,13 @@ pub fn ask(what: &str, q: &Value) -> Value {
             json!({"list": list.map(|(id, name, walls, infill)| json!({"id": id, "name": name, "walls": walls, "infill": infill})), "now": now})
         }
         "cost" => crate::cost::ask(q),
+        "compare" => crate::compare::ask(q),
         "find" => crate::find::ask(q),
         "units" => crate::units::ask(q),
         "order" => crate::order::ask(q),
         "purge" => crate::purge::ask(q),
         "doctor" => crate::doctor::ask(q),
+        "presets" => crate::preset_files::ask(q),
         _ => json!({"error": format!("unknown question {what}")}),
     }
 }

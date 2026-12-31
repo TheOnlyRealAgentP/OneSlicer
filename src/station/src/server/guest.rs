@@ -1,7 +1,7 @@
 //! One conversation, from the first byte to the last.
 
-use super::{Browser, Inner, MOST_BROWSERS, Mail, lock, now, work};
-use crate::crypt::{Id, PROOF as PROOF_LENGTH, Paired, Pairing, Session, random};
+use super::{Browser, Inner, MOST_BROWSERS, Mail, lock, now, trouble, work};
+use crate::crypt::{Id, PROOF as PROOF_LENGTH, Paired, Pairing, Session, hex, random};
 use crate::talk::{Given, gather, seal_text};
 use crate::wire::*;
 use serde_json::json;
@@ -129,6 +129,10 @@ fn tell(inner: &Inner, socket: &mut WebSocket<TcpStream>, mail: &Mail, open: &mu
         }
         say(socket, open, &Reply::News(n))?;
     }
+    if mail.queue.load(Ordering::Relaxed) && mail.queue_changed.swap(false, Ordering::Relaxed) {
+        let queue = inner.queue(open.id);
+        say(socket, open, &Reply::News(News::Queue(queue)))?;
+    }
     if open.looked.elapsed() > Duration::from_secs(1) && mail.printers.swap(false, Ordering::Relaxed) {
         open.looked = Instant::now();
         let printers = inner.list(open.id);
@@ -230,7 +234,11 @@ fn answer(inner: &Arc<Inner>, open: &mut Open, mail: &Mail, what: Request) -> Ou
             let printers = inner.list(open.id);
             open.shown.clone_from(&printers);
             let (name, jobs) = inner.jobs_of(open.id);
-            Outcome::Welcome(Welcome { name, printers, jobs, largest: inner.config.largest })
+            // a program without a folder of its own keeps none
+            let queue = inner.printers.call("printers.queue", &json!({})).is_ok_and(|q| q["kept"] == json!(true));
+            let shelf = inner.printers.call("printers.spoolman", &json!({})).unwrap_or_default();
+            let spools = shelf["address"].is_string() || shelf["printer"].is_string();
+            Outcome::Welcome(Welcome { name, printers, jobs, largest: inner.config.largest, queue, prints: true, spools })
         }
         Request::Print(order) => {
             if open.upload.is_some() {
@@ -248,6 +256,32 @@ fn answer(inner: &Arc<Inner>, open: &mut Open, mail: &Mail, what: Request) -> Ou
         Request::Pause { printer } => done(inner.act(open.id, &printer, "pause")),
         Request::Resume { printer } => done(inner.act(open.id, &printer, "resume")),
         Request::Stop { printer } => done(inner.act(open.id, &printer, "stop")),
+        Request::Parts { printer } => done(inner.parts(open.id, &printer, None)),
+        Request::Skip { printer, parts } => done(inner.parts(open.id, &printer, Some(parts))),
+        Request::Queue => {
+            mail.queue.store(true, Ordering::Relaxed);
+            Outcome::Queue(inner.queue(open.id))
+        }
+        Request::Start(start) => match inner.start_waiting(open.id, start) {
+            Ok(job) => Outcome::Job(job),
+            Err(trouble) => Outcome::No(trouble),
+        },
+        Request::Move { id, to } => done(inner.change_queue(open.id, &id, "printers.queue_move", json!({"to": to}))),
+        Request::Remove { id } => done(inner.change_queue(open.id, &id, "printers.queue_remove", json!({}))),
+        Request::Time { id, at, with } => done(inner.set_time(open.id, &id, at, with)),
+        Request::Mesh { printer, name } => done(inner.mesh(open.id, &printer, name)),
+        Request::Prints => {
+            mail.prints.store(true, Ordering::Relaxed);
+            Outcome::Prints(inner.prints_of(open.id))
+        }
+        Request::Spools { owed, fresh } => {
+            let wish = json!({"who": hex(&open.id.0), "owed": owed, "fresh": fresh});
+            done(inner.printers.call("printers.spoolman_sync", &wish).map(drop).map_err(|e| trouble(&e)))
+        }
+        Request::Heard { spool, grams } => {
+            let wish = json!({"who": hex(&open.id.0), "spool": spool, "grams": grams});
+            done(inner.printers.call("printers.spoolman_heard", &wish).map(drop).map_err(|e| trouble(&e)))
+        }
         Request::Forget => {
             inner.remove(open.id);
             mail.over.store(true, Ordering::Relaxed);

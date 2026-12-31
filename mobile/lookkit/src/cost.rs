@@ -164,7 +164,9 @@ impl Local {
             region: [r.first().copied().unwrap_or(0), r.get(1).copied().unwrap_or(0)],
         }
     }
-    fn region(&self) -> &str { std::str::from_utf8(&self.region).unwrap_or("").trim_end_matches('\0') }
+    /// the sign before the decimals
+    pub fn point(&self) -> char { self.point }
+    pub fn region(&self) -> &str { std::str::from_utf8(&self.region).unwrap_or("").trim_end_matches('\0') }
 
     pub fn number(&self, v: f64, places: usize) -> String {
         let s = format!("{:.places$}", cents(v, places));
@@ -175,7 +177,7 @@ impl Local {
         if rest.is_empty() { format!("{minus}{w}") } else { format!("{minus}{w}{}{rest}", self.point) }
     }
     /// without zeros at the end
-    fn short(&self, v: f64, places: usize) -> String {
+    pub fn short(&self, v: f64, places: usize) -> String {
         let s = self.number(v, places);
         if s.contains(self.point) { s.trim_end_matches('0').trim_end_matches(self.point).to_string() } else { s }
     }
@@ -214,11 +216,14 @@ fn cents(v: f64, places: usize) -> f64 {
     ((x + 0.5 + x * 1e-12 + 1e-9).floor() / p).copysign(v)
 }
 
-struct Money { local: Local, code: &'static str, symbol: &'static str, places: usize }
+/// money of one currency as it is written where the person is
+pub struct Money { pub local: Local, pub code: &'static str, pub symbol: &'static str, pub places: usize }
 impl Money {
-    fn of(prices: &Prices, local: Local) -> Money {
+    fn of(prices: &Prices, local: Local) -> Money { Money::named(&prices.currency, local) }
+    /// a currency by its code; without one that of the country
+    pub fn named(code: &str, local: Local) -> Money {
         let find = |c: &str| CURRENCIES.iter().find(|x| x.0 == c);
-        let x = find(&prices.currency).or_else(|| find(currency_of(local.region()))).unwrap_or(&CURRENCIES[0]);
+        let x = find(code).or_else(|| find(currency_of(local.region()))).unwrap_or(&CURRENCIES[0]);
         Money { local, code: x.0, symbol: x.1, places: x.2 }
     }
     fn round(&self, v: f64) -> f64 { cents(v, self.places) }
@@ -226,7 +231,7 @@ impl Money {
         let wide = self.symbol.chars().count() > 1 && self.symbol.chars().all(|c| c.is_alphabetic() || c == '.');
         if self.local.after { format!("{n}\u{202F}{}", self.symbol) } else if wide { format!("{}\u{202F}{n}", self.symbol) } else { format!("{}{n}", self.symbol) }
     }
-    fn say(&self, v: f64) -> String {
+    pub fn say(&self, v: f64) -> String {
         let least = 10f64.powi(-(self.places as i32));
         if v > 0.0 && self.round(v) == 0.0 { format!("under {}", self.with(self.local.number(least, self.places))) } else { self.with(self.local.number(v, self.places)) }
     }
@@ -260,6 +265,17 @@ fn size(p: [f64; 2]) -> f64 { let a = p[0] * p[1] * 1e-6; if a.is_finite() && p[
 
 /// The usual price of a kWh for homes in the US (Energy Information Administration, outlook for 2026).
 const US_KWH: f64 = 0.18;
+/// The spool that hangs there (spools.rs), when it has a price in this currency: it goes before the price for a brand and material.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Hung { pub id: String, #[serde(deserialize_with = "sane")] pub number: f64, #[serde(deserialize_with = "sane")] pub price: f64, #[serde(deserialize_with = "sane")] pub grams: f64 }
+
+/// What the person pays for a spool of this filament, and how much is on it; else a typical price of its preset (the flag).
+pub fn price_for(prices: &Prices, f: &Filament, local: Local) -> Option<(f64, f64, bool)> {
+    let own = prices.spools.get(&spool_key(f)).or_else(|| prices.kinds.get(&kind_key(f)?)).and_then(|s| Some((s.price?, s.grams.filter(|g| *g >= 1.0).unwrap_or(1000.0), true)));
+    own.or_else(|| Some((typical(f, Money::of(prices, local).code)?, 1000.0, false)))
+}
+
 /// how long a printer lasts, when nothing is said
 const HOURS: f64 = 5000.0;
 
@@ -284,7 +300,10 @@ pub struct Item {
     how: String, from: From, source: &'static str, lines: Vec<[String; 3]>, fields: Vec<Value>, note: String,
     /// one price for all of a brand and material; what a button in the row says while there is no price of the person's own
     all: Option<Value>, button: &'static str,
+    /// the price is that of a spool of "My spools": its id, and what the button that leads there says
+    spool: Option<(String, i64)>,
 }
+impl Item { fn said(&self) -> String { self.spool.as_ref().map_or_else(|| self.source.to_string(), |s| format!("price of spool {}", s.1)) } }
 
 #[derive(Clone, Debug)]
 pub struct Report { pub items: Vec<Item>, pub total: f64, pub missing: Vec<String>, pub grams: f64, pub supports: (f64, f64), pub changes: (f64, f64), pub kwh: f64 }
@@ -296,14 +315,14 @@ fn machine_key(f: &Facts) -> String { if f.printer.model.is_empty() { f.printer.
 fn kind_key(f: &Filament) -> Option<String> { (!f.brand.is_empty() && !f.kind.is_empty()).then(|| format!("{}|{}", f.brand, f.kind).replace(':', " ")) }
 fn spool_key(f: &Filament) -> String { if f.preset.is_empty() { format!("{} {}", f.brand, f.kind).trim().to_string() } else { f.preset.clone() } }
 
-fn clock(s: f64) -> String {
+pub fn clock(s: f64) -> String {
     let m = (s / 60.0).round() as i64;
     if m < 1 { "under a minute".into() } else if m < 60 { format!("{m} min") } else if m < 24 * 60 || m % (24 * 60) == 0 && m < 48 * 60 { format!("{} h {} min", m / 60, m % 60).replace(" 0 min", "") } else { format!("{} d {} h", m / 1440, m % 1440 / 60) }
 }
 
-fn work(facts: &Facts, prices: &Prices, m: &Money, inches: bool) -> Report {
+fn work(facts: &Facts, prices: &Prices, hung: &BTreeMap<String, Hung>, m: &Money, inches: bool) -> Report {
     let l = m.local;
-    let weight = |g: f64| { let places = if g < 100.0 { 1 } else { 0 }; let t = if g > 0.0 && g < 0.05 { format!("under {} g", l.number(0.1, 1)) } else { format!("{} g", l.number(g, places)) }; if inches { format!("{t} ({} oz)", l.short(g / 28.349523125, 2)) } else { t } };
+    let weight = |g: f64| { let places = if g < 100.0 { 1 } else { 0 }; let t = if g > 0.0 && g < 0.05 { format!("under {} g", l.number(0.1, 1)) } else { format!("{} g", l.number(g, places)) }; if inches { format!("{t} ({})", crate::units::pounds(g, |v, n| l.short(v, n))) } else { t } };
     let mut items = Vec::new(); let mut missing = Vec::new();
     let mut supports = (0.0, 0.0); let mut changes = (0.0, 0.0); let mut grams = 0.0;
     let many = facts.filaments.len() > 1;
@@ -322,6 +341,8 @@ fn work(facts: &Facts, prices: &Prices, m: &Money, inches: bool) -> Report {
         let kind = kind_key(f); let alone = kind.is_none() || prices.spools.contains_key(&key);
         let spool = if alone { prices.spools.get(&key) } else { kind.as_ref().and_then(|k| prices.kinds.get(k)) }.cloned().unwrap_or_default();
         let at = if alone { format!("spool:{key}") } else { format!("kind:{}", kind.as_deref().unwrap_or("")) };
+        let there = hung.get(&(f.slot as i64).to_string()).filter(|h| h.grams >= 1.0);
+        let spool = there.map_or(spool, |h| Spool { price: Some(h.price), grams: Some(h.grams) });
         let on = spool.grams.filter(|g| *g >= 1.0).unwrap_or(1000.0);
         let (kg, from) = match spool.price { Some(p) => (Some(p / on * 1000.0), From::Own), None => match typical(f, m.code) { Some(p) => (Some(p), From::Preset), None => (None, From::Missing) } };
         let of = |g: f64| kg.map(|k| g * k / 1000.0);
@@ -345,9 +366,10 @@ fn work(facts: &Facts, prices: &Prices, m: &Money, inches: bool) -> Report {
         items.push(Item {
             id: format!("filament:{i}"), group: "filament", name, color: f.color.clone(), amount, how, from, lines,
             source: match from { From::Own => "your price", From::Preset => "typical price", _ => "no price yet" },
-            fields: vec![field(format!("{at}:price"), "What did you pay for the spool?", spool.price.map(|p| l.number(p, m.places)), m.symbol, ""), field(format!("{at}:grams"), "Filament on the spool", Some(l.short(on, 0)), "g", "")],
-            all: kind.map(|k| json!({"id": format!("all:{k}:{key}"), "label": format!("For all {} {}", f.brand, f.kind), "on": !alone})), button: if from == From::Own { "" } else { "Enter what you paid" },
-            note: match from { From::Preset => "This is a typical price from the filament's preset. What you really paid makes it exact.", From::Missing => "The preset has no price that can be used.", _ => "Kept on this device." }.into(),
+            fields: if there.is_some() { Vec::new() } else { vec![field(format!("{at}:price"), "What did you pay for the spool?", spool.price.map(|p| l.number(p, m.places)), m.symbol, ""), field(format!("{at}:grams"), "Filament on the spool", Some(l.short(on, 0)), "g", "")] },
+            spool: there.map(|h| (h.id.clone(), h.number as i64)),
+            all: kind.filter(|_| there.is_none()).map(|k| json!({"id": format!("all:{k}:{key}"), "label": format!("For all {} {}", f.brand, f.kind), "on": !alone})), button: if from == From::Own { "" } else { "Enter what you paid" },
+            note: match from { From::Preset => "This is a typical price from the filament's preset. What you really paid makes it exact.", From::Missing => "The preset has no price that can be used.", _ if there.is_some() => "This spool is loaded, so its own price is used.", _ => "Kept on this device." }.into(),
         });
     }
 
@@ -372,7 +394,7 @@ fn work(facts: &Facts, prices: &Prices, m: &Money, inches: bool) -> Report {
         source: if price.is_none() { "no price yet" } else if own.watts.is_some() && prices.kwh.is_some() { "your values" } else if own.watts.is_some() { "your watts, usual US price" } else if prices.kwh.is_some() { "watts are an estimate" } else { "estimate" },
         lines: if warm > 0.0 { vec![["Heating up".into(), energy(warm), price.map(|p| m.say(p * warm)).unwrap_or_default()], ["Printing".into(), energy(kwh - warm), price.map(|p| m.say(p * (kwh - warm))).unwrap_or_default()]] } else { Vec::new() },
         fields: vec![field("kwh".into(), "What does a kWh cost you?", prices.kwh.map(|p| l.short(p, 5)).or(us.then(|| l.number(US_KWH, 2))), &format!("{} per kWh", m.symbol), "It is on the electricity bill"), field(format!("machine:{key}:watts"), "Average while printing", own.watts.map(|x| l.short(x, 0)), "W", &format!("Estimated: {}", l.number(guess, 0)))],
-        all: None, button: if price.is_none() { "Enter your price" } else { "" },
+        all: None, button: if price.is_none() { "Enter your price" } else { "" }, spool: None,
         note: if own.watts.is_some() { "An average from a plug that measures has the heating up in it, when it was measured over a whole print.".into() } else { format!("The watts are estimated from the plate's size and the temperatures, and can be off by a third.{} A plug that measures, over one whole print, gives the real number.",
             // Bambu Lab's H2D with its 350 mm plate: 197 W with PLA instead of about 150
             if size(plate) >= 0.09 { " For a printer as large as this one they are probably too low, by a quarter or more." } else { "" }) },
@@ -387,7 +409,7 @@ fn work(facts: &Facts, prices: &Prices, m: &Money, inches: bool) -> Report {
         how: match wear { None => "Its price over the hours it lasts, and parts".into(), Some(_) => format!("{} an hour for {}", m.say(if preset_hour > 0.0 { preset_hour } else { hour }), clock(facts.time)) },
         from: if preset_hour > 0.0 { From::Preset } else if wear.is_some() { From::Own } else { From::Off }, source: if preset_hour > 0.0 { "from the printer's preset" } else if wear.is_some() { "your values" } else { "" }, lines: Vec::new(),
         fields: if preset_hour > 0.0 { Vec::new() } else { vec![field(format!("machine:{key}:price"), "What did the printer cost?", own.price.map(|p| l.number(p, m.places)), m.symbol, ""), field(format!("machine:{key}:hours"), "Hours it will print in its life", own.hours.map(|h| l.short(h, 0)), "h", &format!("Without a number: {}", l.number(HOURS, 0))), field(format!("machine:{key}:parts"), "Nozzles and other parts for 1000 hours", own.parts.map(|p| l.number(p, m.places)), m.symbol, "")] },
-        note: if preset_hour > 0.0 { "The printer's preset has a cost for each hour (\"Time cost\"), which is taken instead of a calculation here." } else { "" }.into(), all: None, button: "",
+        note: if preset_hour > 0.0 { "The printer's preset has a cost for each hour (\"Time cost\"), which is taken instead of a calculation here." } else { "" }.into(), all: None, button: "", spool: None,
     });
 
     // --- failed prints: a share of what a print uses up
@@ -396,19 +418,19 @@ fn work(facts: &Facts, prices: &Prices, m: &Money, inches: bool) -> Report {
         id: "failed".into(), group: "failed", name: "Failed prints".into(), color: String::new(), amount: prices.failed.map(|p| m.round(used * p / 100.0)),
         how: match prices.failed { Some(p) => format!("{} % of filament, electricity and wear", l.short(p, 1)), None => "A share for prints that go wrong".into() },
         from: if prices.failed.is_some() { From::Own } else { From::Off }, source: if prices.failed.is_some() { "your value" } else { "" }, lines: Vec::new(),
-        fields: vec![field("failed".into(), "Added for failed prints", prices.failed.map(|p| l.short(p, 1)), "%", "")], note: String::new(), all: None, button: "",
+        fields: vec![field("failed".into(), "Added for failed prints", prices.failed.map(|p| l.short(p, 1)), "%", "")], note: String::new(), all: None, button: "", spool: None,
     });
     let time = prices.hour.zip(prices.minutes).map(|(h, min)| h * min / 60.0);
     items.push(Item {
         id: "time".into(), group: "time", name: "Your time".into(), color: String::new(), amount: time.map(|v| m.round(v)),
         how: match prices.hour.zip(prices.minutes) { Some((h, min)) => format!("{} min at {} an hour", l.short(min, 1), m.say(h)), None => "Preparing, taking off, cleaning up".into() },
         from: if time.is_some() { From::Own } else { From::Off }, source: if time.is_some() { "your values" } else { "" }, lines: Vec::new(),
-        fields: vec![field("minutes".into(), "Your minutes for this print", prices.minutes.map(|x| l.short(x, 1)), "min", ""), field("hour".into(), "What an hour of yours is worth", prices.hour.map(|p| l.number(p, m.places)), m.symbol, "")], note: String::new(), all: None, button: "",
+        fields: vec![field("minutes".into(), "Your minutes for this print", prices.minutes.map(|x| l.short(x, 1)), "min", ""), field("hour".into(), "What an hour of yours is worth", prices.hour.map(|p| l.number(p, m.places)), m.symbol, "")], note: String::new(), all: None, button: "", spool: None,
     });
     items.push(Item {
         id: "other".into(), group: "other", name: "Other things".into(), color: String::new(), amount: prices.other.map(|v| m.round(v)),
         how: "Glue, screws, packing".into(), from: if prices.other.is_some() { From::Own } else { From::Off }, source: if prices.other.is_some() { "your value" } else { "" }, lines: Vec::new(),
-        fields: vec![field("other".into(), "Everything else for this print", prices.other.map(|p| l.number(p, m.places)), m.symbol, "")], note: String::new(), all: None, button: "",
+        fields: vec![field("other".into(), "Everything else for this print", prices.other.map(|p| l.number(p, m.places)), m.symbol, "")], note: String::new(), all: None, button: "", spool: None,
     });
     let total = m.round(items.iter().filter_map(|i| i.amount).sum());
     Report { items, total, missing, grams, supports, changes, kwh }
@@ -444,15 +466,16 @@ pub fn page(q: &Value) -> Value {
     let prices: Prices = serde_json::from_value(q["prices"].clone()).unwrap_or_default();
     let local = Local::of(q["tag"].as_str().unwrap_or("")); let m = Money::of(&prices, local);
     if facts.filaments.iter().all(|f| f.grams <= 0.0) { return json!({"none": "Slice the plate first. Then its cost can be worked out."}) }
-    let r = work(&facts, &prices, &m, q["inches"].as_bool().unwrap_or(false));
+    let hung: BTreeMap<String, Hung> = serde_json::from_value(q["hung"].clone()).unwrap_or_default();
+    let r = work(&facts, &prices, &hung, &m, q["inches"].as_bool().unwrap_or(false));
     let share = |v: f64| if r.total > 0.0 { v / r.total * 100.0 } else { 0.0 };
 
     const GROUPS: [(&str, &str); 6] = [("filament", "Filament"), ("power", "Electricity"), ("wear", "Wear"), ("failed", "Failed prints"), ("time", "Your time"), ("other", "Other")];
     let sums: Vec<(&str, &str, f64)> = GROUPS.iter().map(|(g, n)| (*g, *n, share(r.items.iter().filter(|i| i.group == *g).filter_map(|i| i.amount).sum()))).filter(|x| x.2 > 0.0).collect();
     let bar: Vec<Value> = sums.iter().zip(whole(&sums.iter().map(|x| x.2).collect::<Vec<_>>())).map(|((g, n, s), p)| json!({"id": g, "name": n, "share": (s * 10.0).round() / 10.0, "percent": if p == 0 { "under 1 %".to_string() } else { format!("{p} %") }, "role": role(g)})).collect();
     let items: Vec<Value> = r.items.iter().map(|i| json!({
-        "id": i.id, "group": i.group, "name": i.name, "color": i.color, "role": role(i.group), "amount": i.amount.map(|v| m.say(v)), "how": i.how, "from": i.from.id(), "source": i.source,
-        "lines": i.lines, "fields": i.fields, "note": i.note, "all": i.all, "button": i.button, "easy": matches!(i.group, "filament" | "power") || i.amount.is_some(),
+        "id": i.id, "group": i.group, "name": i.name, "color": i.color, "role": role(i.group), "amount": i.amount.map(|v| m.say(v)), "how": i.how, "from": i.from.id(), "source": i.said(),
+        "lines": i.lines, "fields": i.fields, "note": i.note, "all": i.all, "button": i.button, "spool": i.spool.as_ref().map(|s| &s.0), "spool_button": i.spool.as_ref().map(|s| format!("Open spool {}", s.1)), "easy": matches!(i.group, "filament" | "power") || i.amount.is_some(),
     })).collect();
 
     // what Easy keeps behind "More"
@@ -488,8 +511,8 @@ pub fn page(q: &Value) -> Value {
     let mut csv = format!("\u{feff}Item{sep}{}{sep}How{sep}Where the numbers are from\r\n", m.code);
     let mut text = format!("What it costs: {name}\n");
     for i in r.items.iter().filter(|i| i.from != From::Off) {
-        csv += &format!("{}{sep}{}{sep}{}{sep}{}\r\n", cell(&i.name), i.amount.map(number).unwrap_or_default(), cell(&i.how), cell(i.source));
-        text += &format!("{}: {} ({}; {})\n", i.name, i.amount.map(|v| m.say(v)).unwrap_or("no price yet".into()), i.how, i.source);
+        csv += &format!("{}{sep}{}{sep}{}{sep}{}\r\n", cell(&i.name), i.amount.map(number).unwrap_or_default(), cell(&i.how), cell(&i.said()));
+        text += &format!("{}: {} ({}; {})\n", i.name, i.amount.map(|v| m.say(v)).unwrap_or("no price yet".into()), i.how, i.said());
     }
     csv += &format!("Total{sep}{}{sep}{}{sep}\r\n", number(r.total), cell(&without));
     text += &format!("Total: {}{}\n", m.say(r.total), if without.is_empty() { String::new() } else { format!(". {without}") });
@@ -643,6 +666,16 @@ mod tests {
         // chosen before there is a price: the choice stays, and what is typed is for this one only
         let p = take(&json!({}), text(&item(&r, "filament:0")["all"]["id"]), "0"); let r = look(&p); assert_eq!(item(&r, "filament:0")["all"]["on"], false); let p = take(&p, text(&item(&r, "filament:0")["fields"][0]["id"]), "10"); let r = look(&p);
         assert_eq!((text(&item(&r, "filament:0")["amount"]), text(&item(&r, "filament:1")["amount"])), ("$1.00", "$2.00"));
+    }
+    #[test]
+    fn a_spool_that_hangs_there_brings_its_own_price() {
+        let mut q = json!({"facts": {"time": 3600.0, "printer": {"model": "K1C"}, "filaments": [{"slot": 1.0, "preset": "Inland PLA+", "brand": "Inland", "type": "PLA", "grams": 50.0}, {"slot": 2.0, "preset": "Inland PLA+", "brand": "Inland", "type": "PLA", "grams": 50.0}]}, "prices": {"kinds": {"Inland|PLA": {"price": 20.0}}}, "tag": "en-US"});
+        assert_eq!(item(&page(&q), "filament:0")["amount"], "$1.00"); q["hung"] = json!({"1": {"id": "abc", "number": 12, "price": 7.5, "grams": 500.0}});
+        let r = page(&q); let i = item(&r, "filament:0"); assert_eq!((text(&i["amount"]), text(&i["source"]), text(&i["spool"]), text(&i["spool_button"]), i["from"].as_str()), ("$0.75", "price of spool 12", "abc", "Open spool 12", Some("own"))); assert_eq!(i["fields"], json!([])); assert_eq!(i["all"], Value::Null); assert!(text(&r["csv"]).contains("price of spool 12"));
+        // the other slot keeps the price for the brand and material, and a broken answer does no harm
+        assert_eq!(item(&r, "filament:1")["amount"], "$1.00"); q["hung"] = json!({"1": {"id": "abc", "number": 12, "price": "x", "grams": null}}); assert_eq!(item(&page(&q), "filament:0")["amount"], "$1.00"); q["hung"] = json!([1]); assert_eq!(item(&page(&q), "filament:0")["amount"], "$1.00");
+        let f = Filament { preset: "Inland PLA+".into(), brand: "Inland".into(), kind: "PLA".into(), ..Filament::default() }; let l = Local::of("en-US"); let p: Prices = serde_json::from_value(q["prices"].clone()).unwrap();
+        assert_eq!((price_for(&p, &f, l), price_for(&Prices::default(), &f, l), price_for(&Prices::default(), &Filament { price: 22.0, ..f.clone() }, l)), (Some((20.0, 1000.0, true)), None, Some((22.0, 1000.0, false))));
     }
     #[test]
     fn percents_make_a_hundred() {

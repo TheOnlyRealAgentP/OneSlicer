@@ -117,7 +117,7 @@ fn picture(s: &State, file: &str) -> String {
 pub fn section(s: &State) -> String {
     let x = &s.shelf;
     let mut o = String::from(r#"<section class="examples" aria-labelledby="h-examples"><h2 id="h-examples">Examples</h2><div class="folds">"#);
-    if x.count > 0 { o += &fold("objects", "Useful objects", &format!("{} things to print as they are", x.count), "box", x.objects); }
+    if x.count > 0 { o += &fold("objects", "Useful objects", &format!("{} things to print, or made from your photo or text", x.count), "box", x.objects); }
     let (guides, _) = all();
     let learned = guides.iter().filter(|g| s.choice.learned.iter().any(|d| g["id"] == d.as_str())).count();
     o += &fold("guides", "Learn", &if learned > 0 { format!("{} guided examples, {learned} done", guides.len()) } else { format!("{} guided examples of a few minutes", guides.len()) }, "learn", x.guides);
@@ -149,12 +149,17 @@ fn objects(s: &State) -> String {
         icon("search"), esc(&x.search), group("", "All", &l["all"]), l["groups"].as_array().into_iter().flatten().map(|g| group(text(g, "id"), text(g, "name"), &g["count"])).collect::<String>(), hits(s))
 }
 
+/// A maker begins with a question, so its card has one button.
+fn maker_card(s: &State, e: &Value) -> String {
+    format!(r#"<li>{}<b>{}</b><p>{}</p><div class="acts"><button class="wide" id="make-{3}" data-do="m-open:{3}" aria-label="Make it: {1}">Make it</button></div></li>"#, picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), text(e, "id"))
+}
 pub fn hits(s: &State) -> String {
     let l = shown(s);
     let found = l["objects"].as_array().cloned().unwrap_or_default();
     if found.is_empty() { return r#"<p class="q" role="status">Nothing like that here. The sites below have millions of models.</p>"#.into() }
     let mut o = String::from(r#"<ul class="shelf">"#);
     for e in &found {
+        if e["maker"] == true { o += &maker_card(s, e); continue }
         let id = text(e, "id");
         let open = crate::sizes::any(e) && s.sizes.open == id;
         let sizes = if crate::sizes::any(e) { format!(r#"<button class="quiet square" id="get-sizes-{id}" data-do="sizes:open:{id}" aria-expanded="{open}" aria-label="Other sizes: {}" title="Other sizes">{}</button>"#, esc(text(e, "name")), icon("ruler")) } else { String::new() };

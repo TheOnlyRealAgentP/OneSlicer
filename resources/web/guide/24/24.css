@@ -3,3 +3,10 @@
 #CreateBtn {
 	margin: 0 auto 0 0;
 }
+/* narrow screens: four buttons don't fit beside each other. The first two get a line of their own */
+@media (max-width: 560px) {
+	#AcceptArea {flex: none; flex-wrap: wrap; height: auto; max-height: none; padding: 10px var(--dialog-button-gap); gap: 10px}
+	#AcceptArea .ButtonTypeChoice {margin: 0}
+	#CreateBtn {min-width: 46px}
+	#CheckNewPrintersBtn {flex: 1 1 calc(100% - 110px); white-space: nowrap; font-size: 14px}
+}

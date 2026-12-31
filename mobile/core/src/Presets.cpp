@@ -228,6 +228,7 @@ json presets_state()
     PresetBundle &b    = *core.preset_bundle;
     json filaments = json::array();
     const auto *colors = core.full_config().option<ConfigOptionStrings>("filament_colour");
+    auto number = [](const char *key, const Preset *p) { const auto *o = p ? p->config.option<ConfigOptionFloats>(key) : nullptr; return o && !o->values.empty() ? o->values.front() : 0.; };
     for (size_t i = 0; i < b.filament_presets.size(); ++i) {
         const Preset *p = b.filaments.find_preset(b.filament_presets[i], false, true);
         const auto *mixed = b.project_config.option<ConfigOptionBools>("filament_is_mixed");
@@ -236,6 +237,9 @@ json presets_state()
                              {"label", p ? p->label(false) : b.filament_presets[i]},
                              {"color", colors && i < colors->values.size() ? colors->values[i] : "#FFFFFF"},
                              {"type", p && p->config.has("filament_type") ? p->config.opt_string("filament_type", 0u) : ""},
+                             // for "My spools": who makes it, and what a spool of it is like
+                             {"brand", p && p->config.has("filament_vendor") ? p->config.opt_string("filament_vendor", 0u) : ""},
+                             {"price", number("filament_cost", p)}, {"density", number("filament_density", p)}, {"diameter", number("filament_diameter", p)},
                              {"compatible", p ? p->is_compatible : false}});
     }
     auto sel = [&](PresetCollection &c) {
@@ -325,6 +329,18 @@ static bool may_discard_current_dirty_preset(PresetCollection &presets, const st
         auto &c = g_cache[presets.type()];
         c.first.apply_only(edited.config, selected);
         c.second = selected;
+    }
+    return true;
+}
+
+// Before all presets are read anew, another printer is set up, or the like: each kind with unsaved changes is asked about. False: nothing happens.
+bool may_leave_presets(const std::string &new_name)
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    for (PresetCollection *c : std::initializer_list<PresetCollection *>{&b.printers, &b.filaments, &b.prints}) {
+        if (!c->current_is_dirty()) continue;
+        if (!may_discard_current_dirty_preset(*c, new_name, true)) return false;
+        c->discard_current_changes();
     }
     return true;
 }
@@ -504,6 +520,9 @@ static json suggest_name(const json &a)
     std::string name = sel.is_default ? translate("Untitled") :
                        sel.is_system ? (boost::format("%1% - %2%") % sel.name % suffix).str() :
                        sel.is_from_bundle() && !sel.alias.empty() ? sel.alias : sel.name;
+    // a preset out of a packed file (before 0.14.0) can't be written over, and its short name is refused for another one (validate_name):
+    // what is saved is a copy under a new name
+    if (sel.is_from_bundle()) name += " - " + translate_ctx("Copy", "PresetName");
     if (boost::iends_with(name, ".ini")) name.resize(name.size() - 4);
     return name;
 }

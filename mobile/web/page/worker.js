@@ -52,7 +52,7 @@ async function start({ kind, threads, vendors, limit = 4096 }) {
     threads, wasmMemory: memory(kind === 'mt', limit),
     instantiateWasm: (imports, done) => { fetchEngine(kind, imports, done).catch(e => postMessage({ event: 'died', data: String(e?.message ?? e) })); return {}; },
     // the questions to the design tool are not in the queue: they are answered beside it
-    onEvent: (event, data) => { tellHeap(); if (event === 'result') { if (!data.startsWith('{"cmd":"cad.call"') && !data.startsWith('{"cmd":"cad.view"')) queue.shift(); } else if (event === 'slice') slicing = true; else if (event === 'slice_finished') slicing = false; if (view && event !== 'slice') view.due = true; postMessage({ event, data }); },
+    onEvent: (event, data) => { tellHeap(); if (event === 'result') { if (!BESIDE.some(c => data.startsWith(`{"cmd":"${c}"`))) queue.shift(); } else if (event === 'slice') slicing = true; else if (event === 'slice_finished') slicing = false; if (view && event !== 'slice') view.due = true; postMessage({ event, data }); },
     print: t => postMessage({ event: 'log', data: t }), printErr: t => postMessage({ event: 'log', data: t }),
     onAbort: what => postMessage({ event: 'died', data: String(what) }),
   });
@@ -116,11 +116,11 @@ const viewDo = m => {
   view.due = true; view.wait = 0;
 };
 
-self.peek = () => ({ queue, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
+self.peek = () => ({ queue, beside: BESIDE, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
 self.inside = () => ({ engine, view });   // so that a test can press on the engine harder than a page does
 
 // these have a thread of their own and do not wait in the line (Main_web.cpp)
-const BESIDE = ['cad.call', 'cad.view', 'mixed.blend', 'mixed.curve'];
+const BESIDE = ['cad.call', 'cad.view', 'make.hurry', 'mixed.blend', 'mixed.curve'];
 
 onmessage = async ({ data: m }) => {
   try {

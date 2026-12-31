@@ -82,6 +82,22 @@ fn has(s: &State, d: Does) -> bool {
     }
 }
 
+/// A shortcut that gets other keys: which, what was pressed, and what the engine says about it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Edit {
+    pub shortcut: i64,
+    pub chord: String,
+    pub label: String,
+    pub status: String,
+    pub error: bool,
+    pub ok: bool,
+}
+/// Is it a sign, like "?" or "+"? Those come with Shift on some keyboards and without it on others.
+pub fn is_sign(key: &str) -> bool {
+    let mut c = key.chars();
+    c.next().is_some_and(|x| x.is_ascii_graphic() && !x.is_ascii_alphanumeric()) && c.next().is_none()
+}
+
 /// The key as the engine writes it in its table: "77,2" is Ctrl+M (wxWidgets' numbers). `code`: the place of the key, for keyboards with other letters.
 pub fn chord(key: &str, code: &str, ctrl: bool, alt: bool, shift: bool) -> Option<String> {
     let mut mods = i32::from(alt) + 2 * i32::from(ctrl) + 4 * i32::from(shift);
@@ -117,49 +133,122 @@ pub fn find(table: &Value, contexts: &[&str], chord: &str) -> Option<Found> {
 
 /// The list of them: the engine's words, without what the page has not. `mac`: there Ctrl is the key with the clover leaf.
 pub fn list(s: &State, pages: &Value, mac: bool) -> String {
-    let mut o = String::from(r#"<div class="for shortcuts">"#);
+    let mut o = String::from(r#"<div class="for shortcuts"><p class="q">Press the keys of a line to give it other ones. The browser keeps some for itself, such as Ctrl+N, Ctrl+T, Ctrl+W and Ctrl+Tab.</p>"#);
     let key = |k: &str| format!("<kbd>{}</kbd>", if mac && k == "Ctrl" { "\u{2318}".into() } else { esc(k) });
     let row = |o: &mut String, what: &str, keys: &[&str]| { let _ = write!(o, "<li><span>{}</span><span>{}</span></li>", esc(what), keys.iter().map(|k| key(k)).collect::<String>()); };
+    let mut changed = false;
     for p in pages["pages"].as_array().into_iter().flatten() {
         let mut rows = String::new();
         for r in p["rows"].as_array().into_iter().flatten().filter(|r| r["key"].as_str().and_then(does).is_some_and(|d| has(s, d))) {
             let keys: Vec<&str> = r["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             let what = r["key"].as_str().and_then(words).unwrap_or_else(|| r["description"].as_str().unwrap_or("").to_string());
-            if !keys.is_empty() && !what.is_empty() { row(&mut rows, &what, &keys); }
+            let (n, own) = (r["shortcut"].as_i64().unwrap_or(-1), r["customized"] == true);
+            changed |= own;
+            if what.is_empty() || keys.is_empty() && !own { continue }
+            let shown = if keys.is_empty() { "<i>none</i>".to_string() } else { keys.iter().map(|k| key(k)).collect() };
+            let _ = write!(rows, r#"<li{}><span>{}</span><span><button class="its" id="key-{n}" data-do="keys:edit:{n}" aria-label="{}: {}. Give it other keys">{shown}</button>{}</span></li>"#, if own { r#" class="own-keys""# } else { "" }, esc(&what), esc(&what), if keys.is_empty() { "no keys".into() } else { esc(&keys.join(" ")) },
+                if own { format!(r#"<button class="quiet square" id="key-{n}-back" data-do="keys:reset:{n}" aria-label="{}: the usual keys" title="The usual keys">{}</button>"#, esc(&what), crate::draw::icon("reset")) } else { String::new() });
+            if let Some(e) = s.key_edit.as_ref().filter(|e| e.shortcut == n) {
+                let _ = write!(rows, r#"<li class="press"><div><p role="status" aria-live="assertive"><b>{}</b></p><p class="{}">{}</p><p class="answers"><button id="key-take" data-do="keys:take"{}>Take it over</button><button id="key-none" data-do="keys:none">No keys</button><button id="key-cancel" data-do="keys:cancel">Cancel</button></p></div></li>"#,
+                    if e.label.is_empty() { "Press the new keys now".into() } else { esc(&e.label) }, if e.error { "why" } else { "q" }, esc(&e.status).replace('\n', "<br>"), if e.ok { "" } else { " disabled" });
+            }
         }
         if !rows.is_empty() { let _ = write!(o, "<h3>{}</h3><ul>{rows}</ul>", esc(match p["title"].as_str().unwrap_or("") { "Global" => "Everywhere", t => t })); }
     }
     let mut rows = String::new();
     for (what, keys) in [("Slice, and then save the print file", &["Ctrl", "Enter"][..]), ("Choose several parts", &["Ctrl", "press"]), ("The usual view", &["Home"]), ("Close a tool or a box", &["Esc"]), ("Turn the view, once Tab has reached the picture", &["Arrows"])] { row(&mut rows, what, keys); }
+    if changed { rows += &format!("</ul>{}<ul>", crate::extra::button("keys-all", "keys:all", "All keys as usual", true)); }
     o + "<h3>Only in the page</h3><ul>" + &rows + "</ul></div>"
 }
 
 // ---- what it does; only in a browser ---------------------------------------------------------------------------------------------------------
 
 #[cfg(target_arch = "wasm32")]
-pub use on_page::{learn, open, pressed};
+pub use on_page::{act, captured, learn, open, pressed};
 #[cfg(target_arch = "wasm32")]
 mod on_page {
     use super::*;
     use crate::{
-        page::{act, call, dialog, doc, el, job, look, middle, refresh, typing, window, with, with_note},
+        page::{act as press, call, dialog, doc, el, job, look, middle, refresh, remember, render, typing, window, with, with_note},
         state::{Dialog, Phase, Tab},
         words::{Notice, Tone},
     };
     use serde_json::json;
     use wasm_bindgen::JsCast;
 
-    /// Asks the engine once for its table.
+    /// Asks the engine once for its table; keys of the person's own are put on first.
     pub async fn learn() -> Result<(), String> {
-        let t = call("shortcuts.table", json!({})).await?;
+        let own = with(|a| a.s.choice.keys.clone());
+        let t = if own.is_empty() { call("shortcuts.table", json!({})).await? } else { call("shortcuts.put", json!({"changed": own})).await? };
         with(|a| a.keys = t);
         Ok(())
     }
     pub fn open() {
+        with(|a| a.s.key_edit = None);
         job("", async { let p = call("shortcuts.pages", json!({})).await?; with(|a| a.s.key_pages = p); dialog(Some(Dialog::Keys)); Ok(()) });
     }
+    /// After a change: the table for the keys, the list, and what is kept for the next visit.
+    async fn changed() -> Result<(), String> {
+        let (t, own, p) = (call("shortcuts.table", json!({})).await?, call("shortcuts.changed", json!({})).await?, call("shortcuts.pages", json!({})).await?);
+        with(|a| { a.keys = t; a.s.choice.keys = own.as_object().map(|o| o.clone().into_iter().collect()).unwrap_or_default(); a.s.key_pages = p; a.s.key_edit = None; });
+        remember();
+        dialog(Some(Dialog::Keys));
+        Ok(())
+    }
+    fn give(shortcut: i64, chord: String) {
+        // the engine asks when the keys belong to something else already
+        job("", async move { call("shortcuts.apply", json!({"shortcut": shortcut, "chord": chord})).await?; changed().await });
+    }
+    /// The line that waits for keys is seen as a whole, also after the engine said something about them.
+    fn in_sight() {
+        if let Some(e) = doc().query_selector(".press").ok().flatten() { let o = web_sys::ScrollIntoViewOptions::new(); o.set_block(web_sys::ScrollLogicalPosition::Nearest); e.scroll_into_view_with_scroll_into_view_options(&o); }
+    }
+    pub fn act(rest: &str) {
+        let (verb, rest) = rest.split_once(':').unwrap_or((rest, ""));
+        let n: i64 = rest.parse().unwrap_or(-1);
+        let now = with(|a| a.s.key_edit.clone());
+        match (verb, now) {
+            ("", _) => open(),
+            ("edit", now) => {
+                with(|a| a.s.key_edit = if now.is_some_and(|e| e.shortcut == n) { None } else { Some(Edit { shortcut: n, ..Edit::default() }) });
+                render();
+                in_sight();
+                if with(|a| a.s.key_edit.is_some()) { wasm_bindgen_futures::spawn_local(async move { if let Ok(r) = call("shortcuts.capture_open", json!({"shortcut": n})).await { with(|a| if let Some(e) = &mut a.s.key_edit { if e.shortcut == n && e.chord.is_empty() { e.status = r["status"].as_str().unwrap_or("").into(); } }); render(); } }); }
+            }
+            ("take", Some(e)) if e.ok => give(e.shortcut, e.chord),
+            ("none", Some(e)) => give(e.shortcut, String::new()),
+            ("cancel", _) => { with(|a| a.s.key_edit = None); render() }
+            ("reset", _) => job("", async move { call("shortcuts.reset", json!({"shortcut": n})).await?; changed().await }),
+            ("all", _) => job("", async { call("shortcuts.put", json!({"changed": {}})).await?; changed().await }),
+            _ => {}
+        }
+    }
+    /// While new keys are waited for every key is for that: only Tab goes on, so that the buttons can be reached.
+    pub fn captured(e: &web_sys::KeyboardEvent) -> bool {
+        let Some(now) = with(|a| if a.s.dialog == Some(Dialog::Keys) { a.s.key_edit.clone() } else { None }) else { return false };
+        let key = e.key();
+        let (ctrl, plain) = (e.ctrl_key() || e.meta_key(), !(e.ctrl_key() || e.meta_key() || e.alt_key() || e.shift_key()));
+        if key == "Tab" && !ctrl { return false }
+        if key == "Escape" { with(|a| a.s.key_edit = None); render(); return true }
+        // Enter and Space press the button that has the focus, unless they are what was meant: that is only the line itself
+        if plain && (key == "Enter" || key == " ") {
+            let on = doc().active_element().map(|x| x.id()).unwrap_or_default();
+            if ["key-take", "key-none", "key-cancel"].contains(&on.as_str()) { return false }
+            if key == "Enter" { if now.ok { give(now.shortcut, now.chord); } return true }
+        }
+        let Some((n, m)) = chord(&key, &e.code(), ctrl, e.alt_key(), e.shift_key()).and_then(|c| c.split_once(',').and_then(|(n, m)| Some((n.parse::<i64>().ok()?, m.parse::<i64>().ok()?)))) else { return true };
+        wasm_bindgen_futures::spawn_local(async move {
+            let Ok(r) = call("shortcuts.capture", json!({"shortcut": now.shortcut, "key": n, "mods": m, "char": is_sign(&key)})).await else { return };
+            if r.is_null() { return }
+            let t = |k: &str| r[k].as_str().unwrap_or("").to_string();
+            with(|a| if let Some(e) = &mut a.s.key_edit { if e.shortcut == now.shortcut { (e.chord, e.label, e.status, e.error, e.ok) = (t("chord"), t("label"), t("status"), r["error"] == true, r["ok"] == true); } });
+            render();
+            in_sight();
+        });
+        true
+    }
     fn order(what: &str) {
-        act(what, "", &doc().document_element().unwrap());
+        press(what, "", &doc().document_element().unwrap());
     }
     fn any() -> bool {
         with(|a| (0..a.s.parts().len()).any(|i| a.s.chosen(i)))
@@ -171,7 +260,7 @@ mod on_page {
         let (tab, tool, free) = with(|a| (a.s.tab, a.s.tool.clone(), a.s.dialog.is_none() && a.s.phase == Phase::Ready && a.s.slicing.is_none()));
         if !free { return false }
         let prepare = tab == Tab::Prepare;
-        let contexts: &[&str] = match tab { Tab::Preview => &["global", "preview"], Tab::Prepare if crate::tools::painting(&tool) => &["global", "painting", "plater"], Tab::Prepare => &["global", "plater"], _ => return false };
+        let contexts: &[&str] = match tab { Tab::Preview => &["global", "preview"], Tab::Prepare if crate::tools::painting(&tool) => &["global", "painting", "plater"], Tab::Prepare | Tab::Design => &["global", "plater"], _ => return false };
         let found = with(|a| find(&a.keys, contexts, &chord));
         let on = doc().active_element();
         let (at, id) = on.as_ref().map_or(Default::default(), |x| (x.tag_name(), x.id()));
@@ -193,6 +282,8 @@ mod on_page {
         if !ctrl && (at == "SELECT" || moving && (slider || seen && at == "INPUT") || looking && (moving || key == "+" || key == "-")) { return false }
         // a key that is held down: no more of them than can be done
         let held = e.repeat() && with(|a| a.s.busy.is_some());
+        // the design tool has its own steps back and forth, by the same keys, and nothing else of these
+        if tab == Tab::Design { return match d { Does::Act(w @ ("undo" | "redo")) => { order(w); true } _ => false } }
         match d {
             // text that is marked in the page is copied as text
             Does::Chosen("clipboard.copy") if window().get_selection().ok().flatten().is_some_and(|s| !s.is_collapsed()) => return false,
@@ -215,12 +306,12 @@ mod on_page {
             Does::Zoom(k) => { let (x, y) = middle(); look(json!({"do": "zoom", "factor": k, "x": x, "y": y})); }
             Does::Layer(by) => {
                 let to = with(|a| (!a.s.layer_heights().is_empty()).then(|| (a.s.layer() as i64 + by * if f.step != 0 { 5 } else { 1 }).clamp(0, a.s.layer_heights().len() as i64 - 1)));
-                if let Some(to) = to { act("layer", &to.to_string(), &doc().document_element().unwrap()); }
+                if let Some(to) = to { press("layer", &to.to_string(), &doc().document_element().unwrap()); }
             }
             Does::Moves(by) => {
                 let Some((from, to, now, _)) = with(|a| crate::view::moves(&a.s)) else { return true };
                 let v = match by { i64::MIN => from, i64::MAX => to, b => now + b * if f.step != 0 { 5 } else { 1 } };
-                act("move", &v.clamp(from, to).to_string(), &doc().document_element().unwrap());
+                press("move", &v.clamp(from, to).to_string(), &doc().document_element().unwrap());
             }
             // the rest is about the parts on the plate
             _ if !prepare => return false,

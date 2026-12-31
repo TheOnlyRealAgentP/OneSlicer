@@ -18,7 +18,7 @@ fun AppContent(app: AppState, activity: Activity) {
             androidx.compose.foundation.layout.Box {
             when {
                 !app.newLook -> MainScreen(app, activity)
-                org.orcaport.mobile.look.isWide() && app.ready && app.look?.page == bench.model.Page.Design -> MainScreen(app, activity, look = { org.orcaport.mobile.look.DesignLook(app) })   // with the pickers, dialogs and messages of the app
+                org.orcaport.mobile.look.isWide() && app.ready && app.look?.ownView == true -> MainScreen(app, activity, look = { org.orcaport.mobile.look.DesignLook(app) })   // with the pickers, dialogs and messages of the app
                 org.orcaport.mobile.look.isWide() -> org.orcaport.mobile.look.WideLook(app) { MainScreen(app, activity) }
                 app.classic -> org.orcaport.mobile.look.ClassicBar(app) { MainScreen(app, activity) }
                 else -> MainScreen(app, activity, look = { org.orcaport.mobile.look.NewLook(app) })

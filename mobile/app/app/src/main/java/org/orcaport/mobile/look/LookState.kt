@@ -83,6 +83,14 @@ class LookState(val app: AppState) : Actions {
     override fun design(what: String, about: String) = design.act(what, about)
     fun openObject(about: JSONObject) { design.openObject(about) }
     val designing get() = page == Page.Design
+
+    // ---- the makers: src/makers through MakerHost ------------------------------------------------------------------------
+    val maker = MakerHost(app, this)
+    fun showMaker() { question = null; if (app.classic && app.single != null) app.leaveClassic(); if (page == Page.Design) design.leave(); page = Page.Make }
+    override fun make(what: String, about: String) = maker.act(what, about)
+    /** a page with a 3D view of its own instead of the plate */
+    val ownView get() = page == Page.Design || page == Page.Make
+    private fun leaveView() { if (page == Page.Design) design.leave(); if (page == Page.Make) maker.leave() }
     /** settings were written past the screens (an example was opened or left): read them again */
     fun readAgain() { refreshValues(); app.scope.launch { pro.reload() } }
     override fun answer(what: String) { if (!design.answer(what, question)) question = null }
@@ -243,7 +251,7 @@ class LookState(val app: AppState) : Actions {
         return x.copy(options = t.map { it.optString("label") }, value = i, preset = i, enabled = b.optBoolean("enabled"))
     }
 
-    val ui by derivedStateOf { if (page == Page.Design) build().let { u -> val d = design.shown; u.copy(cad = d, project = d.title.ifEmpty { "New part" }, canUndo = d.canUndo, canRedo = d.canRedo, lesson = design.lessons.firstOrNull { it.id == d.lesson }, lessonStep = d.lessonStep) } else build().copy(lessons = design.lessons) }
+    val ui by derivedStateOf { if (page == Page.Design) build().let { u -> val d = design.shown; u.copy(cad = d, project = d.title.ifEmpty { "New part" }, canUndo = d.canUndo, canRedo = d.canRedo, lesson = design.lessons.firstOrNull { it.id == d.lesson }, lessonStep = d.lessonStep) } else if (page == Page.Make) build().copy(make = maker.state, project = maker.state.name, canUndo = false, canRedo = false) else build().copy(lessons = design.lessons) }
     override fun lesson(id: String?, step: Int) = design.lesson(id, step)
 
     private fun build(): UiState {
@@ -282,25 +290,25 @@ class LookState(val app: AppState) : Actions {
             sliced = r, slicing = if (app.slicing) app.sliceEvent?.optInt("percent") ?: 0 else null, slicingText = app.sliceEvent?.optString("text").orEmpty(), layer = layer.coerceIn(1, maxOf(1, r?.layers ?: 1)), fromLayer = lowLayer, move = move,
             colorBy = VIEWS.entries.firstOrNull { it.value == app.preview.optInt("view_type", 1) }?.key ?: ColorBy.Kind, ramp = ramp(), moves = app.preview.optJSONArray("full_range")?.let { it.optInt(1) - it.optInt(0) + 1 } ?: 0,
             needle = app.preview.optJSONObject("needle")?.let { n -> val a = n.optJSONArray("at").floats(); if (a.size == 3) Needle(P3(a[0], a[1], a[2]), n.optString("name"), listOf(number(n.optDouble("speed").toFloat(), 0) to "mm/s", number(n.optDouble("flow").toFloat(), 1) to "mm³/s", number(n.optDouble("heat").toFloat(), 0) to "°C")) else null },
-            notices = notices(supports), checks = checks(on.values.flatten(), printer, supports), ask = question, sheetLarge = sheetLarge, has = setOf(Has.Sites, Has.Classic, Has.Plugins, Has.Handles, Has.Search, Has.Calibration, Has.Design, Has.Learn, Has.Station), station = app.station.on, shelf = app.examples.list.size.takeIf { it > 0 && app.examples.shelf.all > 0 }?.let { app.examples.shelf.all to it },
+            notices = notices(supports), checks = checks(on.values.flatten(), printer, supports), ask = question, sheetLarge = sheetLarge, has = setOf(Has.Sites, Has.Classic, Has.Plugins, Has.Handles, Has.Search, Has.Calibration, Has.Design, Has.Learn, Has.Station, Has.Spools), station = app.station.on, shelf = app.examples.list.size.takeIf { it > 0 && app.examples.shelf.all > 0 }?.let { app.examples.shelf.all to it },
             stale = stale, raw = if (needsAll) pro.rows else emptyList(), rawTab = rawTab, rawPage = rawPage, search = search, hits = hits, onlyChanged = onlyChanged, lit = lit, scope = pro.scope, scopes = scopes, presets = presets.optJSONArray("presets").objects().map { it.optString("name") to it.optString("label").ifEmpty { it.optString("name") } },
             loaded = app.presets.optJSONArray("filaments").objects().map { f -> Material(f.optString("name"), f.optString("type").ifEmpty { "–" }, f.optString("label"), material(f.optString("color")) ?: Color.Gray, "", 0, 0, "") }, rawSlot = rawSlot,
             nozzles = maxOf(1, pro.model(bench.model.Tab.Printer).state?.extruders ?: 1), rawNozzle = pro.nozzle, calibrations = bench.screens.CALIBRATIONS, plugins = plugins, plugin = pluginOpen,
-            cost = if (page == Page.Cost || step >= Step.Preview) cost else null, sendsTo = app.device.optString("url").takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it).host ?: it }, ownPrinter = ownPrinter, connected = false, keepProportions = proportions, corner = if (org.size == 2 && bed.size == 4) org[0] + bed[0] to org[1] + bed[1] else 0f to 0f, count = if (bed.size == 4) bed[0] to bed[1] else 0f to 0f)
+            cost = if (page == Page.Cost || step >= Step.Preview) cost else null, spools = if (page == Page.Spools) shelf.spools else null, prints = if (page == Page.Prints) shelf.prints else null, compare = if (page == Page.Compare) app.compare.ui else null, hung = shelf.hung, sendsTo = app.device.optString("url").takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it).host ?: it }, ownPrinter = ownPrinter, connected = false, keepProportions = proportions, corner = if (org.size == 2 && bed.size == 4) org[0] + bed[0] to org[1] + bed[1] else 0f to 0f, count = if (bed.size == 4) bed[0] to bed[1] else 0f to 0f)
     }
 
     // ---- what it costs: the engine says what the plate needs, lookkit/src/cost.rs works out the rest; the prices stay on this device
-    private val costPrefs = app.appContext!!.getSharedPreferences("cost", Context.MODE_PRIVATE)
-    private var prices by mutableStateOf(runCatching { JSONObject(costPrefs.getString("prices", "{}")!!) }.getOrDefault(JSONObject()))
+    private val shelf get() = app.shelf
+    private val prices get() = shelf.prices
     /** asked for when the slice did not say it: a print file that was opened */
     private var askedFacts by mutableStateOf<Pair<Int, JSONObject>?>(null)
     /** while it is sliced again the page keeps what it had */
     private var lastFacts: Pair<Int, JSONObject>? = null
-    private val costTag: String get() = listOf("LC_ALL", "LC_MONETARY", "LANG").firstNotNullOfOrNull { n -> System.getenv(n)?.ifEmpty { null } } ?: java.util.Locale.getDefault(java.util.Locale.Category.FORMAT).toLanguageTag()
+    private val costTag: String get() = shelf.tag
     private val costJson by derivedStateOf {
         val facts = app.sliceResults[plate]?.takeIf { it.optString("state") == "done" }?.optJSONObject("cost_facts")?.also { lastFacts = plate to it }
             ?: askedFacts?.takeIf { it.first == plate && app.preview.optBoolean("loaded") }?.second ?: lastFacts?.takeIf { it.first == plate && app.slicing }?.second
-        if (facts == null) null else Lookkit.ask("cost", jobj("facts" to facts, "prices" to prices, "tag" to costTag, "inches" to Units.inches, "old" to (!sliced && !app.slicing && app.sliceResults[plate] != null), "name" to app.project.optString("project")).toString())?.let { JSONObject(it) }
+        if (facts == null) null else { val (hung, short) = shelf.forCosts(facts); Lookkit.ask("cost", jobj("facts" to facts, "hung" to hung, "prices" to prices, "tag" to costTag, "inches" to Units.inches, "old" to (!sliced && !app.slicing && app.sliceResults[plate] != null), "name" to app.project.optString("project")).toString())?.let { JSONObject(it).put("short", short) } }
     }
     val cost by derivedStateOf { costJson?.let(::readCost) }
     suspend fun loadCost() {
@@ -309,9 +317,15 @@ class LookState(val app: AppState) : Actions {
     }
     override fun cost(field: String, text: String): String? {
         val r = Lookkit.ask("cost", jobj("prices" to prices, "tag" to costTag, "field" to field, "text" to text).toString())?.let { JSONObject(it) } ?: return "That did not work."
-        r.optJSONObject("prices")?.let { p -> prices = p; costPrefs.edit().putString("prices", p.toString()).apply() }
+        r.optJSONObject("prices")?.let { p -> shelf.keepPrices(p) }
         return r.optString("error").ifEmpty { null }
     }
+    override fun compare(what: String, id: String) = app.compare.act(what, id)
+    /** the plate was not changed since it was sliced */
+    val stillSliced get() = sliced
+    override fun shelf(what: String, id: String, text: String) = shelf.act(what, id, text)
+    override fun shelfSet(field: String, text: String) = shelf.set(field, text)
+    override fun spoolAdd(color: String, price: String, full: String, count: Int, hang: Boolean) = shelf.add(color, price, full, count, hang)
     override fun costSave(kind: String) {
         val j = costJson ?: return
         if (kind == "text") {
@@ -369,9 +383,11 @@ class LookState(val app: AppState) : Actions {
     private fun keep(f: android.content.SharedPreferences.Editor.() -> Unit) = prefs.edit().apply(f).apply()
     override fun look(look: Look) { this.look = look; keep { putString("scheme", look.scheme); putString("light", look.light.name); putInt("own", look.own.toArgb()); putBoolean("left", look.leftHanded); putBoolean("still", look.still); putBoolean("dense", look.dense) } }
     override fun mode(mode: Mode) { this.mode = mode; design.changed(); keep { putString("mode", mode.name) } }
-    override fun go(step: Step) { if (page == Page.Design) design.leave(); if (app.classic) app.leaveClassic(); gizmo(null); this.step = step; page = Page.Path; app.tab = if (step == Step.Preview) MainTab.Preview else MainTab.Prepare }
-    override fun page(page: Page, about: String?) { if (this.page == Page.Design && page != Page.Design && page != Page.Command) design.leave(); if (page == Page.Design) return showDesign(); question = null; if (app.classic && page != Page.Sites) app.leaveClassic(); when (page) { Page.Sites -> classic("sites"); Page.Plugins -> app.plugins.open = true; Page.Command -> { search = about.orEmpty(); this.page = page }; Page.Calibration -> this.page = page; Page.Learn -> { this.page = page; design.loadLessons() }; Page.Welcome -> app.wizard = "models"; Page.Look, Page.Cost, Page.Path -> this.page = page; else -> classic() } }
-    override fun back() { if (page == Page.Command) search = ""; if (page == Page.Design) design.leave(); page = Page.Path }
+    override fun go(step: Step) { leaveView(); if (app.classic) app.leaveClassic(); gizmo(null); this.step = step; page = Page.Path; app.tab = if (step == Step.Preview) MainTab.Preview else MainTab.Prepare }
+    override fun page(page: Page, about: String?) { if (page != this.page && page != Page.Command) leaveView(); if (page == Page.Design) return showDesign(); question = null; if (app.classic && page != Page.Sites) app.leaveClassic(); when (page) { Page.Sites -> classic("sites"); Page.Plugins -> app.plugins.open = true; Page.Command -> { search = about.orEmpty(); this.page = page }; Page.Calibration -> this.page = page; Page.Learn -> { this.page = page; design.loadLessons() }; Page.Welcome -> app.wizard = "models"; Page.Spools, Page.Prints -> { if (this.page == Page.Cost) before = Page.Cost else if (this.page != Page.Spools && this.page != Page.Prints) before = Page.Path; this.page = page; shelf.say = null; shelf.refresh() }; Page.Compare -> { before = if (this.page == Page.Cost) Page.Cost else Page.Path; this.page = page; app.compare.open() }; Page.Look, Page.Cost, Page.Path -> this.page = page; else -> classic() } }
+    /** where Back leads from "My spools" and "Prints" */
+    private var before = Page.Path
+    override fun back() { if (page == Page.Compare) { app.compare.stop(); page = before; return }; if (page == Page.Spools || page == Page.Prints) { if (!shelf.back(!wide)) page = before; return }; if (page == Page.Command) search = ""; leaveView(); page = Page.Path }
     /** what Back does here; false: nothing, the system may leave the app */
     fun goBack(): Boolean { when { question != null -> question = null; page == Page.Plugins && pluginOpen != null -> pluginOpen = null; page == Page.Design && design.escape() -> {}; page != Page.Path -> back(); tool != null -> gizmo(null); step != Step.Model -> go(Step.entries[step.ordinal - 1]); else -> return false }; return true }
     override fun main() {
@@ -385,9 +401,10 @@ class LookState(val app: AppState) : Actions {
     }
     override fun stop() { app.call("slice.cancel") }
     override fun open() = app.openImporter()
+    override fun settingsFile() { app.appContext?.let { app.openSettingsFile(it) } }
     override fun save(how: String) { when (how) { "new" -> app.newProject(); "" -> app.saveProject(); "as" -> app.saveProject(saveAs = true); "print" -> app.exportGcode(); "card" -> app.saveToCard(); "shareprint" -> app.shareGcode(); "share" -> app.shareProject(); "preset" -> pro.save(rawTab); else -> classic() } }
-    override fun undo() { if (page == Page.Design) design.act("undo", "") else app.projectCall("project.undo") }
-    override fun redo() { if (page == Page.Design) design.act("redo", "") else app.projectCall("project.redo") }
+    override fun undo() { if (page == Page.Make) return; if (page == Page.Design) design.act("undo", "") else app.projectCall("project.undo") }
+    override fun redo() { if (page == Page.Make) return; if (page == Page.Design) design.act("redo", "") else app.projectCall("project.redo") }
 
     private fun gizmo(id: String?) { tool = id; app.gizmo = GIZMOS[id] }
     override fun tool(id: String?) {
@@ -529,9 +546,9 @@ private fun readCost(j: JSONObject): Cost {
         j.optJSONArray("bar").objects().map { CostShare(it.optString("name"), it.optDouble("share").toFloat(), it.optString("percent"), it.optString("role")) },
         j.optJSONArray("items").objects().map { i -> CostItem(i.optString("id"), i.optString("name"), i.optString("role"), colorOf(i.text("color")), i.text("amount"), i.optString("how"), i.optString("from"), i.optString("source"),
             i.optJSONArray("lines").let { a -> List(a?.length() ?: 0) { texts(a!!.optJSONArray(it)) } }, i.optJSONArray("fields").objects().map(::field), i.optString("note"), i.optBoolean("easy"),
-            i.optJSONObject("all")?.let { Triple(it.optString("id"), it.optString("label"), it.optBoolean("on")) }, i.optString("button")) },
+            i.optJSONObject("all")?.let { Triple(it.optString("id"), it.optString("label"), it.optBoolean("on")) }, i.optString("button"), i.text("spool")?.let { it to i.optString("spool_button") }) },
         j.optJSONArray("objects").objects().map { CostObject(it.optString("name"), it.optInt("count"), it.optString("grams"), it.optString("amount"), it.text("each")) }, j.optString("objects_note"),
         j.optJSONArray("waste").objects().map { CostWaste(it.optString("id"), it.optString("text"), it.optString("button")) },
-        j.optJSONObject("sell")?.text("amount"), j.optJSONObject("sell")?.optJSONObject("field")?.let(::field), j.optJSONArray("currencies").let { a -> List(a?.length() ?: 0) { a!!.getJSONArray(it).let { c -> c.getString(0) to c.getString(1) } } }, more = j.optString("more"),
+        j.optJSONObject("sell")?.text("amount"), j.optJSONObject("sell")?.optJSONObject("field")?.let(::field), j.optJSONArray("currencies").let { a -> List(a?.length() ?: 0) { a!!.getJSONArray(it).let { c -> c.getString(0) to c.getString(1) } } }, more = j.optString("more"), short = j.optJSONArray("short").objects().map { it.optInt("slot") to it.optString("text") },
     )
 }

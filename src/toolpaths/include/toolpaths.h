@@ -31,7 +31,9 @@ void            toolpaths_marks_drop_lists(toolpaths_marks *marks);
 size_t          toolpaths_marks_before(const toolpaths_marks *marks, const toolpaths_store *store, uint32_t kind, size_t row);
 /* does a part stand, and what of it hangs in the air (stands.rs): areas in mm2, heights in mm */
 typedef struct { double foot, hangs, from; } toolpaths_stands;
-void stands_add(toolpaths_stands *sum, const float *corners, size_t n_corners, const int32_t *triangles, size_t n_triangles, const double *matrix_3x4_rows, double angle);
+typedef struct { const float *corners; size_t n_corners; const int32_t *triangles; size_t n_triangles; double matrix_3x4_rows[12]; } toolpaths_part;
+/* all parts of an object together: one that lies on another or reaches into it is held by it */
+void stands_add(toolpaths_stands *sum, const toolpaths_part *parts, size_t n, double angle);
 
 #ifdef __cplusplus
 }

@@ -1741,6 +1741,17 @@ std::string xml_unescape(std::string s)
 				i += 5;
 				pos = i;
 			}
+			// Orca: xml_escape writes these too; a title like 6" came back as 6&quot;
+			else if (s.compare(i, 6, "&quot;") == 0) {
+				ret += s.substr(pos, i - pos) + "\"";
+				i += 6;
+				pos = i;
+			}
+			else if (s.compare(i, 6, "&apos;") == 0) {
+				ret += s.substr(pos, i - pos) + "'";
+				i += 6;
+				pos = i;
+			}
 			else {
 				++i;
 			}

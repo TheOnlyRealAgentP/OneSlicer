@@ -134,6 +134,14 @@ fn web(line: &mut dyn Line, bench: &Bench, printer: &Printer, wss: u16) -> io::R
             }
             return Ok(Some(Reply::json(200, &facts)));
         }
+        if let Some(name) = r.path.strip_prefix("/downloads/pickview/") {
+            let machine = bench.machine();
+            let right = name == format!("{}.png", machine.file);
+            return Ok(Some(match picture(&machine).filter(|_| right) {
+                Some(bytes) => Reply { status: 200, headers: vec![("Content-Type".into(), "image/png".into())], body: bytes },
+                None => Reply::empty(404),
+            }));
+        }
         if r.path == "/call/webrtc_local" && r.method == "POST" {
             if printer.sort == Sort::New && r.arg("token") != Some(TOKEN) {
                 return Ok(Some(Reply::empty(401)));
@@ -230,8 +238,12 @@ impl Talk<'_> {
                 out["cfsConnect"] = json!(1);
                 out["webrtcSupport"] = json!(1);
                 out["deviceSn"] = json!("10000000000000");
-                if self.printer.sort == Sort::New {
-                    out["features"] = json!(["videoInfo.videoEncryption"]);
+                let mut features = if self.printer.sort == Sort::New { vec!["videoInfo.videoEncryption"] } else { Vec::new() };
+                if faults.pictures {
+                    features.push("printInfo.objectExclusionInfoFromImage");
+                }
+                if !features.is_empty() {
+                    out["features"] = json!(features);
                 }
             }
         }
@@ -285,6 +297,26 @@ impl Talk<'_> {
                         out.push(json!({"code": 0, "result": {"code": 0, "canUseSize": if self.bench.faults().full { 1 } else { 5000 }}}))
                     }
                     "getToken" => out.push(json!({"videoToken": TOKEN})),
+                    // the list comes as text; the oldest software keeps quiet
+                    "reqExcludeObjectImages" if self.bench.faults().pictures => {
+                        let machine = self.bench.machine();
+                        let numbers = numbers(&machine);
+                        let there = !numbers.is_empty() && picture(&machine).is_some();
+                        let path = |view: &str| {
+                            if there { format!("/mnt/UDISK/creality/downloads/{view}/{}.png", machine.file) } else { String::new() }
+                        };
+                        let now = machine
+                            .current()
+                            .and_then(|name| numbers.iter().find(|(_, n, _)| n.to_uppercase() == name).map(|(id, ..)| *id));
+                        let names: Vec<Value> = numbers.iter().map(|(id, name, _)| json!({"object_id": id, "name": name})).collect();
+                        // the lists come as texts from some versions
+                        out.push(json!({"exclude_object_top_image": path("topview"), "exclude_object_pick_image": path("pickview"), "current_object_id": now.unwrap_or(-1),
+                            "excluded_object_ids": machine.skipped.iter().filter_map(|s| s.parse::<i64>().ok()).collect::<Vec<_>>(), "exclude_object_names": Value::from(names).to_string()}));
+                    }
+                    "reqPrintObjects" if self.printer.sort != Sort::K1c && !self.bench.faults().no_names => {
+                        let machine = self.bench.machine();
+                        out.push(json!({"objects": Value::from(machine.parts()).to_string(), "excluded_objects": machine.skipped, "current_object": machine.current().unwrap_or_default()}));
+                    }
                     _ => {}
                 }
             }
@@ -307,6 +339,20 @@ impl Talk<'_> {
                 "lightSw" => machine.light = value == 1,
                 "setFeedratePct" => machine.speed = number(value) as i64,
                 "cleanErr" => machine.error = 0,
+                "excludeObjectIds" => {
+                    let numbers = numbers(&machine);
+                    for id in value.as_array().expect("a list").iter().map(|v| v.as_i64().expect("a number")) {
+                        assert!(numbers.iter().any(|(known, ..)| *known == id), "a part that is there: {id}");
+                        machine.skipped.push(id.to_string());
+                    }
+                }
+                "excludeObjects" => {
+                    let known: Vec<String> = machine.parts().iter().map(|p| p["name"].as_str().unwrap_or_default().to_owned()).collect();
+                    for name in value.as_array().expect("a list").iter().filter_map(Value::as_str) {
+                        assert!(known.iter().any(|k| k == name), "a part that is there: {name}");
+                        machine.skipped.push(name.to_owned());
+                    }
+                }
                 "colorMatch" => *super::lock(&self.printer.colors) = value.clone(),
                 "opGcodeFile" | "multiColorPrint" => {
                     let path = match value {
@@ -339,6 +385,35 @@ impl Talk<'_> {
         self.sent = now;
         (!change.is_empty()).then_some(Value::Object(change))
     }
+}
+
+/// The list at the end of a print file: number, name, and where in the file the part ends.
+fn numbers(machine: &Machine) -> Vec<(i64, String, usize)> {
+    let Some(file) = machine.files.get(&machine.file) else { return Vec::new() };
+    let text = String::from_utf8_lossy(file);
+    let mut out = Vec::new();
+    for line in text.lines().filter_map(|l| l.strip_prefix("; EXCLUDE_OBJECT_ID ID=")) {
+        let words: Vec<&str> = line.split(' ').collect();
+        let (name, at) = (words[1].strip_prefix("NAME=").expect("a name"), words[2].strip_prefix("END_OFFSET=").expect("a place"));
+        let at: usize = at.parse().expect("a number");
+        assert!(
+            file[..at].ends_with(format!("EXCLUDE_OBJECT_END NAME={name}").as_bytes()) && file[at] == b'\n',
+            "{name} does not end at {at}"
+        );
+        out.push((words[0].parse().expect("a number"), name.to_owned(), at));
+    }
+    out
+}
+
+/// The picture with the numbers in a print file.
+fn picture(machine: &Machine) -> Option<Vec<u8>> {
+    let text = String::from_utf8_lossy(machine.files.get(&machine.file)?).into_owned();
+    let (_, rest) = text.split_once("; plate_pick_image begin ")?;
+    let (head, rest) = rest.split_once('\n')?;
+    let coded: String = rest.lines().take_while(|l| !l.ends_with("_image end")).map(|l| l.trim_start_matches("; ")).collect();
+    let words: Vec<&str> = head.split(' ').collect();
+    assert_eq!((words[1].parse(), &words[2..]), (Ok(coded.len()), &["format=png", "id_encoding=rgb24_le"][..]));
+    STANDARD.decode(coded).ok()
 }
 
 /// Greets a client on a line whose reads give up after a few milliseconds.

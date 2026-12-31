@@ -1,0 +1,9 @@
+[
+  {"id": "lithophane", "name": "Lithophane", "line": "A photo that appears when light shines through it", "words": ["photo", "picture", "image", "lamp", "light", "frame", "gift"]},
+  {"id": "relief", "name": "Relief", "line": "A picture you can feel: bright places stand out", "words": ["photo", "picture", "image", "coin", "medal", "3d"]},
+  {"id": "logo", "name": "Key tag or sign", "line": "From a logo: each of its colors is a part of its own", "words": ["logo", "picture", "image", "colors", "keychain", "key ring", "sign", "badge", "tag"]},
+  {"id": "stamp", "name": "Stamp", "line": "A drawing to print with ink or to press into clay", "words": ["picture", "drawing", "ink", "clay", "wax", "seal", "logo"]},
+  {"id": "cutter", "name": "Cookie cutter", "line": "The outline of a picture with a thin edge", "words": ["picture", "drawing", "cookie", "biscuit", "dough", "clay", "baking", "christmas"]},
+  {"id": "qr", "name": "QR code", "line": "Wi-Fi, a web address or a contact to scan", "words": ["wifi", "wi-fi", "network", "password", "link", "url", "vcard", "scan", "barcode", "tag", "key"]},
+  {"id": "gridfinity", "name": "Bins and base plates", "line": "Boxes on a grid for drawers. They work with Gridfinity", "words": ["gridfinity", "bin", "box", "drawer", "organizer", "storage", "screws", "workshop", "grid", "magnets", "stack"]}
+]

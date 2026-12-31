@@ -1,6 +1,7 @@
 //! The C interface, see `include/cadkit.h`. Everything unsafe of this crate is here. A panic never leaves it.
 
 use crate::design::{Design, How, Op, Source};
+use crate::maker;
 use crate::session::{ForPlate, Session, Ticket, Touch};
 use crate::shapes::Kind;
 use crate::teach::Teacher;
@@ -96,6 +97,27 @@ enum Command {
     LessonNext,
     LessonLeave,
     Touch { phase: i32, ray: [f64; 8] },
+    // the makers (maker.rs); each of these answers with what `maker::seen` says
+    MakeList,
+    MakeOpen { id: String },
+    MakeShow,
+    MakeSet { key: String, value: String },
+    /// left, top, right, bottom in shares of the picture
+    MakeCrop { crop: [f64; 4] },
+    /// "left", "right", "mirror"
+    MakeTurn { how: String },
+    /// a lithophane with light behind it, or as it lies on the table
+    MakeLight { on: bool },
+    MakePicture { path: PathBuf, #[serde(default)] name: String },
+    /// a picture to try it with
+    MakeSample,
+    /// the picture as a small PNG
+    MakeSmall,
+    /// makes it with what is chosen now; work on a smaller number stops (see also `cad_hurry`)
+    MakeBuild { number: u64 },
+    /// name, settings and changes of color of what was made, for who puts it on the plate
+    MakeDone,
+    MakeClose,
     /// waits for the result; for tests from outside
     Settle { seconds: f64 },
 }
@@ -124,6 +146,25 @@ fn run(c: Command) -> Result<Value, Text> {
     match c {
         Command::Lessons => return Ok(teacher().list()),
         Command::PaperLines => return Ok(s.sheet_lines()),
+        Command::MakeList => return Ok(maker::list()),
+        Command::MakeSmall => return Ok(maker::small()),
+        Command::MakeDone => return maker::done(),
+        c @ (Command::MakeOpen { .. } | Command::MakeShow | Command::MakeSet { .. } | Command::MakeCrop { .. } | Command::MakeTurn { .. } | Command::MakeLight { .. } | Command::MakePicture { .. } | Command::MakeSample | Command::MakeBuild { .. } | Command::MakeClose) => {
+            let inches = s.sees_inches();
+            match c {
+                Command::MakeOpen { id } => maker::open(&id)?,
+                Command::MakeSet { key, value } => maker::set(&key, &value, inches)?,
+                Command::MakeCrop { crop } => maker::crop(crop)?,
+                Command::MakeTurn { how } => maker::turn(&how)?,
+                Command::MakeLight { on } => maker::light(on)?,
+                Command::MakePicture { path, name } => maker::take_picture(&std::fs::read(path).map_err(|_| Text::new("This picture can't be read. The file is damaged or not complete."))?, &name)?,
+                Command::MakeSample => maker::take_sample()?,
+                Command::MakeBuild { number } => maker::build(number, s.font().as_ref()),
+                Command::MakeClose => maker::close(),
+                _ => {}
+            }
+            return Ok(maker::seen(inches));
+        }
         Command::Lesson { id, at } => teacher().start(&id, at, s, stage)?,
         Command::LessonNext => teacher().next(s, stage)?,
         Command::LessonLeave => teacher().leave(s),
@@ -188,13 +229,14 @@ fn perform(c: Command) -> Result<(), Text> {
         }
         Command::Touch { phase, ray } => { touch(phase, &ray); }
         Command::Settle { seconds } => { s.settle(std::time::Duration::from_secs_f64(seconds.clamp(0.0, 600.0))); }
-        Command::PrintWith(p) => s.set_printing(p),
+        Command::PrintWith(p) => { s.set_printing(p); maker::set_printing(p) }
         Command::PaperOpen { letter, material, date } => s.open_sheet(s.paper(letter), &material, &date),
         Command::PaperClose => s.close_sheet(),
         Command::PaperSet { key, value } => s.set_sheet(&key, &value)?,
         Command::PaperTouch { x, y, reach } => if [x, y, reach].iter().all(|v| v.is_finite()) { s.touch_sheet(x, y, reach.clamp(0.1, 50.0)) },
         Command::PaperSave { path, kind } => std::fs::write(path, s.sheet_file(&kind)?).map_err(|e| Text::new("The file can't be written: %1%").with(e))?,
-        Command::PaperLines | Command::Lessons | Command::Lesson { .. } | Command::LessonNext | Command::LessonLeave | Command::Sheet { .. } => {}
+        Command::MakeList | Command::MakeOpen { .. } | Command::MakeShow | Command::MakeSet { .. } | Command::MakeCrop { .. } | Command::MakeTurn { .. } | Command::MakeLight { .. } | Command::MakePicture { .. } | Command::MakeSample | Command::MakeSmall | Command::MakeDone | Command::MakeBuild { .. } | Command::MakeClose
+        | Command::PaperLines | Command::Lessons | Command::Lesson { .. } | Command::LessonNext | Command::LessonLeave | Command::Sheet { .. } => {}
     }
     Ok(())
 }
@@ -286,7 +328,8 @@ pub unsafe extern "C" fn cad_text_free(t: *mut c_char) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn cad_touch(phase: i32, ray: *const f64) -> i32 {
     let Some(ray) = (unsafe { slice(ray, 8) }).first_chunk::<8>() else { return 0 };
-    guarded(0, || { if phase != 1 { session().seen_lost() } i32::from(touch(phase, ray)) })
+    // what a maker made is only looked at
+    guarded(0, || { if maker::is_open() { return 0 } if phase != 1 { session().seen_lost() } i32::from(touch(phase, ray)) })
 }
 
 pub struct CadScene {
@@ -306,13 +349,18 @@ pub struct CadLayer {
     marked_count: u64,
     line_points: u64,
     geometry: u64,
+    glow: *const f32,
     tint: u32,
 }
 
+/// (for tests)
+pub fn layer_glow(l: &CadLayer) -> *const f32 {
+    l.glow
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn cad_scene(known: u64) -> *mut CadScene {
     guarded(std::ptr::null_mut(), || {
-        let (number, scene) = session().scene();
+        let (number, scene) = maker::scene().unwrap_or_else(|| session().scene());
         if number == known { std::ptr::null_mut() } else { Box::into_raw(Box::new(CadScene { number, scene })) }
     })
 }
@@ -345,7 +393,8 @@ pub unsafe extern "C" fn cad_scene_layer(s: *const CadScene, index: u32, out: *m
         marked_count: l.marked.len() as u64,
         line_points: l.lines.len() as u64,
         geometry: l.geometry,
-        tint: l.tint as u32,
+        glow: if l.glow.is_empty() { std::ptr::null() } else { l.glow.as_ptr() },
+        tint: l.color.map_or(l.tint as u32, color_number),
     };
     unsafe { out.write(layer) };
 }
@@ -477,6 +526,49 @@ pub unsafe extern "C" fn cad_plate(original: i32, error: *mut *mut c_char) -> *m
         }
     }
 }
+/// What a maker made. `key` of each part is its color: 1 in the highest byte, then red, green, blue; 0 when it has none.
+/// # Safety
+/// `error` can be written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_made(error: *mut *mut c_char) -> *mut CadPlate {
+    match guarded(Err(Text::new("Something went wrong inside the program.")), maker::made) {
+        Ok(m) => plate(m.parts.iter().enumerate().map(|(i, p)| ForPlate {
+            body: i as u32 + 1,
+            name: p.name.clone(),
+            mesh: solidkit::SlicerMesh { positions: p.mesh.pos.clone(), triangles: p.mesh.tri.clone(), bad: 0 },
+            key: p.color.map_or(0, color_number),
+            same: false,
+            moved: solidkit::Transform::default(),
+        }).collect()),
+        Err(t) => {
+            unsafe { error.write(c_text(serde_json::to_string(&t.in_unit(session().sees_inches())).unwrap_or_default())) };
+            std::ptr::null_mut()
+        }
+    }
+}
+/// What is wanted from a maker now is the build with this number: work on an older one stops. It takes no time and no lock, so it can be called
+/// beside everything else.
+#[unsafe(no_mangle)]
+pub extern "C" fn cad_hurry(number: u64) {
+    maker::hurry(number);
+}
+/// The box around what is shown: the design with its drawings, or what a maker made (then the answer is 2). 0: there is nothing.
+/// # Safety
+/// `low` and `high` have room for 3 numbers each
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_bounds(low: *mut f64, high: *mut f64) -> i32 {
+    let b = guarded(None, || if maker::is_open() { maker::bounds().map(|b| (b, 2)) } else { session().bounds().map(|b| (b, 1)) });
+    let Some(((l, h), whose)) = b else { return 0 };
+    unsafe {
+        std::ptr::copy_nonoverlapping(l.as_ptr(), low, 3);
+        std::ptr::copy_nonoverlapping(h.as_ptr(), high, 3);
+    }
+    whose
+}
+fn color_number(c: [u8; 3]) -> u32 {
+    1 << 24 | u32::from(c[0]) << 16 | u32::from(c[1]) << 8 | u32::from(c[2])
+}
+
 /// # Safety
 /// `p` comes from `cad_plate`. The same holds below.
 #[unsafe(no_mangle)]

@@ -1,4 +1,4 @@
-use toolpaths::{Stands, stands_add_up};
+use toolpaths::{Stands, StandsMesh, stands_add_object, stands_add_up};
 
 /// a box from lo to hi, corners and triangles with their normals outward
 fn cube(lo: [f64; 3], hi: [f64; 3]) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
@@ -190,4 +190,39 @@ fn a_huge_part_does_not_take_long() {
     let whole = t.len() as f64 / 2.;
     assert!((s.hangs - whole).abs() < whole * 0.01, "{s:?} of {whole}");
     assert!(start.elapsed().as_secs_f64() < 3., "{:?}", start.elapsed());
+}
+
+/// Several parts of one object, each a box.
+fn together(boxes: &[([f64; 3], [f64; 3])]) -> Stands {
+    let one = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+    let l: Vec<(Vec<f32>, Vec<i32>)> = boxes.iter().map(|(lo, hi)| { let (p, t) = cube(*lo, *hi); (p.iter().flatten().map(|v| *v as f32).collect(), t.iter().flatten().map(|i| *i as i32).collect()) }).collect();
+    let mut s = Stands::default();
+    stands_add_object(&mut s, &l.iter().map(|(c, t)| StandsMesh { corners: c, triangles: t, matrix: &one }).collect::<Vec<_>>(), 30.);
+    s
+}
+
+#[test]
+fn a_part_that_lies_on_another_is_held() {
+    let plate = ([0., 0., 0.], [50., 50., 2.]);
+    // a color on the plate, and another one on that; letters that reach into it
+    assert_eq!(together(&[plate, ([5., 5., 2.], [45., 45., 2.6]), ([20., 20., 2.6], [30., 30., 3.2])]), Stands { foot: 2500., hangs: 0., from: 0. });
+    assert_eq!(together(&[plate, ([5., 5., 1.8], [45., 45., 3.])]).hangs, 0.);
+    // the order does not matter, and alone it hangs
+    assert_eq!(together(&[([5., 5., 2.], [45., 45., 2.6]), plate]).hangs, 0.);
+    let near = |s: Stands, hangs: f64, from: f64| assert!((s.hangs - hangs).abs() < 1e-6 && s.from == from, "{s:?}");
+    near(together(&[([5., 5., 2.], [45., 45., 2.6])]), 1600., 2.);
+    // what reaches beyond the plate hangs there, and a gap below it is a gap
+    let s = together(&[plate, ([30., 0., 2.], [90., 50., 4.])]);
+    assert!((s.hangs - 2000.).abs() < 120. && s.from == 2., "{s:?}");
+    near(together(&[plate, ([5., 5., 2.3], [45., 45., 3.])]), 1600., together(&[([5., 5., 2.3], [45., 45., 3.])]).from);
+    // beside each other they don't hold each other
+    near(together(&[plate, ([60., 0., 10.], [80., 20., 12.])]), 400., 10.);
+}
+
+#[test]
+fn parts_that_are_no_bodies_do_no_harm() {
+    let bad = StandsMesh { corners: &[0., 0., 0., f32::NAN, 0., 0., 0., 1., f32::INFINITY], triangles: &[0, 1, 2, 0, 0, 0, 0, 1, 99, -1, 1, 2], matrix: &[1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.] };
+    let mut s = Stands::default();
+    stands_add_object(&mut s, &[bad, bad], 30.);
+    assert_eq!(s, Stands::default());
 }

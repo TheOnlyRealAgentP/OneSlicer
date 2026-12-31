@@ -17,6 +17,7 @@ info=info
 warn=triangle-exclamation-point
 bad=octagon-exclamation-point
 good=circle-check
+failed=circle-x
 help=circle-question-mark
 learn=graduation-cap
 plugins=puzzle

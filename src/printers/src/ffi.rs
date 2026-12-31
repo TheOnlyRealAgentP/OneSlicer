@@ -103,6 +103,19 @@ pub unsafe extern "C" fn printers_call(hub: *const Hub, command: *const c_char, 
     text(&out.to_string()).into_raw()
 }
 
+/// Android: a USB device the person has allowed, for the next connection to `address`.
+///
+/// # Safety
+/// `address` is a C string or null, and `fd` is open during this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printers_give_cable(address: *const c_char, fd: i32) -> bool {
+    // SAFETY: a C string or null, as the caller promises
+    let Some(address) = unsafe { read(address) }.filter(|a| !a.is_empty() && fd >= 0) else { return false };
+    // SAFETY: open during this call, as the caller promises; from here on we use a copy of our own
+    let copy = unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) }.try_clone_to_owned();
+    copy.map(|fd| crate::family::usb::give(&address, fd)).is_ok()
+}
+
 /// # Safety
 /// `text` is null or comes from `printers_call` and is not used again.
 #[unsafe(no_mangle)]

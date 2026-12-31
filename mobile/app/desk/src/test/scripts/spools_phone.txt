@@ -1,0 +1,65 @@
+# My spools on a phone: from the menu to the first spool, weighed, and what the settings and the print say of it
+ready 120
+size 420 860
+sleep 3000
+files /w/tmp/desk/bracket.stl
+key CONTROL+O
+sleep 3000
+press OneSlicer menu
+sleep 600
+press My spools
+until What filament is at home?
+sleep 500
+press Add the loaded filament
+until Add a spool
+sleep 500
+press Black
+sleep 300
+shot /w/tmp/desk/spools_phone_add.png
+press Add it
+until The spool is added.
+sleep 900
+shot /w/tmp/desk/spools_phone_list.png
+press Spool 1, Generic PLA, Black, 1 kg
+until Weigh it with the filament on
+sleep 500
+press Cardboard, about 170 g
+until About 170 g is subtracted for the empty spool
+fill Weigh it with the filament on = 175
+until about 5 g
+sleep 500
+shot /w/tmp/desk/spools_phone.png
+press Back
+sleep 600
+press Back
+sleep 800
+click Settings
+sleep 1200
+until Filament 1: Spool 1, about 5 g left
+press Slice plate
+until What it costs: 
+sleep 1000
+click What it costs: 
+until Not enough on the spool
+sleep 500
+press Back
+sleep 600
+click Print
+until Save print file
+files /w/tmp/desk/spools_phone.gcode
+sleep 600
+press Save print file
+until No other spool of this color has enough.
+sleep 500
+press Not now
+gone No other spool of this color has enough.
+sleep 800
+press Save print file
+until No other spool of this color has enough.
+sleep 500
+press Save anyway
+until Exported successfully
+close
+sleep 1200
+maybe No
+sleep 1200

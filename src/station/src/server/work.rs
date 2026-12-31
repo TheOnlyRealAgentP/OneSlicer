@@ -18,6 +18,7 @@ const LOOK: Duration = Duration::from_millis(300);
 /// The page hears of its file this often.
 const TOLD: u64 = 512 << 10;
 const ENDING: &str = "part";
+const MOST_ASKED: usize = 100;
 
 pub struct Work {
     pub job: Job,
@@ -71,6 +72,21 @@ impl Upload {
     }
 }
 
+/// How to print, in the words of the hub.
+fn options(order: &Order) -> Value {
+    let mut out = json!({"filaments": order.filaments});
+    for (key, value) in [("level_bed", json!(order.level_bed)), ("timelapse", json!(order.timelapse)), ("plate", json!(order.plate))] {
+        if !value.is_null() {
+            out[key] = value;
+        }
+    }
+    if let Some(spool) = order.spool {
+        // null counts: from no spool of Spoolman
+        out["spool"] = json!(spool.number);
+    }
+    out
+}
+
 /// Files of an earlier run that ended in the middle.
 pub fn empty(folder: &Path) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
@@ -117,7 +133,10 @@ impl Inner {
         let printer = self.list(who).into_iter().find(|p| p.id == order.printer);
         let printer =
             printer.ok_or_else(|| Trouble::new("not_found", "The station does not know this printer.", "Load the page again."))?;
-        ready(&printer, order.start)?;
+        // one that waits may be for a printer that is busy or off right now
+        if !order.later {
+            ready(&printer, order.start)?;
+        }
         if order.size == 0 {
             return Err(Trouble::new("file", "The print file is empty.", "Slice the plate again."));
         }
@@ -139,7 +158,7 @@ impl Inner {
         let mut state = lock(&self.state);
         state.jobs.retain(|_, w| w.ended.is_none_or(|t| t.elapsed() < REMEMBER));
         let open = state.jobs.values().filter(|w| w.open());
-        if open.clone().any(|w| w.job.printer == printer.id) {
+        if !order.later && open.clone().any(|w| w.job.printer == printer.id && !w.order.later) {
             return Err(Trouble::new("busy", "Another file is on its way to this printer.", "Wait until it is there."));
         }
         if open.count() >= MOST_JOBS {
@@ -213,6 +232,9 @@ impl Inner {
         self.step(job, Stage::Checking, None);
         let p = printer()?;
         check::look(path, p.takes, &p.model, order.other_model)?;
+        if order.later {
+            return self.put_in_queue(who, path, &name, &order);
+        }
         if order.start && self.wants_tap(who) {
             self.step(job, Stage::Asking, None);
             match self.tap(line, stop) {
@@ -228,16 +250,27 @@ impl Inner {
         // time has passed: somebody may have started something else
         ready(&printer()?, order.start)?;
         self.step(job, Stage::Sending, Some(0.0));
-        let mut options = json!({"filaments": order.filaments});
-        for (key, value) in [("level_bed", json!(order.level_bed)), ("timelapse", json!(order.timelapse)), ("plate", json!(order.plate))] {
-            if !value.is_null() {
-                options[key] = value;
-            }
-        }
+        let options = options(&order);
         // what was heard about an earlier file does not count
         while line.try_recv().is_ok() {}
-        let wish = json!({"id": order.printer, "file": path.to_string_lossy(), "name": name, "start": order.start, "options": options});
+        let from = self.from(who);
+        let wish = json!({"id": order.printer, "file": path.to_string_lossy(), "name": name, "start": order.start, "options": options, "how": "station", "from": from});
         let number = self.printers.call("printers.send", &wish).map_err(|e| trouble(&e))?["job"].clone();
+        self.watch(job, who, &order.printer, &name, &number, line, stop)
+    }
+
+    /// Follows a file on its way from here to the printer, to the end.
+    #[allow(clippy::too_many_arguments)]
+    fn watch(
+        &self,
+        job: u64,
+        who: Id,
+        printer: &str,
+        name: &str,
+        number: &Value,
+        line: &Receiver<Heard>,
+        stop: &AtomicBool,
+    ) -> Result<Stage, Trouble> {
         let mut asked_to_stop = false;
         loop {
             if stop.load(Ordering::Relaxed) && !asked_to_stop {
@@ -245,7 +278,7 @@ impl Inner {
                 let _ = self.printers.call("printers.cancel", &json!({"job": number}));
             }
             let data = match line.recv_timeout(LOOK) {
-                Ok(Heard::Hub(data)) if data["job"] == number => data,
+                Ok(Heard::Hub(data)) if data["job"] == *number => data,
                 Ok(_) | Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => return Ok(Stage::Canceled),
             };
@@ -255,13 +288,139 @@ impl Inner {
                 "canceled" => return Ok(Stage::Canceled),
                 "error" => return Err(trouble(&data["error"])),
                 "done" if data["started"] == json!(true) => {
-                    self.has_started(who, &order.printer, data["file"].as_str().unwrap_or(&name));
+                    self.has_started(who, printer, data["file"].as_str().unwrap_or(name));
                     return Ok(Stage::Started);
                 }
                 "done" => return Ok(Stage::Stored),
                 _ => {}
             }
         }
+    }
+
+    /// Whose print it is: the browser's number and, for people, its name.
+    fn from(&self, who: Id) -> String {
+        let label = lock(&self.state).browsers.iter().find(|b| b.id == who).map(|b| b.label.clone()).unwrap_or_default();
+        format!("{} {label}", hex(&who.0))
+    }
+
+    fn put_in_queue(&self, who: Id, path: &Path, name: &str, order: &Order) -> Result<Stage, Trouble> {
+        let options = options(&order);
+        let wish =
+            json!({"file": path.to_string_lossy(), "name": name, "printers": [order.printer], "options": options, "from": self.from(who)});
+        self.printers.call("printers.queue_add", &wish).map(|_| Stage::Queued).map_err(|e| trouble(&e))
+    }
+
+    /// One of this browser's own prints in the queue.
+    fn own(&self, who: Id, id: &str) -> Result<Waiting, Trouble> {
+        let one = self.queue(who).waiting.into_iter().find(|w| w.id == id);
+        let one = one.ok_or_else(|| Trouble::new("not_found", "This print is no longer in the queue.", ""))?;
+        if one.mine {
+            return Ok(one);
+        }
+        Err(Trouble::new("refused", "This web page did not put that print into the queue.", "Change it on the station."))
+    }
+
+    /// Moves, removes, sets a time: only what this browser has put there.
+    pub fn change_queue(&self, who: Id, id: &str, command: &str, mut args: Value) -> Result<(), Trouble> {
+        self.own(who, id)?;
+        args["id"] = json!(id);
+        self.printers.call(command, &args).map(drop).map_err(|e| trouble(&e))
+    }
+
+    pub fn set_time(&self, who: Id, id: &str, at: Option<i64>, with: Option<Start>) -> Result<(), Trouble> {
+        if at.is_some() && self.wants_tap(who) {
+            return Err(Trouble::new(
+                "refused",
+                "The station still asks before a print of this web page.",
+                "Set the time on the station, or start this print yourself.",
+            ));
+        }
+        if let Some(with) = with.filter(|_| at.is_some()) {
+            self.change_queue(who, id, "printers.queue_change", json!({"printer": with.printer, "options": self.options_with(&with, id)}))?;
+        }
+        self.change_queue(who, id, "printers.queue_time", json!({"at": at, "empty": true}))
+    }
+
+    /// What the page does not say stays as it was when the print was put there.
+    fn options_with(&self, start: &Start, id: &str) -> Value {
+        let all = self.printers.call("printers.queue", &json!({})).unwrap_or_default();
+        let kept = all["waiting"].as_array().into_iter().flatten().find(|w| w["id"] == json!(id));
+        let mut options = kept.map(|w| w["options"].clone()).filter(Value::is_object).unwrap_or_else(|| json!({}));
+        options["filaments"] = json!(start.filaments);
+        for (key, value) in [("level_bed", start.level_bed), ("timelapse", start.timelapse)] {
+            if let Some(value) = value {
+                options[key] = json!(value);
+            }
+        }
+        if let Some(spool) = start.spool {
+            options["spool"] = json!(spool.number);
+        }
+        options
+    }
+
+    /// Starts a print out of the queue; what happens is told like for a file that comes from the page.
+    pub fn start_waiting(self: &Arc<Self>, who: Id, start: Start) -> Result<Job, Trouble> {
+        let one = self.own(who, &start.id)?;
+        let printer = self.list(who).into_iter().find(|p| p.id == start.printer);
+        let printer =
+            printer.ok_or_else(|| Trouble::new("not_found", "The station does not know this printer.", "Load the page again."))?;
+        ready(&printer, true)?;
+        let (line, ear) = channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let order = Order {
+            printer: printer.id.clone(),
+            name: one.name.clone(),
+            size: 0,
+            start: true,
+            level_bed: start.level_bed,
+            timelapse: start.timelapse,
+            plate: None,
+            filaments: start.filaments.clone(),
+            other_model: true,
+            later: false,
+            spool: start.spool,
+        };
+        let mut state = lock(&self.state);
+        if state.jobs.values().any(|w| w.open() && w.job.printer == printer.id && !w.order.later) {
+            return Err(Trouble::new("busy", "Another file is on its way to this printer.", "Wait until it is there."));
+        }
+        let number = state.next_job;
+        state.next_job += 1;
+        let job = Job { job: number, printer: printer.id, name: one.name, stage: Stage::Checking, percent: None, trouble: None };
+        state.jobs.insert(number, Work { job: job.clone(), who, printer_name: printer.name, order, stop: stop.clone(), line, ended: None });
+        drop(state);
+        self.changed();
+        let inner = self.clone();
+        let started = std::thread::Builder::new().name("station-job".into()).spawn(move || {
+            let end = inner.carry_waiting(number, who, &start, &ear, &stop);
+            match end {
+                Ok(stage) => inner.finish(number, stage, None),
+                Err(trouble) => inner.finish(number, Stage::Failed, Some(trouble)),
+            }
+        });
+        if started.is_err() {
+            self.finish(number, Stage::Failed, Some(Trouble::new("internal", "The station has too much to do.", "Try again in a minute.")));
+        }
+        Ok(job)
+    }
+
+    fn carry_waiting(&self, job: u64, who: Id, start: &Start, line: &Receiver<Heard>, stop: &AtomicBool) -> Result<Stage, Trouble> {
+        if self.wants_tap(who) {
+            self.step(job, Stage::Asking, None);
+            match self.tap(line, stop) {
+                Some(true) => {}
+                Some(false) => return Err(Trouble::new("refused", "Somebody said no on the station.", "")),
+                None if stop.load(Ordering::Relaxed) => return Ok(Stage::Canceled),
+                None => return Err(Trouble::new("timeout", "Nobody tapped \"Print\" on the station.", "Try again, and tap it there.")),
+            }
+        }
+        let options = self.options_with(start, &start.id);
+        self.step(job, Stage::Sending, Some(0.0));
+        while line.try_recv().is_ok() {}
+        let wish = json!({"id": start.id, "printer": start.printer, "options": options, "empty": true});
+        let number = self.printers.call("printers.queue_start", &wish).map_err(|e| trouble(&e))?["job"].clone();
+        let name = lock(&self.state).jobs.get(&job).map(|w| w.job.name.clone()).unwrap_or_default();
+        self.watch(job, who, &start.printer, &name, &number, line, stop)
     }
 
     fn wants_tap(&self, who: Id) -> bool {
@@ -377,6 +536,40 @@ impl Inner {
             return Err(Trouble::new("refused", "This web page did not start that print.", "Use the station or the printer's screen."));
         }
         self.printers.call("printers.act", &json!({"id": printer, "action": action})).map(drop).map_err(|e| trouble(&e))
+    }
+
+    /// The parts of the print that this browser started, or leaving some of them out. The answer comes later.
+    pub fn parts(&self, who: Id, printer: &str, skip: Option<Vec<String>>) -> Result<(), Trouble> {
+        let p = self.list(who).into_iter().find(|p| p.id == printer);
+        let p = p.ok_or_else(|| Trouble::new("not_found", "The station does not know this printer.", ""))?;
+        if !p.mine {
+            return Err(Trouble::new("refused", "This web page did not start that print.", "Use the station or the printer's screen."));
+        }
+        let (command, args) = match skip {
+            None => ("printers.parts", json!({"id": printer})),
+            Some(parts) => ("printers.act", json!({"id": printer, "action": "skip", "parts": parts})),
+        };
+        self.ask_for(who, printer, command, &args)
+    }
+
+    /// How high the plate is. Nothing is changed by that, so every paired browser may ask.
+    pub fn mesh(&self, who: Id, printer: &str, name: Option<String>) -> Result<(), Trouble> {
+        if !self.list(who).iter().any(|p| p.id == printer) {
+            return Err(Trouble::new("not_found", "The station does not know this printer.", ""));
+        }
+        self.ask_for(who, printer, "printers.mesh", &json!({"id": printer, "name": name}))
+    }
+
+    /// Asks the hub something whose answer goes to this browser.
+    fn ask_for(&self, who: Id, printer: &str, command: &str, args: &Value) -> Result<(), Trouble> {
+        // the answer may be there before its number is written down, so both happen under the lock
+        let mut state = lock(&self.state);
+        if state.asked.len() >= MOST_ASKED {
+            state.asked.remove(0);
+        }
+        let job = self.printers.call(command, args).map_err(|e| trouble(&e))?["job"].as_u64();
+        state.asked.extend(job.map(|job| (job, who, printer.to_owned())));
+        Ok(())
     }
 }
 

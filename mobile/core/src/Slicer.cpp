@@ -109,6 +109,38 @@ void Slicer::start_over(PlateSlice &ps)
     ps.valid = false;
 }
 
+// The print gets the plate as it stands and these settings (Plater::priv::update_background_process). The core is locked.
+static void apply_plate(Print &print, int plate, DynamicPrintConfig &config)
+{
+    Core   &core  = Core::get();
+    Plater &p     = Plater::get();
+    Model  &model = p.model();
+    // Plater::priv::update_print_volume_state with the plate's shape
+    Vec3d origin = p.plate_origin(plate);
+    Pointfs shape = p.bed_shape();
+    for (Vec2d &v : shape) v += Vec2d(origin.x(), origin.y());
+    BuildVolume build_volume(shape, p.printable_height(), {}, {});
+    build_volume.set_open_edge(BeltTransformPipeline::infinite_axis_edge(core.preset_bundle->printers.get_edited_preset().config));
+    model.update_print_volume_state(build_volume);
+    // instances of the other plates are not printed on this one
+    for (int oi = 0; oi < int(model.objects.size()); ++oi)
+        for (int ii = 0; ii < int(model.objects[oi]->instances.size()); ++ii)
+            if (!p.plates[plate].instances.count({oi, ii})) model.objects[oi]->instances[ii]->print_volume_state = ModelInstancePVS_Fully_Outside;
+    model.curr_plate_index = plate;
+    print.set_plate_origin(origin);
+    print.set_plate_name(p.plates[plate].name);
+    print.set_check_multi_filaments_compatibility(core.app_config->get("enable_high_low_temp_mixed_printing") == "false");
+    {   // Plater::reslice: the PA pattern's G-code for this plate
+        const int keep = p.current_plate;
+        p.current_plate = plate;
+        calib_before_slice();
+        p.current_plate = keep;
+    }
+    print.set_calib_params(calib_params());   // the calibration test of the project (Plater::calib_*)
+    print.apply(model, config);
+    print.is_BBL_printer() = core.preset_bundle->is_bbl_vendor();
+}
+
 // per plate: apply the model and the full config plus the plate's settings, validate, process, export the G-code
 // (Plater::priv::update_background_process + BackgroundSlicingProcess::process_fff, as the CLI does it per plate)
 void Slicer::run(std::vector<int> plates)
@@ -128,35 +160,11 @@ void Slicer::run(std::vector<int> plates)
                 std::lock_guard<std::recursive_mutex> lock(core.mutex);
                 if (!ps->print) ps->print = std::make_unique<Print>();
                 Print &print = *ps->print;
-                Model &model = p.model();
-                // Plater::priv::update_print_volume_state with the plate's shape
-                Vec3d origin = p.plate_origin(plate);
-                Pointfs shape = p.bed_shape();
-                for (Vec2d &v : shape) v += Vec2d(origin.x(), origin.y());
-                BuildVolume build_volume(shape, p.printable_height(), {}, {});
-                build_volume.set_open_edge(BeltTransformPipeline::infinite_axis_edge(core.preset_bundle->printers.get_edited_preset().config));
-                model.update_print_volume_state(build_volume);
-                // instances of the other plates are not printed on this one
-                for (int oi = 0; oi < int(model.objects.size()); ++oi)
-                    for (int ii = 0; ii < int(model.objects[oi]->instances.size()); ++ii)
-                        if (!p.plates[plate].instances.count({oi, ii})) model.objects[oi]->instances[ii]->print_volume_state = ModelInstancePVS_Fully_Outside;
-                model.curr_plate_index = plate;
-                print.set_plate_origin(origin);
-                print.set_plate_name(p.plates[plate].name);
-                print.set_check_multi_filaments_compatibility(core.app_config->get("enable_high_low_temp_mixed_printing") == "false");
                 DynamicPrintConfig config = core.preset_bundle->full_config(false);
                 config.apply(p.plates[plate].config);
-                {   // Plater::reslice: the PA pattern's G-code for this plate
-                    const int keep = p.current_plate;
-                    p.current_plate = plate;
-                    calib_before_slice();
-                    p.current_plate = keep;
-                }
-                print.set_calib_params(calib_params());   // the calibration test of the project (Plater::calib_*)
-                print.apply(model, config);
+                apply_plate(print, plate, config);
                 change   = p.plates[plate].slice_valid.change();
                 settings = Core::settings_mark(core.preset_bundle->full_config());
-                print.is_BBL_printer() = core.preset_bundle->is_bbl_vendor();
                 if (print.empty()) {
                     ev["state"] = "empty";
                     ev["text"] = _u8L("Nothing to be sliced, either the print is empty or no object is fully inside the print volume.");
@@ -295,6 +303,90 @@ void Slicer::run(std::vector<int> plates)
     }
 }
 
+// "Compare": the plate with other settings, sliced beside everything. The project, its presets and the slice it has stay as they are, and nothing
+// but the numbers is kept. One at a time: whoever compares asks for the next one when this one has come.
+bool Slicer::compare(int plate, const std::string &preset, const json &values, const json &mark)
+{
+    if (m_running) return false;
+    if (m_thread.joinable()) m_thread.join();
+    m_cancel  = false;
+    m_running = true;
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    run_compare(plate, preset, values, mark);
+#else
+    m_thread = std::thread([this, plate, preset, values, mark] { run_compare(plate, preset, values, mark); });
+#endif
+    return true;
+}
+
+void Slicer::run_compare(int plate, std::string preset, json values, json mark)
+{
+    Core      &core = Core::get();
+    Plater    &p    = Plater::get();
+    json       ev   = {{"plate", plate}, {"id", mark}};
+    const fs::path out = fs::path(temporary_dir()) / "compare.gcode";
+    PlateSlice ps;   // lives longer than m_current points to its print, also when something is thrown
+    plugins_slice_begin();
+    try {
+        ps.print = std::make_unique<Print>();
+        Print &print = *ps.print;
+        {
+            std::lock_guard<std::recursive_mutex> lock(core.mutex);
+            if (plate < 0 || plate >= int(p.plates.size())) throw std::runtime_error("no such plate");
+            DynamicPrintConfig config = core.preset_bundle->full_config(false);
+            if (!preset.empty()) {
+                const Preset *other = core.preset_bundle->prints.find_preset(preset, false, true);
+                if (!other) throw std::runtime_error("no such preset: " + preset);
+                config.apply(other->config);
+            }
+            ConfigSubstitutionContext strict(ForwardCompatibilitySubstitutionRule::Disable);
+            // some settings have a value for each nozzle: those come as a list
+            for (const auto &[key, value] : values.items()) {
+                std::string text = value.is_string() ? value.get<std::string>() : std::string();
+                if (value.is_array()) for (const json &v : value) text += (text.empty() ? "" : ",") + v.get<std::string>();
+                config.set_deserialize(key, text, strict);
+            }
+            config.apply(p.plates[plate].config);
+            apply_plate(print, plate, config);
+            if (print.empty()) throw std::runtime_error(_u8L("Nothing to be sliced, either the print is empty or no object is fully inside the print volume."));
+            if (StringObjectException err = print.validate(); !err.string.empty()) throw std::runtime_error(slice_text(err));
+            print.set_status_callback([ev](const PrintBase::SlicingStatus &s) mutable {
+                ev["state"] = "progress";
+                ev["percent"] = s.percent;
+                Host::event("compare", ev);
+            });
+            Model::setExtruderParams(config, int(core.preset_bundle->filament_presets.size()));
+            Model::setPrintSpeedTable(config, print.config());
+            std::lock_guard<std::mutex> l(result_mutex);
+            if (m_cancel) throw CanceledException();
+            m_current = &print;
+            if (m_cancel) print.cancel();
+        }
+        print.process();
+        if (m_cancel) throw CanceledException();
+        print.export_gcode(out.string(), &ps.result, nullptr);
+        if (!ps.result.moves.empty()) ps.layers = ps.result.moves.back().layer_id + 1;
+        ev["state"]      = "done";
+        ev["time"]       = ps.result.print_statistics.modes[0].time;
+        ev["cost_facts"] = cost_facts(ps, plate);
+    } catch (const CanceledException &) {
+        ev["state"] = "canceled";
+    } catch (const std::exception &ex) {
+        ev["state"] = m_cancel ? "canceled" : "error";
+        ev["text"]  = plugin_error_text(ex.what());
+    }
+    {
+        std::lock_guard<std::mutex> l(result_mutex);
+        m_current = nullptr;
+    }
+    ps = PlateSlice();
+    boost::system::error_code ec;
+    fs::remove(out, ec);
+    return_freed_memory();
+    m_running = false;
+    Host::event("compare", ev);
+}
+
 // --- Plater::priv::schedule_auto_reslice_if_needed / trigger_auto_reslice_now (Preferences: Auto slice after changes)
 
 namespace {
@@ -353,6 +445,12 @@ static json slice(const json &a)
     return Slicer::get().start(plate);
 }
 
+// {plate, id, preset (none: the one that is set, with its changes), values {key: text}}: the answer comes as the event "compare"
+static json compare(const json &a)
+{
+    return Slicer::get().compare(a.value("plate", Plater::get().current_plate), a.value("preset", std::string()), a.value("values", json::object()), a.value("id", json()));
+}
+
 static json slice_cancel(const json &)
 {
     Slicer::get().cancel();
@@ -407,6 +505,7 @@ static Commands reg({
     {"slice.start", slice},
     {"slice.preview_shown", [](const json &a) -> json { g_preview_shown = a.value("shown", false); return nullptr; }},
     {"slice.cancel", slice_cancel},
+    {"compare.slice", compare},
     {"slice.export_gcode", export_gcode},
     {"slice.gcode_name", gcode_name},
     {"slice.card_file", card_file},

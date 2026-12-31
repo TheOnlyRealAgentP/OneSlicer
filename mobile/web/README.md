@@ -51,6 +51,14 @@ with `cargo test`, and below that what it does, in a module that only exists in 
   The plate is sliced again by itself afterwards. `test/heights.mjs` has the tests of both.
 - `calib.rs`: the nine test prints, on the Models page. They bring settings of their own, so what the person had is kept aside and comes back with one press,
   and also when the page is closed in between (`remember` in `page.rs`). Their parts are `res/calib.pack`, fetched when one is made. `test/calib.mjs`.
+- `placeholders.rs`: the values the slicer fills into own print code, searched, explained and put in where the cursor stands. `test/placeholders.mjs`.
+- `bundle.rs`: several presets in one file, written by the engine (`bundle.*`). Files that are opened are taken apart by `../lookkit/src/preset_files.rs`, as in the app, and not by the engine: it would keep
+  a packed printer in a folder of its own, where its presets can neither be changed nor deleted. A file for a printer that is not set yet is kept until the
+  person takes that printer. `test/bundle.mjs`.
+- `leaflet.rs`: what a project says about itself, and its pictures and guides (`projectinfo.aux*`). They go when the parts they are about are gone and
+  something else is put on the plate. `test/leaflet.mjs`.
+- `curve.rs`: the line of a gradient, in the box of `mixing.rs`. While a finger holds a point only attributes are changed: a control that is drawn anew under
+  a finger ends the touch. `apart.rs`: a color made from others. `test/mixing.mjs`.
 - `wiki.rs`: the links into the wiki (`../wiki`), under each setting, at the test prints and in the box about the page. The address is in `../core/src/AppName.h`.
 - `step.rs`, `page/step.js`, `step/step.cpp`: a STEP file is made into meshes by a program of its own with OpenCASCADE, in a worker that is started for this
   file and ended after it, also when the person cancels. It is fetched only then. The engine reads the meshes under the name of the STEP file (`Step` in
@@ -87,6 +95,13 @@ brand's files appeared. Without them the plain grid stays, and nothing is said. 
 `costs.rs` shows the box behind the cost in the preview; what is in it is `../lookkit/src/cost.rs`, the app's own, from what the engine says with every
 slice (`cost_facts`, `../core/src/Cost.cpp`; an engine without it shows no cost). What the person typed is kept in `localStorage` as
 `oneslicer-web.prices`, never sent. Currency and numbers follow the browser's language with its country. `test/cost.mjs` has the tests.
+
+## My spools, Prints, Compare
+`stock_box.rs`, `prints_box.rs` and `compare_box.rs` show them; what they say is `../lookkit/src/stock.rs` and `compare.rs`, the app's own. The two lists are
+kept in the Cache API under `oneslicer-stock` (not `oneslicer-web-...`: those are the versions of the page, and an update clears them), with the small
+pictures of the last 200 prints. `oneslicer-web.stock` in `localStorage` is a stamp: another window of the page sees it change and takes in what was written.
+A list that cannot be read is put aside as `...damaged-TIME`. A browser that keeps nothing says so in the box, and a copy can be saved and taken in again.
+`test/spools.mjs`, `test/prints.mjs` and `test/compare.mjs` have the tests.
 
 ## Printing over the network
 A web page cannot speak to Bambu Lab and Creality printers, so it speaks to a print station: OneSlicer on another device in the same network, which has

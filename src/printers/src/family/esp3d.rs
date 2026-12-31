@@ -84,7 +84,15 @@ impl Link for Esp3d {
             Action::Bed { degrees } => self.line(&format!("M140 S{degrees:.0}")),
             Action::Speed { percent } => self.line(&format!("M220 S{percent}")),
             Action::Refresh => self.line("M105"),
-            Action::Chamber { .. } | Action::Light { .. } | Action::ClearProblem => return Err(super::unsupported()),
+            Action::Chamber { .. }
+            | Action::Light { .. }
+            | Action::ClearProblem
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => {
+                return Err(super::unsupported());
+            }
         }
         .map(drop)
     }

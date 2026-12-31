@@ -16,5 +16,5 @@ mod stands;
 mod store;
 
 pub use marks::{KINDS, Marks};
-pub use stands::{Stands, add as stands_add_up};
+pub use stands::{Mesh as StandsMesh, Stands, add as stands_add_up, add_object as stands_add_object};
 pub use store::{BLOCK, Kind, Store};

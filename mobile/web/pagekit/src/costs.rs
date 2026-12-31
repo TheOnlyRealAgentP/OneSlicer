@@ -18,8 +18,12 @@ pub struct Costs {
 }
 
 /// Everything about the plate that is shown; `{"none": ...}` without a slice.
+/// What a print costs that is not on the plate: from what its file says. `hung`: the prices of the spools it is from.
+pub fn of(s: &State, facts: &Value, hung: &Value) -> Value {
+    cost::page(&json!({"facts": facts, "hung": hung, "prices": s.costs.prices, "tag": s.costs.tag, "inches": s.unit() == Unit::Inch}))
+}
 pub fn report(s: &State) -> Value {
-    cost::page(&json!({"facts": s.result["cost_facts"], "prices": s.costs.prices, "tag": s.costs.tag, "inches": s.unit() == Unit::Inch, "old": s.old().is_some(), "name": s.project["project"]}))
+    cost::page(&json!({"facts": s.result["cost_facts"], "hung": crate::stock_box::of_plate(s)["prices"], "prices": s.costs.prices, "tag": s.costs.tag, "inches": s.unit() == Unit::Inch, "old": s.old().is_some(), "name": s.project["project"]}))
 }
 
 /// The line in the preview.
@@ -50,7 +54,7 @@ fn item(s: &State, i: &Value) -> String {
         if off { r#" class="off""# } else { "" }, id.replace(':', "-"), id, if off { String::new() } else { format!(r#" style="background:var(--{})""#, text(&i["role"])) },
         // what color the filament has is a dot at its name; the square is the color of the bar
         color.map_or(String::new(), |c| format!(r#"<i class="dot-of" style="background:{c}"></i>"#)), text(&i["name"]), text(&i["how"]),
-        if from != "own" && i["source"].as_str().is_some_and(|t| !t.is_empty()) { format!(r#"<small class="from {from}">{}{}</small>"#, icon(if from == "missing" { "warn" } else { "info" }), text(&i["source"])) } else { String::new() },
+        if (from != "own" || i["spool"].is_string()) && i["source"].as_str().is_some_and(|t| !t.is_empty()) { format!(r#"<small class="from {from}">{}{}</small>"#, icon(if from == "missing" { "warn" } else { "info" }), text(&i["source"])) } else { String::new() },
         i["amount"].as_str().map_or(if off { "Off".into() } else { "\u{2013}".into() }, esc), icon(if open { "up" } else { "down" }));
     if let Some(b) = i["button"].as_str().filter(|b| !b.is_empty() && !open) { let _ = write!(o, r#"<p class="paid"><button class="wide" id="cost-paid-{}" data-do="cost:type:{}">{}<span>{}</span></button></p>"#, id.replace(':', "-"), id, icon("pencil"), esc(b)); }
     if open {
@@ -63,6 +67,7 @@ fn item(s: &State, i: &Value) -> String {
         for f in list(&i["fields"]) { o += &field(s, f); }
         if let Some(a) = i["all"].as_object() { let _ = write!(o, r#"<label class="check"><span>{}</span><input type="checkbox" id="cost-all" data-do="cost:set:{}"{}></label>"#, text(&a["label"]), text(&a["id"]), if a["on"] == true { " checked" } else { "" }); }
         if i["note"].as_str().is_some_and(|t| !t.is_empty()) { let _ = write!(o, r#"<p class="q">{}</p>"#, text(&i["note"])); }
+        if i["spool"].is_string() { let _ = write!(o, r#"<p class="answers"><button id="cost-spool" data-do="stock:show:{}">{}<span>{}</span></button></p>"#, text(&i["spool"]), icon("spool"), text(&i["spool_button"])); }
         o += "</div>";
     }
     o + "</li>"
@@ -84,6 +89,7 @@ pub fn dialog(s: &State) -> String {
         o += "</ul>";
     }
     if r["old"].as_str().is_some_and(|t| !t.is_empty()) { let _ = write!(o, r#"<div class="say"><p><b>These are older numbers</b></p><p>{}</p><p class="answers"><button id="cost-slice" data-do="cost:slice"{}>{}<span>Slice again</span></button></p></div>"#, text(&r["old"]), if s.busy.is_some() { " disabled" } else { "" }, icon("slice")); }
+    o += &crate::stock_box::note(s);
     for w in list(&r["waste"]) { let id = text(&w["id"]); let _ = write!(o, r#"<div class="say warn"><p><b>{}</b></p><p>{}</p><p class="answers"><button id="cost-{id}" data-do="cost:{id}">{}</button></p></div>"#, if id == "supports" { "Many supports" } else { "Much is purged" }, text(&w["text"]), text(&w["button"])); }
     o += r#"</section><section class="items"><ul>"#;
     let easy = s.mode() == crate::state::Mode::Easy && !s.costs.all;
@@ -103,7 +109,7 @@ pub fn dialog(s: &State) -> String {
     }
     o += "<h3>Selling it</h3>"; o += &field(s, &r["sell"]["field"]);
     if r["sell"]["amount"].is_string() { let _ = write!(o, r#"<p class="sell"><span>Selling price</span><b>{}</b></p>"#, text(&r["sell"]["amount"])); }
-    let _ = write!(o, r#"<p class="answers"><button id="cost-csv" data-do="cost:csv">{}<span>Save as a table (CSV)</span></button><button id="cost-text" data-do="cost:text">{}<span>Copy as text</span></button></p><p class="q">Worked out on this device. Nothing is sent and no prices are looked up.</p></section></div>"#, icon("save"), icon("copies"));
+    let _ = write!(o, r#"<p class="answers"><button id="cost-compare" data-do="compare">{}<span>Compare settings</span></button><button id="cost-csv" data-do="cost:csv">{}<span>Save as a table (CSV)</span></button><button id="cost-text" data-do="cost:text">{}<span>Copy as text</span></button></p><p class="q">Worked out on this device. Nothing is sent and no prices are looked up.</p></section></div>"#, icon("compare"), icon("save"), icon("copies"));
     o
 }
 

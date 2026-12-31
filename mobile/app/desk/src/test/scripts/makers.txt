@@ -1,0 +1,47 @@
+# window 1480x1500
+# The makers in the program: a lithophane from the sample, cut and made brighter, and onto the plate; a code for a Wi-Fi; back to where one came from
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 1450
+sleep 2500
+click Models
+until Useful objects
+click Make your own
+sleep 500
+wheel 670 900 12
+until Lithophane
+sleep 1200
+shot /w/tmp/desk/makers.png
+click Make it
+until Choose a picture
+shot /w/tmp/desk/maker-first.png
+click Try it with a sample picture
+until Turn left
+sleep 2500
+shot /w/tmp/desk/maker-litho.png
+click Curved
+until Bent by
+sleep 900
+fill Width = 60
+sleep 1500
+shot /w/tmp/desk/maker-bent.png
+click Backlight
+sleep 700
+shot /w/tmp/desk/maker-dark.png
+# what comes out stands at the end of the panel
+wheel 1165 900 40
+sleep 500
+until What you get
+until 59.7 × 15.2 × 46.5
+shot /w/tmp/desk/maker-end.png
+click Print this
+until Slice plate
+sleep 900
+until Lithophane
+shot /w/tmp/desk/maker-plate.png
+# lithophane: 0.12 mm and solid, only for this object
+engine objconfig.get {"obj": 0}
+close
+sleep 1200
+maybe No
+sleep 1500

@@ -55,7 +55,8 @@ static printers *hub()
 {
     // lives as long as the process
     static printers *const hub = [] {
-        const json config = {{"client", APP_NAME "/" SoftFever_VERSION}, {"trust_file", (fs::path(data_dir()) / "printers.json").string()}};
+        const json config = {{"client", APP_NAME "/" SoftFever_VERSION}, {"trust_file", (fs::path(data_dir()) / "printers.json").string()},
+                             {"folder", (fs::path(data_dir()) / "prints").string()}};
         return printers_new(config.dump().c_str(), on_event, nullptr, nullptr);
     }();
     return hub;
@@ -71,8 +72,13 @@ static json pass(const char *cmd, const json &a)
     char *text = printers_call(hub(), cmd, a.dump().c_str());
     json  out  = json::parse(text ? text : "", nullptr, false);
     printers_free_text(text);
+    const fs::path file(a.is_object() ? a.value("file", "") : std::string());
+    if (std::string(cmd) == "printers.queue_add" && file.filename().string().rfind(COPY_PREFIX, 0) == 0) {
+        // the queue has a copy of its own
+        boost::system::error_code ec;
+        fs::remove(file, ec);
+    }
     if (out.is_object() && out.contains("ok")) {
-        const fs::path file(a.is_object() ? a.value("file", "") : std::string());
         if (send && file.filename().string().rfind(COPY_PREFIX, 0) == 0) s_copies[out["ok"].value("job", uint64_t(0))] = file;
         return out["ok"];
     }
@@ -112,7 +118,9 @@ static json print_info(const json &a)
             filaments[f.id]["used"]  = true;
             filaments[f.id]["grams"] = f.used_g;
         }
-    return {{"plate", plate}, {"name", fold_utf8_to_ascii(name)}, {"model", cfg.opt_string("printer_model")}, {"seconds", ps.result.print_statistics.modes[0].time}, {"filaments", filaments}};
+    return {{"plate", plate}, {"name", fold_utf8_to_ascii(name)}, {"model", cfg.opt_string("printer_model")}, {"seconds", ps.result.print_statistics.modes[0].time}, {"filaments", filaments},
+            // how many things lie on the plate, and whether the print code names them, so that one can be left out later
+            {"parts", ps.print->num_object_instances()}, {"names", ps.result.label_object_enabled}};
 }
 
 // a copy of the plate's G-code, or the plate as a .gcode.3mf ("project": Bambu Lab printers want that)
@@ -167,8 +175,9 @@ static PureCommands station_pure({
 
 #define PASS(name) {"printers." name, [](const json &a) { return pass("printers." name, a); }}
 static PureCommands pure({
-    PASS("families"), PASS("scan"), PASS("probe"), PASS("connect"), PASS("disconnect"), PASS("list"), PASS("status"), PASS("act"), PASS("send"), PASS("cancel"),
-    PASS("match"), PASS("presets"), PASS("camera"), PASS("camera_stop"), PASS("camera_greet"), PASS("trust"), PASS("forget"), PASS("certificates"), PASS("wake"), PASS("sleep"),
+    PASS("families"), PASS("ports"), PASS("scan"), PASS("probe"), PASS("connect"), PASS("disconnect"), PASS("list"), PASS("status"), PASS("act"), PASS("send"), PASS("cancel"),
+    PASS("match"), PASS("presets"), PASS("camera"), PASS("camera_stop"), PASS("camera_greet"), PASS("parts"), PASS("mesh"), PASS("mesh_view"), PASS("settings"), PASS("trust"), PASS("queue"), PASS("queue_add"), PASS("queue_move"), PASS("queue_remove"), PASS("queue_change"), PASS("queue_times"), PASS("queue_time"), PASS("queue_start"),
+    PASS("journal"), PASS("journal_told"), PASS("spoolman"), PASS("spoolman_set"), PASS("spoolman_sync"), PASS("spoolman_heard"), PASS("forget"), PASS("certificates"), PASS("wake"), PASS("sleep"),
 });
 #undef PASS
 
@@ -198,6 +207,8 @@ static json take_slots(const json &a)
 }
 
 static Commands reg({{"printers.take_slots", take_slots},
+    // Android: a USB device the person has allowed (UsbManager), for the next connection
+    {"printers.give_cable", [](const json &a) { return json(printers_give_cable(a.value("address", std::string()).c_str(), a.value("fd", -1))); }},
     {"printers.print_info", print_info},
     {"printers.print_file", print_file},
 });

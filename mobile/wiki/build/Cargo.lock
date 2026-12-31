@@ -131,6 +131,7 @@ name = "lookkit"
 version = "0.1.0"
 dependencies = [
  "jni",
+ "miniz_oxide",
  "serde",
  "serde_json",
 ]

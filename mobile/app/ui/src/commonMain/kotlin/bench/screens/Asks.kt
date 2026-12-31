@@ -105,6 +105,7 @@ fun AskLayer(ask: Ask, s: UiState, a: Actions) = Window(open = true) { lanes, ba
                 is Ask.PickPrinter -> PickPrinter(s, a)
                 is Ask.PickMaterial -> PickMaterial(ask, s, a)
                 is Ask.Customized -> Customized(ask, s, a)
+                is Ask.PickSpool -> PickSpool(ask, a)
             }
         }
     }
@@ -221,6 +222,24 @@ private fun ColumnScope.PickMaterial(x: Ask.PickMaterial, s: UiState, a: Actions
             if (m.nozzle > 0) Txt(numbers("${m.nozzle}" to "°C", "${m.bed}" to "°C"), style = Bench.type.strong, color = c.ink2, lines = 1)
         }
     }
+}
+
+/** Which spool hangs in this slot. The ones that fit come first; another material is offered, but said. */
+@Composable
+private fun ColumnScope.PickSpool(x: Ask.PickSpool, a: Actions) {
+    val c = Bench.colors
+    PanelHead(if (x.print != null) "Printed from which spool?" else "Spool for filament ${x.slot}", Modifier.line(c.line, Side.Bottom), x.filament) { IconBtn(Icons.Close, "Close", { a.ask(null) }, color = c.ink2) }
+    if (x.list.isEmpty()) Txt("There is no spool in “My spools” yet. Add this one: then you see before each print whether it is enough, and its price counts.", Modifier.padding(Gap.l), color = c.ink2)
+    else PickList(x.list, { "${it.row.number} ${it.row.title} ${it.row.about} ${it.row.note}" }, "Find a spool") { o ->
+        TableRow({ if (x.print != null) a.shelf("print_spool", "${x.print}:${x.slot}", o.row.id) else a.shelf("hang", o.row.id, "${x.slot}"); a.ask(null) }, on = o.row.id == x.now, min = 60.dp) {
+            SpoolDisc(o.row.color, o.row.share / 100f, 36.dp); Spacer(Modifier.width(Gap.m))
+            Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { SpoolNumber(o.row.number); Spacer(Modifier.width(7.dp)); Txt(o.row.title, style = Bench.type.strong, lines = 1) }
+                Txt(if (o.fits) listOfNotNull(o.row.about, o.row.place).joinToString("  ·  ") else "${o.row.about}  ·  another material", style = Bench.type.note, color = if (o.fits) c.ink2 else c.warn, lines = 1) }
+            Spacer(Modifier.width(Gap.s)); if (!o.enough) { Ico(Icons.Warn, size = 15.dp, color = c.warn, label = "Not enough for this plate"); Spacer(Modifier.width(5.dp)) }; Txt(o.row.left, style = Bench.type.strong, lines = 1)
+        }
+    }
+    if (x.print != null) Foot { Btn("Not one of my spools", { a.shelf("print_spool", "${x.print}:${x.slot}"); a.ask(null) }, kind = BtnKind.Quiet) }
+    else Foot { if (x.now != null) Btn("Take it off", { a.shelf("hang", x.now, "0"); a.ask(null) }, kind = BtnKind.Quiet); Btn("My spools", { a.ask(null); a.shelf("show", x.now.orEmpty()) }, kind = BtnKind.Quiet); Btn("Add it", { a.ask(null); a.shelf("new", "${x.slot}", "here") }, icon = Icons.Plus) }
 }
 
 /** Easy's way back: what was changed in another mode, line by line, and one press to undo it. */

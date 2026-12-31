@@ -30,13 +30,18 @@ required-features = ["standins"]
 
 [dependencies]
 base64 = { version = "0.23", default-features = false, features = ["std"] }
+flate2 = "1"
 httparse = "1.10"
 if-addrs = "0.16"
 md-5 = { version = "0.11", default-features = false }
+png = "0.18"
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 socket2 = { version = "0.6", features = ["all"] }
+# a serial cable (termios and pseudo terminals), and on Android the USB devices the system hands over
+rustix = { version = "1.1", features = ["event", "fs", "process", "pty", "termios"] }
+nusb = { version = "0.2", default-features = false }
 webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["ring", "std"] }
 zeroize = { version = "1", features = ["std"] }
 

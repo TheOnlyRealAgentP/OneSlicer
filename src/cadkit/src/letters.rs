@@ -50,6 +50,12 @@ impl OutlineBuilder for Outline {
     }
 }
 
+impl makers::Letters for Font {
+    fn line(&self, text: &str, height: f64) -> Option<(Vec<Path2>, f64)> {
+        self.line(text, height)
+    }
+}
+
 impl Font {
     pub fn new(data: Vec<u8>) -> Result<Font, Text> {
         Face::parse(&data, 0).map_err(|_| Text::new("This font can't be read."))?;

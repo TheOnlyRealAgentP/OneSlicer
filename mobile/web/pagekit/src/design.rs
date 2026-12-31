@@ -490,7 +490,7 @@ fn length(mm: f64, inches: bool) -> String {
 fn volume(mm3: f64, inches: bool) -> String {
     if inches { format!("{} in\u{b3}", short(mm3 / 16387.064, 3)) } else { format!("{} cm\u{b3}", short(mm3 / 1000., 1)) }
 }
-fn sizes(v: &Value, inches: bool) -> Option<String> {
+pub fn sizes(v: &Value, inches: bool) -> Option<String> {
     let p = point(v)?;
     Some(format!("{} {}", p.map(|x| length(x, inches)).join(" \u{d7} "), if inches { "in" } else { "mm" }))
 }

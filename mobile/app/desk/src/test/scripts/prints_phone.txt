@@ -1,0 +1,59 @@
+# Prints and Compare on a phone: compared, one is taken; saved, rated, and Back leads out again
+ready 120
+size 420 860
+sleep 3000
+files /w/tmp/desk/bracket.stl
+key CONTROL+O
+sleep 3500
+press Slice plate
+until What it costs: 
+sleep 1200
+click What it costs: 
+until Compare settings
+sleep 600
+press Compare settings
+until 0.12 mm
+sleep 500
+press Compare
+until All compared
+sleep 600
+shot /w/tmp/desk/compare_phone.png
+press Back
+until Currency
+press Back
+sleep 600
+click Print
+until Save print file
+files /w/tmp/desk/prints_phone.gcode
+sleep 500
+press Save print file
+until Exported successfully
+sleep 1500
+press OneSlicer menu
+sleep 600
+press Prints
+until Not rated
+until bracket
+sleep 1200
+shot /w/tmp/desk/prints_phone.png
+press Mark as failed
+until How much was printed?
+press Stringing or blobs
+until Failed: Stringing or blobs
+sleep 600
+shot /w/tmp/desk/prints_phone_one.png
+press Back
+until Totals
+sleep 500
+press Totals
+until 1 print, 1 failed
+press Printers
+until 0.4 mm nozzle
+sleep 500
+shot /w/tmp/desk/prints_phone_printers.png
+press Back
+until Save print file
+close
+sleep 1200
+maybe No
+sleep 1200

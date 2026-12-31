@@ -171,8 +171,22 @@ def corners(f):
     return [round(max(q[i] for q in p) - min(q[i] for q in p), 2) for i in range(3)]
 
 
-def objects(folder, out):
-    """The shelf of useful objects: a list for the page, and for each a picture and a model that are only fetched when they are looked at."""
+def makers(folder, out):
+    """What is made from a picture, a text or a few numbers: the first cards of the shelf, in the order of the list."""
+    l = [e for e in json.loads((folder / 'index.json').read_text())] if (folder / 'index.json').is_file() else []
+    (out / 'makers').mkdir()
+    for i, e in enumerate(l):
+        assert re.fullmatch('[a-z0-9_]{1,64}', e['id']), e
+        e |= {'group': 'maker', 'maker': True, 'order': i}
+        if (folder / f'{e["id"]}.png').is_file():
+            shutil.copyfile(folder / f'{e["id"]}.png', out / 'makers' / f'{e["id"]}.png')
+            e['picture'] = f'makers/{e["id"]}.png'
+    return l
+
+
+def objects(folder, out, first):
+    """The shelf of useful objects: a list for the page, and for each a picture and a model that are only fetched when they are looked at. It begins
+    with the makers."""
     l = []
     for d in sorted(p for p in Path(folder).glob('*') if (p / 'entry.json').is_file()):
         e = json.loads((d / 'entry.json').read_text())
@@ -183,8 +197,9 @@ def objects(folder, out):
         for p in (model, d / 'picture.png', *([design] if design.is_file() else [])):
             shutil.copyfile(p, out / 'objects' / d.name / p.name)
         l.append({k: e[k] for k in ('id', 'name', 'group', 'line', 'order', 'words', 'settings', 'sizes', 'texts') if k in e} | {'model': f'objects/{d.name}/{model.name}', 'picture': f'objects/{d.name}/picture.png', 'size': corners(model)} | ({'design': f'objects/{d.name}/design.json'} if design.is_file() else {}))
-    if l:
-        (out / 'objects/index.json').write_text(json.dumps(l, separators=(',', ':'), ensure_ascii=False))
+    if l or first:
+        (out / 'objects').mkdir(exist_ok=True)
+        (out / 'objects/index.json').write_text(json.dumps(first + l, separators=(',', ':'), ensure_ascii=False))
     return len(l)
 
 
@@ -269,7 +284,8 @@ if not o.trial:
     (out / 'examples').mkdir()
     for p in sorted((RES / 'examples').glob('*.png')):
         shutil.copyfile(p, out / 'examples' / p.name)
-    things = objects(o.objects, out)
+    made = makers(Path(o.objects).parent / 'makers', out)
+    things = objects(o.objects, out, made)
     b = brands()
     (out / 'brands.json').write_text(json.dumps(b, separators=(',', ':'), ensure_ascii=False))
     # Latin, Greek and Cyrillic letters, all weights; the widths are not used here

@@ -113,9 +113,9 @@ pub(super) fn follow() {
     changed();
     state(|d| { d.keys = None; d.combining = false; });
     look(json!({"do": "design", "on": false}));
-    desk(|d| d.free = [0.; 4]);
-    look(json!({"do": "free", "x": 0, "y": 0, "r": 0, "b": 0}));
-    if with(|a| a.s.phase == Phase::Ready) { spawn_local(async { let _ = call("cad.view", json!({"on": false})).await; look(json!({"do": "redraw"})); }); }
+    whole_view();
+    // (a maker has the view for itself from now on)
+    if with(|a| a.s.phase == Phase::Ready && a.s.tab != Tab::Make) { spawn_local(async { let _ = call("cad.view", json!({"on": false})).await; look(json!({"do": "redraw"})); }); }
 }
 /// The engine is gone, and the design tool with it. What was designed is in the browser's storage.
 pub(super) fn gone() {
@@ -181,6 +181,24 @@ async fn ready() -> Result<(), String> {
 }
 async fn lessons() {
     if let Ok(l) = call("cad.call", json!({"do": "lessons"})).await { state(|d| d.lessons = l.as_array().cloned().unwrap_or_default()); }
+}
+/// The letters for a maker. True: they are here now and were not before.
+pub(super) async fn fetch_letters() -> Result<bool, String> {
+    match desk(|d| d.letters) {
+        Letters::Coming => return Ok(false),
+        Letters::Here if desk(|d| d.prepared) => return Ok(false),
+        Letters::Here => {}
+        _ => {
+            desk(|d| d.letters = Letters::Coming);
+            let r = ask(vec![("type", "pack".into()), ("name", "letters".into())], None).await;
+            desk(|d| d.letters = if r.is_ok() { Letters::Here } else { Letters::Missing });
+            r.map_err(|e| if e == "stopped" { e } else { "The letters could not be fetched. Is there a network?".into() })?;
+            with(|a| a.packs.push("letters".into()));
+        }
+    }
+    // the engine is told where they are
+    if desk(|d| d.prepared) { ready().await? } else { prepare().await? }
+    Ok(true)
 }
 /// Fetches the letters once; everything that has a text is then made with them.
 fn letters() {
@@ -368,8 +386,13 @@ fn straight() {
     let out = state(|d| d.v["pen"]["out"].as_array().map(|l| l.iter().filter_map(Value::as_f64).map(|x| x.to_string()).collect::<Vec<_>>().join(" ")));
     look(json!({"do": "view", "name": out.map_or("bench".to_string(), |o| format!("along {o}"))}));
 }
+/// Nothing lies over the picture any more.
+pub(super) fn whole_view() {
+    desk(|d| d.free = [0.; 4]);
+    look(json!({"do": "free", "x": 0, "y": 0, "r": 0, "b": 0}));
+}
 /// How far down the tools and the sentence below them reach, and which part of the picture is free.
-fn measure() {
+pub(super) fn measure() {
     let Some(from) = el("stage").map(|e| e.get_bounding_client_rect()) else { return };
     let phone = with(|a| a.s.phone);
     let edge = |q: &str| doc().query_selector(q).ok().flatten().map(|e| e.get_bounding_client_rect());
@@ -377,7 +400,7 @@ fn measure() {
     let above = edge(if phone { "#head" } else { ".designs" }).map_or(0., |r| r.bottom() - from.top()).max(0.);
     let below = edge(".designs").filter(|_| phone).map_or(from.height(), |r| r.top() - from.top());
     state(|d| d.top = edge(".told").map_or(0., |r| r.bottom() - from.top()).max(above) + 6.);
-    if !here() || from.width() < 1. || state(|d| d.v["leaf"].is_object()) { return }
+    if !(here() && !state(|d| d.v["leaf"].is_object()) || making::here()) || from.width() < 1. { return }
     // with a line for the sentence, whether it is there or not: the picture must not jump with it
     let (t, b) = (above + if below - above > 220. { 54. } else { 4. }, below - 8.);
     let free = if b - t > 60. { [0., t / from.height(), 1., b / from.height()] } else { [0.; 4] };
@@ -528,6 +551,7 @@ pub(super) fn touched() {
 /// The part goes onto the plate, in the place of the one it was before. `original`: the model as it came.
 fn print(original: bool) {
     job("Putting it on the plate", async move {
+        crate::leaflet::fresh().await;
         // sizes that were typed a moment ago belong to it
         for _ in 0..500 { if desk(|d| d.sent == 0) { break } sleep(20).await; }
         let r = call("cad.print", json!({"original": original})).await?;

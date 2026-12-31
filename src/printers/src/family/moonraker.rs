@@ -2,16 +2,18 @@
 //!
 //! One WebSocket with JSON-RPC for everything but files. If a key is needed it is only sent to the address the person gave.
 
-use super::{Link, LocalFile, Sent, Uploader, plain_letter, safe_name, wrong_sort};
+use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, wrong_sort};
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
 use crate::json::{self, Look};
-use crate::model::{Action, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, Slot, State, Status, Storage, Target};
+use crate::model::{Action, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, Reports, Slot, State, Status, Storage, Target};
 use crate::net::Net;
 use crate::net::http::{Feed, Http, Login, Reply};
 use crate::net::url::Place;
 use crate::net::ws::{Message, Ws};
+use crate::parts::{self, Plan};
 use crate::secret::Secret;
+use crate::spoolman::{self, Ask};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -50,8 +52,14 @@ struct Facts {
     lanes: Value,
     qidi: Names,
     free: Option<u64>,
+    /// How far the head can go: left, front, right, back.
+    area: Option<[f32; 4]>,
     /// Creality's own Klipper with its filament box.
     creality: bool,
+    /// Moonraker reports to a Spoolman.
+    spool: Option<Reports>,
+    /// It measures its plate.
+    mesh: bool,
 }
 
 /// QIDI's own list of colors and materials.
@@ -176,6 +184,13 @@ impl Moonraker {
         self.fresh = false;
         let server = self.call("server.info", json!({}))?;
         self.facts.klippy = server.text("klippy_state").unwrap_or_default();
+        self.facts.spool = None;
+        if server.list("components").iter().any(|c| c == "spoolman")
+            && let Ok(spools) = self.maybe("server.spoolman.status", json!({}))?
+        {
+            self.facts.spool =
+                Some(Reports { number: spools.at("spool_id").as_i64(), connected: spools.flag("spoolman_connected") == Some(true) });
+        }
         if let Ok(printer) = self.maybe("printer.info", json!({}))? {
             self.info.name = printer.text("hostname").unwrap_or_default();
             self.info.firmware = printer.text("software_version").unwrap_or_default();
@@ -190,6 +205,7 @@ impl Moonraker {
             let objects: Vec<&str> = list.list("objects").iter().filter_map(Value::as_str).take(5000).collect();
             self.facts.chamber = chamber(&objects);
             self.model(&objects);
+            self.facts.mesh = objects.contains(&"bed_mesh");
             self.look_at_boxes(&objects)?;
             let mut wanted = json!({});
             for name in wanted_objects(&objects, self.facts.chamber.as_deref()) {
@@ -198,6 +214,13 @@ impl Moonraker {
             let first = self.call("printer.objects.subscribe", json!({"objects": wanted}))?;
             self.raw = json!({});
             json::merge(&mut self.raw, first.at("status").clone());
+            self.facts.area = None;
+            if objects.contains(&"exclude_object") {
+                // asked once and not watched: the position in it changes all the time
+                let wanted = json!({"objects": {"toolhead": ["axis_minimum", "axis_maximum"]}});
+                let head = self.maybe("printer.objects.query", wanted)?.unwrap_or(Value::Null);
+                self.facts.area = parts::area(head.at("status.toolhead"));
+            }
         }
         self.look_at_file()?;
         self.refresh();
@@ -311,6 +334,18 @@ impl Moonraker {
                 self.refresh();
                 self.fresh = state == "notify_klippy_shutdown";
             }
+            Some("notify_active_spool_set") => {
+                if let Some(spool) = &mut self.facts.spool {
+                    spool.number = value.at("params.0.spool_id").as_i64();
+                }
+                self.refresh();
+            }
+            Some("notify_spoolman_status_changed") => {
+                if let Some(spool) = &mut self.facts.spool {
+                    spool.connected = value.flag("params.0.spoolman_connected") == Some(true);
+                }
+                self.refresh();
+            }
             Some("notify_filelist_changed" | "notify_webcams_changed") => {}
             _ => return Ok(Some(value)),
         }
@@ -331,7 +366,7 @@ fn refusal(error: &Value) -> Error {
     let lower = words.to_lowercase();
     let mut out = Error::new(if lower.contains("unauthorized") { Kind::Secret } else { kind });
     if lower.contains("must home") {
-        out = out.say("The printer has to find its start position first.").hint("Let it move home, then try again.");
+        out = out.say("The printer has to go home first.").hint("Press Home, then try again.");
     } else if lower.contains("sd busy") || lower.contains("printer is busy") {
         out = Error::new(Kind::Busy);
     } else if lower.contains("shutdown") || lower.contains("klippy") || lower.contains("not ready") {
@@ -351,7 +386,8 @@ fn chamber(objects: &[&str]) -> Option<String> {
 }
 
 fn wanted_objects(objects: &[&str], chamber: Option<&str>) -> Vec<String> {
-    const ALWAYS: [&str; 14] = [
+    const ALWAYS: [&str; 15] = [
+        "exclude_object",
         "box",
         "filament_rack",
         "webhooks",
@@ -460,6 +496,25 @@ fn status(raw: &Value, facts: &Facts) -> Status {
     }
     if out.state == State::Offline {
         out.can = vec![Can::Upload, Can::ClearProblem];
+    }
+    if out.state != State::Offline && !out.state.has_job() {
+        out.can.push(Can::Move);
+    }
+    if facts.mesh {
+        out.can.push(Can::Mesh);
+    }
+    out.spool = facts.spool;
+    if out.spool.is_some() {
+        out.can.push(Can::Spool);
+    }
+    let own = raw.key("exclude_object");
+    if own.is_object() {
+        out.can.push(Can::Names);
+        out.with_parts(parts::Now {
+            count: Some(own.list("objects").len()),
+            skipped: own.list("excluded_objects").iter().take(parts::MAX).filter_map(|o| o.as_str()).map(str::to_owned).collect(),
+            current: own.raw("current_object").map(str::to_owned),
+        });
     }
     out
 }
@@ -759,6 +814,43 @@ impl Link for Moonraker {
             }
             Action::Speed { percent } => self.call("printer.gcode.script", script(format!("M220 S{percent}"))).map(drop),
             Action::ClearProblem => self.call("printer.firmware_restart", json!({})).map(drop),
+            Action::Skip { parts, .. } => {
+                let own = self.raw.key("exclude_object");
+                let all = parts::klipper(own.list("objects")).into_iter().map(|p| p.id).collect::<Vec<_>>();
+                let now = self.status.parts.clone().unwrap_or_default();
+                let fresh = parts::check(&all, &now.skipped, parts)?;
+                if fresh.is_empty() {
+                    return Ok(());
+                }
+                let orders = parts::orders(&fresh).ok_or_else(|| super::unsupported().detail("odd letters in the name of a part"))?;
+                // Klipper looks ahead, so it may take a while until it says so
+                let gone = |s: &Status| s.parts.as_ref().is_some_and(|p| fresh.iter().all(|f| p.skipped.contains(f)));
+                self.call_or("printer.gcode.script", script(orders), Duration::from_secs(20), gone).map(drop)
+            }
+            Action::Spool { number } => {
+                let now = self.call("server.spoolman.post_spool_id", json!({"spool_id": number}))?;
+                // the notification may come later, and whoever starts a print right now has to know
+                if let Some(spool) = &mut self.facts.spool {
+                    spool.number = now.at("spool_id").as_i64();
+                }
+                self.refresh();
+                if now.at("spool_id").as_i64() == *number { Ok(()) } else { Err(Error::new(Kind::Refused)) }
+            }
+            Action::Move { .. } | Action::Home { .. } if self.status.state.has_job() => Err(Error::new(Kind::Busy)),
+            Action::Move { axis, mm } => {
+                let speed = match axis {
+                    'Z' => 600,
+                    'E' => 180,
+                    _ => 6_000,
+                };
+                // how moves are meant stays as it was
+                let lines = format!("SAVE_GCODE_STATE NAME=by_hand\nG91\nM83\nG1 {axis}{mm:.2} F{speed}\nRESTORE_GCODE_STATE NAME=by_hand");
+                self.call_or("printer.gcode.script", script(lines), long, |_| false).map(drop)
+            }
+            Action::Home { axes } => {
+                let axes: String = axes.chars().map(|a| format!(" {a}")).collect();
+                self.call_or("printer.gcode.script", script(format!("G28{axes}")), long, |_| false).map(drop)
+            }
             Action::Refresh => self.learn(),
             Action::Light { .. } => Err(super::unsupported()),
         }
@@ -791,6 +883,51 @@ impl Link for Moonraker {
             return Ok(Camera::WebRtc { http: Http::new(net, place, Login::None), path: "/call/webrtc_local".into() });
         }
         Err(super::no_camera())
+    }
+
+    fn parts(&mut self, _net: Net) -> Result<Layout> {
+        let own = self.raw.key("exclude_object");
+        if !own.is_object() {
+            return Err(super::unsupported()
+                .say("Klipper on this printer cannot leave out a part.")
+                .hint("Add the section [exclude_object] to its printer.cfg and restart it."));
+        }
+        let parts = parts::klipper(own.list("objects"));
+        if parts.is_empty() {
+            return Err(super::no_parts());
+        }
+        Ok(Layout::Known(Plan { parts, area: self.facts.area, layers: None }))
+    }
+
+    fn mesh(&mut self) -> Result<Value> {
+        if !self.facts.mesh {
+            return Err(super::unsupported()
+                .say("This printer does not measure its plate.")
+                .hint("Klipper needs a section [bed_mesh] and a probe for it."));
+        }
+        let wanted = json!({"objects": {"bed_mesh": null, "toolhead": ["axis_minimum", "axis_maximum"]}});
+        let now = self.call("printer.objects.query", wanted)?;
+        let mut own = now.at("status.bed_mesh").clone();
+        if let Some(area) = parts::area(now.at("status.toolhead")) {
+            own["area"] = json!(area);
+        }
+        Ok(own)
+    }
+
+    fn spoolman(&mut self, ask: &Ask) -> Result<(u16, Value)> {
+        if self.facts.spool.is_none() {
+            return Err(super::unsupported()
+                .say("This printer does not know a Spoolman.")
+                .hint("Its Moonraker needs a section [spoolman] with the address. Or type the address of Spoolman here."));
+        }
+        match self.call("server.spoolman.proxy", spoolman::through(ask)) {
+            Ok(answer) => Ok(spoolman::passed(&answer)),
+            // versions that only know the first form pass the errors of Spoolman on as their own
+            Err(e) if e.kind == Kind::NotFound => Ok((404, Value::Null)),
+            Err(e) if e.kind == Kind::Busy => Ok((503, Value::Null)),
+            Err(e) if e.kind == Kind::Refused => Ok((400, json!({"message": e.detail}))),
+            Err(e) => Err(e),
+        }
     }
 
     fn close(self: Box<Self>) {
@@ -914,6 +1051,21 @@ mod tests {
     }
 
     #[test]
+    fn parts_of_a_print() {
+        let mut raw = printing();
+        assert!(status(&raw, &facts()).parts.is_none());
+        raw["exclude_object"] =
+            json!({"objects": [{"name": "A"}, {"name": "B"}, {"name": "C"}], "excluded_objects": ["B"], "current_object": "C"});
+        let s = status(&raw, &facts());
+        assert_eq!(s.json()["parts"], json!({"count": 3, "skipped": ["B"], "now": "C"}));
+        assert!(s.able(Can::Skip));
+        raw["exclude_object"]["excluded_objects"] = json!(["A", "B"]);
+        assert!(!status(&raw, &facts()).able(Can::Skip), "the last one stays");
+        raw["print_stats"]["state"] = json!("complete");
+        assert!(status(&raw, &facts()).parts.is_none(), "it is over");
+    }
+
+    #[test]
     fn boxes_of_all_sorts() {
         let lanes = lanes(
             &json!({"lane2": {"lane": "1", "material": "PETG", "color": "#00FF00", "nozzle_temp": 240}, "lane1": {"lane": 0, "material": "", "color": "#FFF"}, "x": {}, "y": 3}),
@@ -997,7 +1149,7 @@ mod tests {
         assert_eq!(say(400, "SD busy").kind, Kind::Busy);
         assert_eq!(say(503, "Klippy Host not connected").text, "Klipper is not ready.");
         assert_eq!(say(-32601, "Method not found").kind, Kind::Unsupported);
-        assert!(say(400, "Must home axis first").hint.contains("home"));
+        assert!(say(400, "Must home axis first").hint.contains("Home"));
     }
 
     proptest! {

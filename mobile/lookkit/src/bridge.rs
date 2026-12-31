@@ -53,6 +53,14 @@ pub extern "system" fn Java_bench_platform_Lookkit_nudge0<'l>(_e: JNIEnv<'l>, _c
     crate::units::nudge(mm, step, up != JNI_FALSE, crate::units::Unit::of(inches != JNI_FALSE))
 }
 
+/// My spools and the prints: one question, one answer (store.rs, stock.rs).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_bench_platform_Lookkit_stock0<'l>(mut env: JNIEnv<'l>, _c: JClass<'l>, question: jni::objects::JString<'l>) -> jni::sys::jstring {
+    let q = env.get_string(&question).map(String::from).unwrap_or_default();
+    let a = catch_unwind(|| crate::store::ask(&q)).unwrap_or_else(|_| "{\"error\":\"This went wrong inside the program. Nothing was changed.\"}".into());
+    env.new_string(a).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
 /// Draws the pretend 3D view into a direct buffer (4 bytes a pixel, red first). Nothing on success, else what went wrong.
 #[cfg(feature = "scene")]
 #[unsafe(no_mangle)]

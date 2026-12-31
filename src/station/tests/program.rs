@@ -61,6 +61,26 @@ fn say(folder: &Path, words: &[&str]) -> (bool, String) {
     (out.status.success(), String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned())
 }
 
+#[test]
+fn where_spoolman_is() {
+    let shelf = printers::standin::spoolman::Spoolman::start(0).unwrap();
+    let folder = folder();
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("printers.json"), "[]").unwrap();
+    let program = start(&folder, "0");
+    assert_eq!(say(&folder, &["spoolman"]).1, "There is no address yet: print-station spoolman ADDRESS\n");
+    assert!(say(&folder, &["spoolman", "127.0.0.1:9"]).1.starts_with("Spoolman does not answer. Look whether it is running"));
+    assert!(say(&folder, &["spoolman", "http://192.0.2.1:7912"]).1.starts_with("This address is not in your own network."));
+    let right = format!("Spoolman 0.27.1 is at {}. The web page can read your spools now.\n", shelf.address);
+    assert_eq!(say(&folder, &["spoolman", &format!("{}/home", shelf.address)]).1, right);
+    drop(program);
+    let program = start(&folder, "0");
+    assert_eq!(say(&folder, &["spoolman"]).1, format!("Spoolman is at {}\n", shelf.address));
+    assert_eq!(say(&folder, &["spoolman", "none"]).1, "Forgotten.\n");
+    drop(program);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
 fn folder() -> PathBuf {
     std::env::temp_dir().join(format!("print-station-{}", station::crypt::hex(&station::crypt::random::<8>())))
 }
@@ -119,15 +139,23 @@ fn a_print_from_the_attic() {
         plate: None,
         filaments: vec![],
         other_model: false,
+        later: false,
+        spool: None,
     };
     let job = std::thread::scope(|s| {
         s.spawn(|| {
             until("the question", || program.1.lock().unwrap().contains("Chrome wants to print box.gcode.3mf on The small one"));
             assert_eq!(say(&folder, &["yes"]), (true, "Good.\n".into()));
         });
-        page.print(order, &file, &mut |_| {}).unwrap()
+        page.print(order.clone(), &file, &mut |_| {}).unwrap()
     });
     assert_eq!((job.stage, job.trouble), (Stage::Started, None));
+    // one more for later, and what was printed
+    let end = page.print(Order { name: "lid".into(), later: true, ..order }, &file, &mut |_| {}).unwrap();
+    assert_eq!(end.stage, Stage::Queued);
+    let (_, list) = say(&folder, &["queue"]);
+    assert!(list.contains("waits    lid.gcode.3mf  for The small one") && list.contains("box.gcode.3mf  on The small one"), "{list}");
+    assert!(say(&folder, &["times", "on"]).1.contains("may start") && say(&folder, &["times", "off"]).1.contains("Nothing starts"));
     assert!(say(&folder, &["browsers"]).1.contains("Chrome  (here now)"));
     // only the owner can read what is kept, and no secret was printed
     for name in ["browsers.json", "files"] {
@@ -145,6 +173,7 @@ fn a_print_from_the_attic() {
     let _program = start(&folder, &port);
     let (_, welcome) = Client::open(&pass, PAGE).unwrap();
     assert_eq!(welcome.name, "Attic");
+    assert!(say(&folder, &["queue"]).1.contains("waits    lid.gcode.3mf"), "it still waits");
     let id = station::crypt::hex(&pass.id.0);
     assert!(say(&folder, &["forget", &id]).0);
     assert_eq!(Client::open(&pass, PAGE).err().unwrap().kind, "unknown");

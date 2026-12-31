@@ -1,0 +1,50 @@
+# starts without any printer
+# A file with presets for a printer that was never set up here: it says which one that is, one press takes it, and then the presets are there.
+# The printer from before stays. A damaged file and one without presets are told in one sentence.
+printer "Bambu Lab A1 0.4 nozzle"
+presets.list {"type": "printer"}
+! expect {"has": {"name": "Creality K1C 0.4 nozzle"}}
+presets {"files": ["${here}/../files/garage_k1c.orca_printer"]}
+expect {"at": "/title", "is": "Presets added"}
+expect {"at": "/text", "is": "Shop PLA. The others are for a Creality K1C with a 0.4 mm nozzle."}
+expect {"at": "/button", "is": "Use Garage K1C"}
+expect {"at": "/to", "is": ["Creality", "Creality K1C", "0.4"]}
+expect {"at": "/own", "is": ["Shop PLA"]}
+keep {"name": "came", "at": "/came"}
+# without the maker's preset the engine bases the material on a general one, whose plate is another one's
+presets.list {"type": "filament", "all": true}
+expect {"has": {"name": "Shop PLA", "inherits": "Generic PLA @System"}}
+
+# unsaved changes are asked about first: Cancel leaves everything as it is
+config.set {"type": "print", "key": "wall_loops", "value": "7"}
+answer {"if": "wall_loops", "reply": {"action": "cancel"}}
+printer.take {"maker": "Creality", "model": "Creality K1C", "nozzle": "0.4"}
+expect {"at": "/canceled", "is": true}
+presets.state
+expect {"at": "/printer/name", "is": "Bambu Lab A1 0.4 nozzle"}
+expect {"at": "/print/dirty", "is": true}
+answer {"if": "wall_loops", "reply": {"action": "discard"}}
+printer.take {"maker": "Creality", "model": "Creality K1C", "nozzle": "0.4"}
+expect {"at": "/printer/name", "is": "Creality K1C 0.4 nozzle"}
+
+presets {"files": ["${here}/../files/garage_k1c.orca_printer"], "first": false, "came": "${came}"}
+expect {"at": "/title", "is": "Presets added"}
+expect {"at": "/own", "count": 3}
+# now it is based on what it was made from, and nobody was asked about it
+presets.list {"type": "filament", "all": true}
+expect {"has": {"name": "Shop PLA", "inherits": "Generic PLA @K1C-all"}}
+presets.select {"type": "printer", "name": "Garage K1C"}
+expect {"at": "/printer/user", "is": true}
+presets.select {"type": "print", "name": "Five walls"}
+expect {"at": "/print/compatible", "is": true}
+presets.list {"type": "printer"}
+expect {"has": {"name": "Bambu Lab A1 0.4 nozzle", "visible": true}}
+
+! presets {"files": ["${here}/../files/torn.orca_printer"]}
+expect {"at": "/error", "is": "torn.orca_printer could not be unpacked: it is damaged, or far too large for presets."}
+! presets {"files": ["${here}/first.steps"]}
+expect {"at": "/error", "is": "first.steps is no file with presets."}
+! printer.take {"maker": "Nobody", "model": "Nothing", "nozzle": "0.4"}
+printer.models
+expect {"count_min": 400}
+expect {"has": ["Creality", "Creality K1C", ["0.4", "0.6", "0.8"]]}

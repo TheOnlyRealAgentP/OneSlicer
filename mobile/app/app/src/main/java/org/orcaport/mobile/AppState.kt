@@ -26,6 +26,7 @@ enum class MainTab(val label: String) { Home("Home"), Prepare("Prepare"), Previe
 /** GLCanvas3D::highlight_gizmo: the hints' gizmo ids and the app's gizmo names */
 /** files that hold plain models; a 3MF can be a whole project */
 private val MODELS = listOf(".stl", ".obj", ".amf", ".step", ".stp")
+private val PRESETS = listOf(".orca_printer", ".orca_filament", ".orca_bundle", ".json")
 
 val TIP_GIZMOS = mapOf("Move" to "Move", "Rotate" to "Rotate", "Scale" to "Scale", "Flatten" to "Lay on face", "Cut" to "Cut",
     "FdmSupports" to "Support painting", "Seam" to "Seam painting", "MmuSegmentation" to "Color painting", "Text" to "Text shape",
@@ -36,11 +37,22 @@ class AppState(ctx: Context) {
     val engine = Engine(ctx.applicationContext)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val printers = org.orcaport.mobile.printers.Printers(engine, scope, org.orcaport.mobile.printers.KeystoreVault(ctx.applicationContext), org.orcaport.mobile.printers.WifiSearchLock(ctx.applicationContext),
-        org.orcaport.mobile.printers.SendService.Guard(ctx.applicationContext))
+        org.orcaport.mobile.printers.SendService.Guard(ctx.applicationContext), org.orcaport.mobile.printers.UsbCables(ctx.applicationContext, engine))
     /** the slicer's web page prints through this device; off until somebody switches it on */
     val station = org.orcaport.mobile.printers.Station(engine, scope, printers, org.orcaport.mobile.printers.KeystoreVault(ctx.applicationContext, "station"), org.orcaport.mobile.printers.StationService.Guard(ctx.applicationContext))
         .also { org.orcaport.mobile.printers.StationService.station = it }
     init { org.orcaport.mobile.ui.OrcaAssets.resources = engine.resourcesDir }
+    /** the filament at home and the prints made with it (lookkit) */
+    val shelf by lazy { org.orcaport.mobile.look.Shelf(this) }
+    /** the person's own Spoolman, and every print that starts from here written down */
+    val spoolman by lazy { org.orcaport.mobile.printers.Spoolman(engine, scope) { shelf.later(it) } }
+    private val diary by lazy { org.orcaport.mobile.printers.Diary(engine, scope, printers, object : org.orcaport.mobile.printers.PrintBook {
+        override suspend fun ask(q: JSONObject) = shelf.later(q)
+        override suspend fun sheet(name: String, facts: JSONObject) = shelf.sheetOf(facts, name)
+        override suspend fun picture(print: String, file: String) = shelf.picture(print, file)
+    }) }
+    /** the plate with other settings, to be compared */
+    val compare by lazy { org.orcaport.mobile.look.CompareState(this) }
 
     var starting = false
     var startup by mutableStateOf("Starting…")
@@ -396,16 +408,15 @@ class AppState(ctx: Context) {
     }
 
     /** MainFrame::load_config_file: presets from .json / .zip / .orca_printer / .orca_bundle / .orca_filament files */
-    fun importConfigs(ctx: Context): Unit = openDocuments { uris ->
-        scope.launch {
-            try {
-                val paths = JSONArray()
-                for (u in uris) paths.put(copyToCache(ctx, u))
-                val r = engine.obj("configs.import", jobj("paths" to paths))
-                presets = engine.obj("presets.state")
-                menuDialog = JSONObject().put("ui", "message").put("title", r.optString("caption")).put("text", r.optString("message"))
-            } catch (e: Exception) { toast = e.message }
-        }
+    fun importConfigs(ctx: Context): Unit = openDocuments { uris -> presetFiles.open(ctx, uris) }
+    val presetFiles = org.orcaport.mobile.settings.PresetFiles(this)
+
+    /** the settings of a print file as presets of one's own */
+    var settingsFile by mutableStateOf<org.orcaport.mobile.printers.SettingsFile?>(null)
+    fun openSettingsFile(ctx: Context): Unit = openDocuments { uris ->
+        val uri = uris.firstOrNull() ?: return@openDocuments
+        val s = org.orcaport.mobile.printers.SettingsFile(this, displayName(ctx, uri)); settingsFile = s
+        scope.launch { try { s.read(copyToCache(ctx, uri)) } catch (e: Exception) { settingsFile = null; toast = e.message } }
     }
 
     /** opens the system picker for several documents (MainScreen) */
@@ -556,10 +567,16 @@ class AppState(ctx: Context) {
     }
 
     /** Plater::export_gcode: the current plate's G-code, named like the desktop names it */
-    fun exportGcode() = scope.launch {
-        val plate = project.optInt("current_plate")
+    fun exportGcode() { val plate = project.optInt("current_plate"); shelf.guard(plate, "Save anyway", "Change the spool and save") { exportGcode(plate) } }
+    private fun exportGcode(plate: Int) = scope.launch {
         val name = runCatching { engine.call("slice.gcode_name", jobj("plate" to plate)) as String }.getOrDefault("plate.gcode")
-        export("slice.export_gcode", jobj("plate" to plate), name, "G-code exported")
+        saveDocument(name) { uri -> exportInto(uri, "slice.export_gcode", jobj("plate" to plate), name, "G-code exported") { shelf.saved(plate, "file", name) } }
+    }
+
+    /** Can this project be opened again another day? Not one that only passed through; for a document of the system the right to it is kept. */
+    fun lasting(uri: android.net.Uri): Boolean { val ctx = appContext ?: return false
+        if (uri.scheme != "content") return uri.path?.startsWith(ctx.cacheDir.path) != true
+        return runCatching { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION); true }.getOrDefault(false)
     }
 
     /** Plater::save_project: to the opened 3MF, or Save Project as */
@@ -582,6 +599,9 @@ class AppState(ctx: Context) {
             if (firstRun) wizard = "welcome"
             r.optString("error").takeIf { it.isNotEmpty() }?.let { toast = it }
 
+            shelf.warm(); printers.beforePrint = { plate, of, go -> shelf.guard(plate, of = of, go = go) }
+            printers.sheetOf = shelf::sheet; printers.spoolOf = { facts, i -> shelf.hangs(facts, i + 1) }
+            spoolman.onPlace = { station.reportsChanged() }; station.reports = { spoolman.on }
             schema = engine.obj("config.schema")
             val lists = engine.obj("layout.lists")
             layout = Layout.load(ctx, lists)
@@ -597,6 +617,9 @@ class AppState(ctx: Context) {
             loadPluginPages()
             engine.host.forgetEvents()
             launch { engine.host.events.collect { onEvent(it.kind, it.data) } }
+            diary.begin(); spoolman.begin()
+            // what was weighed, typed or printed goes to Spoolman a moment later
+            launch { androidx.compose.runtime.snapshotFlow { shelf.version }.collect { spoolman.changed() } }
             // what the engine queued while starting (the plugin system's start, GUI_App::CallAfter) runs now
             engine.call("maker.last_end", org.orcaport.mobile.plugins.lastEnd(ctx))
             call("core.call_after")
@@ -615,7 +638,7 @@ class AppState(ctx: Context) {
     }
 
     private suspend fun onEvent(kind: String, data: JSONObject) {
-        if (printers.onEvent(kind, data) || station.onEvent(kind, data)) return
+        if (printers.onEvent(kind, data) || station.onEvent(kind, data) || diary.onEvent(kind, data) || spoolman.onEvent(kind, data)) return
         plugins.heard(kind, data)
         when (kind) {
             "presets" -> { presets = data; redraw() }
@@ -641,6 +664,7 @@ class AppState(ctx: Context) {
                 }
                 if (data.has("warnings")) { val w = data.getJSONArray("warnings"); for (i in 0 until w.length()) w.optString(i).takeIf { it !in sliceWarnings }?.let { sliceWarnings += it } }
             }
+            "compare" -> compare.onEvent(data)
             "slice_finished" -> { slicing = false; sliced?.complete(data); redraw() }
             "calib_prepare" -> tab = MainTab.Prepare
             "restart_app" -> restartApp()
@@ -824,7 +848,7 @@ class AppState(ctx: Context) {
     /** onto the plate, and into the design tool with [edit]; the copy of a download is temporary: Save asks for a place instead of writing into it */
     private suspend fun bring(ctx: Context, a: Arrived, edit: Boolean = false) {
         tab = MainTab.Prepare
-        if (look?.page == bench.model.Page.Design) look?.go(bench.model.Step.Model)   // the open design waits, "Edit" goes on with it
+        if (look?.ownView == true) look?.go(bench.model.Step.Model)   // the open design waits, "Edit" goes on with it
         val before = project.optJSONArray("objects")?.length() ?: 0
         try { importUris(ctx, listOf(a.uri)).join() } finally { a.temp?.delete() }
         if (a.temp != null && projectUri?.path == a.temp.path) projectUri = null
@@ -839,7 +863,7 @@ class AppState(ctx: Context) {
         val name = uris.singleOrNull()?.let { displayName(ctx, it) }.orEmpty()
         if (MODELS.any { name.endsWith(it, true) }) return@launch arrive(ctx, Arrived(name, uris[0], null), print = false)
         tab = MainTab.Prepare
-        if (look?.page == bench.model.Page.Design) look?.go(bench.model.Step.Model)
+        if (look?.ownView == true) look?.go(bench.model.Step.Model)
         importUris(ctx, uris)
     }
     /** the page the last model came from; it stays with the design made from it */
@@ -857,7 +881,7 @@ class AppState(ctx: Context) {
     }
 
     private suspend fun quickPrint(ctx: Context, a: Arrived) {
-        if (look?.page == bench.model.Page.Design) look?.go(bench.model.Step.Model)
+        if (look?.ownView == true) look?.go(bench.model.Step.Model)
         // it stays where the engine can read it again ("Reload from disk")
         val kept = copyToCache(ctx, a.uri); a.temp?.delete()
         quick?.close()
@@ -910,6 +934,8 @@ class AppState(ctx: Context) {
             l.showDesign(); l.design.act("new", ""); openInDesign(uris[0], l.design.ticket())
             return@launch
         }
+        // presets out of the file manager, or dropped onto the window
+        if (uris.isNotEmpty() && uris.all { u -> displayName(ctx, u).let { n -> PRESETS.any { n.endsWith(it, true) } } }) { presetFiles.open(ctx, uris); return@launch }
         // one .svg is embossed (Plater::emboss_svg), not loaded as a model
         if (uris.size == 1 && displayName(ctx, uris[0]).endsWith(".svg", true)) { openSvg(ctx, uris[0]); return@launch }
         progress = "Loading…"
@@ -992,7 +1018,7 @@ class AppState(ctx: Context) {
         } catch (e: Exception) { slicing = false; toast = e.message }
     }
 
-    fun projectCall(cmd: String, args: JSONObject = JSONObject()) = call(cmd, args) { if (it is JSONObject && it.has("objects")) { project = it; redraw() } }
+    fun projectCall(cmd: String, args: JSONObject = JSONObject()) = call(cmd, args) { if (it is JSONObject && it.has("objects")) { project = it; redraw(); if (cmd == "arrange") shelf.spare(args.optInt("plate", -1)) } }
 
     fun selectPreset(type: String, name: String, slot: Int? = null) {
         val a = jobj("type" to type, "name" to name)

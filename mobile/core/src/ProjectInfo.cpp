@@ -5,9 +5,11 @@
 #include <boost/algorithm/string.hpp>
 #include <boost/beast/core/detail/base64.hpp>
 #include <boost/filesystem.hpp>
+#include <boost/log/trivial.hpp>
 
 #include "Core.hpp"
 #include "Plater.hpp"
+#include "ProjectInfo.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Utils.hpp"
@@ -232,7 +234,8 @@ json aux_set(const json &a)
     Model &model = p.model();
     const std::string what = a.value("what", std::string());
     json st;
-    if (what == "designer") model.SetDesigner(a.at("value").get<std::string>(), "");
+    if (what == "clear") project_info_clear(model);   // the plate was emptied, and something else is on it now
+    else if (what == "designer") model.SetDesigner(a.at("value").get<std::string>(), "");
     else if (what == "model_name") ensure_model_info()->model_name = a.at("value").get<std::string>();
     else if (what == "description") ensure_model_info()->description = a.at("value").get<std::string>();
     else if (what == "license") ensure_model_info()->license = a.at("value").get<std::string>();
@@ -283,7 +286,51 @@ json aux_set(const json &a)
     return out;
 }
 
+bool says_something(Model &m)
+{
+    if (m.design_info && !m.design_info->Designer.empty()) return true;
+    if (m.model_info && !(m.model_info->model_name.empty() && m.model_info->description.empty() && m.model_info->license.empty())) return true;
+    boost::system::error_code ec;
+    for (fs::recursive_directory_iterator it(m.get_auxiliary_file_temp_path(), ec), end; it != end && !ec; it.increment(ec))
+        if (fs::is_regular_file(it->path())) return true;
+    return false;
+}
+
 } // namespace
+
+void project_info_clear(Model &m)
+{
+    m.design_info.reset();
+    m.model_info.reset();
+    m.profile_info.reset();
+    boost::system::error_code ec;
+    fs::remove_all(m.get_auxiliary_file_temp_path(), ec);
+}
+
+// Model::load_from takes the whole backup folder of the other model; here the open project keeps its own, and only the files change hands
+void project_info_take(Model &from, Model &to, bool whole)
+{
+    if (!whole && (says_something(to) || !says_something(from))) return;
+    project_info_clear(to);
+    to.design_info  = from.design_info;
+    to.model_info   = from.model_info;
+    to.profile_info = from.profile_info;
+    boost::system::error_code ec;
+    const fs::path source = from.get_auxiliary_file_temp_path(), target = to.get_auxiliary_file_temp_path();
+    fs::remove(target, ec);   // made anew just now, and empty
+    fs::rename(source, target, ec);
+    if (!ec) return;
+    for (fs::recursive_directory_iterator it(source, ec), end; it != end && !ec; it.increment(ec)) {
+        const fs::path to_file = target / fs::relative(it->path(), source);
+        boost::system::error_code one;
+        if (fs::is_directory(it->path())) fs::create_directories(to_file, one);
+        else {
+            fs::create_directories(to_file.parent_path(), one);
+            fs::copy_file(it->path(), to_file, fs::copy_options::overwrite_existing, one);
+        }
+        if (one) BOOST_LOG_TRIVIAL(warning) << "a file of the project could not be taken over: " << to_file.string() << ": " << one.message();
+    }
+}
 
 static Commands reg({
     {"projectinfo.aux", [](const json &) -> json { return aux_state(); }},

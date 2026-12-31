@@ -55,6 +55,7 @@ A name **without a dot** is a step of this program:
 | `layers {"from", "to"}` | moves the layer slider |
 | `picture {"file", "width", "height", "view", "zoom_to", "camera", "preview"}` | the 3D view as PNG. `view`: iso, top, front ...; `zoom_to`: plate, selection, all; `preview`: true or false switches between layers and models |
 | `touch {"do", ...}` | hand and mouse in the 3D view: orbit, pan, zoom, pick, drag_start ... (`core/include/core_api.h`) |
+| `presets {"files": [...], "first"}` | opens files with presets as the app does: taken apart, one preset after the other. Gives what is told (`title`, `text`, `button`, `to`, `printer`) and the names of all own presets (`own`). `first`: false when the same files are opened again after `printer.take`, with `came` of the first time |
 | `answer {"if", "button", "reply", "times"}` | how to answer dialogs that contain the text `if`: a button by its label, or the fields the app would send |
 | `wait {"event", "with", "limit"}` | waits for an event whose data has at least the fields in `with` |
 | `expect {"at", ...}` | checks the last result at a JSON pointer: `is`, `not`, `min`, `max`, `count`, `count_min`, `has`, `exists` |

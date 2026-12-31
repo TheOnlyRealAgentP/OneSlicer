@@ -60,16 +60,29 @@ class KeystoreVault(ctx: Context, name: String = "printers") : PrinterVault {
     private companion object { const val CIPHER = "AES/GCM/NoPadding" }
 }
 
+/** On a computer the system makes a serial port of the cable; what is plugged in is looked up when somebody asks. */
+class UsbCables(ctx: Context, private val engine: org.orcaport.mobile.engine.Engine) : Cables {
+    override suspend fun plugged(): List<JSONObject> = (runCatching { engine.pure("printers.ports") }.getOrNull() as? JSONArray).objects()
+    override suspend fun allow(address: String) = true
+    override var changed: () -> Unit = {}
+}
+
 /** nothing to hold on a desktop */
 class WifiSearchLock(ctx: Context) : SearchLock { override fun hold() {}; override fun release() {} }
 
 /** While a file is on its way to the printer: closing the window asks first, and the end is told when another window is in front. */
 object SendService {
     @Volatile var sending: String? = null; private set
+    /** a print starts by itself later: closing the window asks first */
+    @Volatile var waiting: String? = null; private set
+    /** a print comes out of this program, over a cable: closing the window asks first */
+    @Volatile var holding: String? = null; private set
     class Guard(private val ctx: Context) : SendGuard {
         private var title = ""
         override fun begin(title: String, name: String) { this.title = title; sending = name }
         override fun progress(percent: Int) {}
+        override fun wait(title: String?, name: String, at: Long) { waiting = title }
+        override fun hold(title: String?, name: String) { holding = title }
         override fun end() {
             val name = sending; sending = null
             if (name != null && java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow == null && System.getProperty("app.quiet") == null)

@@ -48,12 +48,14 @@ pub fn body(s: &State, tool: &str) -> String {
 pub fn dialog(s: &State, kind: &str, v: &Value) -> (String, String) {
     match kind {
         "mix" => crate::mixing::dialog(v),
+        "apart" => crate::apart::dialog(v),
         "menu" => crate::part_menu::dialog(v),
         "prompt" => crate::part_menu::prompt(v),
         "plate" => crate::plate_box::dialog(v),
         "platemenu" => crate::plate_box::menu(v),
         "shape" => crate::part_menu::shape(s, v),
         "arrange" => crate::arrange_box::dialog(s, v),
+        "taken" => crate::takeover::dialog(v),
         _ => Default::default(),
     }
 }
@@ -143,6 +145,7 @@ pub mod run {
             "export" => crate::export::run::act(verb),
             "code" => crate::code::run::act(verb),
             "inside" => crate::inside::run::act(verb, value, done),
+            "taken" => crate::takeover::run::act(verb, rest, value, done),
             _ => {}
         }
     }

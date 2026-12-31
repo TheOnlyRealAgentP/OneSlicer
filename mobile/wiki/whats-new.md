@@ -1,8 +1,36 @@
 ---
 title: What is new
-about: The changes in each version of OneSlicer: 0.13.0 brings the browser version level with Android and Linux, a cost page and this wiki.
+about: The changes in each version of OneSlicer: 0.14.0 brings spools, a print history, comparing settings, makers, a queue and printing over USB.
 ---
 All versions with their files are on the [download page](https://github.com/TheOnlyRealAgentP/OneSlicer/releases).
+
+## 0.14.0 {#v0-14-0}
+
+What people ask for most in slicers. All of it was tried with simulated printers only; see [Not tested yet](not-tested.md).
+
+### New everywhere {#everywhere-0-14}
+
+- [My spools](spools.md): what is left on each one, what it cost, and a note when one runs low. [Spoolman](spoolman.md) can be used with it
+- [Prints](prints.md): a history with pictures, how each print went, totals, hours for each nozzle, and reminders for maintenance
+- [Compare](compare.md): time, filament and cost of different settings side by side
+- [Make your own](makers.md): lithophane, relief, key tag or sign from a logo, stamp, cookie cutter, QR code, bins and base plates
+- [While it prints](while-it-prints.md): a queue for each printer, a start at a set time if you allow it, and skipping a part that came loose. In the browser the queue needs a [print station](print-station.md)
+- [USB cable](usb-cable.md) for printers with Marlin. In the browser this works in Chrome and Edge, on a computer or Chromebook
+- [Bed level](klipper-octoprint.md#mesh) as a colored picture, for printers with Klipper
+- [Settings from a print file](presets.md#print-file) of OrcaSlicer, Bambu Studio, PrusaSlicer or Cura
+- [Arrange](plate.md#arrange) can put small prints where the plate has been used least
+- Presets from a [printer or filament file](presets.md#several) can be changed and deleted like your own
+- A project keeps its pictures, guides and designer when it is opened. A new project starts without the notes of the one before
+- Fixed on Android and Linux: with a wide window, a touch on an empty place of the page [What it costs](cost.md) could change a setting behind it
+- Fixed: a false warning that parts of an object made of several pieces hang in the air
+- Weights in pounds from 16 ounces on, when inches are switched on
+
+### New in the browser {#browser-0-14}
+
+- [Notes and pictures](file-formats.md#notes) of a project
+- [Several presets in one file](presets.md#several), and [your own keys](shortcuts.md#change) for shortcuts
+- A [search for the placeholders](add-a-printer.md#values) of your own print code
+- The [curve of a color](several-filaments.md#gradient) that fades into another, and [a color you don't have](several-filaments.md#from-others) mixed from others
 
 ## 0.13.1 {#v0-13-1}
 

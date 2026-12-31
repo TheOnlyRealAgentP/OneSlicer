@@ -1972,11 +1972,11 @@ void Viewport::zoom_to(const std::string &what)
 {
     if (cad_view::on()) {
         Vec3d low(-20, -20, 0), high(20, 20, 20);
-        cad_view::box(low.data(), high.data());
+        // room for the size marks around it; what a maker made has none
+        const double room = cad_view::box(low.data(), high.data()) == 2 ? 0.56 : 0.75;
         std::lock_guard<std::mutex> l(m_cam_mutex);
         m_cam.target = (low + high) / 2;
-        // room for the size marks around it
-        m_cam.distance = std::max(15., (high - low).norm() * 0.75 / std::tan(m_cam.fov * M_PI / 360.));
+        m_cam.distance = std::max(15., (high - low).norm() * room / std::tan(m_cam.fov * M_PI / 360.));
         m_dirty = true;
         return;
     }

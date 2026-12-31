@@ -65,8 +65,8 @@ fn materials(s: &State) -> String {
     let mut o = String::from(r#"<section class="box mats" aria-label="Materials">"#);
     for (i, f) in slots.iter().map(|(i, f)| (*i, f)) {
         let color = f["color"].as_str().filter(|c| c.len() == 7).unwrap_or("#888888");
-        let _ = write!(o, r#"<div class="mat"><input type="color" id="color-{i}" data-do="color:{i}" value="{}" aria-label="Color of material {}"><button class="row" id="mat-{i}" data-do="material:{i}"><span><small>{}</small><b>{}</b></span>{}{}</button>{}{}</div>"#,
-            esc(color), i + 1, if slots.len() > 1 { format!("Material {}", i + 1) } else { "Material".into() }, esc(short_preset(f["label"].as_str().unwrap_or(""))), if s.choice.edit == i { count(s.changes("filament").len()) } else { String::new() }, icon("right"),
+        let _ = write!(o, r#"<div class="mat"><input type="color" id="color-{i}" data-do="color:{i}" value="{}" aria-label="Color of material {}"><button class="row" id="mat-{i}" data-do="material:{i}"><span><small>{}</small><b>{}</b></span>{}{}</button>{}{}{}</div>"#,
+            esc(color), i + 1, if slots.len() > 1 { format!("Material {}", i + 1) } else { "Material".into() }, esc(short_preset(f["label"].as_str().unwrap_or(""))), if s.choice.edit == i { count(s.changes("filament").len()) } else { String::new() }, icon("right"), crate::stock_box::at_slot(s, i),
             if slots.len() > 1 { tool(&format!("mat-del-{i}"), &format!("slot-remove:{i}"), "minus", &format!("Remove material {}", i + 1)) } else { String::new() },
             if i + 1 == slots.len() && i < 15 { tool("slot-add", "slot-add", "plus", "Add a material") } else { String::new() });
     }

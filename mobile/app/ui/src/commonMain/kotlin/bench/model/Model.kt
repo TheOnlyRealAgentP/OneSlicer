@@ -18,7 +18,7 @@ enum class Step(val title: String) { Model("Prepare"), Settings("Settings"), Pre
 enum class Mode(val title: String) { Easy("Easy"), Intermediate("Intermediate"), Pro("Pro") }
 
 /** What fills the window. [Path] is the 3D view with the four steps, everything else comes back to it. */
-enum class Page { Path, Welcome, Sites, Site, Learn, Look, Plugins, Design, Command, Calibration, Cost }
+enum class Page { Path, Welcome, Sites, Site, Learn, Look, Plugins, Design, Make, Command, Calibration, Cost, Spools, Prints, Compare }
 
 enum class Load { Closed, Open, Delta }
 enum class Ready { Ready, Printing, Finished, Offline, Attention }
@@ -149,6 +149,8 @@ sealed interface Ask {
     @Immutable data class PickPrinter(val current: String) : Ask
     @Immutable data class PickMaterial(val current: String, val slot: Int = 0) : Ask
     @Immutable data class Customized(val changes: List<Change>) : Ask
+    /** which spool of "My spools" hangs in a filament slot, counted from 1 */
+    @Immutable data class PickSpool(val slot: Int, val filament: String, val now: String?, val list: List<SpoolChoice>, /** which spool a print in the list was made with */ val print: String? = null) : Ask
 }
 @Immutable data class Change(val name: String, val from: String, val to: String, val unit: String, val key: String)
 
@@ -168,7 +170,7 @@ data class DesignState(
 @Immutable data class Needle(val at: P3, val name: String, val values: List<Pair<String, String>>)
 
 /** Parts of the app that need something behind them. What is missing is not offered. */
-enum class Has { Calibration, Learn, Plugins, Search, Design, Sites, Fleet, Classic, Handles, Station }
+enum class Has { Calibration, Learn, Plugins, Search, Design, Sites, Fleet, Classic, Handles, Station, Spools }
 
 /** Everything a screen can show. It is made by the engine's side and only shown here. */
 @Immutable
@@ -233,6 +235,11 @@ data class UiState(
     val notices: List<NoticeInfo> = emptyList(),
     val ask: Ask? = null,
     val cost: Cost? = null,
+    val spools: Spools? = null,
+    val prints: Prints? = null,
+    val compare: Compare? = null,
+    /** the filaments of the project with the spools that hang there */
+    val hung: List<SpoolSlot> = emptyList(),
     val lesson: Lesson? = null,
     val lessonStep: Int = 0,
     val lessons: List<Lesson> = emptyList(),
@@ -246,6 +253,8 @@ data class UiState(
     val design: DesignState? = null,
     /** the design tool of the app; [design] is the example in the pictures */
     val cad: CadState? = null,
+    /** the maker that is open, on its page */
+    val make: MakeState? = null,
     val sheetLarge: Boolean = false,
     val has: Set<Has> = emptySet(),
     /** how many useful objects and guides there are; nothing until they are read, or where there are none */
@@ -285,6 +294,8 @@ interface Actions {
     fun main() {}
     fun stop() {}
     fun open() {}
+    /** the settings of a print file as presets of one's own */
+    fun settingsFile() {}
     fun save(how: String = "") {}
     fun undo() {}
     fun redo() {}
@@ -334,6 +345,14 @@ interface Actions {
     fun option(id: String, on: Boolean) {}
     /** a number of "What it costs"; what is wrong with it, or nothing */
     fun cost(field: String, text: String): String? = null
+    /** "My spools" and "Prints" (lookkit/src/stock.rs): what is wanted, of which one, and with what */
+    fun shelf(what: String, id: String = "", text: String = "") {}
+    /** kind, pick, start, stop, use */
+    fun compare(what: String, id: String = "") {}
+    /** a typed value of a spool or a print; what is wrong with it, or nothing */
+    fun shelfSet(field: String, text: String): String? = null
+    /** a new spool out of the form; what is wrong: the field and a sentence */
+    fun spoolAdd(color: String, price: String, full: String, count: Int, hang: Boolean): Pair<String, String>? = null
     /** "csv" or "text" */
     fun costSave(kind: String) {}
     fun pause() {}
@@ -341,6 +360,8 @@ interface Actions {
     fun plugin(id: String?, on: Boolean? = null) {}
     fun welcome(step: Int) {}
     fun welcomeSearch(text: String) {}
+    /** a maker: "open" with its id, "set" with "key=value", "picture", "crop" with four numbers, "left", "right", "mirror", "fit", "print", "close" */
+    fun make(what: String, about: String = "") {}
     fun design(what: String, about: String = "") {}
     fun sheet() {}
     fun plate(index: Int) {}

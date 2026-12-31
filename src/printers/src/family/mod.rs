@@ -23,16 +23,20 @@ pub mod octoprint;
 pub mod prusalink;
 #[cfg(feature = "later")]
 pub mod repetier;
+pub mod usb;
 
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
 use crate::model::{Action, Family, Info, Options, Status, Target};
 use crate::net::Net;
 use crate::net::http::unreadable;
+use crate::parts::Plan;
+use crate::spoolman::Ask;
 use md5::{Digest, Md5};
+use serde_json::Value;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// A live connection to one printer.
@@ -52,10 +56,44 @@ pub trait Link: Send {
     /// Something that sends files over a connection of its own while this one goes on.
     fn uploader(&self, net: Net) -> Result<Box<dyn Uploader>>;
 
+    /// It must not be let go now, not even while nobody looks or the device has slept: the print comes from here.
+    fn stays(&self) -> bool {
+        false
+    }
+
     /// Where the pictures come from. `net` belongs to the one who fetches them.
     fn camera(&mut self, net: Net) -> Result<Camera>;
 
+    /// The parts of the running print and where they are. `net` belongs to the one who fetches them.
+    fn parts(&mut self, _net: Net) -> Result<Layout> {
+        Err(unsupported())
+    }
+
+    /// Klipper's own `bed_mesh`, with the range of its axes as `area`: left, front, right, back.
+    fn mesh(&mut self) -> Result<Value> {
+        Err(unsupported())
+    }
+
+    /// Asks the Spoolman that the printer reports to: status and body of its answer.
+    fn spoolman(&mut self, _ask: &Ask) -> Result<(u16, Value)> {
+        Err(unsupported())
+    }
+
     fn close(self: Box<Self>) {}
+}
+
+/// The parts of a print, or the way to them.
+pub enum Layout {
+    Known(Plan),
+    /// Takes a while and does not need the connection.
+    Fetch(Box<dyn FnOnce() -> Result<Plan> + Send>),
+}
+
+/// The print goes on as it is, there is nothing to choose from.
+pub fn no_parts() -> Error {
+    Error::new(Kind::NotFound)
+        .say("This print file does not name its parts.")
+        .hint("Switch on \"Exclude objects\" in the print settings (Others) before you slice the next one.")
 }
 
 pub trait Uploader: Send {
@@ -86,6 +124,7 @@ pub fn open(target: &Target, net: &Net) -> Result<Box<dyn Link>> {
         #[cfg(feature = "later")]
         Family::CrealityBox => Box::new(creality_box::CrealityBox::open(target, net)?),
         Family::Moonraker => Box::new(moonraker::Moonraker::open(target, net)?),
+        Family::Usb => Box::new(usb::Usb::open(target, net)?),
         #[cfg(feature = "later")]
         Family::OctoPrint => Box::new(octoprint::OctoPrint::open(target, net)?),
         #[cfg(feature = "later")]
@@ -114,6 +153,7 @@ pub fn open(target: &Target, net: &Net) -> Result<Box<dyn Link>> {
 pub struct LocalFile {
     pub file: File,
     pub size: u64,
+    path: PathBuf,
 }
 
 impl LocalFile {
@@ -126,7 +166,27 @@ impl LocalFile {
         if facts.len() == 0 {
             return Err(Error::new(Kind::File).say("The file is empty."));
         }
-        Ok(Self { file, size: facts.len() })
+        Ok(Self { file, size: facts.len(), path: path.to_owned() })
+    }
+
+    /// The same print file with what `change` writes in its place, in a file that is gone as soon as it is closed.
+    /// `Ok(false)`: nothing was changed.
+    pub fn rewrite(&mut self, change: impl FnOnce(&mut File, &mut File) -> std::io::Result<bool>) -> std::io::Result<bool> {
+        let mut name = self.path.file_name().unwrap_or_default().to_owned();
+        name.push(format!(".{}", crate::net::hex_id::<4>()));
+        let path = self.path.with_file_name(name);
+        let mut fresh = File::options().read(true).write(true).create_new(true).open(&path)?;
+        // open files stay readable after this; nothing is left behind, whatever happens
+        std::fs::remove_file(&path)?;
+        let changed = change(&mut self.file, &mut fresh);
+        self.file.seek(SeekFrom::Start(0))?;
+        if !changed? {
+            return Ok(false);
+        }
+        self.size = fresh.seek(SeekFrom::End(0))?;
+        fresh.seek(SeekFrom::Start(0))?;
+        self.file = fresh;
+        Ok(true)
     }
 
     /// Goes through the whole file once. `goon` is asked now and then and may end it.

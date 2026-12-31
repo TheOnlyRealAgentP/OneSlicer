@@ -57,6 +57,10 @@ const MOST_GUESTS: usize = 10;
 const MOST_JOBS: usize = 4;
 /// How long the end of a job can still be asked for.
 const REMEMBER: Duration = Duration::from_secs(3600);
+/// of all browsers together, and only in memory
+const MOST_PRINTS: usize = 200;
+/// so that one message stays small
+const SPOOLS_AT_ONCE: usize = 100;
 
 /// When somebody has to tap "Print" on the station, too.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +116,12 @@ struct State {
     next_job: u64,
     /// what was started here: printer, by whom, and how the file is called there
     started: HashMap<String, (Id, String)>,
+    /// questions to the printers whose answers a browser waits for: number of the job, whose, which printer
+    asked: Vec<(u64, Id, String)>,
+    /// what the browsers have printed, the newest last
+    prints: VecDeque<(Id, Print)>,
+    /// the program around the station tells Spoolman what was printed
+    reports: bool,
     guests: Vec<Arc<Mail>>,
 }
 
@@ -122,6 +132,11 @@ struct Mail {
     news: Mutex<VecDeque<News>>,
     /// something about the printers has changed
     printers: AtomicBool,
+    /// the page wants to hear of the queue, and it has changed
+    queue: AtomicBool,
+    queue_changed: AtomicBool,
+    /// it wants to hear of its prints
+    prints: AtomicBool,
     over: AtomicBool,
 }
 
@@ -166,9 +181,17 @@ impl Station {
             jobs: BTreeMap::new(),
             next_job: 1,
             started: HashMap::new(),
+            asked: Vec::new(),
+            prints: VecDeque::new(),
+            reports: false,
             guests: Vec::new(),
         };
-        Self(Arc::new(Inner { config, printers, tell, state: Mutex::new(state) }))
+        let inner = Inner { config, printers, tell, state: Mutex::new(state) };
+        // those that were still running when the program ended
+        for print in inner.printers.call("printers.journal", &json!({})).unwrap_or_default().as_array().into_iter().flatten() {
+            inner.printed(print);
+        }
+        Self(Arc::new(inner))
     }
 
     /// The printers' events have to come in here.
@@ -235,6 +258,9 @@ impl Station {
         }
         if let Some(ask) = args.get("ask").filter(|a| !a.is_null()) {
             lock(&inner.state).ask = serde_json::from_value(ask.clone()).map_err(|_| wrong("ask"))?;
+        }
+        if let Some(reports) = args["reports"].as_bool() {
+            lock(&inner.state).reports = reports;
         }
         if let Some(names) = args["names"].as_object() {
             lock(&inner.state).names = names.iter().filter_map(|(k, v)| Some((k.clone(), tidy(v.as_str()?, 40)))).collect();
@@ -327,6 +353,7 @@ impl Inner {
         {
             let mut state = lock(&self.state);
             state.browsers.retain(|b| b.id != id);
+            state.prints.retain(|(by, _)| *by != id);
             for guest in state.guests.iter().filter(|g| *lock(&g.who) == Some(id)) {
                 guest.over.store(true, Ordering::Relaxed);
             }
@@ -347,8 +374,133 @@ impl Inner {
         match kind {
             "printer_status" | "printer_link" => self.printers_changed(),
             "printer_send" => self.sent(data),
+            "queue" => {
+                for guest in &lock(&self.state).guests {
+                    guest.queue_changed.store(true, Ordering::Relaxed);
+                }
+            }
+            "print" => self.printed(data),
+            "spoolman" => self.spools(data),
+            "printer_parts" => self.answered(data, |printer| {
+                let all = json!({"printer": printer, "parts": data["parts"], "area": data["area"]});
+                let mut plate: Plate = serde_json::from_value(all).unwrap_or_default();
+                plate.printer = printer;
+                plate.trouble = data["error"].is_object().then(|| trouble(&data["error"]));
+                News::Plate(plate)
+            }),
+            "printer_mesh" => self.answered(data, |printer| News::Mesh {
+                printer,
+                mesh: data["mesh"].clone(),
+                area: serde_json::from_value(data["area"].clone()).ok(),
+                trouble: data["error"].is_object().then(|| trouble(&data["error"])),
+            }),
+            "printer_reply" => self.answered(data, |printer| {
+                let trouble = data["error"].is_object().then(|| trouble(&data["error"]));
+                News::Skipped { printer, trouble }
+            }),
             _ => {}
         }
+    }
+
+    /// Passes an answer of a printer on to the browser that asked, and to nobody else.
+    fn answered(&self, data: &Value, news: impl FnOnce(String) -> News) {
+        let mut state = lock(&self.state);
+        let Some(job) = data["job"].as_u64() else { return };
+        let Some(place) = state.asked.iter().position(|(number, ..)| *number == job) else { return };
+        let (_, who, printer) = state.asked.remove(place);
+        let news = news(printer);
+        for guest in state.guests.iter().filter(|g| *lock(&g.who) == Some(who)) {
+            lock(&guest.news).push_back(news.clone());
+        }
+    }
+
+    /// A print has started or changed. Only the browser that wanted it hears of it.
+    fn printed(&self, data: &Value) {
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let Some(who) = data["from"].as_str().and_then(|f| crate::crypt::unhex(f.split(' ').next()?)).map(Id) else { return };
+        let mut state = lock(&self.state);
+        let (id, model) = (text(&data["printer"]), tidy(&text(&data["model"]), 40));
+        let name = [state.names.get(&id).cloned().unwrap_or_default(), model.clone(), "Printer".into()].into_iter().find(|n| !n.is_empty());
+        let skipped = data["skipped"].as_array().into_iter().flatten().map(|s| (tidy(&text(&s["name"]), 80), s["part"].as_f64()));
+        let by = data["reported_by"].as_str().unwrap_or(if state.reports { "station" } else { "" });
+        let print = Print {
+            mark: text(&data["mark"]),
+            at: data["at"].as_i64().unwrap_or(0),
+            name: tidy(&text(&data["name"]), 80),
+            how: text(&data["how"]),
+            printer: name.unwrap_or_default(),
+            model,
+            state: text(&data["state"]),
+            part: data["part"].as_f64(),
+            skipped: skipped.collect(),
+            reported_by: by.to_owned(),
+            facts: data["facts"].clone(),
+        };
+        match state.prints.iter_mut().find(|(_, p)| p.mark == print.mark) {
+            Some((_, known)) => {
+                // who reports it was settled at its start
+                *known = Print { reported_by: known.reported_by.clone(), ..print.clone() };
+            }
+            None => state.prints.push_back((who, print.clone())),
+        }
+        while state.prints.len() > MOST_PRINTS {
+            state.prints.pop_front();
+        }
+        let Some(print) = state.prints.iter().find(|(_, p)| p.mark == print.mark).map(|(_, p)| p.clone()) else { return };
+        for guest in state.guests.iter().filter(|g| *lock(&g.who) == Some(who) && g.prints.load(Ordering::Relaxed)) {
+            lock(&guest.news).push_back(News::Print(print.clone()));
+        }
+    }
+
+    fn prints_of(&self, who: Id) -> Vec<Print> {
+        lock(&self.state).prints.iter().filter(|(by, _)| *by == who).map(|(_, p)| p.clone()).collect()
+    }
+
+    /// Passes on what Spoolman says to the browser that asked.
+    fn spools(&self, data: &Value) {
+        let Some(who) = data["who"].as_str().and_then(crate::crypt::unhex).map(Id) else { return };
+        let (spool, grams) = (data["spool"].as_str().unwrap_or_default().to_owned(), data["grams"].as_f64().unwrap_or(0.0));
+        let news = match data["state"].as_str().unwrap_or_default() {
+            "told" => vec![Spools::Told { spool, grams }],
+            "gone" => vec![Spools::Gone { spool, grams }],
+            "refused" => vec![Spools::Refused { spool, trouble: trouble(&data["error"]) }],
+            "done" => {
+                let list = data["spools"].as_array().map_or(&[][..], Vec::as_slice);
+                let end = Spools::Done { currency: data["currency"].as_str().unwrap_or_default().to_owned() };
+                list.chunks(SPOOLS_AT_ONCE).map(|part| Spools::List(part.to_vec())).chain([end]).collect()
+            }
+            "error" => vec![Spools::Trouble(trouble(&data["error"]))],
+            _ => return,
+        };
+        for guest in lock(&self.state).guests.iter().filter(|g| *lock(&g.who) == Some(who)) {
+            lock(&guest.news).extend(news.iter().cloned().map(News::Spools));
+        }
+    }
+
+    /// What waits, as this browser may see it.
+    fn queue(&self, who: Id) -> Queue {
+        let all = self.printers.call("printers.queue", &json!({})).unwrap_or_default();
+        let own = crate::crypt::hex(&who.0);
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let one = |w: &Value| {
+            let filaments = || w["facts"]["filaments"].as_array().into_iter().flatten();
+            Waiting {
+                id: text(&w["id"]),
+                name: tidy(&text(&w["name"]), 80),
+                printer: w["printer"].as_str().map(str::to_owned),
+                takes: if w["facts"]["project"] == json!(true) { Takes::Project } else { Takes::Gcode },
+                model: tidy(&text(&w["facts"]["model"]), 60),
+                seconds: w["facts"]["seconds"].as_u64(),
+                grams: filaments().filter_map(|f| f["grams"].as_f64()).sum(),
+                filaments: filaments().map(|f| Filament { material: text(&f["material"]), color: text(&f["color"]), slot: None }).collect(),
+                used: filaments().map(|f| f["used"] == json!(true)).collect(),
+                at: w["at"].as_i64(),
+                trouble: w["trouble"].is_object().then(|| trouble(&w["trouble"])),
+                going: w["job"].is_u64(),
+                mine: w["from"].as_str().is_some_and(|from| from.split(' ').next() == Some(own.as_str())),
+            }
+        };
+        Queue { waiting: all["waiting"].as_array().into_iter().flatten().map(one).collect(), times: all["timed"] == json!(true) }
     }
 
     /// The printers as the page may see them: no address, no serial number, nothing to sign in with.
@@ -422,10 +574,12 @@ impl State {
                 .into_iter()
                 .flatten()
                 .map(text)
-                .filter(|c| matches!(c.as_str(), "start" | "pause" | "stop" | "level_bed" | "timelapse" | "slots"))
+                .filter(|c| matches!(c.as_str(), "start" | "pause" | "stop" | "skip" | "may_skip" | "mesh" | "level_bed" | "timelapse" | "slots"))
                 .collect(),
             slots: status["slots"].as_array().into_iter().flatten().map(slot).collect(),
             mine,
+            reports: status["spool"].is_object().then(|| SpoolNumber { number: status["spool"]["id"].as_i64() }),
+            parts: Some(&status["parts"]).filter(|p| mine && p.is_object()).and_then(|p| serde_json::from_value(p.clone()).ok()),
             id: Some(id).filter(|i| !i.is_empty())?,
         })
     }

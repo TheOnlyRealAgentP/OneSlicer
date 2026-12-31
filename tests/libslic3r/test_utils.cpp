@@ -80,6 +80,12 @@ TEST_CASE("per-user temp root is unchanged on Windows, isolated elsewhere", "[ut
 #endif
 }
 
+// The texts of a project (title, author, description) are escaped twice when it is saved and once by hand when it is read.
+TEST_CASE("xml_unescape takes back what xml_escape wrote", "[utils]") {
+    const std::string text = GENERATE(as<std::string>{}, "6\" shelf & hook", "it's <b>bold</b>", "&quot; &amp;lt; &unknown; &", "\"'&<>", "", "plain");
+    CHECK(Slic3r::xml_unescape(Slic3r::xml_escape(text)) == text);
+}
+
 TEST_CASE("write_file_atomically replaces the target and leaves no temporary file", "[utils]") {
     ScopedTemporaryDir dir;
     const boost::filesystem::path target = dir.path() / "preset.json";

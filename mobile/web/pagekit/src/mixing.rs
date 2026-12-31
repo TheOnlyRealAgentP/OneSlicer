@@ -60,10 +60,9 @@ fn color(v: &Value, c: i64) -> String {
 pub fn dialog(v: &Value) -> (String, String) {
     let (comps, shares, fade) = (list(&v["components"]), list(&v["ratios"]), v["gradient"] == true);
     let mut o = String::from(r#"<div class="for mixing">"#);
-    let ramp = strings(&v["ramp"]);
-    let look = if fade && !ramp.is_empty() { format!("linear-gradient(90deg, {})", ramp.iter().filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())).cloned().collect::<Vec<_>>().join(", ")) } else { color(&json!({"colors": [v["mix"]]}), 1) };
+    let look = if let Some(r) = crate::curve::ramp(v).filter(|_| fade) { r } else { color(&json!({"colors": [v["mix"]]}), 1) };
     let _ = write!(o, r#"<div class="mixture" style="background:{look}" role="img" aria-label="{}"></div>"#, if fade { "How the color changes from the plate to the top" } else { "The mixed color, about" });
-    if fade { o += r#"<p class="ends"><span>On the plate</span><span>At the top</span></p>"#; }
+    if fade && comps.len() == 2 { o += &crate::curve::part(v, [color(v, comps[0]), color(v, comps[1])]); }
     let names = strings(&v["names"]);
     for (i, c) in comps.iter().enumerate() {
         let opts: String = choices(v, i).iter().map(|k| format!(r#"<option value="{k}"{}>{k} {}</option>"#, if k == c { " selected" } else { "" }, esc(names.get((*k - 1).max(0) as usize).map_or("", String::as_str)))).collect();
@@ -111,7 +110,7 @@ pub fn join(s: &State, slot: usize) -> String {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use on_page::{act, ask};
+pub use on_page::{act, ask, now, put, show_it};
 #[cfg(target_arch = "wasm32")]
 mod on_page {
     use super::*;
@@ -120,21 +119,28 @@ mod on_page {
     /// The engine asks for a recipe: the box comes up with what it knows.
     pub fn ask(v: Value) { put(v); }
     /// The box with another recipe; its color comes from the engine a moment later.
-    fn put(v: Value) {
-        show_it(v.clone());
-        wasm_bindgen_futures::spawn_local(async move {
-            let (comps, shares) = (list(&v["components"]), list(&v["ratios"]));
-            let colors: Vec<String> = comps.iter().map(|c| color(&v, *c)).collect();
-            let more = if v["gradient"] == true && colors.len() == 2 {
-                let (a, b) = if v["direction"] == 1 { (1, 0) } else { (0, 1) };
-                // the usual course goes from nine parts to one
-                call_beside("mixed.curve", json!({"curve": v["curve"].as_array().filter(|c| !c.is_empty()).cloned().map_or(json!([[0.0, 0.9], [1.0, 0.1]]), Value::Array), "first": colors[a], "second": colors[b], "steps": 24})).await.map(|r| ("ramp", r["ramp"].clone()))
-            } else { call_beside("mixed.blend", json!({"colors": colors, "weights": shares})).await.map(|r| ("mix", r)) };
-            if let Ok((k, c)) = more { if let Some(mut now) = now().filter(|n| n["components"] == v["components"] && n["ratios"] == v["ratios"] && n["gradient"] == v["gradient"] && n["direction"] == v["direction"]) { now[k] = c; show_it(now); render(); } }
-        });
+    pub fn put(v: Value) {
+        show_it(v);
+        if ASKING.with(|a| a.replace(true)) { return }
+        wasm_bindgen_futures::spawn_local(async { while let Some(v) = now() { if worked_out(v).await { break } } ASKING.with(|a| a.set(false)); });
     }
-    fn show_it(v: Value) { with(|a| a.s.dialog = Some(Dialog::Extra("mix".into(), v))); }
-    fn now() -> Option<Value> {
+    thread_local! { static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    /// The engine works out the colors of this recipe. False: it is another one by now, and is asked about next.
+    async fn worked_out(v: Value) -> bool {
+        let (comps, shares) = (list(&v["components"]), list(&v["ratios"]));
+        let colors: Vec<String> = comps.iter().map(|c| color(&v, *c)).collect();
+        let more = if v["gradient"] == true && colors.len() == 2 {
+            call_beside("mixed.curve", json!({"curve": crate::curve::write(&crate::curve::read(&v)), "first": colors[0], "second": colors[1], "steps": 60})).await.map(|r| vec![("ramp", r["ramp"].clone()), ("ys", r["y"].clone())])
+        } else { call_beside("mixed.blend", json!({"colors": colors, "weights": shares})).await.map(|r| vec![("mix", r)]) };
+        let (Ok(more), Some(mut n)) = (more, now()) else { return true };
+        if !["components", "ratios", "gradient", "direction", "curve"].iter().all(|k| n[k] == v[k]) { return false }
+        for (k, x) in more { n[k] = x; }
+        show_it(n);
+        if crate::curve::held() { crate::curve::paint() } else { render() }
+        true
+    }
+    pub fn show_it(v: Value) { with(|a| a.s.dialog = Some(Dialog::Extra("mix".into(), v))); }
+    pub fn now() -> Option<Value> {
         with(|a| match &a.s.dialog { Some(Dialog::Extra(k, v)) if k == "mix" => Some(v.clone()), _ => None })
     }
     pub fn act(rest: &str, value: &str) {
@@ -155,7 +161,6 @@ mod on_page {
             "third" => { let c = list(&v["components"]); if let Some(k) = choices(&v, 2).into_iter().find(|k| !c.contains(k)) { v["components"] = json!([c[0], c[1], k]); v["ratios"] = json!(even(3)); } }
             "less" => { let mut c = list(&v["components"]); if i < c.len() { c.remove(i); } v["ratios"] = json!(even(c.len())); v["components"] = json!(c); }
             "fade" => { v["gradient"] = json!(value == "true"); if value != "true" { v["per_part"] = json!(false); } }
-            "turn" => { v["direction"] = json!(1 - v["direction"].as_i64().unwrap_or(0)); v["curve"] = json!([]); }
             "each" => v["per_part"] = json!(value == "true"),
             "ok" | "no" => {
                 show(None);
@@ -164,7 +169,7 @@ mod on_page {
                 if split { job("", async { call("config.set", json!({"type": "print", "key": "enable_mixed_color_sublayer", "value": "1"})).await?; refresh().await }); }
                 return answer(if verb == "ok" { json!({"ok": true, "components": v["components"], "ratios": v["ratios"], "gradient": v["gradient"], "direction": v["direction"], "per_part": v["per_part"], "curve": v["curve"]}) } else { json!({"ok": false}) });
             }
-            _ => return,
+            _ => if !crate::curve::order(&mut v, verb, i, value) { return } else if ["at", "part"].contains(&verb) { dialog_anew() },
         }
         put(v);
         render();

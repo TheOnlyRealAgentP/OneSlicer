@@ -393,7 +393,13 @@ impl Link for ElegooCc {
                 self.send(BOXES, json!({}))?;
                 self.send(STATUS, json!({})).map(drop)
             }
-            Action::Chamber { .. } | Action::Light { .. } | Action::ClearProblem => Err(super::unsupported()),
+            Action::Chamber { .. }
+            | Action::Light { .. }
+            | Action::ClearProblem
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => Err(super::unsupported()),
         }
     }
 

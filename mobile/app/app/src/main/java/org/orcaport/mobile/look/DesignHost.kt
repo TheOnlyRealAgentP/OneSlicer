@@ -122,7 +122,7 @@ class DesignHost(private val app: AppState, private val st: LookState) {
     private fun send(command: JSONObject) = app.scope.launch { if (sight == null) sight = box?.let(::inSight); try { ask(command) } catch (e: Exception) { app.toast = e.message }; changed() }.also { sent = it }
 
     /** The letters, and the design that was open last. Before anything else is opened: it would take its place. */
-    private suspend fun prepare() {
+    suspend fun prepare() {
         preparing.withLock {
             if (prepared) return
             val e = app.engine

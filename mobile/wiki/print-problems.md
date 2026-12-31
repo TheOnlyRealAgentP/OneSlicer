@@ -121,6 +121,9 @@ If everything is off by the same share, the filament shrinks. ABS and nylon do i
 
 ## The print fails {#fails}
 
+> [!TIP]
+> Several parts on the plate, and only one went wrong? [Skip that part](while-it-prints.md#skip) and let the printer finish the others.
+
 ### Layers are shifted sideways {#shifted}
 
 The trade word is layer shift.

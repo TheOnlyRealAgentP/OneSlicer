@@ -4,6 +4,7 @@
 use printers::hub::{Config as HubConfig, Hub};
 use serde_json::{Value, json};
 use station::server::{Browser, Config, Station};
+use station::wire::Trouble;
 use station::wire::invitation;
 use std::fs;
 use std::io::{BufRead, BufReader, IsTerminal, Write};
@@ -19,6 +20,9 @@ const HELP: &str = "Prints from the slicer's web page on the printers in this ne
   print-station yes | no             answers when the station asks before a print
   print-station browsers             where the web page is connected
   print-station forget ID            removes one of them
+  print-station queue                what waits, and what was printed lately
+  print-station times on | off       lets prints start at a set time, also while you're away
+  print-station spoolman ADDRESS     where your Spoolman is, for the spools in the web page (none: forget it)
   print-station printers             the printers set up here
   print-station add SORT ADDRESS     sets one up: bambu, creality or moonraker; asks for what it needs
   print-station remove NAME          removes a printer
@@ -108,7 +112,10 @@ fn run() -> Result<(), String> {
     let printers = setup.folder.join("printers.json");
     match words.as_slice() {
         [] => serve(&setup),
-        ["code" | "yes" | "no" | "browsers"] => tell(&setup, words[0], ""),
+        ["code" | "yes" | "no" | "browsers" | "queue"] => tell(&setup, words[0], ""),
+        ["times", on @ ("on" | "off")] => tell(&setup, "times", on),
+        ["spoolman"] => tell(&setup, "spoolman", ""),
+        ["spoolman", address] => tell(&setup, "spoolman", address),
         ["forget", id] => tell(&setup, "forget", id),
         ["printers"] => {
             for p in read(&printers)?.as_array().into_iter().flatten() {
@@ -181,7 +188,8 @@ fn serve(setup: &Setup) -> Result<(), String> {
     if !origin.starts_with("https://") && !origin.starts_with("http://localhost") {
         return Err("The page has to begin with https://".into());
     }
-    let hub_config = HubConfig { trust_file: Some(setup.folder.join("trust.json")), ..HubConfig::default() };
+    let hub_config =
+        HubConfig { trust_file: Some(setup.folder.join("trust.json")), folder: Some(setup.folder.join("prints")), ..HubConfig::default() };
     let hub = Arc::new(Hub::new(hub_config, Box::new(|_, _| {}), Box::new(|_, _| {})));
     let kept = setup.folder.join("browsers.json");
     let browsers: Vec<Browser> =
@@ -232,21 +240,21 @@ fn serve(setup: &Setup) -> Result<(), String> {
     let door = setup.folder.join("control");
     let _ = fs::remove_file(&door);
     let ear = UnixListener::bind(&door).map_err(|e| format!("{}: {e}", door.display()))?;
-    let (other, link) = (station.clone(), page.clone());
+    let (other, own, link) = (station.clone(), hub.clone(), page.clone());
     std::thread::spawn(move || {
         for stream in ear.incoming().map_while(Result::ok) {
             let mut line = String::new();
             if BufReader::new(&stream).read_line(&mut line).is_ok() {
-                let _ = writeln!(&stream, "{}", obey(&other, &link, &line));
+                let _ = writeln!(&stream, "{}", obey(&other, &own, &link, &line));
             }
         }
     });
     if state["browsers"].as_array().is_none_or(Vec::is_empty) {
-        println!("{}", obey(&station, &page, "code"));
+        println!("{}", obey(&station, &hub, &page, "code"));
     }
     if std::io::stdin().is_terminal() {
         for line in std::io::stdin().lock().lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()) {
-            println!("{}", obey(&station, &page, &line));
+            println!("{}", obey(&station, &hub, &page, &line));
         }
     }
     loop {
@@ -260,7 +268,7 @@ fn addresses(state: &Value) -> Vec<String> {
     if all.is_empty() { vec![format!("127.0.0.1:{}", state["port"])] } else { all }
 }
 
-fn obey(station: &Station, page: &str, line: &str) -> String {
+fn obey(station: &Station, hub: &Hub, page: &str, line: &str) -> String {
     let (word, about) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
     let call = |command: &str, args: Value| station.call(command, &args);
     let out = match word {
@@ -292,8 +300,69 @@ fn obey(station: &Station, page: &str, line: &str) -> String {
             };
             state["browsers"].as_array().into_iter().flatten().map(one).collect::<Vec<_>>().join("\n")
         }),
+        "times" => hub
+            .call("printers.queue_times", &json!({"on": about == "on"}))
+            .map(|_| {
+                if about == "on" {
+                    "Prints may start at a set time. Somebody should be near all the same."
+                } else {
+                    "Nothing starts by itself."
+                }
+                .into()
+            })
+            .map_err(|e| Trouble::new("", e.to_string(), "")),
+        "queue" => {
+            let list = |command: &str, key: &str| {
+                let all = hub.call(command, &json!({})).unwrap_or_default();
+                let all = if key.is_empty() { all } else { all[key].clone() };
+                all.as_array().cloned().unwrap_or_default()
+            };
+            let waiting = list("printers.queue", "waiting")
+                .into_iter()
+                .map(|w| format!("waits    {}  for {}", text(&w["name"]), w["printer"].as_str().unwrap_or("any printer")));
+            let printed = list("printers.journal", "")
+                .into_iter()
+                .map(|p| format!("{:8} {}  on {}", text(&p["state"]), text(&p["name"]), text(&p["printer"])));
+            let all: Vec<String> = waiting.chain(printed).collect();
+            Ok(if all.is_empty() { "Nothing waits, and nothing was printed lately.".into() } else { all.join("\n") })
+        }
+        "spoolman" => spoolman(hub, about),
         "forget" => call("station.remove", json!({"id": about})).map(|_| "Forgotten.".into()),
-        _ => return "code, yes, no, browsers or forget ID".into(),
+        _ => return "code, yes, no, browsers, queue, times on, times off, spoolman ADDRESS or forget ID".into(),
     };
     out.unwrap_or_else(|e| e.to_string())
+}
+
+/// Where the person's Spoolman is, or a new address for it, which is tried at once.
+fn spoolman(hub: &Hub, address: &str) -> Result<String, Trouble> {
+    let trouble = |e: printers::Error| Trouble::new("", e.to_string(), "");
+    if address.is_empty() {
+        let now = hub.call("printers.spoolman", &json!({})).map_err(trouble)?;
+        return Ok(now["address"]
+            .as_str()
+            .map_or("There is no address yet: print-station spoolman ADDRESS".into(), |a| format!("Spoolman is at {a}")));
+    }
+    if address == "none" {
+        return hub.call("printers.spoolman_set", &json!({})).map(|_| "Forgotten.".into()).map_err(trouble);
+    }
+    let (tell, told) = std::sync::mpsc::channel();
+    let tell = std::sync::Mutex::new(tell);
+    hub.listen(Arc::new(move |kind: &str, data: &Value| {
+        if kind == "spoolman" {
+            // nobody listens any more after the answer
+            let _ = tell.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send(data.clone());
+        }
+    }));
+    let job = hub.call("printers.spoolman_set", &json!({"address": address})).map_err(trouble)?["job"].clone();
+    while let Ok(said) = told.recv_timeout(std::time::Duration::from_secs(30)) {
+        if said["job"] == job {
+            return Ok(match said["error"]["text"].as_str() {
+                Some(text) => format!("{text} {}", said["error"]["hint"].as_str().unwrap_or_default()).trim().to_owned(),
+                None => {
+                    format!("Spoolman {} is at {}. The web page can read your spools now.", text(&said["version"]), text(&said["address"]))
+                }
+            });
+        }
+    }
+    Ok("Spoolman does not answer.".into())
 }

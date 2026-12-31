@@ -1,0 +1,26 @@
+# What "Prints" keeps of a print: where the parts stand and a small picture; and arrange's other place of the plate
+printer {"name": "Creality K1C 0.4 nozzle"}
+print.facts
+expect {"at": "/parts", "is": 0}
+expect {"at": "/picture", "is": false}
+project.load {"paths": ["${models}/good/cube.stl"]}
+arrange
+print.facts {"plate": 0, "picture": "${out}/plate.png", "size": 240}
+expect {"at": "/parts", "is": 1}
+expect {"at": "/picture", "is": true}
+expect {"at": "/movable", "is": true}
+expect {"at": "/spots/0/2", "min": 19.9, "max": 20.1}
+expect {"at": "/spots/0/0", "min": 99.0, "max": 101.0}
+! print.facts {"plate": 5}
+# everything goes the same way, as one step with arranging
+arrange.shift {"plate": 0, "dx": -40, "dy": 25}
+print.facts
+expect {"at": "/spots/0/0", "min": 59.0, "max": 61.0}
+expect {"at": "/spots/0/1", "min": 124.0, "max": 126.0}
+expect {"at": "/picture", "is": false}
+arrange.options {"spare": true}
+expect {"at": "/spare", "is": true}
+arrange.options {"spare": false}
+expect {"at": "/spare", "is": false}
+slice
+gcode "shifted.gcode"

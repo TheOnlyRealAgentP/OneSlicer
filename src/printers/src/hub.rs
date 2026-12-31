@@ -2,16 +2,22 @@
 //!
 //! Every command returns at once. What takes time gets a number (`job`) and reports with events.
 
+mod spools;
+
 use crate::error::{Error, Kind, Result};
 #[cfg(feature = "later")]
 use crate::family::octoprint;
 use crate::find::{self, Places, probe};
+use crate::journal::{Entry, Journal};
 use crate::json::{self, Look};
-use crate::model::{Action, CameraKind, Family, Login, Options, Target};
+use crate::mesh::{self, Mesh};
+use crate::model::{Action, CameraKind, Can, Family, Login, Options, Status, Target};
 use crate::net::stop::Stop;
 use crate::net::tls::Trust;
 use crate::net::url::Place;
 use crate::net::{Limits, Net};
+use crate::parts::{self, Plan};
+use crate::queue::Queue;
 #[cfg(feature = "later")]
 use crate::secret::Scrubber;
 use crate::secret::Secret;
@@ -20,8 +26,8 @@ use crate::session::{LinkState, News, Session};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -37,6 +43,8 @@ pub struct Config {
     pub client: Option<String>,
     /// Where the certificates of the printers are remembered.
     pub trust_file: Option<PathBuf>,
+    /// A folder of our own for the queue and the journal of prints; without it there is no queue.
+    pub folder: Option<PathBuf>,
     pub limits: Limits,
     pub places: Places,
 }
@@ -44,8 +52,18 @@ pub struct Config {
 impl Config {
     pub fn read(value: &Value) -> Self {
         let client = value.text("client").filter(|c| c.bytes().all(|b| b.is_ascii_graphic()));
-        Self { client, trust_file: value.raw("trust_file").filter(|f| !f.is_empty()).map(PathBuf::from), ..Self::default() }
+        let path = |key: &str| value.raw(key).filter(|f| !f.is_empty()).map(PathBuf::from);
+        Self { client, trust_file: path("trust_file"), folder: path("folder"), ..Self::default() }
     }
+}
+
+/// Where a file on its way comes from; for the journal.
+struct Errand {
+    how: String,
+    about: Value,
+    from: String,
+    /// Its place in the queue.
+    waiting: Option<String>,
 }
 
 struct Job {
@@ -63,9 +81,18 @@ struct Inner {
     places: Places,
     stop: Stop,
     next: AtomicU64,
+    folder: Option<PathBuf>,
     printers: Mutex<BTreeMap<String, Arc<Session>>>,
     jobs: Mutex<BTreeMap<u64, Job>>,
     cameras: Mutex<BTreeMap<String, (u64, Stop)>>,
+    /// The parts of the running print, for printers that only have them in the file: file name, name for people, parts.
+    plans: Mutex<BTreeMap<String, (String, String, Plan)>>,
+    /// What each printer calls its parts, as it was shown last.
+    names: Mutex<BTreeMap<String, BTreeMap<String, String>>>,
+    journal: Mutex<Journal>,
+    queue: Mutex<Queue>,
+    spools: Mutex<spools::Spools>,
+    changed: AtomicBool,
     listeners: RwLock<Vec<Listener>>,
 }
 
@@ -99,7 +126,12 @@ impl Inner {
     }
 
     fn net(&self, id: &str) -> Net {
-        Net { limits: self.limits, client: self.client.clone(), ..Net::new(id, self.trust.clone(), self.stop.child()) }
+        Net {
+            limits: self.limits,
+            client: self.client.clone(),
+            folder: self.folder.clone(),
+            ..Net::new(id, self.trust.clone(), self.stop.child())
+        }
     }
 
     fn number(&self) -> u64 {
@@ -112,6 +144,207 @@ impl Inner {
             .get(id)
             .cloned()
             .ok_or_else(|| Error::new(Kind::NotFound).say("This printer is not connected.").hint("").detail(json::clean(id)))
+    }
+
+    /// How many parts there are, for printers that do not tell: then it is clear whether one can be left out.
+    fn count_parts(&self, id: &str, status: &mut Status) {
+        let count = lock(&self.plans).get(id).map(|(_, _, plan)| plan.parts.len());
+        if let Some(now) = &mut status.parts
+            && now.count.is_none()
+        {
+            now.count = count;
+            if !now.choice() {
+                status.can.retain(|can| *can != Can::Skip);
+            }
+        }
+    }
+
+    /// Sends a file and starts it if that is wished; everything comes as `printer_send`.
+    fn carry(self: &Arc<Self>, session: Arc<Session>, wish: Wish, errand: Errand) -> Result<Value> {
+        let Errand { how, about, from, waiting } = errand;
+        let id = session.target.id.clone();
+        let (inner, queued) = (self.clone(), waiting.clone());
+        // the number of the job has to be known before anybody hears of it
+        let begun = Arc::new(Mutex::new(()));
+        let wait = begun.clone();
+        let hold = lock(&begun);
+        let out = self.job(&id.clone(), true, move |inner, job, net| {
+            drop(lock(&wait));
+            // later nobody may have the file any more
+            let facts = |wish: &Wish| crate::facts::read(&mut std::fs::File::open(&wish.path).ok()?, Some(wish.options.plate)).ok();
+            let facts = wish.start.then(|| facts(&wish)).flatten();
+            let plan = (session.target.family == Family::Bambu && wish.start)
+                .then(|| std::fs::File::open(&wish.path).ok().and_then(|mut f| parts::project(&mut f, Some(wish.options.plate)).ok()?))
+                .flatten();
+            let base = |state: &str| {
+                let mut out = json!({"id": id, "job": job, "state": state});
+                if let Some(waiting) = &waiting {
+                    out["queue"] = json!(waiting);
+                }
+                out
+            };
+            let mut last = None;
+            let result = send::send(&session, &net, &wish, &mut |step| {
+                if last == Some(step) {
+                    return;
+                }
+                last = Some(step);
+                inner.tell(
+                    "printer_send",
+                    match step {
+                        Step::Connecting => base("connecting"),
+                        Step::Checking => base("checking"),
+                        Step::Starting => base("starting"),
+                        Step::Sending { sent, total } => {
+                            let mut out = base("sending");
+                            out["sent"] = json!(sent);
+                            out["total"] = json!(total);
+                            out["percent"] = json!(((sent as f64 / total.max(1) as f64) * 1000.0).floor() / 10.0);
+                            out
+                        }
+                    },
+                );
+            });
+            let mut out = match &result {
+                Ok(_) => base("done"),
+                Err(error) if error.kind == Kind::Canceled => base("canceled"),
+                Err(_) => base("error"),
+            };
+            match &result {
+                Ok(done) => {
+                    out["file"] = json!(done.file);
+                    out["started"] = json!(done.started);
+                    if done.started {
+                        if let Some(plan) = plan {
+                            lock(&inner.plans).insert(id.clone(), (done.file.clone(), crate::model::short_name(&wish.name), plan));
+                        }
+                        let facts = facts.map_or(Value::Null, |f| f.json());
+                        let now = session.snapshot();
+                        let mut entry = Entry::new(&id, &now.info.model, &wish.name, &done.file, &how, facts, about);
+                        entry.from = from;
+                        entry.reported_by = now.status.spool.and_then(|s| s.number).map(|_| "moonraker".to_owned());
+                        out["mark"] = json!(entry.mark);
+                        let told = lock(&inner.journal).start(entry);
+                        inner.tell("print", told);
+                        // it may have said that it prints before this was written down, and then says nothing new for a while
+                        let end = lock(&inner.journal).follow(&id, &session.snapshot().status);
+                        if let Some(end) = end {
+                            inner.tell("print", end);
+                        }
+                    }
+                }
+                Err(error) => out["error"] = error.json(),
+            }
+            if let Some(waiting) = &waiting {
+                let trouble = match &result {
+                    Ok(done) if done.started => None,
+                    Ok(_) => Some(Error::new(Kind::Refused).say("The file is on the printer, but the print did not start.").json()),
+                    Err(error) if error.kind == Kind::Canceled => Some(Value::Null),
+                    Err(error) => Some(error.json()),
+                };
+                lock(&inner.queue).ended(waiting, trouble);
+                inner.tell_queue();
+            }
+            // free for the next file before anybody hears that this one is done
+            lock(&inner.jobs).remove(&job);
+            inner.tell("printer_send", out);
+        });
+        if let (Some(waiting), Ok(job)) = (queued, &out) {
+            lock(&inner.queue).sending(&waiting, job["job"].as_u64().unwrap_or(0)).ok();
+            inner.tell_queue();
+        }
+        drop(hold);
+        out
+    }
+
+    /// Tells how the queue stands, and which print each connected printer could take next.
+    fn tell_queue(&self) {
+        let out = self.queue_json();
+        self.tell("queue", out);
+    }
+
+    fn queue_json(&self) -> Value {
+        let printers: Vec<(String, bool)> =
+            lock(&self.printers).iter().map(|(id, session)| (id.clone(), session.target.family == Family::Bambu)).collect();
+        let queue = lock(&self.queue);
+        let mut out = queue.json();
+        out["next"] = json!({});
+        for (id, project) in printers {
+            if let Some(next) = queue.next_for(&id, project) {
+                out["next"][id] = json!(next.id);
+            }
+        }
+        out
+    }
+
+    /// Starts a print out of the queue. Somebody has said that the plate is empty.
+    fn start_waiting(self: &Arc<Self>, id: &str, printer: Option<&str>, options: Option<&Value>, how: &str) -> Result<Value> {
+        let (waiting, path) = {
+            let queue = lock(&self.queue);
+            (queue.get(id)?.clone(), queue.path(id)?)
+        };
+        if waiting.job.is_some() {
+            return Err(Error::new(Kind::Busy).say("This print is on its way to the printer.").hint(""));
+        }
+        let printer = printer.or(waiting.printer.as_deref()).ok_or_else(|| wrong("no printer"))?;
+        let session = self.printer(&json!({"id": printer}))?;
+        if waiting.project() != (session.target.family == Family::Bambu) {
+            return Err(Error::new(Kind::Argument)
+                .say("This file is not for this kind of printer.")
+                .hint("Slice the model for this printer and put it into the queue again."));
+        }
+        let options = Options::read(options.unwrap_or(&waiting.options));
+        let errand = Errand { how: how.to_owned(), about: waiting.about, from: waiting.from, waiting: Some(id.to_owned()) };
+        self.carry(session, Wish { path, name: waiting.name, start: true, options }, errand)
+    }
+
+    /// Does what has to be done at a set time, and sleeps until then.
+    fn clock(weak: &Weak<Self>, stop: &Stop) {
+        loop {
+            let pause = {
+                let Some(inner) = weak.upgrade() else { return };
+                let now = crate::journal::now();
+                for (id, session) in lock(&inner.printers).iter() {
+                    let known = session.snapshot();
+                    let status = (known.link == LinkState::Online).then_some(&known.status);
+                    if lock(&inner.queue).follow(id, status, Instant::now()) {
+                        inner.changed.store(true, Ordering::Relaxed);
+                    }
+                }
+                let (due, late) = lock(&inner.queue).due(now);
+                for id in due {
+                    let printer = lock(&inner.queue).get(&id).ok().and_then(|w| w.printer.clone()).unwrap_or_default();
+                    let online = lock(&inner.printers).get(&printer).is_some_and(|s| s.snapshot().link == LinkState::Online);
+                    if online && let Err(error) = inner.start_waiting(&id, None, None, "queue") {
+                        lock(&inner.queue).ended(&id, Some(error.json()));
+                        inner.changed.store(true, Ordering::Relaxed);
+                    }
+                }
+                if inner.changed.swap(false, Ordering::Relaxed) || late {
+                    inner.tell_queue();
+                }
+                // the clock of the device may be set while we sleep, so never for long
+                let next = lock(&inner.queue).next_time();
+                next.map_or(5, |at| (at - now).clamp(1, 5))
+            };
+            if stop.wait(Duration::from_secs(pause as u64)).is_err() {
+                return;
+            }
+        }
+    }
+
+    /// The parts of the print that is running now, if they were found out before.
+    fn plan(&self, session: &Session) -> Option<Plan> {
+        let job = session.snapshot().status.job?;
+        let mut plans = lock(&self.plans);
+        let (file, name, plan) = plans.get(&session.target.id)?;
+        let same = job.file == *file || job.name == *name;
+        let layers = plan.layers.zip(job.layers).is_none_or(|(a, b)| a == b);
+        if same && layers {
+            return Some(plan.clone());
+        }
+        plans.remove(&session.target.id);
+        None
     }
 
     /// Runs `work` in a thread of its own. The job is known under its number until it ends.
@@ -151,6 +384,15 @@ fn target(args: &Value) -> Result<Target> {
         family.ok_or_else(|| Error::new(Kind::Unsupported).say("This kind of connection is not supported.").detail("unknown family"))?;
     let secret = |key: &str| Secret::new(args.raw(key).unwrap_or_default().trim());
     let text = |key: &str| args.raw(key).unwrap_or_default().trim().to_owned();
+    if family == Family::Usb {
+        // no place in a network: a serial port, or a name the app gave
+        let unit = text("address");
+        if unit.is_empty() || unit.len() > 500 {
+            return Err(wrong("address missing"));
+        }
+        let address = Place { tls: false, host: "usb".into(), port: None, path: String::new() };
+        return Ok(Target { id: id.to_owned(), family, address, login: Login::default(), unit, ports: BTreeMap::new() });
+    }
     Ok(Target {
         id: id.to_owned(),
         family,
@@ -159,6 +401,14 @@ fn target(args: &Value) -> Result<Target> {
         unit: text("unit"),
         ports: doors(args),
     })
+}
+
+/// What is plugged in. Nothing is opened for that.
+fn ports() -> Value {
+    #[cfg(target_os = "linux")]
+    return crate::cable::tty::ports().iter().map(|p| json!({"address": p.address, "name": p.name})).collect();
+    #[cfg(not(target_os = "linux"))]
+    json!([])
 }
 
 fn doors(args: &Value) -> BTreeMap<String, u16> {
@@ -181,7 +431,7 @@ fn link_json(id: &str, link: &LinkState, info: &crate::model::Info) -> Value {
 
 impl Hub {
     pub fn new(config: Config, events: Events, pictures: Pictures) -> Self {
-        Self(Arc::new(Inner {
+        let inner = Arc::new(Inner {
             out: RwLock::new(Some((events, pictures))),
             trust: config.trust_file.map_or_else(Trust::in_memory, Trust::load),
             limits: config.limits,
@@ -189,11 +439,22 @@ impl Hub {
             places: config.places,
             stop: Stop::new(),
             next: AtomicU64::new(1),
+            folder: config.folder.clone(),
             printers: Mutex::default(),
             jobs: Mutex::default(),
             cameras: Mutex::default(),
+            plans: Mutex::default(),
+            names: Mutex::default(),
+            journal: Mutex::new(Journal::load(config.folder.as_ref().map(|f| f.join("journal.json")))),
+            queue: Mutex::new(Queue::load(config.folder.as_ref().map(|f| f.join("queue")))),
+            spools: Mutex::new(spools::Spools::load(config.folder.as_ref().map(|f| f.join("spoolman.json")))),
+            changed: AtomicBool::new(false),
             listeners: RwLock::default(),
-        }))
+        });
+        let (weak, stop) = (Arc::downgrade(&inner), inner.stop.child());
+        // without it only starts at a set time are missing
+        drop(thread::Builder::new().name("printer-clock".into()).spawn(move || Inner::clock(&weak, &stop)));
+        Self(inner)
     }
 
     /// `listener` hears all events until the hub is closed. It must not wait for anything.
@@ -207,6 +468,13 @@ impl Hub {
         inner.stop.check()?;
         match command {
             "printers.families" => Ok(Family::ALL.iter().map(|f| f.json()).collect()),
+            "printers.ports" => Ok(ports()),
+            // reads a few megabytes at most, except of a project without its list of settings
+            "printers.settings" => {
+                let path = args.raw("file").ok_or_else(|| wrong("file missing"))?;
+                let mut file = std::fs::File::open(path).map_err(crate::net::http::unreadable)?;
+                Ok(crate::settings_file::read(&mut file)?.json())
+            }
             "printers.scan" => self.scan(args),
             "printers.probe" => self.probe(args),
             "printers.connect" => self.connect(args),
@@ -245,6 +513,14 @@ impl Hub {
                 Ok(slots.iter().map(|s| json!({"id": s.id, "material": s.material, "color": s.colors.first(), "preset": crate::slots::preset(s, &known).map(|k| &k.name)})).collect())
             }
             "printers.send" => self.send(args),
+            "printers.queue" => Ok(inner.queue_json()),
+            "printers.journal" => Ok(lock(&inner.journal).news()),
+            "printers.journal_told" => {
+                let change = args.at("change").as_u64().ok_or_else(|| wrong("change missing"))?;
+                Ok(json!(lock(&inner.journal).told(args.raw("mark").unwrap_or_default(), change)))
+            }
+            _ if command.starts_with("printers.queue_") => self.queue(command, args),
+            _ if command.starts_with("printers.spoolman") => self.spoolman(command, args),
             "printers.cancel" => {
                 let job = args.at("job").as_u64().ok_or_else(|| wrong("job missing"))?;
                 // the job is still in the list until it has ended
@@ -254,6 +530,13 @@ impl Hub {
             "printers.camera" => self.camera(args),
             "printers.camera_stop" => Ok(json!(self.camera_stop(args.raw("id").unwrap_or_default()))),
             "printers.camera_greet" => self.camera_greet(args),
+            "printers.parts" => self.parts(args),
+            "printers.mesh" => self.mesh(args),
+            "printers.mesh_view" => {
+                let mesh = Mesh::read(args.at("mesh")).ok_or_else(|| wrong("no mesh"))?;
+                let area: Option<Vec<f64>> = args.list("area").iter().map(|n| n.as_f64()).collect();
+                Ok(mesh::view(&mesh, area.and_then(|a| a.try_into().ok()), args.num("turn").unwrap_or(-30.0)))
+            }
             #[cfg(feature = "later")]
             "printers.ask_key" => self.ask_key(args),
             "printers.certificates" => Ok(inner.trust.known(args.raw("id").ok_or_else(|| wrong("id missing"))?)),
@@ -268,7 +551,11 @@ impl Hub {
                 Ok(json!(true))
             }
             "printers.forget" => {
-                inner.trust.forget(args.raw("id").ok_or_else(|| wrong("id missing"))?);
+                let id = args.raw("id").ok_or_else(|| wrong("id missing"))?;
+                inner.trust.forget(id);
+                if lock(&inner.queue).without(id) {
+                    inner.tell_queue();
+                }
                 Ok(json!(true))
             }
             "printers.wake" | "printers.sleep" => {
@@ -292,8 +579,11 @@ impl Hub {
         let now = session.snapshot();
         let mut out = link_json(&session.target.id, &now.link, &now.info);
         out["family"] = json!(session.target.family.name());
-        out["address"] = json!(session.target.address.text());
-        out["status"] = now.status.json();
+        let usb = session.target.family == Family::Usb;
+        out["address"] = json!(if usb { session.target.unit.clone() } else { session.target.address.text() });
+        let mut status = now.status;
+        self.0.count_parts(&session.target.id, &mut status);
+        out["status"] = status.json();
         out
     }
 
@@ -341,7 +631,20 @@ impl Hub {
             let Some(inner) = out.upgrade() else { return };
             match news {
                 News::Link(state, info) => inner.tell("printer_link", link_json(&name, &state, &info)),
-                News::Status(status) => inner.tell("printer_status", json!({"id": name, "status": status.json()})),
+                News::Status(mut status) => {
+                    if !status.state.has_job() {
+                        lock(&inner.plans).remove(&name);
+                    }
+                    inner.count_parts(&name, &mut status);
+                    let end = lock(&inner.journal).follow(&name, &status);
+                    if let Some(end) = end {
+                        inner.tell("print", end);
+                    }
+                    if lock(&inner.queue).follow(&name, Some(&status), Instant::now()) {
+                        inner.tell_queue();
+                    }
+                    inner.tell("printer_status", json!({"id": name, "status": status.json()}));
+                }
             }
         });
         let net = inner.net(&id);
@@ -352,10 +655,22 @@ impl Hub {
     fn act(&self, args: &Value) -> Result<Value> {
         let inner = self.0.clone();
         let session = inner.printer(args)?;
-        let action = Action::read(args)?;
+        let mut action = Action::read(args)?;
+        if let Action::Skip { all, .. } = &mut action {
+            *all = inner.plan(&session).map(|plan| plan.ids()).unwrap_or_default();
+        }
         let (job, id, name) = (inner.number(), session.target.id.clone(), action.name());
+        let skipped = if let Action::Skip { parts, .. } = &action { parts.clone() } else { Vec::new() };
         session.act(action, move |result| {
             let mut out = json!({"id": id, "job": job, "action": name, "ok": result.is_ok()});
+            if result.is_ok() && !skipped.is_empty() {
+                let known = lock(&inner.names).get(&id).cloned().unwrap_or_default();
+                let names: Vec<String> = skipped.iter().map(|part| known.get(part).unwrap_or(part).clone()).collect();
+                let told = lock(&inner.journal).skipped(&id, &names);
+                if let Some(told) = told {
+                    inner.tell("print", told);
+                }
+            }
             if let Err(error) = result {
                 out["error"] = error.json();
             }
@@ -370,46 +685,119 @@ impl Hub {
         let given = args.raw("name").filter(|n| !n.trim().is_empty()).map(str::to_owned);
         let name = given.or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
         let wish = Wish { path, name, start: args.flag("start") == Some(true), options: Options::read(args.at("options")) };
-        let id = session.target.id.clone();
-        self.0.clone().job(&id.clone(), true, move |inner, job, net| {
-            let base = |state: &str| json!({"id": id, "job": job, "state": state});
-            let mut last = None;
-            let result = send::send(&session, &net, &wish, &mut |step| {
-                if last == Some(step) {
-                    return;
-                }
-                last = Some(step);
-                inner.tell(
-                    "printer_send",
-                    match step {
-                        Step::Connecting => base("connecting"),
-                        Step::Checking => base("checking"),
-                        Step::Starting => base("starting"),
-                        Step::Sending { sent, total } => {
-                            let mut out = base("sending");
-                            out["sent"] = json!(sent);
-                            out["total"] = json!(total);
-                            out["percent"] = json!(((sent as f64 / total.max(1) as f64) * 1000.0).floor() / 10.0);
-                            out
-                        }
-                    },
-                );
-            });
-            let mut out = match &result {
-                Ok(_) => base("done"),
-                Err(error) if error.kind == Kind::Canceled => base("canceled"),
-                Err(_) => base("error"),
+        let how = args.raw("how").filter(|h| h.len() < 20).unwrap_or("sent").to_owned();
+        let from = args.text("from").unwrap_or_default();
+        self.0.carry(session, wish, Errand { how, about: args.at("about").clone(), from, waiting: None })
+    }
+
+    /// The prints that wait: see `queue.rs`.
+    fn queue(&self, command: &str, args: &Value) -> Result<Value> {
+        let inner = &self.0;
+        let id = || args.raw("id").ok_or_else(|| wrong("id missing"));
+        // every start needs the word of a person, and it has to be said for exactly this one
+        let empty = || {
+            let said = args.flag("empty") == Some(true);
+            said.then_some(()).ok_or_else(|| wrong("nobody has said that the plate is empty"))
+        };
+        let out = match command {
+            "printers.queue_add" => {
+                let path = PathBuf::from(args.raw("file").filter(|f| !f.is_empty()).ok_or_else(|| wrong("file missing"))?);
+                let printers: Vec<String> = args.list("printers").iter().filter_map(|p| p.as_str()).map(str::to_owned).collect();
+                let name = args.raw("name").filter(|n| !n.trim().is_empty()).unwrap_or("print");
+                json!(lock(&inner.queue).add(&path, name, &printers, args)?)
+            }
+            "printers.queue_move" => {
+                let to = args.int("to").and_then(|to| usize::try_from(to).ok()).ok_or_else(|| wrong("to missing"))?;
+                lock(&inner.queue).move_to(id()?, to)?;
+                json!(true)
+            }
+            "printers.queue_remove" => {
+                lock(&inner.queue).remove(id()?)?;
+                json!(true)
+            }
+            "printers.queue_change" => {
+                lock(&inner.queue).change(id()?, args.raw("printer"), Some(args.at("options")).filter(|o| !o.is_null()))?;
+                json!(true)
+            }
+            "printers.queue_times" => {
+                lock(&inner.queue).allow_times(args.flag("on") == Some(true));
+                json!(true)
+            }
+            "printers.queue_time" => {
+                let at = args.int("at");
+                let status = match at {
+                    Some(_) => {
+                        empty()?;
+                        let printer = lock(&inner.queue).get(id()?)?.printer.clone().unwrap_or_default();
+                        let session = lock(&inner.printers).get(&printer).cloned();
+                        session.map(|s| s.snapshot()).filter(|now| now.link == LinkState::Online).map(|now| now.status)
+                    }
+                    None => None,
+                };
+                lock(&inner.queue).set_time(id()?, at, crate::journal::now(), status.as_ref())?;
+                json!(true)
+            }
+            "printers.queue_start" => {
+                empty()?;
+                let options = Some(args.at("options")).filter(|o| !o.is_null());
+                return inner.start_waiting(id()?, args.raw("printer"), options, "queue");
+            }
+            _ => return Err(wrong(format!("unknown command {}", json::clean_to(command, 60)))),
+        };
+        inner.tell_queue();
+        Ok(out)
+    }
+
+    /// Finds out what is on the plate of the running print; comes as `printer_parts`.
+    fn parts(&self, args: &Value) -> Result<Value> {
+        let session = self.0.printer(args)?;
+        self.0.job("", false, move |inner, job, net| {
+            let id = &session.target.id;
+            let mut out = json!({"id": id, "job": job});
+            let result = match (session.snapshot().status.job, inner.plan(&session)) {
+                (None, _) => Err(Error::new(Kind::NotFound).say("Nothing is being printed right now.").hint("")),
+                (Some(_), Some(plan)) => Ok(plan),
+                (Some(printed), None) => session.parts(Net { id: id.clone(), ..net }).inspect(|plan| {
+                    if session.target.family == Family::Bambu {
+                        lock(&inner.plans).insert(id.clone(), (printed.file, printed.name, plan.clone()));
+                    }
+                }),
             };
             match result {
-                Ok(done) => {
-                    out["file"] = json!(done.file);
-                    out["started"] = json!(done.started);
+                Ok(plan) => {
+                    let names = plan.parts.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
+                    lock(&inner.names).insert(id.clone(), names);
+                    json::merge(&mut out, plan.json());
+                    // newer than the last report, for those who only listen to this one
+                    let mut status = session.snapshot().status;
+                    inner.count_parts(id, &mut status);
+                    out["now"] = status.parts.map_or(Value::Null, |now| now.json());
                 }
                 Err(error) => out["error"] = error.json(),
             }
-            // free for the next file before anybody hears that this one is done
-            lock(&inner.jobs).remove(&job);
-            inner.tell("printer_send", out);
+            inner.tell("printer_parts", out);
+        })
+    }
+
+    /// How high the plate is; comes as `printer_mesh`.
+    fn mesh(&self, args: &Value) -> Result<Value> {
+        let session = self.0.printer(args)?;
+        let name = args.raw("name").map(str::to_owned);
+        self.0.job("", false, move |inner, job, _| {
+            let mut out = json!({"id": session.target.id, "job": job});
+            let result = session.mesh().and_then(|own| {
+                let mesh = Mesh::klipper(&own, name.as_deref()).ok_or_else(|| {
+                    Error::new(Kind::NotFound)
+                        .say("The plate has not been measured yet.")
+                        .hint("Start it at the printer or its web page: BED_MESH_CALIBRATE. Many printers do it before each print.")
+                })?;
+                Ok((mesh.json(), own.at("area").clone()))
+            });
+            match result {
+                Ok((mesh, area)) => (out["mesh"], out["area"]) = (mesh, area),
+                Err(error) => out["error"] = error.json(),
+            }
+            inner.tell("printer_mesh", out);
         })
     }
 

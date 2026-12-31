@@ -174,6 +174,7 @@ private fun ObjectCard(app: AppState, width: Dp, o: Shelved) {
         }
         if (asks) Text(tr(if (open) "As it comes" else "Set sizes"), Modifier.clickable { open = !open; typed.clear() }.heightIn(min = 36.dp).padding(top = 6.dp), style = deskText(13, color = c.accent))
     }) {
+        if (o.maker) { PanelButton(tr("Make it"), primary = true) { app.look?.make("open", o.id) }; return@Card }
         PanelButton(tr("Print it"), primary = true) { if (!open || !wrong) x.print(o.id, sizes(), texts()) }
         if (o.design.isNotEmpty() && app.look != null) Box(Modifier.lessonTarget("change:${o.id}")) { PanelButton(tr("Change it")) { if (!open || !wrong) x.change(o.id, sizes(), texts()) } }
     }

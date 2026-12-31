@@ -1,0 +1,30 @@
+# window 1056x1690
+# The makers in a window that stands upright: the panel below the picture; a code with a password, and a logo in its colors
+ready 120
+until Creality K1C 0.4 nozzle
+size 1056 1640
+sleep 2500
+click Models
+until Useful objects
+click Make your own
+sleep 500
+wheel 500 1200 12
+until QR code
+sleep 1200
+shot /w/tmp/desk/makers-up.png
+click Make it#5
+until What it says
+click Wi-Fi
+until Name of the network
+fill Name of the network = Guests
+fill Password = open-sesame-42
+until 51 × 51 × 2.8 mm
+sleep 900
+shot /w/tmp/desk/maker-code.png
+click Print this
+until The print pauses where the color changes
+shot /w/tmp/desk/maker-code-plate.png
+close
+sleep 1200
+maybe No
+sleep 1500

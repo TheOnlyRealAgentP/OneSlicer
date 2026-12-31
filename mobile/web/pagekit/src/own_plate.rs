@@ -4,6 +4,9 @@ use crate::{state::State, words::escape as esc};
 use serde_json::Value;
 use std::fmt::Write;
 
+/// The pictures and models of plates lie here in the engine.
+pub const FOLDER: &str = "/data/plates/";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Shape {
     #[default]
@@ -159,6 +162,8 @@ pub fn goes_outside(code: &str, p: &Plate) -> bool {
 // ---- what it does; only in a browser ---------------------------------------------------------------------------------------------------------
 
 #[cfg(target_arch = "wasm32")]
+pub(crate) use on_page::store;
+#[cfg(target_arch = "wasm32")]
 pub use on_page::{act, put_back};
 #[cfg(target_arch = "wasm32")]
 mod on_page {
@@ -174,8 +179,8 @@ mod on_page {
     use wasm_bindgen::{JsCast, JsValue};
     use wasm_bindgen_futures::JsFuture;
 
-    /// The pictures and models of plates lie here in the engine, and in the browser's storage between visits.
-    const FOLDER: &str = "/data/plates/";
+    /// The browser's storage of them between visits.
+    use super::FOLDER;
     const BOX: &str = "oneslicer-plates";
 
     fn at(name: &str) -> JsValue { format!("./plates/{}", js_sys::encode_uri_component(name)).into() }
@@ -200,6 +205,10 @@ mod on_page {
     async fn keep(f: &web_sys::File) -> Result<(String, String), String> {
         let name = crate::extra::run::file_name(f);
         let data = JsFuture::from(f.array_buffer()).await.map_err(|_| format!("{name} could not be read."))?;
+        store(name, data).await
+    }
+    /// Into the engine, and into the browser's storage for the next visit: (name, path in the engine).
+    pub(crate) async fn store(name: String, data: JsValue) -> Result<(String, String), String> {
         let _ = async { let to = Array::of1(&at(&name)); to.push(&web_sys::Response::new_with_opt_buffer_source(Some(data.unchecked_ref())).ok()?.into()); later(&box_of(BOX).await?, "put", &to).await }.await;
         let path = format!("{FOLDER}{name}");
         ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", data.clone())], Some(data)).await?;

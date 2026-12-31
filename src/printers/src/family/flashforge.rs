@@ -326,7 +326,12 @@ impl Link for Flashforge {
             Action::Light { on } => self.control("lightControl_cmd", json!({"status": if *on { "open" } else { "close" }})),
             Action::Speed { percent } => self.control("printerCtl_cmd", json!({"speed": percent})),
             Action::Refresh => self.ask(),
-            Action::Chamber { .. } | Action::ClearProblem => Err(super::unsupported()),
+            Action::Chamber { .. }
+            | Action::ClearProblem
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => Err(super::unsupported()),
         }
     }
 

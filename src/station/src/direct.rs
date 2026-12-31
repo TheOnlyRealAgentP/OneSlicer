@@ -9,6 +9,9 @@
 //!
 //! Here is what is asked and how the answers read, without any network; `web` does the asking.
 
+use crate::mesh::Mesh;
+use crate::objects;
+use crate::spoolman;
 use crate::wire::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -73,7 +76,9 @@ impl Sort {
     /// The questions whose answers together make a [`Printer`].
     pub fn questions(self) -> Vec<Ask> {
         match self {
-            Sort::Klipper => vec![get("/printer/info"), get("/printer/objects/query?print_stats&virtual_sdcard&display_status&webhooks")],
+            Sort::Klipper => {
+                vec![get("/printer/info"), get("/printer/objects/query?print_stats&virtual_sdcard&display_status&webhooks&exclude_object")]
+            }
             Sort::OctoPrint => vec![get("/api/settings"), get("/api/printer?exclude=temperature,sd"), get("/api/job")],
         }
     }
@@ -88,6 +93,37 @@ impl Sort {
             (Sort::OctoPrint, Act::Resume) => post("/api/job", Some(json!({"command": "pause", "action": "resume"}))),
             (Sort::OctoPrint, Act::Stop) => post("/api/job", Some(json!({"command": "cancel"}))),
         }
+    }
+
+    /// The question for the parts of the running print. OctoPrint has them only with a plugin.
+    pub fn parts(self) -> Option<Ask> {
+        (self == Sort::Klipper).then(|| get("/printer/objects/query?exclude_object&toolhead=axis_minimum,axis_maximum"))
+    }
+
+    /// The order to leave out these parts, whose names came from the printer.
+    pub fn skip(self, names: &[String]) -> Option<Ask> {
+        let script = (self == Sort::Klipper).then(|| objects::orders(names)).flatten()?;
+        Some(Ask { method: "POST", path: "/printer/gcode/script".into(), body: Some(json!({"script": script})) })
+    }
+
+    /// How high the plate is.
+    pub fn mesh(self) -> Option<Ask> {
+        (self == Sort::Klipper).then(|| get("/printer/objects/query?bed_mesh&toolhead=axis_minimum,axis_maximum"))
+    }
+
+    /// Whether the printer reports to a Spoolman by itself, and for which spool. Only some have that.
+    pub fn reports(self) -> Option<Ask> {
+        (self == Sort::Klipper).then(|| get("/server/spoolman/status"))
+    }
+
+    /// From here on it prints from this spool of its Spoolman; `None`: from none.
+    pub fn choose_spool(self, number: Option<i64>) -> Ask {
+        Ask { method: "POST", path: "/server/spoolman/spool_id".into(), body: Some(json!({"spool_id": number})) }
+    }
+
+    /// A question to the Spoolman behind the printer.
+    pub fn spoolman(self, ask: &spoolman::Ask) -> Ask {
+        Ask { method: "POST", path: "/server/spoolman/proxy".into(), body: Some(spoolman::through(ask)) }
     }
 
     /// Path and fields of the form a print file is sent with; the file itself is the field `file`.
@@ -175,6 +211,8 @@ impl Sort {
                 )
             }
         };
+        let own = &at(1)["result"]["status"]["exclude_object"];
+        let parts = (self == Sort::Klipper && own.is_object() && matches!(state, "printing" | "paused")).then(|| parts_now(own));
         let runs = matches!(state, "printing" | "pausing" | "paused" | "stopping");
         let name = Some(tidy(&name, 40))
             .filter(|n| !n.is_empty())
@@ -196,12 +234,77 @@ impl Sort {
                 left: left.filter(|l| l.is_finite() && *l >= 0.0).map(|l| l as u64),
             }),
             trouble: Vec::new(),
-            can: ["start", "pause", "stop"].map(Into::into).to_vec(),
+            // with two parts or more that are still being printed
+            can: ["start", "pause", "stop"]
+                .into_iter()
+                .chain(parts.as_ref().filter(|p| p.count.unwrap_or(0) >= p.skipped.len() + 2).map(|_| "skip"))
+                // whether it has measured is only known after asking
+                .chain((self == Sort::Klipper).then_some("mesh"))
+                .map(Into::into)
+                .collect(),
             slots: Vec::new(),
             // whoever may use the printer directly may also stop it
             mine: runs,
+            parts,
+            reports: None,
         }
     }
+}
+
+fn parts_now(own: &Value) -> PartsNow {
+    PartsNow {
+        count: own["objects"].as_array().map(Vec::len),
+        skipped: objects::names_in(&own["excluded_objects"]),
+        now: own["current_object"].as_str().map(str::to_owned),
+    }
+}
+
+/// The answer to [`Sort::parts`].
+pub fn read_parts(answer: &Value) -> (Plate, PartsNow) {
+    let status = &answer["result"]["status"];
+    let own = &status["exclude_object"];
+    let parts = objects::klipper(own["objects"].as_array().map_or(&[], Vec::as_slice));
+    let area = objects::view(&parts, objects::area(&status["toolhead"]));
+    let trouble = parts.is_empty().then(|| {
+        Trouble::new(
+            "not_found",
+            "This print file does not name its parts.",
+            "Switch on \"Exclude objects\" in the print settings (Others) before you slice the next one.",
+        )
+    });
+    (Plate { printer: "direct".into(), parts: parts.into_iter().map(Into::into).collect(), area, trouble }, parts_now(own))
+}
+
+/// The answer to [`Sort::mesh`]: the measurement with this name or the one that is used, and the plate.
+pub fn read_mesh(answer: &Value, name: Option<&str>) -> Result<(Mesh, Option<[f64; 4]>), Trouble> {
+    let status = &answer["result"]["status"];
+    let own = &status["bed_mesh"];
+    if !own.is_object() {
+        return Err(Trouble::new(
+            "unsupported",
+            "This printer does not measure its plate.",
+            "Klipper needs a section [bed_mesh] and a probe for it.",
+        ));
+    }
+    let mesh = Mesh::klipper(own, name).ok_or_else(|| {
+        Trouble::new(
+            "not_found",
+            "The plate has not been measured yet.",
+            "Start it at the printer or its web page: BED_MESH_CALIBRATE. Many printers do it before each print.",
+        )
+    })?;
+    Ok((mesh, objects::area(&status["toolhead"]).map(|a| a.map(f64::from))))
+}
+
+/// The answer to [`Sort::reports`]: the spool, and whether the printer reaches its Spoolman. `None`: it knows of none.
+pub fn read_reports(answer: &Value) -> Option<(Option<i64>, bool)> {
+    let answer = &answer["result"];
+    answer["spoolman_connected"].as_bool().map(|there| (answer["spool_id"].as_i64(), there))
+}
+
+/// The answer to [`Sort::spoolman`]: status and body of what Spoolman said.
+pub fn read_spoolman(status: u16, answer: &Value) -> (u16, Value) {
+    if status == 200 { spoolman::passed(&answer["result"]) } else { (status, json!({"message": answer["error"]["message"]})) }
 }
 
 /// A name every printer takes.
@@ -231,6 +334,61 @@ mod tests {
         assert_eq!(Sort::Klipper.started(&json!({"item": {"path": "a"}, "print_started": true})), Some(true));
         assert_eq!(Sort::Klipper.started(&json!({"result": {"item": {"path": "a"}, "print_started": false}})), Some(false));
         assert_eq!(Sort::Klipper.started(&json!({"error": {}})), None);
+    }
+
+    #[test]
+    fn klipper_mesh() {
+        let own = json!({"profile_name": "", "mesh_min": [0, 0], "mesh_max": [0, 0], "probed_matrix": [[]], "profiles": {"a": {"points": [[0, 0.1], [0.1, 0.2]], "mesh_params": {"min_x": 5, "max_x": 95, "min_y": 5, "max_y": 95}}}});
+        let answer = json!({"result": {"status": {"bed_mesh": own, "toolhead": {"axis_minimum": [0, 0, 0, 0], "axis_maximum": [100, 110, 120, 0]}}}});
+        let (mesh, area) = read_mesh(&answer, None).unwrap();
+        assert_eq!((mesh.name.as_str(), mesh.loaded, area), ("a", false, Some([0.0, 0.0, 100.0, 110.0])));
+        assert_eq!(read_mesh(&json!({"result": {"status": {}}}), None).unwrap_err().kind, "unsupported");
+        assert_eq!(read_mesh(&answer, Some("b")).unwrap_err().kind, "not_found");
+    }
+
+    #[test]
+    fn klipper_spools() {
+        assert_eq!(
+            read_reports(&json!({"result": {"spoolman_connected": true, "pending_reports": [], "spool_id": 3}})),
+            Some((Some(3), true))
+        );
+        assert_eq!(read_reports(&json!({"result": {"spoolman_connected": false, "spool_id": null}})), Some((None, false)));
+        assert_eq!(read_reports(&json!({"error": {"code": 404, "message": "Not Found"}})), None);
+        assert!(Sort::OctoPrint.reports().is_none());
+        assert_eq!(Sort::Klipper.choose_spool(None).body, Some(json!({"spool_id": null})));
+        let ask = Sort::Klipper.spoolman(&spoolman::Round::new(vec![], vec![]).next().unwrap());
+        assert_eq!(ask.body, Some(json!({"use_v2_response": true, "request_method": "GET", "path": "/v1/info"})));
+        assert_eq!(read_spoolman(200, &json!({"result": {"response": {"version": "1"}, "error": null}})), (200, json!({"version": "1"})));
+        assert_eq!(read_spoolman(404, &json!({"error": {"code": 404, "message": "Not Found"}})), (404, json!({"message": "Not Found"})));
+    }
+
+    #[test]
+    fn klipper_parts() {
+        let own = json!({"objects": [{"name": "CLIP_ID_0_COPY_0", "polygon": [[1, 1], [2, 1], [2, 2]]}, {"name": "CLIP_ID_0_COPY_1"}], "excluded_objects": ["CLIP_ID_0_COPY_1"], "current_object": null});
+        let head = json!({"axis_minimum": [0, 0, 0, 0], "axis_maximum": [200, 210, 220, 0]});
+        let (plate, now) = read_parts(&json!({"result": {"status": {"exclude_object": own, "toolhead": head}}}));
+        assert_eq!((plate.parts[1].name.as_str(), plate.area, plate.trouble), ("Clip (2)", Some([0.0, 0.0, 66.666664, 70.0]), None));
+        assert_eq!((now.count, now.skipped.as_slice(), now.now), (Some(2), &["CLIP_ID_0_COPY_1".to_owned()][..], None));
+        let (none, _) = read_parts(&json!({"result": {"status": {"exclude_object": {"objects": [], "excluded_objects": []}}}}));
+        assert_eq!(none.trouble.unwrap().text, "This print file does not name its parts.");
+        let order = Sort::Klipper.skip(&["CLIP_ID_0_COPY_1".into()]).unwrap();
+        assert_eq!(
+            (order.path.as_str(), order.body),
+            ("/printer/gcode/script", Some(json!({"script": "EXCLUDE_OBJECT NAME=CLIP_ID_0_COPY_1"})))
+        );
+        assert!(Sort::OctoPrint.parts().is_none() && Sort::OctoPrint.skip(&["A".into()]).is_none());
+        // the state says whether there is something to choose from
+        let now = |state: &str, own: Value| {
+            let status = json!({"print_stats": {"state": state}, "exclude_object": own});
+            Sort::Klipper.read(&[json!({"result": {"state": "ready"}}), json!({"result": {"status": status}})])
+        };
+        let own = json!({"objects": [{"name": "A"}, {"name": "B"}, {"name": "C"}], "excluded_objects": ["A"], "current_object": "B"});
+        let p = now("printing", own.clone());
+        assert!(p.can.contains(&"skip".to_owned()));
+        assert_eq!(p.parts.unwrap(), PartsNow { count: Some(3), skipped: vec!["A".into()], now: Some("B".into()) });
+        let last = json!({"objects": [{"name": "A"}, {"name": "B"}], "excluded_objects": ["A"], "current_object": "B"});
+        assert!(!now("printing", last).can.contains(&"skip".to_owned()));
+        assert!(!now("standby", own).can.contains(&"skip".to_owned()) && !now("printing", Value::Null).can.contains(&"skip".to_owned()));
     }
 
     #[test]

@@ -85,3 +85,9 @@ body:has(#SystemFilamentBtn.TitleSelected) #Content { /* :has selector browser s
 	width: 20px;
 	height: 20px;
 }
+
+/* narrow screens: both headings beside each other */
+@media (max-width: 480px) {
+	#Title {margin: 0 15px}
+	#Title div {font-size: 17px; line-height: 20px}
+}

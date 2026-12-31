@@ -487,7 +487,12 @@ impl Link for ElegooCc2 {
                 self.refresh();
                 return Ok(());
             }
-            Action::Chamber { .. } | Action::ClearProblem => return Err(super::unsupported()),
+            Action::Chamber { .. }
+            | Action::ClearProblem
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => return Err(super::unsupported()),
         };
         done.map(drop)
     }

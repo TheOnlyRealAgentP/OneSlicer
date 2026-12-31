@@ -11,22 +11,35 @@
 // the reports of printers are long
 #![recursion_limit = "256"]
 
+pub mod cable;
 pub mod camera;
 pub mod error;
+pub mod facts;
 pub mod family;
 pub mod ffi;
 pub mod find;
 pub mod hub;
+pub mod journal;
 pub mod json;
+pub mod marks;
+pub mod marlin;
+pub mod mesh;
 pub mod model;
 pub mod net;
+pub mod objects;
+pub mod parts;
 pub mod pick;
+pub mod queue;
 pub mod secret;
 pub mod send;
 pub mod session;
+pub mod settings;
+pub mod settings_file;
 pub mod slots;
+pub mod spoolman;
 #[cfg(feature = "standins")]
 pub mod standin;
+pub mod zip;
 
 pub use error::{Error, Kind, Result};
 

@@ -38,6 +38,8 @@ fn main() {
             slot: printer.slots.iter().find(|s| s.filled == Some(true) && !s.external).map(|s| s.id.clone()),
         }],
         other_model: false,
+        later: false,
+        spool: None,
     };
     let mut last = None;
     let end = page.print(order, gcode.as_bytes(), &mut |j| {

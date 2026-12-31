@@ -88,7 +88,10 @@ json import_configs(const json &a)
     Core &core = Core::get();
     std::vector<std::string> cfiles;
     for (const auto &f : a.at("paths")) cfiles.push_back(f.get<std::string>());
-    core.preset_bundle->import_presets(cfiles, [](std::string const &name) {
+    // "overwrite": nobody is asked, because the same files were opened a moment ago (lookkit/src/preset_files.rs, `again`)
+    const bool overwrite = a.value("overwrite", false);
+    core.preset_bundle->import_presets(cfiles, [overwrite](std::string const &name) {
+            if (overwrite) return 3;
             // ConfigsOverwriteConfirmDialog: No / Yes / No to All / Yes to All
             json ans = Host::ask({{"kind", "message"},
                                   {"message", GUI::format(_u8L("A config exists with the same name: %s. Do you want to overwrite it?"), name)},
@@ -106,12 +109,20 @@ json import_configs(const json &a)
     return {{"message", msg}, {"caption", _u8L("Import result")}};
 }
 
+// where the presets of the person are, for lookkit/src/preset_files.rs: import_presets above puts them there
+json presets_folder(const json &)
+{
+    const std::string id = Core::get().app_config->get("preset_folder");
+    return (fs::path(data_dir()) / PRESET_USER_DIR / (id.empty() ? DEFAULT_USER_FOLDER_NAME : id)).string();
+}
+
 } // namespace
 
 static Commands reg({
     {"zip.list", zip_list},
     {"zip.extract", zip_extract},
     {"configs.import", import_configs},
+    {"presets.folder", presets_folder},
 });
 
 } // namespace orca

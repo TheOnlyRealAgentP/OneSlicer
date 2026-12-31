@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import org.orcaport.mobile.ui.covered
 import org.orcaport.mobile.ui.onShortcutKey
 import org.orcaport.mobile.ui.onKeyBeforeFocus
 
@@ -51,7 +52,11 @@ class MainActivity : ComponentActivity() {
             org.orcaport.mobile.engine.Native.vpShift(event.action == android.view.KeyEvent.ACTION_DOWN)
         if (event.keyCode == android.view.KeyEvent.KEYCODE_CTRL_LEFT || event.keyCode == android.view.KeyEvent.KEYCODE_CTRL_RIGHT)
             app.ctrlHeld = event.action == android.view.KeyEvent.ACTION_DOWN
+        // The setup, the settings editor and pages lie over the 3D view: it gets no key then, also while no field takes one.
+        if (app.wizard != null || app.editing != null || app.webDialogs.isNotEmpty()) return super.dispatchKeyEvent(event)
         val typing = (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).isAcceptingText
+        // on a page Escape is the same as the back gesture, as it is on the desktop
+        if (!typing && app.covered && event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) { if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) onBackPressedDispatcher.onBackPressed(); return true }
         if (!typing) return app.onShortcutKey(event) || super.dispatchKeyEvent(event)
         if (app.onKeyBeforeFocus(event)) return true
         return super.dispatchKeyEvent(event) || app.onShortcutKey(event)

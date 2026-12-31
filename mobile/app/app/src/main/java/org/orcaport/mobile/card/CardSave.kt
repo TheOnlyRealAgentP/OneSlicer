@@ -61,16 +61,16 @@ fun AppState.chooseCardFolder() {
     openFolder { cards?.run { remember(it); saveToCard() } }
 }
 
-private fun AppState.writeToCard(cards: Cards, place: CardPlace) = scope.launch {
+private fun AppState.writeToCard(cards: Cards, place: CardPlace) { val plate = project.optInt("current_plate"); shelf.guard(plate, "Save anyway", "Change the spool and save") { writeToCard(cards, place, plate) } }
+private fun AppState.writeToCard(cards: Cards, place: CardPlace, plate: Int) = scope.launch {
     val ctx = appContext ?: return@launch
-    val plate = project.optInt("current_plate")
     progress = tr("Saving to the card") + "…"
     try {
         val info = engine.call("slice.card_file", jobj("plate" to plate)) as JSONObject
         val tmp = File(File(ctx.cacheDir, "export").apply { mkdirs() }, info.getString("name"))
         engine.call(info.getString("cmd"), jobj("plate" to plate, "path" to tmp.absolutePath, "name" to tmp.name))
         val done = withContext(Dispatchers.IO) { cards.write(place, tmp, tmp.name) }
-        cardAsk = done.fold({ saves++; CardState.Saved(it, place.name) }, { e ->
+        cardAsk = done.fold({ saves++; shelf.saved(plate, "card", it); CardState.Saved(it, place.name) }, { e ->
             val why = e.message.orEmpty()
             if (why == "gone") cards.forget()
             CardState.Failed(why)

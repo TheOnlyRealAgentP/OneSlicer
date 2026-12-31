@@ -57,4 +57,4 @@ What each value means is in the [filament settings](settings-filament.md).
 
 The color of a filament in the project is only for the picture and for finding the right slot. It doesn't change the print. But a dark and a light color of the same brand can behave a little differently, so test again if a new color looks worse.
 
-Two filaments can also be mixed: **Add Mixed Filament** prints thin layers of both in turn, which looks like a new color from a distance. It is for printers that change filaments by themselves.
+Two filaments can also be mixed: **Add Mixed Filament** prints thin layers of both in turn, which looks like [a new color](several-filaments.md#mixed) from a distance. It is for printers that change filaments by themselves.

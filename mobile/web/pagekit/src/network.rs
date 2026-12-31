@@ -26,6 +26,8 @@ pub enum Way {
     #[default]
     Station,
     Direct,
+    /// a USB cable at this computer
+    Cable,
 }
 
 /// The print file that was made for this print, and what it needs.
@@ -61,6 +63,9 @@ pub struct Net {
     pub moving: bool,
     pub trouble: Option<Trouble>,
     pub printers: Vec<Printer>,
+    /// temperatures of a printer on the cable; and whether the browser can use one
+    pub heats: Option<Vec<(String, f64, f64)>>,
+    pub wired: bool,
     pub largest: u64,
     /// the chosen printer, and for each filament its slot
     pub printer: String,
@@ -78,6 +83,14 @@ pub struct Net {
     pub job: Option<Job>,
     /// bytes the station has
     pub taken: f64,
+    /// what waits on the station, when it keeps a queue; one of them is about to start; the time here
+    pub queue: Option<station::wire::Queue>,
+    pub starting: Option<crate::queueing::Starting>,
+    pub here: crate::queueing::Here,
+    /// "Bed level" is open
+    pub bed: Option<crate::mesh_box::Bed>,
+    /// "Skip a part" is open
+    pub skip: Option<crate::skipping::Skipping>,
 }
 
 /// Chrome and Edge from this version on let a page use devices in the network, after asking the person.
@@ -120,7 +133,7 @@ impl Net {
         let (Some(p), Some(m)) = (self.chosen(), &self.made) else { return self.slots.clear() };
         if !can(p, "slots") { return self.slots = vec![None; m.filaments.len()] }
         let new = propose(&m.filaments, &m.used, &p.slots);
-        let there = |s: &Option<String>| s.as_ref().is_some_and(|id| offered(p, m).any(|x| x.id == *id));
+        let there = |s: &Option<String>| s.as_ref().is_some_and(|id| offered(p, &m.used).any(|x| x.id == *id));
         let old: Vec<Option<String>> = if self.slots.len() == new.len() { self.slots.clone() } else { vec![None; new.len()] };
         self.slots = old.into_iter().zip(new).map(|(o, n)| if there(&o) { o } else { n }).collect();
     }
@@ -137,10 +150,10 @@ impl Net {
         esc(self.known.as_deref().unwrap_or("the station"))
     }
 }
-fn can(p: &Printer, what: &str) -> bool {
+pub fn can(p: &Printer, what: &str) -> bool {
     p.can.iter().any(|c| c == what)
 }
-fn called(p: &Printer) -> String {
+pub fn called(p: &Printer) -> String {
     esc(if p.name.is_empty() { &p.model } else { &p.name })
 }
 /// the model in front of the state, where the printer's name doesn't tell it
@@ -148,8 +161,8 @@ fn model(p: &Printer) -> String {
     if p.model.is_empty() || p.name.is_empty() || p.name.to_lowercase().contains(&p.model.to_lowercase()) { String::new() } else { format!("{}, ", esc(&p.model)) }
 }
 /// the slots a filament may come from: those with something in them; the spool holder feeds only a print with one filament
-fn offered<'a>(p: &'a Printer, m: &Made) -> impl Iterator<Item = &'a Slot> {
-    let one = m.used.iter().filter(|u| **u).count() == 1;
+fn offered<'a>(p: &'a Printer, used: &[bool]) -> impl Iterator<Item = &'a Slot> {
+    let one = used.iter().filter(|u| **u).count() == 1;
     p.slots.iter().filter(move |s| s.filled != Some(false) && (!s.external || one))
 }
 
@@ -162,7 +175,8 @@ fn state_words(p: &Printer) -> String {
         "failed" => "The last print failed",
         "preparing" => "Gets ready",
         "printing" => "Printing",
-        "pausing" | "paused" => "Paused",
+        "pausing" => "Pausing",
+        "paused" => "Paused",
         "resuming" => "Goes on",
         "stopping" => "Stops",
         "attention" => "Needs you",
@@ -201,19 +215,23 @@ pub fn dialog(s: &State) -> (&'static str, String) {
     if n.job.is_some() { return ("Print", job(s)) }
     match n.link {
         Link::Pairing | Link::Opening => ("Print", format!(r#"<div class="for" role="status"><p>{}</p><progress aria-label="Connecting"></progress><p class="q">If the browser asks whether this page may use devices in your network, allow it. It is needed for this.</p>{}</div>"#, if n.link == Link::Pairing { "Connecting".to_string() } else { format!("Connecting to {}", n.name()) }, button("wide", "cancel", "cancel", "Cancel"))),
-        Link::Open if n.asking => ("Is the plate empty?", empty(n)),
+        Link::Open if n.bed.is_some() => ("Bed level", crate::mesh_box::shown(n.bed.as_ref().unwrap())),
+        Link::Open if n.skip.is_some() => ("Skip a part", crate::skipping::shown(n)),
+        Link::Open if n.starting.is_some() => ("Out of the queue", crate::queueing::start(n)),
+        Link::Open if n.asking => ("Is the plate empty?", empty(s)),
         Link::Open => ("Print", choose(s)),
         Link::Off if n.denied => ("Print", denied()),
         Link::Off if n.known.is_some() => ("Print", again(n)),
         Link::Off if !n.able && !n.anyway => ("Print over the network", format!(r#"<div class="for"><p>This browser does not let a web page use devices in your network.</p><p class="q">{BROWSERS}</p><p class="q">Saving the print file and carrying it to the printer works everywhere.</p>{}{}</div>"#, button("main", "save", "save", "Save the print file"), button("wide", "anyway", "anyway", "Try it all the same"))),
-        Link::Off => ("Print over the network", first(n)),
+        Link::Off => (if n.way == Way::Cable { "Print over a USB cable" } else { "Print over the network" }, first(n)),
     }
 }
 
 /// Nothing is known yet: through a station, or straight to a printer that lets a page in.
 fn first(n: &Net) -> String {
     let way = |id: &str, w: Way, name: &str| format!(r#"<label><input type="radio" name="net-way" id="net-way-{id}" data-do="net-way:{id}"{}><span>{name}</span></label>"#, if n.way == w { " checked" } else { "" });
-    let mut o = format!(r#"<div class="for"><div class="seg" role="radiogroup" aria-label="How">{}{}</div>{}"#, way("station", Way::Station, "Through a print station"), way("direct", Way::Direct, "Directly"), trouble(n.trouble.as_ref()));
+    let mut o = format!(r#"<div class="for"><div class="seg" role="radiogroup" aria-label="How">{}{}{}</div>{}"#, way("station", Way::Station, "Through a print station"), way("direct", Way::Direct, "Directly"), way("cable", Way::Cable, "USB cable"), trouble(n.trouble.as_ref()));
+    if n.way == Way::Cable { return o + &crate::cable::first(n.wired) + &if n.wired { button("main", "pair", "pair", "Connect") } else { String::new() } + &card() + "</div>" }
     o += &if n.way == Way::Station {
         format!(r#"<p>For Bambu Lab, Creality and Klipper. OneSlicer on another device in your network takes the print file from this page and prints it, because Bambu Lab and Creality printers do not talk to web pages.</p>
 <ol><li>On the tablet, phone or computer beside the printer open OneSlicer, and in its menu <b>Print from the web page</b>.</li><li>Switch on <b>Print station</b> and tap <b>Connect the web page</b>.</li><li>Type here what it shows.</li></ol>{}{}"#,
@@ -239,7 +257,7 @@ fn again(n: &Net) -> String {
 
 fn choose(s: &State) -> String {
     let n = &s.net;
-    let mut o = format!(r#"<div class="for">{}"#, trouble(n.trouble.as_ref()));
+    let mut o = format!(r#"<div class="for">{}{}"#, trouble(n.trouble.as_ref()), crate::stock_box::note(s));
     if n.printers.is_empty() { o += r#"<p>The station has no printer yet. Add one there, under Device.</p>"#; }
     else if n.way == Way::Station || n.printers.len() > 1 {
         o += r#"<div class="printers" role="radiogroup" aria-label="Printer">"#;
@@ -251,10 +269,19 @@ fn choose(s: &State) -> String {
     } else { let p = &n.printers[0]; let _ = write!(o, r#"<p><b>{}</b><br><small>{}{}</small></p>"#, called(p), model(p), esc(&state_words(p))); }
     for t in n.chosen().into_iter().flat_map(|p| &p.trouble) { let _ = write!(o, r#"<div class="say warn"><p>{}</p></div>"#, esc(t)); }
     match n.chosen() {
-        Some(p) if p.mine && p.online && !p.is_free() => o += &own(p, n.stopping),
+        Some(p) if p.mine && p.online && !p.is_free() => {
+            o += &own(p, n.stopping);
+            if n.way == Way::Cable { let _ = write!(o, r#"<p class="q">{}</p>"#, crate::cable::STAY); }
+        }
         Some(p) if s.sliced() => o += &order(s, p),
         None if s.sliced() => {}
         _ => o += r#"<p class="q">Slice a plate, then print it from here.</p>"#,
+    }
+    if n.chosen().is_some_and(|p| p.online && can(p, "mesh")) { o += &button("wide", "bed", "bed", "Bed level"); }
+    o += &crate::queueing::shown(n);
+    if n.way == Way::Cable {
+        let end = if n.chosen().is_some_and(|p| p.mine) { String::new() } else { button("quiet", "new", "new", "Disconnect") };
+        return o + &crate::cable::by_hand(n) + &format!(r#"<p class="via"><small>On the USB cable</small>{end}</p></div>"#)
     }
     let name = n.name();
     o + &if n.forgetting { format!(r#"<p>Forget {name}? This browser cannot print there until it is connected again.</p><div class="two">{}{}</div></div>"#, button("wide", "forget-yes", "forget-yes", "Forget it"), button("wide", "forget-no", "forget-no", "Keep it")) }
@@ -264,6 +291,23 @@ fn left(s: Option<u64>) -> String {
     s.filter(|l| *l > 0).map_or(String::new(), |l| format!(", {} left", clock(l as f64)))
 }
 
+/// Which filament comes from which slot; `name`: whose fields these are.
+pub fn feeds(p: &Printer, filaments: &[Filament], used: &[bool], slots: &[Option<String>], name: &str) -> String {
+    let mut o = String::from(r#"<ul class="feeds">"#);
+    for (i, f) in filaments.iter().enumerate().filter(|(i, _)| used.get(*i) == Some(&true)) {
+        let now = slots.get(i).cloned().flatten();
+        let slot = now.as_ref().and_then(|id| p.slots.iter().find(|x| x.id == *id));
+        let held = slot.map(|x| x.material.to_uppercase()).unwrap_or_default();
+        let warn = if slot.is_none() { "Choose a slot" } else if !held.is_empty() && !held.contains(&f.material.to_uppercase()) { "Another material than it was sliced for" } else { "" };
+        let _ = write!(o, r#"<li><i style="background:{}"></i><label for="{name}-{i}"><b>{}</b>{}</label><i style="background:{}"></i><select id="{name}-{i}" data-do="{name}:{i}"><option value="">Choose</option>"#, color(&f.color), esc(&f.material), if warn.is_empty() { format!("<small>Filament {}</small>", i + 1) } else { format!(r#"<small class="warns">{warn}</small>"#) }, slot.map_or("transparent".into(), |x| color(&x.color)));
+        for x in offered(p, used) {
+            let what = if x.name.is_empty() { x.material.clone() } else { short_preset(&x.name).to_string() };
+            let _ = write!(o, r#"<option value="{}"{}>{}{}</option>"#, esc(&x.id), if now.as_deref() == Some(&x.id) { " selected" } else { "" }, esc(if x.external { "Spool holder" } else { &x.label }), if what.is_empty() { String::new() } else { format!(": {}", esc(&what)) });
+        }
+        o += "</select></li>";
+    }
+    o + "</ul>"
+}
 /// Which filament comes from which slot, and off it goes.
 fn order(s: &State, p: &Printer) -> String {
     let n = &s.net;
@@ -274,22 +318,7 @@ fn order(s: &State, p: &Printer) -> String {
     if other {
         let _ = write!(o, r#"<div class="say warn"><b>Sliced for another printer</b><p>This plate is for {}, the printer is a {}. The size of the plate and the way it starts can be wrong.</p></div>{}"#, esc(&s.choice.model), esc(&p.model), tick("other", "Print it all the same", n.other));
     } else if p.model.is_empty() { let _ = write!(o, r#"<p class="q">This printer does not say what it is. The plate was sliced for {}.</p>"#, esc(&s.choice.model)); }
-    if can(p, "slots") {
-        o += r#"<ul class="feeds">"#;
-        for (i, f) in m.filaments.iter().enumerate().filter(|(i, _)| m.used.get(*i) == Some(&true)) {
-            let now = n.slots.get(i).cloned().flatten();
-            let slot = now.as_ref().and_then(|id| p.slots.iter().find(|x| x.id == *id));
-            let held = slot.map(|x| x.material.to_uppercase()).unwrap_or_default();
-            let warn = if slot.is_none() { "Choose a slot" } else if !held.is_empty() && !held.contains(&f.material.to_uppercase()) { "Another material than it was sliced for" } else { "" };
-            let _ = write!(o, r#"<li><i style="background:{}"></i><label for="net-slot-{i}"><b>{}</b>{}</label><i style="background:{}"></i><select id="net-slot-{i}" data-do="net-slot:{i}"><option value="">Choose</option>"#, color(&f.color), esc(&f.material), if warn.is_empty() { format!("<small>Filament {}</small>", i + 1) } else { format!(r#"<small class="warns">{warn}</small>"#) }, slot.map_or("transparent".into(), |x| color(&x.color)));
-            for x in offered(p, m) {
-                let what = if x.name.is_empty() { x.material.clone() } else { short_preset(&x.name).to_string() };
-                let _ = write!(o, r#"<option value="{}"{}>{}{}</option>"#, esc(&x.id), if now.as_deref() == Some(&x.id) { " selected" } else { "" }, esc(if x.external { "Spool holder" } else { &x.label }), if what.is_empty() { String::new() } else { format!(": {}", esc(&what)) });
-            }
-            o += "</select></li>";
-        }
-        o += "</ul>";
-    }
+    if can(p, "slots") { o += &feeds(p, &m.filaments, &m.used, &n.slots, "net-slot"); }
     if can(p, "level_bed") { o += &tick("level", "Level the plate first", !n.unlevel); }
     if can(p, "timelapse") { o += &tick("timelapse", "Record a time-lapse video", n.timelapse); }
     let f = |k: &str| s.result[k].as_f64().unwrap_or(0.);
@@ -297,14 +326,16 @@ fn order(s: &State, p: &Printer) -> String {
     let ready = p.is_free() && n.complete() && fine && can(p, "start");
     if p.online && !p.is_free() { o += r#"<p class="q">The printer is busy with another print. This file can go there now and be started later.</p>"#; }
     let off = |yes: bool| if yes { "" } else { " disabled" };
-    o + &format!(r#"<p class="q">{}, {}, {} g</p><button class="main" id="net-print" data-do="net:ask"{}>{}<span>Print</span></button><button class="wide" id="net-send" data-do="net:send"{}>Only send the file</button>"#, esc(&m.name), clock(f("time")), number(f("weight"), 1), off(ready), icon("printer"), off(p.online && fine))
+    o + &format!(r#"<p class="q">{}, {}, {} g</p><button class="main" id="net-print" data-do="net:ask"{}>{}<span>Print</span></button>"#, esc(&m.name), clock(f("time")), number(f("weight"), 1), off(ready), icon("printer")) + &if n.way == Way::Cable { String::new() } else { format!(r#"<button class="wide" id="net-send" data-do="net:send"{}>Only send the file</button>"#, off(p.online && fine)) } + &if n.queue.is_some() { format!(r#"<button class="wide" id="net-wait" data-do="net:wait"{}>Add to queue</button>"#, off(fine)) } else { String::new() }
 }
 fn color(c: &str) -> String {
     if c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()) { c.into() } else { "transparent".into() }
 }
 
-fn empty(n: &Net) -> String {
-    format!(r#"<div class="for"><p>Look at {}: the last print has to be off the plate, and the plate has to be in its place.</p>{}{}</div>"#, n.chosen().map_or("the printer".into(), called), button("main", "yes", "print", "Yes, print"), button("wide", "no", "not-yet", "Not yet"))
+fn empty(s: &State) -> String {
+    let n = &s.net;
+    let spool = n.chosen().zip(n.made.as_ref()).map_or(String::new(), |(p, m)| crate::spoolman_box::says(s, p, s.presets["printer"]["model"].as_str().unwrap_or(""), &m.used));
+    format!(r#"<div class="for"><p>Look at {}: the last print has to be off the plate, and the plate has to be in its place.</p>{spool}{}{}</div>"#, n.chosen().map_or("the printer".into(), called), button("main", "yes", "print", "Yes, print"), button("wide", "no", "not-yet", "Not yet"))
 }
 
 /// The running print of this browser: how far it is, pause and stop.
@@ -316,7 +347,7 @@ fn own(p: &Printer, stopping: bool) -> String {
     o += r#"<div class="two">"#;
     if can(p, "pause") { o += &if p.state == "paused" { button("wide", "resume", "resume", "Go on") } else { button("wide", "pause", "pause", "Pause") }; }
     if can(p, "stop") { o += &button("wide", "stop", "stop", "Stop"); }
-    o + "</div>"
+    o + "</div>" + &crate::skipping::button(p)
 }
 
 fn job(s: &State) -> String {
@@ -333,6 +364,7 @@ fn job(s: &State) -> String {
         Stage::Starting => ("Starting the print", None),
         Stage::Started => ("It prints", None),
         Stage::Stored => ("The file is on the printer", None),
+        Stage::Queued => ("It waits in the queue", None),
         Stage::Canceled => ("Canceled", None),
         Stage::Failed => ("That did not work", None),
     };
@@ -341,8 +373,10 @@ fn job(s: &State) -> String {
     if j.stage == Stage::Asking { o += r#"<p class="q">The first print of each browser is confirmed there, so that nobody else starts your printer.</p>"#; }
     o += &trouble(j.trouble.as_ref());
     o += &match j.stage {
+        Stage::Started if n.way == Way::Cable => format!(r#"<p class="q">Stay with the printer for the first layers. {}</p>"#, crate::cable::STAY) + &button("main", "done", "done", "Show the print"),
         Stage::Started => r#"<p class="q">Stay with the printer for the first layers. This page is not needed any more.</p>"#.to_string() + &button("main", "done", "done", "Done"),
         Stage::Stored => r#"<p class="q">Choose it on the printer to start it.</p>"#.to_string() + &button("main", "done", "done", "Done"),
+        Stage::Queued => r#"<p class="q">It stays there until somebody starts it, also when this page is closed.</p>"#.to_string() + &button("main", "done", "done", "Done"),
         Stage::Canceled => button("main", "back", "back", "Back"),
         Stage::Failed => button("main", "back", "back", "Back") + &card(),
         Stage::Starting => String::new(),
@@ -472,7 +506,7 @@ mod tests {
     #[test]
     fn every_stage_of_a_job_has_words() {
         let mut s = open(vec![printer(json!({}))]);
-        for stage in [Stage::Taking, Stage::Checking, Stage::Asking, Stage::Sending, Stage::Starting, Stage::Started, Stage::Stored, Stage::Canceled, Stage::Failed] {
+        for stage in [Stage::Taking, Stage::Checking, Stage::Asking, Stage::Sending, Stage::Starting, Stage::Started, Stage::Stored, Stage::Queued, Stage::Canceled, Stage::Failed] {
             s.net.job = Some(Job { job: 1, printer: "p1".into(), name: "a <b>".into(), stage, percent: None, trouble: (stage == Stage::Failed).then(|| Trouble::new("busy", "It is busy.", "")) });
             let h = dialog(&s).1;
             sound(&h);

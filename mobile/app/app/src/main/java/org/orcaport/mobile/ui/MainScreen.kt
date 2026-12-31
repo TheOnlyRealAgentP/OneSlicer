@@ -156,10 +156,14 @@ fun MainScreen(app: AppState, activity: Activity, look: (@Composable () -> Unit)
         if (app.about) AboutDialog(app) { app.about = false }
         if (app.networkTest) NetworkTestDialog(app) { app.networkTest = false }
         if (app.troubleshoot) TroubleshootDialog(app) { app.troubleshoot = false }
+        app.settingsFile?.let { org.orcaport.mobile.printers.SettingsFileDialog(it) { app.settingsFile = null } }
+        if (app.spoolman.shown) org.orcaport.mobile.printers.SpoolmanDialog(app.spoolman, app.printers)
+        app.shelf.warning?.let { org.orcaport.mobile.look.SpoolWarningDialog(app, it) }
         app.cardAsk?.let { org.orcaport.mobile.card.CardDialog(app, it) { app.cardAsk = null } }
         if (app.doctor) DoctorDialog(app) { app.doctor = false }
         if (app.colorAsk) org.orcaport.mobile.prepare.ColorChangeDialog(app) { app.colorAsk = false }
         app.arrangeAsk?.let { org.orcaport.mobile.prepare.ArrangeDialog(app, it) { app.arrangeAsk = null } }
+        org.orcaport.mobile.settings.PresetFilesDialog(app.presetFiles)
         app.benchmark?.let { b -> BenchmarkDialog(app, b) }
         app.updateAvailable?.let { u -> UpdateVersionDialog(app, u) { app.updateAvailable = null } }
         org.orcaport.mobile.plugins.PluginLayer(app)
@@ -229,6 +233,7 @@ private fun FileMenu(app: AppState, open: Boolean, onDismiss: () -> Unit) {
             MenuItem(tr("Import 3MF/STL/STEP/SVG/OBJ/AMF"), keys = app.keyOf("import_model")) { close(); onDismiss(); app.openImporter() }
             MenuItem(tr("Import ZIP Archive")) { close(); onDismiss(); app.openImporter() }
             MenuItem(tr("Import Configs")) { close(); onDismiss(); app.appContext?.let { app.importConfigs(it) } }
+            MenuItem(tr("Settings from a print file")) { close(); onDismiss(); app.appContext?.let { app.openSettingsFile(it) } }
         }
         SubMenu(tr("Export")) { close ->
             MenuItem(tr("Export all objects as one STL"), enabled = hasObjects) {
@@ -316,6 +321,7 @@ private fun MainMenu(app: AppState, open: Boolean, onDismiss: () -> Unit) {
         MenuItem(tr("Open Speed Dial"), keys = app.keyOf("speed_dial")) { onDismiss(); app.openSpeedDial() }
         HorizontalDivider()
         MenuItem(tr("Examples and useful objects")) { onDismiss(); app.examples.show() }
+        if (app.newLook) { MenuItem(tr("My spools")) { onDismiss(); app.look?.page(bench.model.Page.Spools) }; MenuItem(tr("Prints")) { onDismiss(); app.look?.page(bench.model.Page.Prints) } }
         MenuItem(tr(bench.screens.STATION), keys = if (app.station.on) tr("On") else "") { onDismiss(); app.openStation() }
         MenuItem(tr("What went wrong?")) { onDismiss(); app.doctor = true }
         MenuItem(tr("Preset Bundle")) { onDismiss(); app.webDialogs.add("preset_bundle") }

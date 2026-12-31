@@ -4,7 +4,7 @@
 //! This never poses as Bambu Studio and does not touch the maker's cloud. Without Developer Mode the printer still shows
 //! its state but refuses orders; that is said in plain words.
 
-use super::{Link, LocalFile, Sent, Uploader, plain_letter, safe_name, split_name, wrong_sort};
+use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, split_name, wrong_sort};
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
 use crate::json::{self, Look};
@@ -16,6 +16,7 @@ use crate::net::http::Feed;
 use crate::net::mqtt::{Greeting, Mqtt};
 use crate::net::tls::Certificate;
 use crate::net::url::Place;
+use crate::parts::{self, Plan};
 use crate::secret::Secret;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -489,6 +490,11 @@ pub fn status(raw: &Value, model: &Model, refused: bool) -> Status {
         if model.sdcard && !model.pictures {
             out.can.push(Can::CheckFirstLayer);
         }
+        // the printer itself says whether it can leave out parts
+        if p.raw("fun").is_some_and(|_| bits(p.at("fun")) >> 49 & 1 == 1) {
+            let skipped = p.list("s_obj").iter().take(parts::MAX).filter_map(json::integer).map(|id| id.to_string()).collect();
+            out.with_parts(parts::Now { count: None, skipped, current: None });
+        }
     }
     out
 }
@@ -827,8 +833,32 @@ impl Link for Bambu {
                 let order = json!({"command": "clean_print_error", "subtask_id": task, "print_error": error});
                 self.ask("print", order, false, short, |s| s.problems.is_empty())?;
             }
+            Action::Skip { parts, all } => {
+                if all.len() > parts::BAMBU_MAX {
+                    return Err(Error::new(Kind::Unsupported)
+                        .say("Bambu Lab printers can only leave out a part when there are at most 64 of them."));
+                }
+                let now = self.status.parts.clone().unwrap_or_default();
+                let fresh = parts::check(all, &now.skipped, parts)?;
+                let numbers: Vec<i64> = fresh.iter().filter_map(|id| id.parse().ok()).collect();
+                if numbers.is_empty() {
+                    return Ok(());
+                }
+                let gone = |s: &Status| s.parts.as_ref().is_some_and(|p| fresh.iter().all(|f| p.skipped.contains(f)));
+                self.ask("print", json!({"command": "skip_objects", "obj_list": numbers}), true, Duration::from_secs(10), gone)?;
+                // its yes comes first, the list a little later; without a report the picture would show the old state
+                let end = Instant::now() + Duration::from_secs(10);
+                while !gone(&self.status) {
+                    if Instant::now() > end {
+                        return Err(Error::new(Kind::Timeout)
+                            .say("The printer did not confirm that it leaves out this part.")
+                            .hint("Look at the plate again, or at the screen of the printer."));
+                    }
+                    self.hear(Duration::from_millis(250), None)?;
+                }
+            }
             Action::Refresh => self.ask_all()?,
-            Action::Chamber { .. } => return Err(super::unsupported()),
+            Action::Chamber { .. } | Action::Spool { .. } | Action::Move { .. } | Action::Home { .. } => return Err(super::unsupported()),
         }
         Ok(())
     }
@@ -853,6 +883,16 @@ impl Link for Bambu {
                 .say("The camera is not open to other programs.")
                 .hint("On the printer open the network settings and switch on LAN Mode Liveview.")),
         }
+    }
+
+    fn parts(&mut self, net: Net) -> Result<Layout> {
+        let p = self.raw.at("print");
+        let (file, title) = (p.raw("gcode_file").unwrap_or_default(), p.raw("subtask_name").unwrap_or_default());
+        let plate = running_plate(p);
+        let layers = p.int("total_layer_num").and_then(|l| u32::try_from(l).ok()).filter(|l| *l > 0);
+        let places = places(file, title);
+        let sender = Sender { net, host: self.host.clone(), port: self.ports.0, code: self.code.clone(), serial: self.serial.clone() };
+        Ok(Layout::Fetch(Box::new(move || sender.look(&places, plate, layers))))
     }
 
     fn close(self: Box<Self>) {
@@ -880,6 +920,79 @@ struct Sender {
     code: Secret,
     serial: String,
 }
+
+/// The plate that is being printed, if the printer tells.
+fn running_plate(p: &Value) -> Option<u32> {
+    let inside = p.raw("gcode_file").and_then(|f| f.rsplit('/').next()?.strip_prefix("plate_")?.strip_suffix(".gcode")?.parse().ok());
+    inside.or_else(|| p.int("plate_idx").and_then(|n| u32::try_from(n).ok())).filter(|n| *n > 0)
+}
+
+/// Where the file of the running print may lie. Files sent over the network are at the top; `cache` is where the maker's own
+/// programs put theirs.
+fn places(file: &str, title: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let file = file.rsplit('/').next().unwrap_or_default();
+    if file.to_ascii_lowercase().ends_with(".3mf") {
+        names.push(file.to_owned());
+    }
+    if !title.is_empty() && !title.contains(['/', '\\']) {
+        names.extend([format!("{title}.gcode.3mf"), format!("{title}.3mf")]);
+    }
+    let mut out: Vec<String> = Vec::new();
+    for name in names.into_iter().filter(|n| !n.chars().any(char::is_control)) {
+        for place in [name.clone(), format!("cache/{name}")] {
+            if !out.contains(&place) {
+                out.push(place);
+            }
+        }
+    }
+    out
+}
+
+impl Sender {
+    /// Fetches the file of the running print and looks into it. Of a name that is there twice only the right one counts.
+    fn look(&self, places: &[String], plate: Option<u32>, layers: Option<u32>) -> Result<Plan> {
+        let unsure = || {
+            Error::new(Kind::NotFound)
+                .say("The file of this print is not to be found on the printer.")
+                .hint("Leave the part out at the screen of the printer.")
+        };
+        let mut ftp = Ftp::open(&self.net, &self.host, self.port, Some(&self.serial), USER, &self.code)?;
+        let mut problem = None;
+        let mut found: Option<Plan> = None;
+        for place in places {
+            if ftp.size(place)?.is_none() {
+                continue;
+            }
+            let mut bytes = Vec::new();
+            match ftp.download(place, FILE_MAX, &mut bytes) {
+                Ok(_) => {}
+                Err(e) if e.kind == Kind::NotFound => continue,
+                Err(e) => return Err(e),
+            }
+            match parts::project(&mut std::io::Cursor::new(&bytes), plate) {
+                Ok(Some(plan)) if layers.is_none() || plan.layers == layers => {
+                    if found.as_ref().is_some_and(|other| *other != plan) {
+                        ftp.close();
+                        return Err(Error::new(Kind::Unsupported)
+                            .say("There are two different files with the name of this print on the printer.")
+                            .hint("Leave the part out at the screen of the printer."));
+                    }
+                    found = Some(plan);
+                }
+                // an older file of the same name
+                Ok(Some(_)) => {}
+                Ok(None) => drop(problem.get_or_insert_with(super::no_parts)),
+                Err(e) => drop(problem.get_or_insert(e)),
+            }
+        }
+        ftp.close();
+        found.ok_or_else(|| problem.unwrap_or_else(unsure))
+    }
+}
+
+/// Larger files are not looked into; they would take minutes.
+const FILE_MAX: u64 = 200 << 20;
 
 impl Uploader for Sender {
     fn name(&self, wanted: &str) -> String {

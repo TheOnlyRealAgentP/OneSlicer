@@ -1,0 +1,45 @@
+# The setup in small windows, as after the first start: no button is cut off
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+press Menu
+until Help
+sleep 600
+click Help
+until Setup Wizard
+sleep 500
+press Setup Wizard
+until Search, for example K2 Plus
+until Your printers
+size 420 760
+sleep 1500
+whole Another printer…
+whole Filaments…
+whole Cancel
+whole Finish
+shot /w/tmp/desk/setup_420.png
+size 320 700
+sleep 1500
+whole Another printer…
+whole Filaments…
+whole Cancel
+whole Finish
+shot /w/tmp/desk/setup_320.png
+press Filaments…
+until Search, for example PETG
+sleep 800
+whole Back
+whole Cancel
+whole Finish
+shot /w/tmp/desk/setup_320_filaments.png
+press Finish
+until What do you want to print?
+sleep 1500
+shot /w/tmp/desk/setup_320_end.png
+size 1480 924
+sleep 1500
+until Creality K1C 0.4 nozzle
+close
+sleep 1200
+maybe No
+sleep 1200

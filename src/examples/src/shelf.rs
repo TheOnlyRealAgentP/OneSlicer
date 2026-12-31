@@ -5,7 +5,8 @@ use std::fs;
 use std::path::Path;
 
 /// The groups in the order they are shown.
-pub const GROUPS: [(&str, &str); 7] = [
+pub const GROUPS: [(&str, &str); 8] = [
+    ("maker", "Make your own"),
     ("home", "Home"),
     ("kitchen", "Kitchen and bath"),
     ("desk", "Desk and cables"),
@@ -30,9 +31,22 @@ fn sound(e: &Value) -> bool {
         && GROUPS.iter().any(|g| e["group"].as_str() == Some(g.0))
 }
 
-/// Reads the entries under `resources`/objects, with the paths of their files.
+/// The makers: things made from a picture, a text or a few numbers (`makers/index.json`, the same list as in src/makers), with their pictures.
+fn makers(resources: &Path) -> Vec<Value> {
+    let dir = resources.join("makers");
+    let list = fs::read(dir.join("index.json")).ok().and_then(|d| serde_json::from_slice::<Vec<Value>>(&d).ok()).unwrap_or_default();
+    list.into_iter().filter(Value::is_object).enumerate().map(|(i, mut e)| {
+        e["group"] = json!("maker");
+        e["maker"] = json!(true);
+        e["order"] = json!(i);
+        e["picture"] = json!(Some(dir.join(format!("{}.png", e["id"].as_str().unwrap_or("")))).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()));
+        e
+    }).filter(sound).collect()
+}
+
+/// Reads the makers and the entries under `resources`/objects, with the paths of their files.
 pub fn read(resources: &Path) -> Vec<Value> {
-    let mut found = Vec::new();
+    let mut found = makers(resources);
     for dir in fs::read_dir(resources.join("objects")).into_iter().flatten().flatten().take(MOST_OBJECTS) {
         let dir = dir.path();
         let file = dir.join("entry.json");
@@ -207,6 +221,14 @@ mod tests {
         for (s, t) in [(json!({"width": 101}), json!({})), (json!({"width": 19.9}), json!({})), (json!({}), json!({"3": ""})), (json!({}), json!({"3": "much too long"}))] {
             assert!(ask(s, t)["error"].is_string());
         }
+        // the makers come first, and one that is not whole is left out
+        fs::create_dir_all(dir.join("makers")).unwrap();
+        fs::write(dir.join("makers/index.json"), r#"[{"id":"litho","name":"Lithophane","line":"A photo","words":["photo"]},{"id":"Bad Id","name":"x","line":"y"},7]"#).unwrap();
+        fs::write(dir.join("makers/litho.png"), b"png").unwrap();
+        let s = shelf(read(&dir), "", "");
+        assert_eq!((s["objects"][0]["id"].as_str(), s["objects"][0]["maker"].as_bool(), s["groups"][0]["name"].as_str(), s["groups"][0]["count"].as_u64()), (Some("litho"), Some(true), Some("Make your own"), Some(1)));
+        assert!(s["objects"][0]["picture"].as_str().unwrap().ends_with("litho.png"));
+        assert_eq!(shelf(read(&dir), "", "photo")["objects"].as_array().unwrap().len(), 1);
         fs::remove_dir_all(dir).unwrap();
     }
 }

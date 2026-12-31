@@ -1,0 +1,76 @@
+# Prints: a file that is saved is written down once, somebody says that it failed and why, the spool follows; sums and a reminder
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press No spool is chosen for filament 1
+until There is no spool in “My spools” yet.
+sleep 600
+press Add it
+until Add a spool
+sleep 500
+press Add it
+until The spool is added.
+sleep 700
+press Back
+sleep 800
+press Slice plate
+until What it costs: 
+sleep 1200
+files /w/tmp/desk/prints.gcode
+press Export G-code file
+until Exported successfully
+sleep 1500
+files /w/tmp/desk/prints.gcode
+press Export G-code file
+sleep 2500
+press Spool 1, 1 kg left
+until Spool for filament 1
+sleep 500
+press My spools
+until Newest first
+sleep 500
+press More
+sleep 500
+click Prints
+until Not rated
+until 14.5 g
+sleep 1200
+shot /w/tmp/desk/prints.png
+# one print, although it was saved twice; one touch says that it failed
+press Mark as failed
+until How much was printed?
+press Came off the plate
+until Failed: Came off the plate
+press 25 %
+until 3.6 g taken from spool 1
+sleep 500
+shot /w/tmp/desk/prints_failed.png
+press Good
+until 14.5 g taken from spool 1
+press Take back: how the print went
+until 3.6 g taken from spool 1
+sleep 500
+press Totals
+until 1 print, 1 failed
+press Material
+until PLA
+sleep 400
+press Printers
+until 0.4 mm nozzle
+press Add a reminder
+sleep 400
+press Clean the nozzle
+press Remind me
+until Due in 200 h
+sleep 500
+shot /w/tmp/desk/prints_printers.png
+press Back
+sleep 600
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1200

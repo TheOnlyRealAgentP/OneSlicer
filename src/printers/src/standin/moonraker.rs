@@ -125,11 +125,23 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, k2: bool) -> io::Re
                     ("GET", "/printer/objects/query") => {
                         let mut all = talk.objects();
                         all.retain(|name, _| r.arg(name).is_some());
+                        for (name, value) in &mut all {
+                            // "?extruder=target,temperature" wants only these two
+                            let fields: Vec<&str> = r.arg(name).unwrap_or_default().split(',').filter(|f| !f.is_empty()).collect();
+                            if let Some(value) = value.as_object_mut().filter(|_| !fields.is_empty()) {
+                                value.retain(|key, _| fields.contains(&key.as_str()));
+                            }
+                        }
                         Ok(json!({"eventtime": 1.0, "status": all}))
                     }
                     ("POST", "/printer/print/pause" | "/printer/print/resume" | "/printer/print/cancel") => {
                         talk.call(&path[1..].replace('/', "."), &json!({}))
                     }
+                    ("POST", "/printer/gcode/script") => talk.call("printer.gcode.script", &r.value()?),
+                    ("GET", "/server/spoolman/status") => talk.call("server.spoolman.status", &json!({})),
+                    ("GET", "/server/spoolman/spool_id") => talk.call("server.spoolman.get_spool_id", &json!({})),
+                    ("POST", "/server/spoolman/spool_id") => talk.call("server.spoolman.post_spool_id", &r.value()?),
+                    ("POST", "/server/spoolman/proxy") => talk.call("server.spoolman.proxy", &r.value()?),
                     _ => Err((404, "Not Found".into())),
                 };
                 Ok(match result {
@@ -142,7 +154,8 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, k2: bool) -> io::Re
 }
 
 fn server_info(bench: &Bench) -> Value {
-    json!({"klippy_connected": true, "klippy_state": if bench.faults().locked { "shutdown" } else { "ready" }, "moonraker_version": "v0.9.3", "components": []})
+    let components: &[&str] = if bench.machine().shelf.is_some() { &["database", "spoolman"] } else { &["database"] };
+    json!({"klippy_connected": true, "klippy_state": if bench.faults().locked { "shutdown" } else { "ready" }, "moonraker_version": "v0.9.3", "components": components})
 }
 
 struct Talk<'a> {
@@ -179,6 +192,11 @@ impl Talk<'_> {
             "heater_generic chamber": {"temperature": 30.0, "target": 0.0},
             "pause_resume": {"is_paused": machine.doing == Doing::Paused},
             "gcode_macro PAUSE": {},
+            "bed_mesh": {"profile_name": "default", "mesh_min": [20.0, 20.0], "mesh_max": [330.0, 320.0], "mesh_matrix": [[]],
+                "probed_matrix": [[-0.12, -0.05, 0.0, 0.03], [-0.06, 0.0, 0.02, 0.06], [-0.02, 0.01, 0.05, 0.11], [0.01, 0.04, 0.1, 0.19]],
+                "profiles": {"default": {}, "hot": {"points": [[0.0, 0.1], [0.05, 0.4]], "mesh_params": {"min_x": 20.0, "max_x": 330.0, "min_y": 20.0, "max_y": 320.0}}}},
+            "exclude_object": {"objects": machine.parts(), "excluded_objects": machine.skipped, "current_object": machine.current()},
+            "toolhead": {"axis_minimum": [0.0, 0.0, -2.0, 0.0], "axis_maximum": [350.0, 350.0, 340.0, 0.0], "position": [round(machine.percent), 0.0, 0.0, 0.0]},
             "mmu": {"num_gates": 2, "gate": 0, "filament": "Loaded", "gate_status": [1, 0], "gate_material": ["PLA", ""], "gate_color": ["ff8800", ""], "gate_temperature": [210, 200]}
         });
         if self.k2 {
@@ -233,6 +251,10 @@ impl Talk<'_> {
             "server.files.get_directory" => Ok(
                 json!({"dirs": [], "files": [], "disk_usage": {"total": 1u64 << 34, "used": 1, "free": if faults.full { 1000 } else { 1u64 << 33 }}}),
             ),
+            "server.spoolman.status" | "server.spoolman.get_spool_id" | "server.spoolman.post_spool_id" | "server.spoolman.proxy" => {
+                let Some(shelf) = self.bench.machine().shelf.clone() else { return Err((-32601, "Method not found".into())) };
+                self.spoolman(method, params, &shelf)
+            }
             "server.database.get_item" => Err((404, "Namespace 'lane_data' not found".into())),
             "server.files.metadata" => Ok(json!({"estimated_time": self.bench.machine().print_time.as_secs_f64(), "layer_count": LAYERS})),
             "printer.objects.list" => Ok(json!({"objects": self.objects().keys().collect::<Vec<_>>()})),
@@ -242,6 +264,11 @@ impl Talk<'_> {
                 let part: Map<String, Value> =
                     self.sent.iter().filter(|(k, _)| self.watched.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
                 Ok(json!({"eventtime": 1.0, "status": part}))
+            }
+            "printer.objects.query" => {
+                let mut all = self.objects();
+                all.retain(|name, _| params["objects"].get(name).is_some());
+                Ok(json!({"eventtime": 1.0, "status": all}))
             }
             _ if faults.ignore_orders => Ok(json!("ok")),
             "printer.print.pause" => Ok(json!(if self.bench.machine().pause() { "ok" } else { "no" })),
@@ -263,6 +290,16 @@ impl Talk<'_> {
                     machine.nozzle.1 = number("TARGET=").unwrap_or(0.0);
                 } else if line.contains("HEATER=heater_bed ") {
                     machine.bed.1 = number("TARGET=").unwrap_or(0.0);
+                } else if line.starts_with("EXCLUDE_OBJECT") {
+                    let known: Vec<String> = machine.parts().iter().map(|p| p["name"].as_str().unwrap_or_default().to_owned()).collect();
+                    for one in line.lines() {
+                        let name = one.strip_prefix("EXCLUDE_OBJECT NAME=").expect("only this form").trim_matches('"').to_uppercase();
+                        assert!(known.contains(&name), "a part that is there: {name}");
+                        if !machine.skipped.contains(&name) {
+                            machine.skipped.push(name);
+                        }
+                    }
+                    machine.skipped.sort();
                 } else if line.starts_with("M220") {
                     machine.speed = number("S").unwrap_or(100.0) as i64;
                 }
@@ -274,12 +311,57 @@ impl Talk<'_> {
     }
 }
 
+impl Talk<'_> {
+    /// Moonraker's own part between the slicer and Spoolman.
+    fn spoolman(&self, method: &str, params: &Value, shelf: &super::spoolman::Shelf) -> Result<Value, (i64, String)> {
+        let connected = !super::lock(shelf).down;
+        match method {
+            "server.spoolman.post_spool_id" => self.bench.machine().spool = params["spool_id"].as_i64(),
+            "server.spoolman.proxy" => {
+                let word = |key: &str| params[key].as_str().unwrap_or_default().to_owned();
+                let (ask, path) = (word("request_method"), word("path"));
+                if !["GET", "POST", "PUT", "PATCH", "DELETE"].contains(&ask.as_str()) {
+                    return Err((400, format!("Invalid HTTP method: {ask}")));
+                }
+                if ask == "GET" && !params["body"].is_null() {
+                    return Err((400, "GET requests cannot have a body".into()));
+                }
+                if !path.starts_with("/v1/") {
+                    return Err((400, "Invalid path, must start with the API version, e.g. /v1".into()));
+                }
+                let query: Vec<_> =
+                    word("query").split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (http::percent(k), http::percent(v))).collect();
+                let answer = if connected { super::spoolman::ask(shelf, &ask, &path, &query, &params["body"]) } else { None };
+                let (status, body) = answer.unwrap_or_else(|| (503, json!({"message": "Spoolman server not available"})));
+                let words = body["message"].as_str().unwrap_or("HTTP error").to_owned();
+                // the first form passes errors on as its own
+                if params["use_v2_response"] != true {
+                    return if status < 300 { Ok(body) } else { Err((status.into(), words)) };
+                }
+                return Ok(if status < 300 {
+                    json!({"response": body, "response_headers": {}, "error": null})
+                } else {
+                    json!({"response": null, "error": {"status_code": status, "message": words}})
+                });
+            }
+            _ => {}
+        }
+        let spool = self.bench.machine().spool;
+        Ok(if method == "server.spoolman.status" {
+            json!({"spoolman_connected": connected, "pending_reports": [], "spool_id": spool})
+        } else {
+            json!({"spool_id": spool})
+        })
+    }
+}
+
 fn talk(socket: TcpStream, bench: &Bench, known: bool, k2: bool) -> io::Result<()> {
     let mut ws = greet(socket, &[])?;
     let mut talk = Talk { bench, k2, known, watched: Vec::new(), sent: Map::new() };
     nonsense(&mut ws, bench)?;
     let mut told = Instant::now();
     let mut ready = !bench.faults().locked;
+    let mut spool = bench.machine().spool;
     loop {
         if let Some(message) = next(&mut ws)?
             && let Ok(text) = message.to_text()
@@ -301,6 +383,11 @@ fn talk(socket: TcpStream, bench: &Bench, known: bool, k2: bool) -> io::Result<(
             ready = now_ready;
             let word = if ready { "notify_klippy_ready" } else { "notify_klippy_shutdown" };
             say(&mut ws, json!({"jsonrpc": "2.0", "method": word}).to_string())?;
+        }
+        let now_spool = bench.machine().spool;
+        if now_spool != spool {
+            spool = now_spool;
+            say(&mut ws, json!({"jsonrpc": "2.0", "method": "notify_active_spool_set", "params": [{"spool_id": spool}]}).to_string())?;
         }
         if !talk.watched.is_empty() && told.elapsed() > Duration::from_millis(50) {
             told = Instant::now();

@@ -44,7 +44,7 @@ You do this once for each browser. After that the page finds the station by itse
 2. Press **Print**. The page asks whether the plate is empty.
 3. At the first print of each browser, the station asks too: **Print** or **No**. So nobody else in your network can start your printer.
 
-The page shows the progress. You can close it; the print goes on. Only the browser that started a print can pause or stop it. The printer's own buttons always work.
+The page shows the progress. You can close it; the print goes on. Only the browser that started a print can pause or stop it, or [skip a part](while-it-prints.md#skip) that came loose. The printer's own buttons always work.
 
 ## Settings of the station {#settings}
 

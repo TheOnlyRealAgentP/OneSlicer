@@ -13,6 +13,7 @@
 #include "libslic3r/PresetCacheFormat.hpp"
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/format.hpp"
 
 namespace fs = boost::filesystem;
 using namespace Slic3r;
@@ -397,13 +398,18 @@ void install_brand_of(const DynamicPrintConfig &config)
 }
 
 // open the wizard: the profile data and the page to load (GuideFrame::SetStartPage)
-static json guide_open(const json &a)
+static void load_guide()
 {
     init_guide_paths();
     g.appconfig_new = std::make_unique<AppConfig>();
     if (!build_profile_json(*Core::get().preset_bundle, true) && !build_profile_from_vendors())
         throw CommandError(_u8L("The printer profiles could not be loaded."));
     save_profile_data();
+}
+
+static json guide_open(const json &a)
+{
+    load_guide();
     const std::string page = a.value("page", "welcome");
     const std::string target = page == "welcome" ? "1" : page == "region" ? "11" : page == "filaments" ? (g.profile["model"].empty() ? "21" : "22")
                              : page == "filament_only" ? "23" : page == "models_only" ? "24" : "21";
@@ -418,6 +424,20 @@ static json guide_open(const json &a)
         "var b=document.getElementById('GotoNetPluginBtn');"
         "if(b){b.setAttribute('data-i18n','finish');b.textContent=(window.ORCA_UI_STRINGS||{}).finish||'Finish';}});";
     return {{"url", url}, {"script", "window.ORCA_UI_STRINGS = " + guide_strings().dump(-1, ' ', false, json::error_handler_t::ignore) + ";" + skip_plugin_page}};
+}
+
+// a printer with all its nozzles, and the filaments its maker suggests
+static void switch_on(json &m)
+{
+    m["nozzle_selected"] = m["nozzle_diameter"];
+    // ConfigWizard::select_default_materials_for_printer_model
+    std::string materials_str;
+    if (m.contains("materials") && m["materials"].is_string()) materials_str = m["materials"];
+    boost::trim(materials_str);
+    std::vector<std::string> materials;
+    if (unescape_strings_cstyle(materials_str, materials))
+        for (auto &mat : materials)
+            if (!mat.empty() && g.profile["filament"].contains(mat)) g.profile["filament"][mat]["selected"] = 1;
 }
 
 // GuideFrame::OnScriptMessage
@@ -442,15 +462,7 @@ static json guide_message(const json &a)
             m["nozzle_selected"] = "";
             for (auto &one : sel) {
                 if (m["model"] != one["model"]) continue;
-                m["nozzle_selected"] = m["nozzle_diameter"];
-                // ConfigWizard::select_default_materials_for_printer_model
-                std::string materials_str;
-                if (m.contains("materials") && m["materials"].is_string()) materials_str = m["materials"];
-                boost::trim(materials_str);
-                std::vector<std::string> materials;
-                if (unescape_strings_cstyle(materials_str, materials))
-                    for (auto &mat : materials)
-                        if (!mat.empty() && g.profile["filament"].contains(mat)) g.profile["filament"][mat]["selected"] = 1;
+                switch_on(m);
                 break;
             }
         }
@@ -491,7 +503,46 @@ static json guide_cancelled(const json &)
     return presets_state();
 }
 
+// All printers there are, for files with presets (lookkit/src/preset_files.rs): [maker, model, [nozzles, the usual one first]]
+static json printer_models(const json &)
+{
+    load_guide();
+    json out = json::array();
+    for (const json &m : g.profile["model"]) {
+        if (!m.is_object()) continue;
+        std::vector<std::string> nozzles;
+        const std::string all = m["nozzle_diameter"];
+        boost::split(nozzles, all, boost::is_any_of(";"));
+        for (auto &n : nozzles) boost::trim(n);
+        nozzles.erase(std::remove(nozzles.begin(), nozzles.end(), std::string()), nozzles.end());
+        out.push_back({m["vendor"], m["model"], nozzles});
+    }
+    return out;
+}
+
+// Takes this printer: where it was never set up, it is switched on first, as the setup does it. The other printers of the person stay.
+static json printer_take(const json &a)
+{
+    const std::string maker = str_arg(a, "maker"), model = str_arg(a, "model"), nozzle = str_arg(a, "nozzle");
+    Core &core = Core::get();
+    auto find = [&] { return core.preset_bundle->printers.find_system_preset_by_model_and_variant(model, nozzle); };
+    if (!may_leave_presets(model)) return {{"canceled", true}};
+    const Preset *p = find();
+    if (!p || !p->is_visible) {
+        load_guide();
+        auto &all = g.profile["model"];
+        auto  m   = std::find_if(all.begin(), all.end(), [&](const json &j) { return j.is_object() && j["vendor"] == maker && j["model"] == model; });
+        if (m == all.end()) throw CommandError(GUI::format(_u8L("The printer %1% is not known here."), model));
+        switch_on(*m);
+        save_profile();
+        if (!apply_config() || !(p = find())) throw CommandError(_u8L("The printer profiles could not be loaded."));
+    }
+    return core.call("presets.select", {{"type", "printer"}, {"name", p->name}, {"force", true}});
+}
+
 static Commands reg({
+    {"printer.models", printer_models},
+    {"printer.take", printer_take},
     {"guide.open", guide_open},
     {"guide.message", guide_message},
     {"guide.cancelled", guide_cancelled},

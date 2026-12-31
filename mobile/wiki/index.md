@@ -22,7 +22,9 @@ OneSlicer turns a 3D model into a file your 3D printer can print. It runs on And
 | connect my printer | [Add a printer](add-a-printer.md) |
 | make a part of my own | [The design tool](design-start.md) |
 | change a downloaded model | [Change a model](design-models.md) |
-| know what a print costs | [What it costs](cost.md) |
+| know what a print costs | [What it costs](cost.md), [Compare settings](compare.md) |
+| know what is left on a spool | [My spools](spools.md) |
+| see what I printed | [Prints](prints.md) |
 | set up a new filament | [Filaments](filaments.md), [Calibration](calibration.md) |
 | see what is new | [What is new](whats-new.md) |
 

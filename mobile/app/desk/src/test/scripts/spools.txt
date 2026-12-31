@@ -1,0 +1,120 @@
+# My spools: the filament that hangs is added from its slot, two of them; one is nearly empty: the cost page and the export say so,
+# another one is chosen there; the list with its filters, a step back, a table out and in again, and all of it after a new start
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press No spool is chosen for filament 1
+until There is no spool in “My spools” yet.
+sleep 600
+press Add it
+until Add a spool
+until A typical price. What did you pay?
+sleep 500
+press Red
+fill What you paid = cheap
+sleep 300
+press 2
+sleep 300
+press Add 2 of these
+until That is not a price.
+fill What you paid = 17.99
+sleep 300
+press Add 2 of these
+until 2 spools are added.
+until Spool 1, 1 kg left
+sleep 900
+# weighing: how heavy the empty spool is, is asked once
+fill Weigh it with the filament on = 237.5
+until How heavy is the empty spool? That is needed once.
+press Plastic, about 230 g
+until About 230 g is subtracted for the empty spool
+fill Weigh it with the filament on = 237.5
+until about 7.5 g
+until Spool 1, about 7.5 g left
+until Take back: the change of spool 1
+sleep 500
+press More
+sleep 500
+click When it runs low
+until Every material
+fill Every material = 5
+until 5 g
+sleep 400
+press Done
+gone Every material
+gone Running low
+sleep 500
+press Back
+sleep 800
+press Slice plate
+until Total estimation
+until What it costs: 
+sleep 1200
+click What it costs: 
+until price of spool 1
+until 14.5 g from a spool of 1 kg for $17.99
+until Needs 14.5 g, about 7.5 g left on spool 1 (Generic PLA).
+sleep 600
+shot /w/tmp/desk/spools_cost.png
+click 14.5 g from a spool
+until This spool is loaded, so its own price is used.
+sleep 500
+press Open spool 1
+until Loaded in
+sleep 500
+press Back
+until Currency
+sleep 500
+press Back
+sleep 700
+files /w/tmp/desk/spools.gcode
+press Export G-code file
+until Not enough on the spool
+until These have enough:
+sleep 600
+shot /w/tmp/desk/spools_short.png
+press Change the spool and save
+until Spool 2, 1 kg left
+until Exported successfully
+sleep 1500
+# the menu, a search that finds nothing, a table out
+press Spool 2, 1 kg left
+until Spool for filament 1
+sleep 500
+press My spools
+until Newest first
+until 2 spools
+sleep 600
+fill Brand, color, number or note = blue
+until No spool fits that.
+press Clear the search
+until 2 spools
+files /w/tmp/desk/spools.csv
+sleep 500
+press More
+sleep 500
+click Save as a table (CSV)
+sleep 2000
+wheel 1250 600 40
+sleep 700
+press Delete this spool
+until The spool is deleted.
+until No spool is open
+sleep 500
+click Take back: deleting the spool
+until 2 spools
+sleep 600
+files /w/tmp/desk/spools.csv
+press More
+sleep 500
+click Add from a table or a copy
+until 2 spools updated.
+sleep 500
+shot /w/tmp/desk/spools.png
+close
+sleep 1200
+maybe No
+sleep 1200

@@ -255,6 +255,12 @@ input[onclear="1"] {
 	.cbr-filter-btns {margin: 5px; width: 100%; align-items: center}
 	.cbr-filter-btns span {margin-right: auto}
 	.list-item-count {white-space: nowrap}
+	.MItem {width: calc(50% - 4px)}   /* with three beside each other every name is "Generic ..." */
+}
+@media (max-width: 430px) {
+	.MItem {width: 100%}
+	.cbr-column-title-container .search-icon {display: none}
+	.cbr-search-placeholder {left: 8px; right: 2px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
 }
 
 /* fingers instead of a mouse: rows that can be hit */

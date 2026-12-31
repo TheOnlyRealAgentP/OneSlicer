@@ -1,0 +1,101 @@
+# The pictures on the cards of the makers, on the ground and from the side that the useful objects have; they are made half as large afterwards.
+prefs.set {"key": "show_3d_navigator", "value": false}
+printer {"name": "MyKlipper 0.4 nozzle"}
+config.set {"type": "printer", "key": "printable_area", "value": "0x0,1400x0,1400x1400,0x1400"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "relief"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "width", "value": "90"}
+cad.call {"do": "make_set", "key": "rim", "value": "3"}
+cad.call {"do": "make_build", "number": 101}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "relief.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "logo"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "colors", "value": "parts"}
+cad.call {"do": "make_build", "number": 102}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+object.center {"obj": 0}
+selection.all
+picture {"file": "logo.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "stamp"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "grip", "value": "knob"}
+cad.call {"do": "make_set", "key": "plate", "value": "around"}
+cad.call {"do": "make_build", "number": 103}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "stamp.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "cutter"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_build", "number": 104}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "cutter.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "qr"}
+cad.call {"do": "make_set", "key": "form", "value": "stand"}
+cad.call {"do": "make_set", "key": "link", "value": "example.com"}
+cad.call {"do": "make_set", "key": "colors", "value": "parts"}
+cad.call {"do": "make_build", "number": 105}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+object.center {"obj": 0}
+selection.all
+picture {"file": "qr.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "gridfinity"}
+cad.call {"do": "make_set", "key": "z", "value": "5"}
+cad.call {"do": "make_set", "key": "across", "value": "2"}
+cad.call {"do": "make_set", "key": "label", "value": "on"}
+cad.call {"do": "make_build", "number": 106}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "gridfinity.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+# with light behind it, on the same dark ground
+look.scene {"on": true, "paths": {}, "colors": {"ground": "#424545", "plate": "#424545", "grid": "#565A5A", "grid_bold": "#7C8181", "rim": "#7C8181", "select": "#FFD60A", "blocked": "#884444", "axis_x": "#884444", "axis_y": "#448844", "axis_z": "#444488", "model": "#ECC600"}}
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "lithophane"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "shape", "value": "bent"}
+cad.call {"do": "make_set", "key": "angle", "value": "50"}
+cad.call {"do": "make_build", "number": 200}
+expect {"at": "/ready", "is": true}
+picture {"file": "lithophane.png", "width": 640, "height": 480, "view": "bench", "zoom_to": "all"}

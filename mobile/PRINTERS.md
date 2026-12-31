@@ -35,6 +35,8 @@ Written but switched off (cargo feature `later`): OctoPrint, PrusaLink, Duet, Re
 | Heat | `nozzleTempControl`, `bedTempControl {num, val}`, `boxTempControl` (K2 only) | certain [CP] |
 | CFS | `boxsInfo.materialBoxs[]`, `type` 0 is a CFS, 1 the spool holder; asked every 30 s | certain [CP], `[ ]` |
 | Free room | `spaceInfo` answers `canUseSize` in MB; K1 does not answer | certain [CP] |
+| Skip a part | `{"method":"get","params":{"reqPrintObjects":1}}` answers `objects` (Klipper's list as text: `name`, `center`, `polygon`), `excluded_objects`, `current_object`; `set {"excludeObjects": [name]}`. Not the part that is being printed at that moment, and not the last one. Newest software: next line | certain [CP, its device page], `[ ]` |
+| Skip, newest software | `features` has `printInfo.objectExclusionInfoFromImage`: `reqExcludeObjectImages` answers `exclude_object_pick_image` (a path; the picture is at `/downloads/pickview/NAME`, 300 x 300, each part's number as color, red the lowest byte), `exclude_object_names`, `excluded_object_ids`, `current_object_id`; `set {"excludeObjectIds": [n]}`. The picture comes out of the print file: `src/marks.rs` puts it in on the way to such a printer | certain [CP, device page and `GCode/Thumbnails.hpp`, `GCodeProcessor.cpp`], `[ ]` |
 | Camera | K2: WebRTC, `POST :8000/call/webrtc_local` with base64 JSON; older K1: MJPEG | certain [CP, HA], `[ ]` |
 
 Traps: a K1C can report `materialStatus` 1 (no filament) for days although all is well, so it only counts in a pause. Progress says 100 during the last minute. K1 printers hang up right after the start order; some without a CFS hang up when asked for one. A print with several colors cannot mix the CFS and the spool holder.
@@ -43,7 +45,9 @@ Traps: a K1C can report `materialStatus` 1 (no filament) for days although all i
 
 Documentation of Moonraker, all certain. Doors 7125, 4408 (Creality's Fluidd) and 80, tried in this order. Key in `X-Api-Key`, or user and password; most home networks need neither. State over the WebSocket (`printer.objects.subscribe`), upload with SHA-256 and `print=true` in one go, so a damaged file is refused. Search: `_moonraker._tcp.local`.
 
-K2 on stock firmware: Moonraker and Fluidd are built in, certain [Creality FAQ]. The CFS is in the object `box` (`T1` to `T4`, each with `color_value`, `material_type`, `vender`, `remain_len`), the spool holder in `filament_rack`, reported by two projects [HX, BS] `[ ]`. The chamber is heated with `M141` [HX]; `heater_generic chamber_heater` is certain [K2 config]. Slots of other systems are read, too: `lane_data` (AFC), `mmu` (Happy Hare), QIDI Box, Snapmaker U1, all as OrcaSlicer reads them.
+K2 on stock firmware: Moonraker and Fluidd are built in, certain [Creality FAQ]. The CFS is in the object `box` (`T1` to `T4`, each with `color_value`, `material_type`, `vender`, `remain_len`), the spool holder in `filament_rack`, reported by two projects [HX, BS] `[ ]`. The chamber is heated with `M141` [HX]; `heater_generic chamber_heater` is certain [K2 config]. **Skip a part**: Klipper's `exclude_object` with `objects`, `excluded_objects`, `current_object`, order `EXCLUDE_OBJECT NAME=...`, certain [Klipper, `docs/Exclude_Object.md`]; needs the section `[exclude_object]` in printer.cfg.
+
+Slots of other systems are read, too: `lane_data` (AFC), `mmu` (Happy Hare), QIDI Box, Snapmaker U1, all as OrcaSlicer reads them.
 
 ## Bambu Lab (`bambu`)
 
@@ -59,6 +63,7 @@ At the printer: Settings, network, LAN Only Mode on, then Developer Mode on. The
 | Upload | FTPS, encrypted from the first byte; data connection must take up the TLS session | measured [OBN] |
 | Start | `project_file` with `Metadata/plate_N.gcode`; needs a sliced `.gcode.3mf` | certain [OBN], address `file:///sdcard/` for A1, P1, X1 reported [HAB] `[ ]` |
 | AMS | `ams_mapping`: per filament unit x 4 + slot, -1 for none or the spool holder | certain [Bambu Studio source] |
+| Skip a part | `print.skip_objects {"obj_list": [numbers]}`, skipped ones in `s_obj`. Only when bit 49 of `fun` is set, at most 64 parts, `label_object_enabled` in the file | certain [BS2, OBA] `[ ]` |
 | Developer Mode off | newer models say so (`fun`, bit 29); the A1 refuses orders with "mqtt message verify failed" | measured [OBN] |
 
 ## Safety rules of the crate
@@ -84,13 +89,25 @@ Every wait has a limit, everything received has a size limit, unknown fields are
 | `printers.presets` | `id`, `presets: [{name, material}]` | for each loaded slot `{id, material, color, preset}`; the engine command `printers.take_slots {id}` puts them into the project |
 | `printers.camera`, `.camera_stop` | `id`, `fps`? | `{job, id}`; pictures over the picture callback, `printer_camera {id, job, state}` |
 | `printers.camera_greet` | `id`, `sdp` | `printer_camera {state: "answer", sdp}` (WebRTC) |
+| `printers.parts` | `id` | `{job}`, then `printer_parts {id, job, parts: [{id, name, outlines}], area, now}` or `error` |
+| `printers.queue` | | `{kept, timed, waiting: [{id, name, printer, facts, options, at, trouble, job, from}], next: {printer: id}}`; the event `queue` has the same |
+| `printers.queue_add` | `file`, `name`, `printers`: ids, `options`?, `about`?, `from`? | the new ids; the file is copied |
+| `printers.queue_start` | `id`, `empty: true`, `printer`?, `options`? | `{job}`; `printer_send` with `queue: id` |
+| `printers.queue_move`, `_remove`, `_change` | `id`; `to`; `printer`?, `options`? | |
+| `printers.queue_times` | `on` | allows starts at a set time |
+| `printers.queue_time` | `id`, `at` (seconds since 1970) and `empty: true`; without `at` it is taken back | |
+| `printers.journal`, `_told` | `mark`, `change` | prints the app has not written down yet; the event `print` tells each change |
+| `printers.spoolman` | | `{address, printer, version}` of the person's Spoolman |
+| `printers.spoolman_set` | `address` or `printer`: id; neither: forget it | `{job}`; `spoolman {job, state: "set", …}` or `"error"`; only kept when a Spoolman answers |
+| `printers.spoolman_sync` | `owed: [{spool, spoolman, grams, set?, registered?}]`, `fresh`?, `who`? | `{job}`; `spoolman {job, who, state}` with `told {spool, grams}`, `gone {spool, grams}`, `refused {spool, error}`, then `done {spools, currency, version}` or `error` |
+| `printers.spoolman_heard` | `spool`, `grams`, `who`? | what was `told` is written down in "My spools" |
 | `printers.trust` | `id`, `port`, `fingerprint` from `error.extra` | connects again |
 | `printers.forget`, `.certificates` | `id` | |
 | `printers.sleep`, `.wake` | `id`? | app goes to the back or comes to the front, network changed |
 
-Actions: `pause`, `resume`, `stop`, `start {file, options}`, `nozzle {index, degrees}`, `bed {degrees}`, `chamber {degrees}`, `light {on}`, `speed {percent}`, `clear_problem`, `refresh`. Only offer what is in `status.can` (there `pause` includes going on).
+Actions: `pause`, `resume`, `stop`, `start {file, options}`, `nozzle {index, degrees}`, `bed {degrees}`, `chamber {degrees}`, `light {on}`, `speed {percent}`, `clear_problem`, `skip {parts: [ids]}`, `spool {spool: number or null}`, `refresh`. Only offer what is in `status.can` (there `pause` includes going on).
 
-Options for printing: `level_bed`, `timelapse`, `check_flow`, `check_vibration`, `check_first_layer`, `plate`, `plate_type`, and `filaments`, one entry for each filament of the project in its order: `{"material": "PLA", "color": "#FF0000", "slot": "1-0"}`; leave `slot` out for filaments the print does not use. `slot` is the `id` from `status.slots`.
+Options for printing: `level_bed`, `timelapse`, `check_flow`, `check_vibration`, `check_first_layer`, `plate`, `plate_type`, and `filaments`, one entry for each filament of the project in its order: `{"material": "PLA", "color": "#FF0000", "slot": "1-0"}`; leave `slot` out for filaments the print does not use. `slot` is the `id` from `status.slots`. `spool`: see Spoolman.
 
 ```json
 printers.connect {"id": "k2", "family": "creality", "address": "192.168.1.20"}
@@ -110,6 +127,101 @@ Link states: `connecting`, `online`, `waiting` (tries again after `retry_ms`), `
 Error kinds: `unreachable timeout lost secret locked certificate wrong_printer busy full storage not_found refused unsupported protocol file canceled argument internal`.
 
 Android: `INTERNET`, a `WifiManager.MulticastLock` during a search, and from target SDK 37 on the permission `ACCESS_LOCAL_NETWORK`: without it connections simply time out, so check it before showing `unreachable`. The app has to ask whether the bed is empty before `start`.
+
+## Skip a part
+
+A part came loose: the person taps it in a picture of the plate, says yes, and the printer goes on with the rest. `src/objects.rs` (also taken into the page and the station), `src/parts.rs`, `SkipDialog.kt`, `web/pagekit/src/skipping.rs`.
+
+- **The right one.** What is tapped goes back with the printer's own name or number, never with ours. Klipper and Creality tell names and outlines. Bambu Lab only knows numbers: names and a picture in which each part has its number as color are in the print file. It is read when we send it, else fetched from the printer (at the top or in `cache/`). A file counts only if its number of layers is that of the running print and its two lists of numbers agree. Two different files of one name, or several plates and no word which one prints: then nothing is offered, and that is said. Measured on real slices (two copies, two plates): each number prints where the picture shows it.
+- **Never the last one.** Checked in the picture, in the station and once more right before the order.
+- **Without names** ("Exclude objects" is off, or sliced elsewhere) there is a sentence instead of a picture. Of 3104 pairs of a Klipper printer and a process in the program's presets 2431 have it on; Bambu Lab files always have it.
+- **Creality depends on the firmware.** The orders are certain [CP, its device page], but not which firmware knows them, and nothing was tried on a real K2 Plus. Only the newest says it by itself (`features`). With any other `can` has `may_skip` instead of `skip`: a sentence that it depends on the firmware, and a button "Ask the printer". It is asked only then, because old software may not know the question. No answer: neither is offered for this print.
+- A part is out only when the printer says so.
+- `status.parts` is `{count, skipped, now}`; `count` is null as long as only the file would know. `can` has `skip` while there is something to choose from.
+- Page: through the station only for the print of that browser; directly for Klipper. OctoPrint has it only with a plugin: not offered.
+
+## Queue, set times, journal
+
+`src/queue.rs`, `QueuePanel.kt`, `web/pagekit/src/queueing.rs`.
+
+- A print in the queue has its own copy of the file, in `prints/queue` of the data folder: at most 100 prints and 4 GB. It waits for one printer or for any that takes such a file. "On several printers" makes one for each and asks about each.
+- **Nothing starts without the word that the plate is empty**, said for exactly this print and printer: `queue_start` and `queue_time` refuse without `empty: true`.
+- **At a set time** only after somebody has allowed it (off from the start), at most seven days ahead, one print for each printer. The time is taken back, with the reason, as soon as the plate may not be empty any more: something was printed, another print is shown, the filament in a needed slot is another one, the printer was away for more than ten minutes, or the program was closed. More than 15 minutes late: not started. The person's word is worth only what was true when it was said.
+- For that time the program has to live: on Android `SendService` stays in front with a notification and keeps the device awake; on Linux closing the window asks first.
+- Through the station a browser sees everything that waits and changes only what it has put there. While the station still asks before its prints, it can't set a time. Directly on Klipper and OctoPrint the page has no queue.
+
+**Journal** (`src/journal.rs`, `prints/journal.json`): every print that starts from here is written down first, with a mark of 32 random hex digits (also in `printer_send`), what the file says about itself (`src/facts.rs`: time, layers, parts, filaments with grams), how far it was, which parts were skipped, and how it ended. A print of a web page also has `from`, and the page asks the station for its own (`Prints`). The app takes it into its history and says so. An entry goes when the print is over and the app has it, at the latest after 31 days; never more than 200. No address, no code, no key is in it. After a time without a connection the printer decides: the same file shown as finished or stopped counts, anything else is "unknown".
+
+## Spoolman
+
+The person's own server for spools. `src/spoolman.rs` (what is asked and what the answers mean; also taken into the page and the station), `src/hub/spools.rs`, `Spoolman.kt`, `SpoolmanDialog.kt`, `web/pagekit/src/spoolman_box.rs`. What it means for "My spools": `lookkit/src/spoolman.rs`.
+
+**Where.** The address is typed in by the person and never searched for; a name counts only if it leads to an address inside a network (`is_home`, checked at each connection). Or through a connected Klipper printer whose Moonraker has `[spoolman]` (`server.spoolman.proxy`, second form of the answer, the first is understood). There is no way for a Spoolman behind a password. The address is kept in `prints/spoolman.json`; nothing secret is in it.
+
+**What is asked.** `GET /api/v1/info`, `/spool/ID`, `/spool?allow_archived=true&sort=id:asc&limit=200&offset=N`, `/setting/currency`; `PUT /spool/ID/use {"use_weight"}`; `PATCH /spool/ID {"initial_weight"}`. Only reports and the weight of a full spool are written, never anything else.
+
+**Tried with the real program**: Spoolman 0.27.1 (MIT, github.com/Donkie/Spoolman, commit ff8efd5, checksum of the release checked), on this computer, cut off from every network. `tests/spoolman.rs` runs the same tests against the stand-in and, with `SPOOLMAN_REAL=http://127.0.0.1:7912`, against the real one; so the stand-in counts like it. Certain from that:
+
+| Case | What Spoolman does | What we do |
+|---|---|---|
+| Used is always told as a difference (`use`), also less than nothing | adds or takes it off | so other programs can report at the same time |
+| More is given back than was ever used | stops at 0 used, says nothing about the rest | when somebody weighed the spool (`set`), `initial_weight` is raised, as Spoolman's own weighing (`measure`) does it; in two steps, each told by itself |
+| Used beyond the end: 1200 of 1000 | shows 0 left; 200 given back is still 0 left | after weighing the goal is worked out from what it shows. After a failed print it is not: what comes back was never there |
+| A spool without a weight | `use` works, there is no "left", `measure` is refused (400) | used grams are told; a weight by hand has no place there and is not owed for ever |
+| A spool was put away | is only in the list with `allow_archived=true`; `use` works | the list is asked for with them |
+| A spool was deleted | 404, and **the next new spool gets the same number** when it was the highest one (SQLite without AUTOINCREMENT) | `registered` goes along with each number. Another date is another spool: nothing is told to it, and the old one is `gone` |
+| A web page asks | no CORS headers unless `SPOOLMAN_CORS_ORIGIN` is set | the page asks through the station or Moonraker |
+
+**Nothing counts twice.** Every change is written down before it goes out, with the number as it was before. If the answer gets lost, the spool is read first: is the number nearer to the one before or to the one after? What has arrived is kept until the app says `spoolman_heard`; until then the same asker gets `busy`, because what it owes was worked out before. After a restart (`fresh`) it is told again, not reported again. If the file cannot be written, nothing goes out.
+
+**Who reports a print:** the device that runs it, or the printer. `status.spool` is `{id, connected}` when Moonraker reports by itself; the print then has `reported_by: "moonraker"` in the journal if a spool was chosen at its start. Before a print with one filament the option `spool` says which one (number, or null for one that Spoolman does not know, so that the one before does not pay for it); it is set before the file is sent and shown in the dialog. Moonraker counts all filaments of a print on its one spool. A print for a web page is reported by the station's app (`reported_by: "station"`), or by the page when the station has no list of spools (`print-station`).
+
+The page: `Spools`, `Heard` and `Prints` in `wire.rs`; the station passes on trimmed spools, without the person's own fields. Directly on Klipper the page keeps its open changes in its own storage.
+
+Not there: OctoPrint's plugin for Spoolman, the length instead of the weight, new spools written into Spoolman from here.
+
+## Marlin on a USB cable
+
+Family `usb`. `src/marlin.rs` (the conversation, without cable and clock; the page takes it, too), `src/cable/` (serial port of Linux, USB device of Android, the chips), `src/family/usb.rs` (the print from this device), `UsbCables.kt`, `web/pagekit/src/cable.rs`.
+
+- `printers.ports` (Linux): `[{address, name}]`, out of the system's lists; nothing is opened. `printers.connect {"family": "usb", "address": "/dev/serial/by-id/…"}`. On Android the address is `usb:1a86:7523` (`/2` for a second one of the same sort); before each connection the app hands over the open device with `printers.give_cable {address, fd}`; Rust uses a copy of the descriptor.
+- Speed: found by asking, 115200 first, then 250000 and others; the one that worked comes first the next time. Opening the port restarts most boards, as on every computer.
+- **Certain, from Marlin's source** (2.1.2.5, `queue.cpp`): `N5 G1 X1*83`; the checksum is XOR over everything before the last `*`; a wrong one gets `Error:…, Last Line: 4`, `Resend: 5`, `ok`, and what is on its way is thrown away. The last line or the one before it once more is dropped **without any answer**. So a line whose `ok` never came is not sent again: `M105` goes out with the next number, and the board's answer tells what is missing.
+- **Connecting only asks**: `M105` and `M115`, without numbers, because somebody else's print may run from the card. `M110`, `M155` and everything that sets, heats or moves begins with the first press of a person (`printers.act`, `printers.send`); the test `connecting_only_asks` looks at every byte. An error before that switches no heater off either, because it is not ours. After `M110 N0` the first numbered line is `M105` once more: if the `M110` got lost and the board stands at 1 or 2, it would drop our first lines without a word.
+- **Opened only by a person**: opening the port restarts most boards. So a cable is not connected at the start of the program, not when it is plugged in, and not again after an error (`refused` instead of `waiting`).
+- One line at a time: the next one goes out after the `ok`. At 115200 that should be enough for about 200 short moves a second (reckoned, not measured); very fine curves at high speed can make the head wait.
+- `tests/marlin.rs`: a simulated board and a cable that loses and breaks bytes in both directions. With at most one fault in a line every line is carried out exactly once, in order and unchanged (thousands of random cases). Two faults in one line can cancel each other out in Marlin's checksum; no host can notice that.
+- `tests/cable.rs`: the whole way of the app over a pseudo terminal: other speed, bad cable, pause, stop, pulled cable.
+- Pause: `M400`, 1 mm of filament back, 5 mm up, heaters stay on; going on restores height, filament and how moves are meant. Stop: `M108` and `M410` without a number, because a board that heats only reads those, then heaters off and 5 mm up.
+- Cable pulled: the print is `failed` with a sentence that the nozzle may stay hot. It cannot go on: most boards restart when the cable comes back.
+- While it prints the connection is not put to sleep with the app, `SendService` keeps Android awake, the desktop window and the page ask before they close. The page answers each `ok` at once; only its clocks are slowed down in the background.
+- **Reported, not tried on hardware**: the orders to CH340, CP210x and FTDI, from usb-serial-for-android (MIT). CDC-ACM is from the USB specification.
+- Not possible: a board with Klipper's own firmware; it only talks to the computer that runs Klipper. That is said when nothing answers.
+- `move {axis, mm}` and `home {axes}` also work with Moonraker, while nothing is printed.
+
+## Bed mesh of Klipper
+
+`src/mesh.rs` (measurement and picture, no other parts of the crate; station and page take it, too), `MeshDialog.kt`, `web/pagekit/src/mesh_box.rs`.
+
+- `printers.mesh {id, name?}` asks Moonraker once and answers with the event `printer_mesh {id, job, mesh, area}`. `mesh`: `{name, loaded, min, max, rows, fine, saved}`; `rows` are the measured points from the front to the back, `fine` what Klipper made between them. Without a measurement the error `not_found` says so. The name of a saved one shows that instead; it is not loaded into the printer.
+- `printers.mesh_view {mesh, area, turn}` makes the picture: `faces: [[points], level]` from the back to the front, `level` -1 to 1, `scale` in mm for level 1 (at least 0.05, so that a good plate does not look bad), marks for the lowest and highest point. The app and the page only fill the polygons.
+- Colors: blue below, red above, gray for 0, for the light and the dark screen each; checked with the usual three sorts of color blindness, and the numbers stand beside it.
+- **Certain**, from Klipper's documentation (`Status_Reference.md`, `bed_mesh`) and `klippy/extras/bed_mesh.py`: `profile_name`, `mesh_min`, `mesh_max`, `probed_matrix`, `mesh_matrix`, `profiles`; the first row is the front one; an empty name means that none is used.
+- Tested with the stand-in `moonraker`. Not tried with a real printer. Creality's own interface and Bambu Lab tell no heights.
+- Nothing is measured from here: the head would drive over the plate, and nobody knows from here whether it is empty.
+
+## Settings from a print file
+
+`src/settings.rs` (reads, only `serde_json`), `src/settings_file.rs` (the file: text, ZIP, Prusa's binary one), `core/src/SettingsFile.cpp` (what it would change here, and the presets), `SettingsFile.kt`, `web/pagekit/src/takeover.rs`. By hand: `cargo run --bin printers settings FILE`.
+
+- `printers.settings {file}`: `{program, printer, process, filament, print, material, partly, left}`; `print` and `material` have the keys and the writing of our own presets, `left` names what was not taken.
+- `settings.from_file {print, material, name?, take?}`: without `take` only `{print: {base, changes: [{key, label, now, new}]}, filament: {…}, refused}`. With `take: ["print", "filament"]` they are saved as presets of the person's own and chosen. A word this version does not know is refused and listed; the value here stays.
+- **Never taken**: `post_process` and everything with print code. They run programs, or stand in every later print. The printer's own values stay, too.
+- OrcaSlicer and Bambu Studio: the block `CONFIG_BLOCK_START`, or `Metadata/project_settings.config` in a `.3mf`. Same names, taken as they are.
+- PrusaSlicer: the lines after `prusaslicer_config = begin`, `Metadata/Slic3r_PE.config`, or the block of settings in a binary file (its text plain or packed with deflate; heatshrink is only used for the print code). Names and units are translated by the tables at the end of `settings.rs`, read in PrusaSlicer 2.9.2 `PrintConfig.cpp`. What is a share of something else there is reckoned out, when that something is in the file.
+- Cura: `;SETTING_3` lines, joined, JSON with INI inside. Only what was changed from Cura's profile, so `partly` is true. Read in Cura 5.10 `GCodeWriter.py` and `fdmprinter.def.json`.
+- **Tried** with real files of OrcaSlicer (K2 Plus, Voron), Bambu Studio (P1S) and PrusaSlicer 2.6 (`.gcode`, `.bgcode`, the test files of libbgcode). **Reported**: Cura, from its source only.
+- Print files may be very large: only the first and the last megabytes are read, and of a ZIP only the piece with the settings.
 
 ## In the Android app
 
@@ -162,10 +274,10 @@ Keys of the browsers are kept like the printers' codes (`station` in the vault).
 
 ## Stand-ins
 
-`cargo run --features standins --bin standins creality-k2 47000` runs a printer made of code on this computer and prints the arguments for `printers.connect` (from the emulator use the address `10.0.2.2`). Names: `creality-k2 creality-new creality-k1c moonraker-k2 moonraker moonraker-key bambu-a1 bambu-p2s`.
+`cargo run --features standins --bin standins creality-k2 47000` runs a printer made of code on this computer and prints the arguments for `printers.connect` (from the emulator use the address `10.0.2.2`). Names: `creality-k2 creality-new creality-k1c moonraker-k2 moonraker moonraker-key bambu-a1 bambu-p2s`, `spoolman` and `cable` (a board on a pseudo terminal; it prints the address).
 
 Faults go after the port: `cut_file=N` (the connection breaks after N bytes of a file), `drip=MS` (slow upload), `refuse_start=1`. The program prints each order it gets. In the app the address may name other ports: `10.0.2.2#http=47001,ws=47000,webrtc=47002`. Never press Search on an emulator with a network: its packets can reach the real one. Cut it first (`cmd connectivity airplane-mode enable`).
 
 ## Sources
 
-[CP] Creality Print, open source, AGPL-3.0. [Orca] OrcaSlicer, AGPL-3.0. [K2 config] github.com/CrealityOfficial/K2_Series_Klipper, `config/F008*`. [Creality FAQ] forum.creality.com/t/21698. [HA] github.com/3dg1luk43/ha_creality_ws, AGPL-3.0, with recordings of a real K1C. [HX] github.com/prestonbrown/helixscreen, notes on the K2. [BS] github.com/drak42/batch_slicer, MIT. [OBA] github.com/Doridian/OpenBambuAPI. [OBN] github.com/ClusterM/open-bamboo-networking, AGPL-3.0. [HAB] github.com/greghesp/ha-bambulab, MIT. Moonraker: moonraker.readthedocs.io. Android: developer.android.com/privacy-and-security/local-network-permission.
+[CP] Creality Print, open source, AGPL-3.0. [BS2] Bambu Studio, open source, AGPL-3.0: `DeviceManager.cpp`, `PartSkipDialog.cpp`. [Klipper] github.com/Klipper3d/klipper, GPL-3.0. [Orca] OrcaSlicer, AGPL-3.0. [K2 config] github.com/CrealityOfficial/K2_Series_Klipper, `config/F008*`. [Creality FAQ] forum.creality.com/t/21698. [HA] github.com/3dg1luk43/ha_creality_ws, AGPL-3.0, with recordings of a real K1C. [HX] github.com/prestonbrown/helixscreen, notes on the K2. [BS] github.com/drak42/batch_slicer, MIT. [OBA] github.com/Doridian/OpenBambuAPI. [OBN] github.com/ClusterM/open-bamboo-networking, AGPL-3.0. [HAB] github.com/greghesp/ha-bambulab, MIT. Spoolman: github.com/Donkie/Spoolman, MIT; `spoolman/database/spool.py` for how it counts. Marlin: github.com/MarlinFirmware/Marlin, GPL-3.0, read, not copied. usb-serial-for-android: github.com/mik3y/usb-serial-for-android, MIT. `nusb` and `rustix`: MIT or Apache-2.0. PrusaSlicer: github.com/prusa3d/PrusaSlicer, AGPL-3.0. libbgcode: github.com/prusa3d/libbgcode, `doc/specifications.md`. Cura: github.com/Ultimaker/Cura, LGPL-3.0, and its `fdmprinter.def.json`, read, not copied. Moonraker's part of it: `moonraker/components/spoolman.py`, GPL-3.0, and moonraker.readthedocs.io (Integrations). Moonraker: moonraker.readthedocs.io. Android: developer.android.com/privacy-and-security/local-network-permission.

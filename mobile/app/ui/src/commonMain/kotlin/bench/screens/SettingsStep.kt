@@ -115,6 +115,7 @@ fun ColumnScope.EasySettings(s: UiState, a: Actions, bare: Boolean = false) {
         if (!bare) Notices(s, a)
         if (!bare) OpenRow(s.printer.name, { a.ask(Ask.PickPrinter(s.printer.id)) }, Modifier.lessonTarget("printer"), "${number(s.printer.nozzle, 1)} mm nozzle", { PrinterDrawing(s.printer, Modifier.size(44.dp)) }, min = 64.dp, divider = true, arrow = Icons.Right)
         if (!bare) OpenRow(listOf(s.material.type, s.material.colorName).filter { it.isNotBlank() }.joinToString(", "), { a.ask(Ask.PickMaterial(s.material.id)) }, Modifier.lessonTarget("material"), listOf(s.material.maker, "${s.material.nozzle} °C").filter { it.isNotBlank() }.joinToString(" · "), { Swatch(s.material.color, size = 44.dp) }, min = 64.dp, divider = true)
+        if (!bare) Hung(s, a)
         Choices("Quality", "Layer height", "quality", s.qualities.map { Choice(it.id, it.name, number(it.layer, 2), "mm") { m -> Drawing(Draw.Dome, it.layer, m, frame = false) } }, s.quality, a::quality, s.changes.any { it.key == "layer_height" })
         Choices("Strength", "Walls and infill", "strength", s.strengths.map { Choice(it.id, it.name, "${it.infill}", "%") { m -> Drawing(Draw.Strength, it.walls.toFloat(), m, second = it.infill.toFloat(), frame = false) } }, s.strength, a::strength, s.changes.any { it.key == "wall_loops" || it.key == "sparse_infill_density" })
         Hair(Modifier.padding(top = Gap.l))
@@ -159,7 +160,24 @@ private fun Basis(s: UiState, a: Actions) {
             Menu(open, { open = false }, s.qualities.map { MenuItem("${number(it.layer, 2)} mm, ${it.name}", on = it.id == s.quality) { a.quality(it.id) } })
         }
     }
+    Hung(s, a)
     Box(Modifier.fillMaxWidth().line(c.line, Side.Bottom))
+}
+
+/** The spools of "My spools" that hang in the filament slots: what is left of each, and the way to choose another one. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Hung(s: UiState, a: Actions) {
+    if (bench.model.Has.Spools !in s.has || s.hung.isEmpty()) return
+    val c = Bench.colors; val many = s.hung.size > 1
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(start = Gap.l - 6.dp, end = Gap.l, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+        for (x in s.hung) Row(Modifier.press({ a.shelf("choose", "${x.slot}") }, label = if (x.spool == null) "No spool is chosen for filament ${x.slot}" else "Filament ${x.slot}: ${x.text}").heightIn(min = 40.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (many) Txt("${x.slot}", Modifier.padding(end = 6.dp), Bench.type.note, c.ink3, 1)
+            if (x.spool == null) { Ico(Icons.Spool, size = 18.dp, color = c.ink3); Txt(if (many) "–" else "Choose the loaded spool", Modifier.padding(start = 7.dp), Bench.type.note, c.ink2, 1) }
+            else { SpoolDisc(x.color, 1f, 18.dp); Txt(x.text, Modifier.padding(start = 7.dp), Bench.type.note, c.ink2, 1) }
+            Ico(Icons.Right, Modifier.padding(start = 3.dp), size = 14.dp, color = c.ink3)
+        }
+    }
 }
 
 @Composable
@@ -356,6 +374,7 @@ private fun PresetRow(s: UiState, a: Actions, own: bench.model.Scope?, changed: 
     var open by remember { mutableStateOf(false) }
     var parts by remember { mutableStateOf(false) }
     val tab = if (own != null) Tab.Print else s.rawTab
+    if (tab == Tab.Material) Hung(s, a)
     if (tab == Tab.Material && s.loaded.size > 1) Which(s.loaded.map { it.type }, s.rawSlot, s.loaded.map { it.color }, a::rawSlot)
     if (tab == Tab.Printer && s.nozzles > 1) Which(List(s.nozzles) { "Nozzle ${it + 1}" }, s.rawNozzle, null, a::rawNozzle)
     Row(Modifier.fillMaxWidth().padding(start = Gap.m, end = Gap.xs), verticalAlignment = Alignment.CenterVertically) {

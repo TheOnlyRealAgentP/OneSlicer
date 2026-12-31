@@ -36,6 +36,10 @@ If the project has a filament you have no preset for, the program says which one
 - In the last minute the progress already says 100 %.
 - With printers of the K1 series the connection drops for a moment right after the start. The program connects again by itself.
 
+## A part came loose {#skip}
+
+While it prints you can [skip a single part](while-it-prints.md#skip) and finish the others, if the printer's firmware allows it. The newest one says so by itself. With any other there is a button **Ask the printer** instead. Nobody has tried it with a real K2 Plus yet. It doesn't work for the part that is being printed at that moment. Wait until the printer is at the next one.
+
 ## Calibration {#calibration}
 
 K1 and K2 run with Klipper. So all nine [test prints](calibration-tests.md) are offered, input shaping too. The printer's own leveling before each print is the switch **Level the bed first**.

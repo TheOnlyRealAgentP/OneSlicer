@@ -71,7 +71,7 @@ fun SectionTitle(icon: String, title: String, actions: @Composable RowScope.() -
 fun BoxedIcon(icon: String, tooltip: String?, size: Dp = 34.dp, enabled: Boolean = true, onClick: () -> Unit) {
     val c = desk()
     Box(Modifier.padding(horizontal = 3.dp).size(size).clip(RoundedCornerShape(4.dp)).background(c.panel)
-        .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick), Alignment.Center) {
+        .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).then(if (tooltip != null) Modifier.semantics { contentDescription = tooltip } else Modifier), Alignment.Center) {
         OrcaIcon(icon, size * 0.62f, alpha = if (enabled) 1f else 0.4f)
     }
 }

@@ -20,7 +20,7 @@ You now see the build plate of your printer. If your printer is not in the list,
 
 Press the plus at the left end of the row of tools, or drag the file onto the window. The model lands on a free place of the plate.
 
-No model at hand? The page **Models** has a [guided example](guided-examples.md) for your first print, and [81 useful objects](useful-objects.md).
+No model at hand? The page **Models** has a [guided example](guided-examples.md) for your first print, and [82 useful objects](useful-objects.md).
 
 ## 3. Check printer, plate and filament {#check}
 

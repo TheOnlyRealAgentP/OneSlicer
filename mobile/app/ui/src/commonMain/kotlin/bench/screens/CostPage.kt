@@ -102,6 +102,7 @@ private fun ColumnScope.Total(cost: Cost, a: Actions, wide: Boolean, slicing: In
     }
     if (slicing != null) Notice(Tone.Info, "Slicing, $slicing %", text = "The numbers follow when it is done.")
     else if (cost.old.isNotEmpty()) Notice(Tone.Info, "These are older numbers", text = cost.old, fixes = listOf(Fix("Slice again", true, Icons.Slice) { a.fix("slice-cost") }))
+    for ((slot, t) in cost.short) Notice(Tone.Warn, "Not enough on the spool", text = t, fixes = listOf(Fix("Change the spool", false, Icons.Spool) { a.shelf("choose", "$slot") }))
     for (w in cost.waste) Notice(Tone.Warn, if (w.id == "supports") "Many supports" else "Much is purged", text = w.text, fixes = listOf(Fix(w.button, false, if (w.id == "supports") Icons.Supports else Icons.Brush) { a.fix("cost-${w.id}") }))
 }
 
@@ -126,6 +127,7 @@ private fun ColumnScope.More(cost: Cost, a: Actions) {
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap.s), verticalArrangement = Arrangement.spacedBy(Gap.s)) {
+        Btn("Compare settings", { a.page(bench.model.Page.Compare) }, icon = Icons.Compare)
         Btn("Save as a table (CSV)", { a.costSave("csv") }, icon = Icons.Download)
         Btn("Copy as text", { a.costSave("text") }, icon = Icons.Copies)
     }
@@ -165,7 +167,7 @@ private fun ItemRow(i: CostItem, open: Boolean, type: Boolean, onOpen: (type: Bo
                     Txt(i.name, style = Bench.type.strong, color = if (off) c.ink2 else c.ink, lines = 2)
                 }
                 Txt(i.how, style = Bench.type.note, color = c.ink2, lines = 3)
-                if (i.source.isNotEmpty() && i.from != "own") Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (i.source.isNotEmpty() && (i.from != "own" || i.spool != null)) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     val (icon, ink) = if (i.from == "missing") Icons.Warn to c.warn else Icons.Info to c.ink3
                     Ico(icon, size = 14.dp, color = ink); Spacer(Modifier.width(4.dp)); Txt(i.source, style = Bench.type.note, color = if (i.from == "missing") c.warn else c.ink3, lines = 1)
                 }
@@ -180,6 +182,7 @@ private fun ItemRow(i: CostItem, open: Boolean, type: Boolean, onOpen: (type: Bo
             i.fields.forEachIndexed { k, f -> Field(f, a, type && k == 0) }
             i.all?.let { (id, label, on) -> Row(Modifier.fillMaxWidth().press({ a.cost(id, if (on) "0" else "1") }, label = label, role = Role.Switch, state = if (on) "On" else "Off").heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Txt(label, Modifier.weight(1f).padding(end = Gap.m)); Switch(on) } }
             if (i.note.isNotEmpty()) Txt(i.note, style = Bench.type.note, color = c.ink3)
+            i.spool?.let { (id, label) -> Btn(label, { a.shelf("show", id) }, icon = Icons.Spool) }
         }
     }
 }

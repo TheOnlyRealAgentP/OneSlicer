@@ -10,6 +10,7 @@
 //! that question up, so it belongs behind a tap and after a sentence that explains it. [`permission`] tells beforehand.
 
 use crate::direct::{Act, Ask, Door, Sort};
+use crate::spoolman::{self, Open, Round, Say};
 use crate::talk::{Next, Pair, Talk};
 use crate::wire::*;
 use futures_channel::oneshot;
@@ -415,6 +416,107 @@ impl Direct {
     pub async fn stop(&self) -> Result<(), Trouble> {
         self.act(Act::Stop).await
     }
+
+    /// The parts of the running print, and which of them are left out.
+    pub async fn parts(&self) -> Result<(Plate, PartsNow), Trouble> {
+        let ask = self.0.sort.parts().ok_or_else(cannot)?;
+        let answer = self.ask(&ask).await?;
+        if answer.status != 200 { Err(cannot()) } else { Ok(crate::direct::read_parts(&answer.value)) }
+    }
+
+    /// Leaves these parts out while the rest goes on. Only after the person has agreed.
+    pub async fn skip(&self, wanted: &[String]) -> Result<(), Trouble> {
+        // the newest word on what is there and what is out already
+        let (plate, now) = self.parts().await?;
+        if let Some(trouble) = plate.trouble {
+            return Err(trouble);
+        }
+        let all: Vec<String> = plate.parts.into_iter().map(|p| p.id).collect();
+        let fresh = crate::objects::choose(&all, &now.skipped, wanted).map_err(|why| {
+            let (kind, text, hint) = why.words();
+            Trouble::new(kind, text, hint)
+        })?;
+        if fresh.is_empty() {
+            return Ok(());
+        }
+        let order = self.0.sort.skip(&fresh).ok_or_else(cannot)?;
+        match self.ask(&order).await?.status {
+            200..=299 => Ok(()),
+            _ => Err(Trouble::new("refused", "The printer did not do it.", "Look at the printer.")),
+        }
+    }
+}
+
+impl Direct {
+    /// Whether the printer reports to a Spoolman by itself: the spool, and whether it reaches it.
+    pub async fn reports(&self) -> Option<(Option<i64>, bool)> {
+        let answer = self.ask(&self.0.sort.reports()?).await.ok()?;
+        crate::direct::read_reports(&answer.value).filter(|_| answer.status == 200)
+    }
+
+    /// How high the plate is, and how large it is.
+    pub async fn mesh(&self, name: Option<&str>) -> Result<(crate::mesh::Mesh, Option<[f64; 4]>), Trouble> {
+        let ask = self.0.sort.mesh().ok_or_else(|| Trouble::new("unsupported", "This printer does not measure its plate.", ""))?;
+        let answer = self.ask(&ask).await?;
+        crate::direct::read_mesh(&answer.value, name)
+    }
+
+    /// Tells the printer from which spool of its Spoolman it prints. Before the print starts.
+    pub async fn choose_spool(&self, number: Option<i64>) -> Result<(), Trouble> {
+        match self.ask(&self.0.sort.choose_spool(number)).await?.status {
+            200..=299 => Ok(()),
+            _ => Err(Trouble::new("refused", "The printer did not take the spool.", "Look at the printer.")),
+        }
+    }
+
+    /// Tells the Spoolman behind the printer what is owed, and asks for its list. `kept` is what the page has stored from
+    /// before; `keep` stores it and says whether that worked: nothing goes out without it, or it could count twice.
+    ///
+    /// What was told comes back even when the round broke off; the page writes it down and takes it out with
+    /// [`crate::spoolman::heard`].
+    pub async fn spools(
+        &self,
+        owed: Vec<Owed>,
+        kept: &mut Vec<Open>,
+        keep: impl Fn(&[Open]) -> bool,
+    ) -> (Vec<Say>, Result<Round, Trouble>) {
+        let owed = owed.into_iter().map(Into::into).collect();
+        let mut round = Round::new(owed, kept.clone());
+        let mut said = Vec::new();
+        while let Some(ask) = round.next() {
+            if round.changed() {
+                spoolman::keep(kept, &mut round);
+                if !keep(kept) {
+                    let trouble =
+                        Trouble::new("full", "The browser does not keep anything for this page.", "Has private browsing been switched on?");
+                    return (said, Err(trouble));
+                }
+            }
+            let answer = match self.ask(&self.0.sort.spoolman(&ask)).await {
+                Ok(answer) => answer,
+                Err(trouble) => return (said, Err(trouble)),
+            };
+            let (status, body) = crate::direct::read_spoolman(answer.status, &answer.value);
+            let result = round.answer(status, &body);
+            if round.changed() {
+                spoolman::keep(kept, &mut round);
+                // if this fails it is only looked up once more
+                keep(kept);
+            }
+            match result {
+                Ok(mut more) => said.append(&mut more),
+                Err(why) => {
+                    let (kind, text, hint) = why.words();
+                    return (said, Err(Trouble::new(kind, text, hint)));
+                }
+            }
+        }
+        (said, Ok(round))
+    }
+}
+
+fn cannot() -> Trouble {
+    Trouble::new("unsupported", "This printer cannot leave out a part.", "Look at the screen of the printer.")
 }
 
 fn odd() -> Trouble {
@@ -640,6 +742,57 @@ impl Station {
     }
     pub async fn stop(&self, printer: &str) -> Result<(), Trouble> {
         self.0.0.ask(Request::Stop { printer: printer.into() }).await.map(drop)
+    }
+    /// Asks for the parts of the print this browser started; they come as [`News::Plate`].
+    pub async fn parts(&self, printer: &str) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Parts { printer: printer.into() }).await.map(drop)
+    }
+    /// Leaves these parts out. The printer's word comes as [`News::Skipped`]. Only after the person has agreed.
+    pub async fn skip(&self, printer: &str, parts: Vec<String>) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Skip { printer: printer.into(), parts }).await.map(drop)
+    }
+    /// What waits on the station; from then on [`News::Queue`] tells every change.
+    pub async fn queue(&self) -> Result<Queue, Trouble> {
+        match self.0.0.ask(Request::Queue).await? {
+            Outcome::Queue(queue) => Ok(queue),
+            _ => Err(Refusal::Version.into()),
+        }
+    }
+    /// Starts one that waits. Only after the person has said that the plate is empty. The rest comes as [`News::Job`].
+    pub async fn start(&self, start: Start) -> Result<Job, Trouble> {
+        match self.0.0.ask(Request::Start(start)).await? {
+            Outcome::Job(job) => Ok(job),
+            _ => Err(Refusal::Version.into()),
+        }
+    }
+    pub async fn move_to(&self, id: &str, to: usize) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Move { id: id.into(), to }).await.map(drop)
+    }
+    pub async fn remove(&self, id: &str) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Remove { id: id.into() }).await.map(drop)
+    }
+    /// It starts by itself then. Only after the person has said that the plate is empty and stays so.
+    pub async fn set_time(&self, id: &str, at: Option<i64>, with: Option<Start>) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Time { id: id.into(), at, with }).await.map(drop)
+    }
+    /// How high the plate is; comes as [`News::Mesh`].
+    pub async fn mesh(&self, printer: &str, name: Option<String>) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Mesh { printer: printer.into(), name }).await.map(drop)
+    }
+    /// This browser's prints; from then on [`News::Print`] tells every change.
+    pub async fn prints(&self) -> Result<Vec<Print>, Trouble> {
+        match self.0.0.ask(Request::Prints).await? {
+            Outcome::Prints(prints) => Ok(prints),
+            _ => Err(Refusal::Version.into()),
+        }
+    }
+    /// Tells the station's Spoolman what is owed and asks for its list, which comes as [`News::Spools`].
+    pub async fn spools(&self, owed: Vec<Owed>, fresh: bool) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Spools { owed, fresh }).await.map(drop)
+    }
+    /// The page has written it down.
+    pub async fn heard(&self, spool: &str, grams: f64) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Heard { spool: spool.into(), grams }).await.map(drop)
     }
     /// The station forgets this browser. The page deletes its pass, too.
     pub async fn forget(&self) -> Result<(), Trouble> {

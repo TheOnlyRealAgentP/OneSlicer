@@ -1,6 +1,7 @@
 //! Makes the useful objects of the shelf: for each a folder with entry.json, design.json and model.stl.
 //! usage: objects OUT_FOLDER [ID...]    OUT_FOLDER is resources/objects; without names all of them
 //!        objects --guide OUT_FOLDER    the three models of the guided examples (src/examples/models)
+mod fifth;
 mod first;
 mod fourth;
 mod guide;
@@ -43,7 +44,7 @@ fn main() {
     }
     let mut size = 0;
     let (mut count, mut failed) = (0, 0);
-    for o in first::all(&font).into_iter().chain(second::all(&font)).chain(third::all(&font)).chain(fourth::all(&font)).filter(|o| a.len() < 2 || a[1..].iter().any(|n| n == o.id)) {
+    for o in first::all(&font).into_iter().chain(second::all(&font)).chain(third::all(&font)).chain(fourth::all(&font)).chain(fifth::all(&font)).filter(|o| a.len() < 2 || a[1..].iter().any(|n| n == o.id)) {
         let mut o = o;
         let dir = Path::new(&a[0]).join(o.id);
         let parts = match objects::build(&o.design, Some(font.clone()), &Job::new()) { Ok(p) => p, Err(e) => { println!("{}: {e}", o.id); failed += 1; continue } };

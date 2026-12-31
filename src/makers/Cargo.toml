@@ -1,0 +1,25 @@
+[package]
+name = "makers"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Things made from a picture, a text or a few numbers, ready to print"
+publish = false
+
+[dependencies]
+image-webp = "0.2.5"
+jpeg-decoder = { version = "0.3.2", default-features = false }   # reads a large photo in half or an eighth of its size right away
+png = "0.18.1"
+qrcodegen = "1.8"
+solidkit = { path = "../solidkit" }
+
+[dev-dependencies]
+rqrr = "0.10.1"   # another reader of QR codes than what writes them
+
+[profile.dev]
+opt-level = 1
+[profile.test]
+opt-level = 2
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,4 +1,5 @@
 #include "Plater.hpp"
+#include "ProjectInfo.hpp"
 #include "Published.hpp"
 #include "CadView.hpp"
 
@@ -219,6 +220,7 @@ void Plater::reset_project()
     model().clear_materials();
     model().cad_recipe.clear();
     cad_view::project_closed();
+    project_info_clear(model());
     plates.assign(1, Plate());
     current_plate = 0;
     only_gcode = false;

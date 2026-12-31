@@ -184,7 +184,12 @@ impl Link for Repetier {
             Action::Chamber { degrees: d } => self.call("setChamberTemperature", json!({"temperature": degrees(*d), "chamberId": 0}))?,
             Action::Speed { percent } => self.call("setSpeedMultiply", json!({"speed": percent}))?,
             Action::Refresh => Value::Null,
-            Action::Light { .. } | Action::ClearProblem => return Err(super::unsupported()),
+            Action::Light { .. }
+            | Action::ClearProblem
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => return Err(super::unsupported()),
         };
         self.ask()
     }

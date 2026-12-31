@@ -6,6 +6,9 @@
 //! printers watch creality 192.168.1.20
 //! printers send creality 192.168.1.20 box.gcode [start]
 //! printers act creality 192.168.1.20 '{"action": "pause"}'
+//! printers parts box.gcode.3mf [PLATE]      what a sliced project file says about its parts
+//! printers facts box.gcode [PLATE]         time, weight and filaments of a print file
+//! printers mark box.gcode marked.gcode      the file as the newest Creality printers get it
 //! ```
 //! Codes and keys come from the environment (`PRINTER_CODE`, `PRINTER_KEY`, `PRINTER_USER`, `PRINTER_PASSWORD`,
 //! `PRINTER_SERIAL`), so that they do not stay in the history of the shell. Certificates are kept in the file named by
@@ -24,10 +27,32 @@ fn main() {
 }
 
 fn run() -> Result<(), String> {
-    const USAGE: &str = "printers scan | probe ADDRESS | watch FAMILY ADDRESS | send FAMILY ADDRESS FILE [start] | act FAMILY ADDRESS JSON";
+    const USAGE: &str = "printers scan | probe ADDRESS | watch FAMILY ADDRESS | send FAMILY ADDRESS FILE [start] | act FAMILY ADDRESS JSON | parts FILE [PLATE]";
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).cloned().ok_or(USAGE.to_owned());
     let env = |name: &str| std::env::var(name).unwrap_or_default();
+    if args.first().is_some_and(|a| a == "parts") {
+        let mut file = std::fs::File::open(arg(1)?).map_err(|e| e.to_string())?;
+        let plan = printers::parts::project(&mut file, args.get(2).and_then(|p| p.parse().ok())).map_err(|e| e.to_string())?;
+        println!("{}", plan.map_or(Value::Null, |p| json!({"plan": p.json(), "layers": p.layers})));
+        return Ok(());
+    }
+    if args.first().is_some_and(|a| a == "settings") {
+        let mut file = std::fs::File::open(arg(1)?).map_err(|e| e.to_string())?;
+        println!("{:#}", printers::settings_file::read(&mut file).map_err(|e| e.to_string())?.json());
+        return Ok(());
+    }
+    if args.first().is_some_and(|a| a == "facts") {
+        let mut file = std::fs::File::open(arg(1)?).map_err(|e| e.to_string())?;
+        println!("{}", printers::facts::read(&mut file, args.get(2).and_then(|p| p.parse().ok())).map_err(|e| e.to_string())?.json());
+        return Ok(());
+    }
+    if args.first().is_some_and(|a| a == "mark") {
+        let mut from = std::fs::File::open(arg(1)?).map_err(|e| e.to_string())?;
+        let to = std::fs::File::create(arg(2)?).map_err(|e| e.to_string())?;
+        println!("{}", printers::marks::mark(&mut from, to).map_err(|e| e.to_string())?);
+        return Ok(());
+    }
     let ports: Value = serde_json::from_str(&env("PRINTER_PORTS")).unwrap_or(Value::Null);
     let (tell, told) = channel::<(String, Value)>();
     let config = Config::read(&json!({"trust_file": env("PRINTER_TRUST")}));

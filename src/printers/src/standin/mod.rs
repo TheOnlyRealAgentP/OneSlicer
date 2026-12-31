@@ -5,6 +5,8 @@
 //! in one of them shows.
 
 pub mod bambu;
+#[cfg(target_os = "linux")]
+pub mod cable;
 pub mod creality;
 #[cfg(feature = "later")]
 pub mod duet;
@@ -13,6 +15,7 @@ pub mod elegoo;
 #[cfg(feature = "later")]
 pub mod flashforge;
 pub mod http;
+pub mod marlin;
 pub mod moonraker;
 pub mod mqtt;
 #[cfg(feature = "later")]
@@ -23,6 +26,7 @@ pub mod prusalink;
 pub mod repetier;
 #[cfg(feature = "later")]
 pub mod simple;
+pub mod spoolman;
 pub mod tls;
 
 use crate::model::Family;
@@ -73,6 +77,10 @@ pub struct Faults {
     pub refuse_start: bool,
     /// Forgets everybody who is signed in, once.
     pub forget_session: bool,
+    /// Not a fault: Creality's newest software, which leaves out parts by the numbers in a picture.
+    pub pictures: bool,
+    /// Does not answer the question for the names of the parts.
+    pub no_names: bool,
     /// Hangs up when it is asked for filament boxes it does not have.
     pub touchy_boxes: bool,
     /// Hangs up right after it has taken the order to start, as K1 printers do.
@@ -116,6 +124,13 @@ pub struct Machine {
     pub print_time: Duration,
     pub prepare_time: Duration,
     pub error: i64,
+    /// The parts that were left out, as the printer calls them.
+    pub skipped: Vec<String>,
+    /// Which plate of a project file is printed.
+    pub plate: u32,
+    /// The Spoolman it reports to, and the spool it prints from.
+    pub shelf: Option<spoolman::Shelf>,
+    pub spool: Option<i64>,
 }
 
 impl Default for Machine {
@@ -136,6 +151,10 @@ impl Default for Machine {
             print_time: Duration::from_secs(4),
             prepare_time: Duration::from_millis(200),
             error: 0,
+            skipped: Vec::new(),
+            plate: 0,
+            shelf: None,
+            spool: None,
         }
     }
 }
@@ -185,6 +204,7 @@ impl Machine {
         self.file = file.to_owned();
         self.percent = 0.0;
         self.error = 0;
+        self.skipped.clear();
         self.nozzle.1 = 210.0;
         self.bed.1 = 60.0;
         self.go(Doing::Preparing);
@@ -214,6 +234,38 @@ impl Machine {
             self.go(Doing::Stopping);
         }
         can
+    }
+
+    /// What Klipper learns from the lines `EXCLUDE_OBJECT_DEFINE` of the file: name, center, outline; sorted by name.
+    pub fn parts(&self) -> Vec<Value> {
+        let Some(file) = self.files.get(&self.file).filter(|_| self.doing.has_job() || self.doing == Doing::Finished) else {
+            return Vec::new();
+        };
+        let text = String::from_utf8_lossy(&file[..file.len().min(4 << 20)]);
+        let mut out = Vec::new();
+        for line in text.lines().filter_map(|l| l.strip_prefix("EXCLUDE_OBJECT_DEFINE ")) {
+            let word = |key: &str| line.split(' ').find_map(|w| w.strip_prefix(key));
+            let Some(name) = word("NAME=") else { continue };
+            let list = |text: &str| serde_json::from_str::<Value>(text).unwrap_or(Value::Null);
+            let mut one = json!({"name": name.to_uppercase()});
+            if let Some(center) = word("CENTER=") {
+                one["center"] = list(&format!("[{center}]"));
+            }
+            if let Some(polygon) = word("POLYGON=") {
+                one["polygon"] = list(polygon);
+            }
+            out.push(one);
+        }
+        out.sort_by_key(|o| o["name"].as_str().unwrap_or_default().to_owned());
+        out
+    }
+
+    /// The part that is being printed: one after the other, each for a while.
+    pub fn current(&self) -> Option<String> {
+        let parts = self.parts();
+        let turn = (self.percent * 2.0) as usize;
+        (self.doing == Doing::Printing && !parts.is_empty())
+            .then(|| parts[turn % parts.len()]["name"].as_str().unwrap_or_default().to_owned())
     }
 
     pub fn layer(&self) -> i64 {

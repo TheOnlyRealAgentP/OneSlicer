@@ -1,0 +1,65 @@
+# Files with presets: for another printer, one press takes it; the presets are one's own, changed and deleted; one as an older version left it
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+press Pro
+sleep 1500
+files /w/tmp/desk/garage_a1.orca_printer
+press File
+until Import
+sleep 700
+click Import#0
+until Import Configs
+sleep 500
+press Import Configs
+until Presets added
+until Shop PLA. The others are for a Bambu Lab A1 with a 0.4 mm nozzle.
+sleep 500
+shot /w/tmp/desk/preset_files.png
+press Use Garage A1
+until Shop PLA, Five walls, Garage A1.
+sleep 500
+shot /w/tmp/desk/preset_files_there.png
+press OK
+until Garage A1
+engine presets.state {}
+sleep 500
+# the same once more: nothing new, and nothing is asked twice
+files /w/tmp/desk/garage_a1.orca_printer
+press File
+until Import
+sleep 700
+click Import#0
+until Import Configs
+sleep 500
+press Import Configs
+until same name
+sleep 400
+press Yes to All
+until They were here already, just as they are in the file.
+press OK
+sleep 600
+# one that a version before 0.14.0 put into a folder of its own: it works, and a change is saved as a preset of one's own
+engine configs.import {"paths": ["/w/tmp/desk/garage_a1.orca_printer"]}
+sleep 1500
+press 0.20mm Standard
+until Bundle presets
+sleep 600
+shot /w/tmp/desk/preset_files_list.png
+shot /w/tmp/desk/preset_files_end.png
+click Five walls#1
+sleep 1500
+engine config.set {"type": "print", "key": "layer_height", "value": "0.24"}
+sleep 600
+press Save current preset
+until Save as my own preset
+sleep 600
+shot /w/tmp/desk/preset_files_own.png
+press Save
+until Five walls - Copy
+sleep 600
+shot /w/tmp/desk/preset_files_end.png
+close
+sleep 1200
+maybe No
+sleep 1200

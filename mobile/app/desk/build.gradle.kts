@@ -36,7 +36,7 @@ kotlin {
     sourceSets.named("main") {
         kotlin.setSrcDirs(listOf("src/main", "src/standins", "src/orgjson", android.resolve("src/main/java"), constants))
         // Android's own: the desktop's version is in src/main
-        kotlin.exclude("**/MainActivity.kt", "**/OrcaApp.kt", "**/DataFolderProvider.kt", "**/printers/AndroidPrinters.kt", "**/plugins/AndroidPlugins.kt", "**/RestartActivity.kt", "**/printers/SendService.kt", "**/printers/StationService.kt", "**/ui/ModelsScreen.kt", "**/ui/SetupWizard.kt", "**/ui/SystemKey.kt", "**/card/AndroidCards.kt", "**/ui/HomeScreen.kt")
+        kotlin.exclude("**/MainActivity.kt", "**/OrcaApp.kt", "**/DataFolderProvider.kt", "**/printers/AndroidPrinters.kt", "**/printers/UsbCables.kt", "**/plugins/AndroidPlugins.kt", "**/RestartActivity.kt", "**/printers/SendService.kt", "**/printers/StationService.kt", "**/ui/ModelsScreen.kt", "**/ui/SetupWizard.kt", "**/ui/SystemKey.kt", "**/card/AndroidCards.kt", "**/ui/HomeScreen.kt")
     }
 }
 sourceSets.main { resources.srcDir("src/resources") }   // the icon, made by lookkit (src/bin/logo.rs)

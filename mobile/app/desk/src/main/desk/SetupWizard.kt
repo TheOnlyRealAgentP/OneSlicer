@@ -70,8 +70,9 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
                 machines = m.map { Machine(it.optString("model"), it.optString("name").ifEmpty { it.optString("model") }, it.optString("vendor"), it.optString("nozzle_diameter"), it.optString("cover")) }
                     .sortedWith(compareBy({ it.vendor.lowercase() }, { it.name.lowercase() }))
                 chosen.clear(); chosen += m.filter { it.optString("nozzle_selected").isNotEmpty() }.map { it.optString("model") }
-                stuff = f.map { Stuff(it.optString("name"), it.optString("vendor"), it.optString("type"), it.optString("models")) }.sortedBy { it.name.lowercase() }
+                stuff = f.map { Stuff(it.optString("name"), it.optString("vendor"), it.optString("type"), it.optString("models")) }
                 filaments.clear(); filaments += f.filter { it.optInt("selected") == 1 }.map { it.optString("name") }
+                val picked = filaments.toSet(); stuff = stuff.sortedWith(compareBy({ it.name !in picked }, { it.name.lowercase() }))   // the picked ones first: the text says that there are some
             }
         }
     }
@@ -88,8 +89,9 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
     }
     BackHandler { if (step == 1 && page != "filaments" && page != "filament_only") step = 0 else cancel() }
 
-    Box(Modifier.fillMaxSize().background(Color(0x80000000)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}, Alignment.Center) {
-        Column(Modifier.padding(16.dp).widthIn(max = 920.dp).heightIn(max = 720.dp).fillMaxSize().clip(RoundedCornerShape(10.dp)).background(c.panel).padding(24.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x80000000)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}, Alignment.Center) {
+        val narrow = maxWidth < 640.dp   // a small window: more room for the list, and the buttons in lines of their own
+        Column(Modifier.padding(if (narrow) 8.dp else 16.dp).widthIn(max = 920.dp).heightIn(max = 720.dp).fillMaxSize().clip(RoundedCornerShape(10.dp)).background(c.panel).padding(if (narrow) 14.dp else 24.dp)) {
             Text(tr(if (step == 0) "Printer Selection" else "Filament Selection"), style = deskText(22, FontWeight.Bold))
             Text(if (step == 0) "Pick every printer you have. This can be changed at any time." else "The usual ones for your printers are picked already.", Modifier.padding(top = 4.dp, bottom = 12.dp), style = deskText(14, color = c.textDim))
             DeskField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = if (step == 0) "Search, for example K2 Plus" else "Search, for example PETG")
@@ -102,7 +104,7 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
                     val found = remember(list, search) { list.filter { m -> words.all { it in "${m.vendor} ${m.name}".lowercase() } } }
                     val mine = remember(list) { list.filter { it.model in chosen } }
                     if (found.isEmpty()) Text("No printer is called that. \"Another printer\" makes one of your own.", style = deskText(14, color = c.textDim))
-                    LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyVerticalGrid(GridCells.Adaptive(if (narrow) 124.dp else 150.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         fun title(t: String) = item(span = { GridItemSpan(maxLineSpan) }, key = "title $t") { Text(t, Modifier.padding(top = 8.dp), style = deskText(15, FontWeight.Bold)) }
                         if (words.isEmpty() && mine.isNotEmpty()) { title("Your printers"); items(mine, { "mine ${it.vendor} ${it.model}" }) { MachineCard(it, it.model in chosen) { flip(chosen, it.model) } } }
                         for ((v, l) in found.groupBy { it.vendor }) { title(v); items(l, { "${it.vendor} ${it.model}" }) { MachineCard(it, it.model in chosen) { flip(chosen, it.model) } } }
@@ -112,23 +114,28 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
                     LazyColumn(Modifier.fillMaxSize()) { items(found, { it.name }) { f ->
                         Row(Modifier.fillMaxWidth().clickable { flip(filaments, f.name) }.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             DeskCheck(f.name in filaments) { flip(filaments, f.name) }
-                            Text(f.name, Modifier.weight(1f), style = deskText(14), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(f.name, Modifier.weight(1f).padding(end = 8.dp), style = deskText(14), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(f.type, style = deskText(12, color = c.textDim))
                         }
                     } }
                 }
             }
             error?.let { Text(it, Modifier.padding(top = 8.dp), style = deskText(13, color = OrcaColors.error)) }
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            val state: @Composable () -> Unit = {
+                if (busy) { CircularProgressIndicator(Modifier.size(18.dp), color = OrcaColors.accent, strokeWidth = 2.dp); Text("Loading the profiles", style = deskText(13, color = c.textDim)) }
+                else if (step == 0 && chosen.isNotEmpty()) Text("${chosen.size} picked", style = deskText(13, color = c.textDim))
+            }
+            val other: @Composable () -> Unit = {
                 if (step == 0) PanelButton("Another printer…") { scope.launch { onClose(); app.editing = "printer" } }
                 else if (page != "filaments" && page != "filament_only") PanelButton(tr("Back")) { step = 0 }
-                Spacer(Modifier.weight(1f))
-                if (busy) { CircularProgressIndicator(Modifier.size(18.dp), color = OrcaColors.accent, strokeWidth = 2.dp); Text("Loading the profiles", style = deskText(13, color = c.textDim)) }
-                else if (step == 0) Text(if (chosen.isEmpty()) "" else "${chosen.size} picked", style = deskText(13, color = c.textDim))
-                PanelButton(tr("Cancel")) { cancel() }
-                if (step == 0) PanelButton("Filaments…", enabled = chosen.isNotEmpty() && !busy) { next() }
-                PanelButton(tr("Finish"), primary = true, enabled = !busy && if (step == 0) chosen.isNotEmpty() else filaments.isNotEmpty()) { finish() }
             }
+            val more: @Composable () -> Unit = { if (step == 0) PanelButton("Filaments…", enabled = chosen.isNotEmpty() && !busy) { next() } }
+            val done: @Composable () -> Unit = { PanelButton(tr("Finish"), primary = true, enabled = !busy && if (step == 0) chosen.isNotEmpty() else filaments.isNotEmpty()) { finish() } }
+            if (narrow) {
+                if (busy || step == 0 && chosen.isNotEmpty()) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { state() }
+                if (step == 0) Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp)) { other(); Spacer(Modifier.weight(1f)); more() }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { if (step != 0) other(); Spacer(Modifier.weight(1f)); PanelButton(tr("Cancel")) { cancel() }; done() }
+            } else Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { other(); Spacer(Modifier.weight(1f)); state(); PanelButton(tr("Cancel")) { cancel() }; more(); done() }
         }
     }
 }

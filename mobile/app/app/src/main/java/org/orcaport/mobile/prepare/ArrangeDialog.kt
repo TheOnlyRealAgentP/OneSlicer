@@ -1,5 +1,6 @@
 package org.orcaport.mobile.prepare
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -25,6 +26,7 @@ fun ArrangeDialog(app: AppState, plate: Int, onClose: () -> Unit) {
     val before = remember { gap }   // not touched: exactly what it was
     var turn by remember { mutableStateOf(v.optBoolean("turn")) }
     var byColor by remember { mutableStateOf(v.optBoolean("by_color")) }
+    var spare by remember { mutableStateOf(v.optBoolean("spare")) }
     val colors = app.presets.optJSONArray("filaments")?.length() ?: 1
     // "Arrange all" moves the parts of every plate: where that matters, this plate stands first
     val choose = plate < 0 && app.platesInUse() > 1
@@ -34,7 +36,7 @@ fun ArrangeDialog(app: AppState, plate: Int, onClose: () -> Unit) {
     DeskDialog(tr("Arrange"), onClose, {
         if (mm != null) {
             onClose()
-            app.call("arrange.options", jobj("gap" to mm, "turn" to turn, "by_color" to byColor)) {
+            app.call("arrange.options", jobj("gap" to mm, "turn" to turn, "by_color" to byColor, "spare" to spare)) {
                 val which = if (choose && !every) app.project.optInt("current_plate") else plate
                 app.projectCall("arrange", if (which < 0) JSONObject() else jobj("plate" to which))
             }
@@ -48,9 +50,10 @@ fun ArrangeDialog(app: AppState, plate: Int, onClose: () -> Unit) {
         DeskInput(gap, true, !Units.inches, Modifier.fillMaxWidth(), Units.name, placeholder = tr("Automatic"), onType = { gap = it }) { gap = it }
         if (mm == null) Text("From 0 to ${Units.said(100, 0)}", style = deskText(13, color = org.orcaport.mobile.ui.desk().modified))
         @Composable fun row(label: String, on: Boolean, set: (Boolean) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-            DeskCheck(on) { set(it) }; Text(tr(label), style = deskText(14))
+            DeskCheck(on) { set(it) }; Text(tr(label), Modifier.weight(1f).clickable { set(!on) }.padding(vertical = 10.dp), style = deskText(14))   // the words switch it too
         }
         row("Parts may be turned", turn) { turn = it }
         if (colors > 1) row("One plate per color", byColor) { byColor = it }
+        if (app.newLook) { row("Use a different spot each time", spare) { spare = it }; Text(tr("Less wear: small prints go where the plate has been used least."), style = deskText(12, color = org.orcaport.mobile.ui.desk().textDim)) }
     }
 }

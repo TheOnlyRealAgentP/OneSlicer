@@ -227,6 +227,8 @@ bool not_here(Shortcut s)
     return keys.count(shortcut_info(s).key) > 0;
 }
 
+const std::string SHORTCUTS_SECTION = "shortcuts";   // Shortcuts.cpp
+
 // every chord that matches in each context, as ShortcutRegistry::match finds it: the bindings, plus Shift / Ctrl on the
 // stepping ones ("key,mods" -> shortcut key, step modifiers, repeatable), so the app matches key presses as they come
 orca::json table()
@@ -335,6 +337,21 @@ orca::Commands reg({
          KbDialog       dlg;
          dlg.edit_shortcut(s, chord, chord.valid() ? wxGetApp().shortcuts().conflicts(s, chord) : std::vector<Shortcut>{});
          return nullptr;
+     }},
+    // what the person changed, as the program's own settings hold it (key -> "Ctrl+K", or "none"); and all of it put on again, for a page
+    // that keeps it somewhere else. What is not named gets its usual key.
+    {"shortcuts.changed", [](const orca::json &) -> orca::json {
+         AppConfig config;
+         wxGetApp().shortcuts().save(config);
+         return config.has_section(SHORTCUTS_SECTION) ? orca::json(config.get_section(SHORTCUTS_SECTION)) : orca::json::object();
+     }},
+    {"shortcuts.put", [](const orca::json &a) -> orca::json {
+         AppConfig config;
+         for (const auto &[key, chord] : a.at("changed").items())
+             if (chord.is_string()) config.set(SHORTCUTS_SECTION, key, chord.get<std::string>());
+         wxGetApp().shortcuts().load(config);
+         wxGetApp().on_shortcuts_changed();
+         return table();
      }},
     {"shortcuts.reset", [](const orca::json &a) -> orca::json {
          KbDialog dlg;

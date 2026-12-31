@@ -17,6 +17,8 @@ pub struct Stands {
 
 /// Closer to the plate than this counts as lying on it.
 const ON_PLATE: f64 = 0.05;
+/// So far below an underside another part has to be when it holds it.
+const BELOW: f64 = 0.05;
 /// A ledge this wide is printed without help.
 const LEDGE: f64 = 2.0;
 /// A bridge this long is printed without help.
@@ -33,6 +35,12 @@ struct Side {
 
 /// `at(vertex)` gives a corner in the coordinates of the plate, z 0 is the plate. Corners that do not exist are left out.
 pub fn add(sum: &mut Stands, triangles: impl Iterator<Item = [usize; 3]> + Clone, at: impl Fn(usize) -> Option<[f64; 3]>, angle: f64) {
+    add_beside(sum, triangles, at, angle, |_| false);
+}
+
+/// The same for one part of an object that has several: `beside(place)` says whether another part is at this place. A color that lies on a plate, or
+/// letters that reach into it, are held by it.
+pub fn add_beside(sum: &mut Stands, triangles: impl Iterator<Item = [usize; 3]> + Clone, at: impl Fn(usize) -> Option<[f64; 3]>, angle: f64, beside: impl Fn([f64; 3]) -> bool) {
     let flat = angle.clamp(0., 90.).to_radians().cos();
     // the undersides
     let mut under: Vec<([usize; 3], [[f64; 3]; 3], f64)> = Vec::new();
@@ -111,7 +119,7 @@ pub fn add(sum: &mut Stands, triangles: impl Iterator<Item = [usize; 3]> + Clone
             let (v, w) = (((row - i / 2) as f64 - if i % 2 == 0 { 0. } else { 1. } + third) / n as f64, ((i / 2) as f64 + third) / n as f64);
             let u = 1. - v - w;
             let x = |c: usize| u * p[0][c] + v * p[1][c] + w * p[2][c];
-            if !holds([x(0), x(1)], around) {
+            if !holds([x(0), x(1)], around) && !beside([x(0), x(1), x(2) - BELOW]) {
                 sum.hangs += area * every as f64 / (n * n) as f64;
                 let z = x(2).max(p[0][2].min(p[1][2]).min(p[2][2])); // rounding must not put it below its corners
                 sum.from = if sum.from == 0. { z } else { sum.from.min(z) };
@@ -153,6 +161,106 @@ fn holds(at: [f64; 2], sides: &[Side]) -> bool {
     first.iter().any(|[there, back]| there.1 && back.1 && there.0 + back.0 <= BRIDGE)
 }
 
+/// The parts of an object, to ask which places are inside of them.
+#[derive(Default)]
+struct Bodies {
+    /// triangles with the number of their part, by the squares they lie over
+    squares: HashMap<(i64, i64), Vec<(usize, [[f64; 3]; 3])>>,
+    side: f64,
+}
+
+impl Bodies {
+    fn new(all: impl Iterator<Item = (usize, [[f64; 3]; 3])> + Clone) -> Self {
+        let sound = || all.clone().filter(|t| t.1.iter().flatten().all(|v| v.is_finite()));
+        let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for (_, t) in sound() {
+            for p in t {
+                for i in 0..2 {
+                    low[i] = low[i].min(p[i]);
+                    high[i] = high[i].max(p[i]);
+                }
+            }
+        }
+        let mut b = Bodies { squares: HashMap::new(), side: ((high[0] - low[0]).max(high[1] - low[1]) / 96.).max(0.5) };
+        for (part, t) in sound() {
+            let range = |i: usize| {
+                let v = t.map(|p| p[i]);
+                (b.square(v[0].min(v[1]).min(v[2])), b.square(v[0].max(v[1]).max(v[2])))
+            };
+            let ((x0, x1), (y0, y1)) = (range(0), range(1));
+            for x in x0..=x1 {
+                for y in y0..=y1 {
+                    b.squares.entry((x, y)).or_default().push((part, t));
+                }
+            }
+        }
+        b
+    }
+    fn square(&self, v: f64) -> i64 {
+        (v / self.side).floor() as i64
+    }
+    /// Is this place inside of a part other than `own`? Straight up from there the parts end more often than they begin.
+    fn inside(&self, own: usize, at: [f64; 3]) -> bool {
+        let Some(l) = self.squares.get(&(self.square(at[0]), self.square(at[1]))) else { return false };
+        let mut around = 0;
+        for (part, t) in l {
+            if *part == own {
+                continue;
+            }
+            // odd: over the triangle. The same side of two triangles is always looked at in the same way
+            let over = (0..3).filter(|&i| {
+                let (a, b) = (t[i], t[(i + 1) % 3]);
+                let (a, b) = if (a[1], a[0]) <= (b[1], b[0]) { (a, b) } else { (b, a) };
+                (a[1] > at[1]) != (b[1] > at[1]) && at[0] < a[0] + (b[0] - a[0]) * (at[1] - a[1]) / (b[1] - a[1])
+            });
+            if over.count() % 2 == 0 {
+                continue;
+            }
+            let (u, v) = ([0, 1, 2].map(|i| t[1][i] - t[0][i]), [0, 1, 2].map(|i| t[2][i] - t[0][i]));
+            let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            if n[2] == 0. {
+                continue;
+            }
+            let z = t[0][2] - (n[0] * (at[0] - t[0][0]) + n[1] * (at[1] - t[0][1])) / n[2];
+            if z > at[2] {
+                around += if n[2] > 0. { 1 } else { -1 };
+            }
+        }
+        around > 0
+    }
+}
+
+/// All parts of an object together: corners and triangles of each.
+pub fn add_object(sum: &mut Stands, parts: &[Mesh], angle: f64) {
+    let bodies = std::cell::OnceCell::new();
+    for (k, m) in parts.iter().enumerate() {
+        let beside = |at: [f64; 3]| {
+            parts.len() > 1 && bodies.get_or_init(|| Bodies::new(parts.iter().enumerate().flat_map(|(k, m)| m.triangles().filter_map(move |t| Some((k, [m.at(t[0])?, m.at(t[1])?, m.at(t[2])?])))))).inside(k, at)
+        };
+        add_beside(sum, m.triangles(), |i| m.at(i), angle, beside);
+    }
+}
+
+/// One part as the slicer has it, and where it is.
+#[derive(Clone, Copy)]
+pub struct Mesh<'a> {
+    pub corners: &'a [f32],
+    pub triangles: &'a [i32],
+    /// three rows of four
+    pub matrix: &'a [f64],
+}
+
+impl<'a> Mesh<'a> {
+    fn at(&self, i: usize) -> Option<[f64; 3]> {
+        let v = self.corners.get(i.checked_mul(3)?..)?.get(..3)?;
+        let (x, y, z) = (v[0] as f64, v[1] as f64, v[2] as f64);
+        Some([0, 4, 8].map(|r| self.matrix[r] * x + self.matrix[r + 1] * y + self.matrix[r + 2] * z + self.matrix[r + 3]))
+    }
+    fn triangles(&self) -> impl Iterator<Item = [usize; 3]> + Clone + 'a {
+        self.triangles.chunks_exact(3).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize])
+    }
+}
+
 /// Undersides that share an edge belong together.
 struct Groups(Vec<usize>);
 
@@ -179,19 +287,27 @@ impl Groups {
     }
 }
 
+/// One part of an object for `stands_add`: 3 floats for each corner, 3 indexes for each triangle, 12 numbers (three rows of four).
+#[repr(C)]
+pub struct Part {
+    corners: *const f32,
+    n_corners: usize,
+    triangles: *const i32,
+    n_triangles: usize,
+    matrix: [f64; 12],
+}
+
 /// # Safety
-/// `corners` holds 3 floats for each of `n_corners`, `triangles` 3 indexes for each of `n_triangles`, `matrix` 12 numbers
-/// (three rows of four), `sum` is written to. Any of them may be null, then nothing happens.
+/// `parts` holds `n` parts whose pointers hold what their numbers say; `sum` is written to. Any of them may be null, then it is left out.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn stands_add(sum: *mut Stands, corners: *const f32, n_corners: usize, triangles: *const i32, n_triangles: usize, matrix: *const f64, angle: f64) {
-    if sum.is_null() || corners.is_null() || triangles.is_null() || matrix.is_null() {
+pub unsafe extern "C" fn stands_add(sum: *mut Stands, parts: *const Part, n: usize, angle: f64) {
+    if sum.is_null() || parts.is_null() {
         return;
     }
-    let (p, t, m) = unsafe { (std::slice::from_raw_parts(corners, n_corners * 3), std::slice::from_raw_parts(triangles, n_triangles * 3), std::slice::from_raw_parts(matrix, 12)) };
-    let at = |i: usize| {
-        let v = p.get(i.checked_mul(3)?..)?.get(..3)?;
-        let (x, y, z) = (v[0] as f64, v[1] as f64, v[2] as f64);
-        Some([0, 4, 8].map(|r| m[r] * x + m[r + 1] * y + m[r + 2] * z + m[r + 3]))
-    };
-    add(unsafe { &mut *sum }, t.chunks_exact(3).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize]), at, angle);
+    let l: Vec<Mesh> = unsafe { std::slice::from_raw_parts(parts, n) }
+        .iter()
+        .filter(|p| !p.corners.is_null() && !p.triangles.is_null())
+        .map(|p| unsafe { Mesh { corners: std::slice::from_raw_parts(p.corners, p.n_corners * 3), triangles: std::slice::from_raw_parts(p.triangles, p.n_triangles * 3), matrix: &p.matrix } })
+        .collect();
+    add_object(unsafe { &mut *sum }, &l, angle);
 }

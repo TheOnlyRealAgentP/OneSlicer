@@ -12,6 +12,7 @@ use crate::error::{Error, Kind, Result};
 use rustls::pki_types::ServerName;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -63,6 +64,10 @@ pub struct Net {
     pub limits: Limits,
     /// What this program calls itself when a printer asks.
     pub client: Arc<str>,
+    /// Only addresses that stay inside a network, whatever a name leads to.
+    pub home: bool,
+    /// A folder of our own for files that are being printed from here.
+    pub folder: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Trust {
@@ -73,7 +78,7 @@ impl std::fmt::Debug for Trust {
 
 impl Net {
     pub fn new(id: &str, trust: Trust, stop: Stop) -> Self {
-        Self { id: id.to_owned(), trust, stop, limits: Limits::default(), client: crate::CLIENT.into() }
+        Self { id: id.to_owned(), trust, stop, limits: Limits::default(), client: crate::CLIENT.into(), home: false, folder: None }
     }
 
     /// The same, with a switch of its own that also goes off with this one.
@@ -139,7 +144,15 @@ impl Net {
     }
 
     fn open(&self, host: &str, port: u16) -> Result<(TcpStream, Guard)> {
-        let places = self.resolve(host, port)?;
+        let mut places = self.resolve(host, port)?;
+        if self.home {
+            places.retain(|place| crate::spoolman::is_home(place.ip()));
+            if places.is_empty() {
+                return Err(Error::new(Kind::Argument)
+                    .say("This address is not in your own network.")
+                    .hint("Type the address it has at home, for example 192.168.1.10:7912."));
+            }
+        }
         let mut problem = Error::new(Kind::Unreachable).detail(format!("{host}:{port}"));
         let end = Instant::now() + self.limits.connect;
         for (i, place) in places.iter().enumerate() {

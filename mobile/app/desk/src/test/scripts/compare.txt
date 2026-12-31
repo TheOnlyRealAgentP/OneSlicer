@@ -1,0 +1,72 @@
+# Compare: Fine, Standard and Fast of a real plate; another strength is taken and sliced
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press Slice plate
+until What it costs: 
+sleep 1200
+click What it costs: 
+until Compare settings
+sleep 600
+press Compare settings
+until 0.12 mm
+until 14.5 g
+sleep 600
+press Compare
+until Slicing Fine
+until All compared
+sleep 600
+shot /w/tmp/desk/compare.png
+press Strength
+until 4 walls, 30 % infill
+sleep 500
+press Compare
+until All compared
+sleep 500
+press Back
+until 14.5 g at
+sleep 500
+# opened again, and nothing was changed: what was compared is still there
+press Compare settings
+until 4 walls, 30 % infill
+until All compared
+press Back
+until 14.5 g at
+sleep 500
+press Back
+sleep 1000
+# a second part on the plate: what was compared before is not true for it
+press Prepare
+sleep 1000
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press Slice plate
+gone 14.5 g at
+until What it costs: 
+sleep 1500
+click What it costs: 
+until Compare settings
+sleep 600
+press Compare settings
+until 4 walls, 30 % infill
+until 29 g
+until 1 of 3 done.
+gone All compared
+shot /w/tmp/desk/compare_other.png
+press Compare
+until All compared
+sleep 500
+press Use this one
+gone 4 walls, 30 % infill
+idle 120
+until Total estimation
+sleep 1000
+shot /w/tmp/desk/compare_taken.png
+close
+sleep 1200
+maybe No
+sleep 1200

@@ -16,6 +16,7 @@ Models, projects, settings, prices, the addresses and codes of your printers, an
 | You search for printers | The program asks the devices in your own network. Nothing leaves it |
 | You print over the network | The file goes to your printer, nowhere else |
 | The print station is on | Browsers you connected can send files through it, encrypted, inside your network |
+| You connected your own [Spoolman](spoolman.md) | It is asked for your spools and told what a print took. It has to be in your own network |
 | A plugin runs | It can use the network when you allowed it |
 | You press a help link | This wiki opens in your browser |
 

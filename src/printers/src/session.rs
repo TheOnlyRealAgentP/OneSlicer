@@ -4,9 +4,11 @@
 
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
-use crate::family::{self, Link, Uploader};
-use crate::model::{Action, Info, Status, Target};
+use crate::family::{self, Layout, Link, Uploader};
+use crate::model::{Action, Family, Info, Status, Target};
 use crate::net::Net;
+use crate::spoolman::Ask;
+use serde_json::Value;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -69,6 +71,9 @@ enum Order {
     Act(Action, Done<()>),
     Uploader(Net, Done<Box<dyn Uploader>>),
     Camera(Net, Done<Camera>),
+    Parts(Net, Done<Layout>),
+    Spoolman(Ask, Done<(u16, Value)>),
+    Mesh(Done<Value>),
     Wake,
     Sleep,
     Quit,
@@ -80,6 +85,9 @@ impl Order {
             Order::Act(_, done) => done(Err(error)),
             Order::Uploader(_, done) => done(Err(error)),
             Order::Camera(_, done) => done(Err(error)),
+            Order::Parts(_, done) => done(Err(error)),
+            Order::Spoolman(_, done) => done(Err(error)),
+            Order::Mesh(done) => done(Err(error)),
             Order::Wake | Order::Sleep | Order::Quit => {}
         }
     }
@@ -141,6 +149,25 @@ impl Session {
 
     pub fn camera(&self, net: Net) -> Result<Camera> {
         self.wait(|done| Order::Camera(net, done))
+    }
+
+    /// Must not be called from the thread of the session: fetching may take a while.
+    pub fn parts(&self, net: Net) -> Result<crate::parts::Plan> {
+        match self.wait(|done| Order::Parts(net, done))? {
+            Layout::Known(plan) => Ok(plan),
+            Layout::Fetch(fetch) => fetch(),
+        }
+        .map_err(|e| self.target.secrets().error(e))
+    }
+
+    /// Asks the Spoolman that this printer reports to.
+    pub fn spoolman(&self, ask: Ask) -> Result<(u16, Value)> {
+        self.wait(|done| Order::Spoolman(ask, done))
+    }
+
+    /// How high the plate is: Klipper's own object `bed_mesh`.
+    pub fn mesh(&self) -> Result<Value> {
+        self.wait(Order::Mesh)
     }
 
     fn wait<T: Send + 'static>(&self, order: impl FnOnce(Done<T>) -> Order) -> Result<T> {
@@ -246,7 +273,9 @@ impl Keeper {
                 End::Broken(error) if self.net.stop.is_stopped() || error.kind == Kind::Canceled => return,
                 End::Broken(error) => {
                     let error = self.target.secrets().error(error);
-                    if error.needs_person() {
+                    // A cable is only opened when a person wants it: most boards restart with that, and somebody else's print
+                    // may run from the card.
+                    if error.needs_person() || self.target.family == Family::Usb {
                         self.idle(LinkState::Refused { error }, None)
                     } else {
                         // some difference, so that several printers do not all try at the same moment
@@ -272,7 +301,8 @@ impl Keeper {
             _ => Error::new(Kind::Unreachable).say("The connection to the printer is resting."),
         };
         let mut asleep = state == LinkState::Asleep;
-        self.link(state);
+        let fixed = self.target.family == Family::Usb && matches!(state, LinkState::Refused { .. });
+        self.link(state.clone());
         let end = time.map(|time| Instant::now() + time);
         loop {
             let order = match end.filter(|_| !asleep) {
@@ -288,6 +318,8 @@ impl Keeper {
             };
             match order {
                 Order::Quit => return End::Quit,
+                Order::Sleep if fixed => {}
+                Order::Wake if fixed => self.link(state.clone()),
                 Order::Wake => return End::Again,
                 Order::Sleep if asleep => {}
                 Order::Sleep => {
@@ -306,7 +338,7 @@ impl Keeper {
                 return End::Quit;
             }
             // the device was asleep: nothing on the old connection can be trusted any more
-            if clock.jumped() {
+            if clock.jumped() && !link.stays() {
                 return End::Again;
             }
             let rest = match link.step() {
@@ -322,6 +354,7 @@ impl Keeper {
                 let Some(order) = order else { break };
                 match order {
                     Order::Quit => return End::Quit,
+                    Order::Wake | Order::Sleep if link.stays() => {}
                     Order::Wake => return End::Again,
                     Order::Sleep => return End::Asleep,
                     Order::Act(action, done) => {
@@ -342,6 +375,31 @@ impl Keeper {
                     }
                     Order::Uploader(net, done) => done(link.uploader(net).map_err(|e| self.target.secrets().error(e))),
                     Order::Camera(net, done) => done(link.camera(net).map_err(|e| self.target.secrets().error(e))),
+                    Order::Spoolman(ask, done) => {
+                        let result = guarded(|| link.spoolman(&ask));
+                        let over = result.as_ref().err().filter(|e| matches!(e.kind, Kind::Lost | Kind::Unreachable)).cloned();
+                        done(result.map_err(|e| self.target.secrets().error(e)));
+                        if let Some(error) = over {
+                            return End::Broken(error);
+                        }
+                    }
+                    Order::Mesh(done) => {
+                        let result = guarded(|| link.mesh());
+                        let over = result.as_ref().err().filter(|e| matches!(e.kind, Kind::Lost | Kind::Unreachable)).cloned();
+                        done(result.map_err(|e| self.target.secrets().error(e)));
+                        if let Some(error) = over {
+                            return End::Broken(error);
+                        }
+                    }
+                    Order::Parts(net, done) => {
+                        let result = guarded(|| link.parts(net));
+                        self.report(link.status(), true);
+                        let over = result.as_ref().err().filter(|e| matches!(e.kind, Kind::Lost | Kind::Unreachable)).cloned();
+                        done(result.map_err(|e| self.target.secrets().error(e)));
+                        if let Some(error) = over {
+                            return End::Broken(error);
+                        }
+                    }
                 }
             }
         }

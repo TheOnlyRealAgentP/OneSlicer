@@ -1,6 +1,7 @@
 /* Connections to 3D printers in the local network (Rust, src/printers). Commands and events are JSON, see PRINTERS.md. */
 #ifndef PRINTERS_H
 #define PRINTERS_H
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus
@@ -15,6 +16,9 @@ printers *printers_new(const char *config, printers_event event, printers_pictur
 /* Returns at once: {"ok": ...} or {"error": {"kind", "text", "hint", "detail"}}. Any thread. Free it with printers_free_text. */
 char *printers_call(const printers *hub, const char *command, const char *arguments);
 void  printers_free_text(char *text);
+/* Android: a USB device that is open (UsbDeviceConnection.getFileDescriptor), for the next connection to "address" of the family "usb".
+   A copy of the descriptor is made; keep the UsbDeviceConnection open as long as the printer is used. */
+bool  printers_give_cable(const char *address, int fd);
 /* Ends everything. No callback runs once this has returned. Not from inside a callback. */
 void  printers_free(printers *hub);
 #ifdef __cplusplus

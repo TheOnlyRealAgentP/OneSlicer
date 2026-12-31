@@ -652,11 +652,13 @@ fun SavePresetDialog(app: AppState, type: String, onDone: () -> Unit) {
     LaunchedEffect(Unit) { name = app.engine.call("presets.suggest_name", jobj("type" to type)) as String }
     LaunchedEffect(name) { check = app.engine.obj("presets.validate_name", jobj("type" to type, "name" to name)) }
     val level = check.optString("level", "ok")
+    val packed = app.presets.optJSONObject(type)?.optBoolean("bundle") == true   // opened by a version before 0.14.0
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(tr("Save preset"), style = deskText(16, FontWeight.Bold)) },
+        title = { Text(tr(if (packed) "Save as my own preset" else "Save preset"), style = deskText(16, FontWeight.Bold)) },
         text = {
             Column {
+                if (packed) Text("This preset came in a packed file and can't be changed itself. Your changes go into a preset of your own, the old one stays.", Modifier.padding(bottom = 10.dp), style = deskText(13))
                 Text(tr("Save %s as").replace("%s", tr(when (type) { "printer" -> "Printer"; "filament" -> "Filament"; else -> "Process" })), style = deskText(14))
                 Spacer(Modifier.height(6.dp))
                 DeskInput(name, true, false, Modifier.fillMaxWidth()) { name = it }

@@ -47,15 +47,15 @@ fun TitleBar(app: AppState, compact: Boolean, onFile: () -> Unit, onMenu: () -> 
         verticalAlignment = Alignment.CenterVertically) {
         if (Skin.on && !compact) bench.icons.AppMark(Modifier.padding(start = 6.dp, end = 4.dp), 26.dp, ink = FrameColors.text, lit = Skin.bar?.main ?: OrcaColors.accent)
         val tight = compact || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 900   // the keys at the end keep their room
-        TopbarTool("topbar_file", if (tight) null else tr("File"), onClick = onFile)
-        TopbarTool("topbar_dropdown", null, onClick = onMenu)
+        TopbarTool("topbar_file", if (tight) null else tr("File"), tr("File"), onClick = onFile)
+        TopbarTool("topbar_dropdown", null, tr("Menu"), onClick = onMenu)
         Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(20.dp).background(Color(0xFF5B6A6C)))
-        TopbarTool("topbar_save", null) { app.saveProject() }
-        TopbarTool(if (p.optBoolean("can_undo")) "topbar_undo" else "topbar_undo_inactive", null, enabled = p.optBoolean("can_undo")) { app.projectCall("project.undo") }
-        TopbarTool(if (p.optBoolean("can_redo")) "topbar_redo" else "topbar_redo_inactive", null, enabled = p.optBoolean("can_redo")) { app.projectCall("project.redo") }
+        TopbarTool("topbar_save", null, tr("Save Project")) { app.saveProject() }
+        TopbarTool(if (p.optBoolean("can_undo")) "topbar_undo" else "topbar_undo_inactive", null, tr("Undo"), enabled = p.optBoolean("can_undo")) { app.projectCall("project.undo") }
+        TopbarTool(if (p.optBoolean("can_redo")) "topbar_redo" else "topbar_redo_inactive", null, tr("Redo"), enabled = p.optBoolean("can_redo")) { app.projectCall("project.redo") }
         Box {
             var calibMenu by remember { mutableStateOf(false) }
-            TopbarTool("calib_sf", if (tight) null else tr("Calibration")) { calibMenu = true }
+            TopbarTool("calib_sf", if (tight) null else tr("Calibration"), tr("Calibration")) { calibMenu = true }
             CalibrationMenu(app, calibMenu) { calibMenu = false }
         }
         if (Skin.on && !compact) LookKeys(app)
@@ -73,9 +73,10 @@ fun MarkAndName(modifier: Modifier = Modifier) = Row(modifier, verticalAlignment
     Text("OneSlicer", Modifier.padding(start = 12.dp), style = deskText(22, androidx.compose.ui.text.font.FontWeight.SemiBold))
 }
 
+/** [name]: what a screen reader says where only the picture stands */
 @Composable
-private fun TopbarTool(icon: String, label: String?, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp),
+private fun TopbarTool(icon: String, label: String?, name: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).then(if (label == null) Modifier.semantics { contentDescription = name } else Modifier).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         OrcaIcon(icon, 22.dp, darkVariant = false)
         if (label != null) Text(label, Modifier.padding(start = 6.dp), color = FrameColors.text, fontSize = 13.sp)

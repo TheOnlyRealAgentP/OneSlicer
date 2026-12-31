@@ -14,6 +14,8 @@ pub fn dialog(s: &State, v: &Value) -> (String, String) {
     o += &field("arrange-gap", "x:arrange:gap", "Gap between parts", &crate::words::escape(&typed), s.unit().name()).replace("<input ", r#"<input placeholder="Automatic" "#);
     o += &check("arrange-turn", "x:arrange:turn", "Parts may be turned", b(v, "turn"), true);
     if s.slots().len() > 1 { o += &check("arrange-colors", "x:arrange:by_color", "One plate per color", b(v, "by_color"), true); }
+    o += &check("arrange-spare", "x:arrange:spare", "Use a different spot each time", b(v, "spare"), true);
+    o += r#"<p class="q">Less wear: small prints go where the plate has been used least.</p>"#;
     o += r#"<p class="answers"><button id="arrange-go" data-do="x:arrange:go">Arrange</button><button id="arrange-no" data-do="close">Cancel</button></p></div>"#;
     ("Arrange".into(), o)
 }
@@ -35,7 +37,7 @@ pub mod run {
         match verb {
             // typed text is only noted: drawing the box anew would take the button away from under the pointer
             "gap" => { v["typed"] = json!(value); return with(|a| a.s.dialog = Some(Dialog::Extra(k, v))) }
-            "turn" | "by_color" => v[verb] = json!(value == "true"),
+            "turn" | "by_color" | "spare" => v[verb] = json!(value == "true"),
             "go" => {
                 // not touched: exactly what it was; empty: the engine chooses
                 let gap = match v["typed"].as_str() {
@@ -47,11 +49,12 @@ pub mod run {
                     },
                 };
                 dialog(None);
-                let q: Value = json!({"gap": gap, "turn": v["turn"] == true, "by_color": v["by_color"] == true});
+                let q: Value = json!({"gap": gap, "turn": v["turn"] == true, "by_color": v["by_color"] == true, "spare": v["spare"] == true});
                 return job("Arranging", async move {
                     call("arrange.options", q).await?;
                     let plate = with(|a| a.s.plate());
                     call("arrange", json!({"plate": plate})).await?;
+                    crate::stock_box::spare().await?;
                     refresh().await
                 });
             }

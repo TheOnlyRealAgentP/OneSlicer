@@ -16,7 +16,7 @@ data class ExampleStep(val target: String, val title: String, val text: String, 
 /** a size the card asks for, and a word it asks for; [step]: the step of the design that holds the word */
 data class Size(val name: String, val label: String, val value: Double, val min: Double, val max: Double, val unit: String)
 data class Words(val step: Int, val label: String, val value: String, val max: Int)
-data class Shelved(val id: String, val name: String, val line: String, val picture: String, val colors: Int, val design: String, val sizes: List<Size>, val texts: List<Words>)
+data class Shelved(val id: String, val name: String, val line: String, val picture: String, val colors: Int, val design: String, val sizes: List<Size>, val texts: List<Words>, /** something is made here from a picture, a text or numbers */ val maker: Boolean = false)
 data class Shelf(val groups: List<Pair<String, String>>, val objects: List<Shelved>, val all: Int)
 data class Example(val picture: String, val id: String, val name: String, val line: String, val minutes: Int, val steps: List<ExampleStep>, val learned: String, val next: String)
 
@@ -73,7 +73,7 @@ class Examples(private val app: AppState) {
                 r.getJSONArray("objects").all().map { o -> Shelved(o.getString("id"), o.getString("name"), o.getString("line"), if (o.isNull("picture")) "" else o.getString("picture"), o.optInt("colors", 1),
                     if (o.isNull("design")) "" else o.getString("design"),
                     o.optJSONArray("sizes").all().map { z -> Size(z.getString("name"), z.getString("label"), z.getDouble("value"), z.getDouble("min"), z.getDouble("max"), z.optString("unit", "mm")) },
-                    o.optJSONArray("texts").all().map { t -> Words(t.getInt("step"), t.getString("label"), t.getString("value"), t.getInt("max")) }) },
+                    o.optJSONArray("texts").all().map { t -> Words(t.getInt("step"), t.getString("label"), t.getString("value"), t.getInt("max")) }, o.optBoolean("maker")) },
                 r.getInt("all"))
         }
     }

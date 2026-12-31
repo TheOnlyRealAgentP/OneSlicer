@@ -52,6 +52,9 @@ class Station(private val engine: Engine, private val scope: CoroutineScope, pri
     var mayNotify: () -> Unit = {}
 
     val on get() = state.optBoolean("on")
+    /** this program tells Spoolman what was printed, so the web page must not do it, too */
+    var reports: () -> Boolean = { false }
+    fun reportsChanged() { if (on) call("station.names", jobj("names" to names(), "reports" to reports())) }
     val hasPrinters get() = printers.saved.isNotEmpty()
     /** the first job that waits for a tap: `{job, browser, printer_name}` */
     val asking get() = state.optJSONArray("jobs").objects().firstOrNull { it.optJSONObject("job")?.optString("stage") == "asking" }
@@ -87,7 +90,7 @@ class Station(private val engine: Engine, private val scope: CoroutineScope, pri
 
     private fun start() {
         printers.open()
-        call("station.start", jobj("name" to name.ifEmpty { guard.deviceName }, "ask" to ask, "names" to names(), "browsers" to JSONArray(browsers)))
+        call("station.start", jobj("name" to name.ifEmpty { guard.deviceName }, "ask" to ask, "names" to names(), "reports" to reports(), "browsers" to JSONArray(browsers)))
     }
 
     /** Shows that it is on. Again when the person has just allowed notifications: one from before that never appears. */
