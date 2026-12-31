@@ -105,11 +105,14 @@ fun toolsFor(s: UiState): List<List<Tool>> {
     val arrange = t("arrange", "Arrange", Icons.Arrange, false)
     val text = t("text", "Text", Icons.Text)
     val change = listOf(t("cut", "Cut", Icons.Cut), t("paintsupports", "Supports", Icons.Supports), t("paintseam", "Seam", Icons.Seam))
+    val tip = t("tip", "Tip over", Icons.Steps)
+    val mirror = t("mirror", "Mirror", Icons.Mirror)
+    val split = t("split", "Split", Icons.Split)
     return when (s.mode) {
-        Mode.Easy -> listOf(add, place, listOf(arrange))
-        Mode.Intermediate -> listOf(add, listOf(move) + place, change + text, listOf(arrange))
+        Mode.Easy -> listOf(add, listOf(place[0], tip) + place.drop(1), listOf(arrange))
+        Mode.Intermediate -> listOf(add, listOf(move) + place + mirror, change + text + split, listOf(arrange))
         Mode.Pro -> listOf(
-            add, listOf(move) + place, change + listOf(t("paintcolor", "Color", Icons.Brush), t("heights", "Layers", Icons.Layers), t("measure", "Measure", Icons.Measure)),
+            add, listOf(move) + place + mirror, change + listOf(t("paintcolor", "Color", Icons.Brush), t("heights", "Layers", Icons.Layers), t("measure", "Measure", Icons.Measure)),
             listOf(t("modifier", "Modifier", Icons.Modifier), t("combine", "Combine", Icons.Combine), t("split", "Split", Icons.Split), text, t("fuzzy", "Fuzzy", Icons.Fuzzy), t("assemble", "Assemble", Icons.Package), arrange))
     }
 }
@@ -205,7 +208,7 @@ fun ColumnScope.PlatePanel(s: UiState, a: Actions) {
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Notices(s, a)
-        if (s.tool in listOf("turn", "size", "move", "copies", "layflat")) { ToolValues(s, a); Hair(Modifier.padding(top = Gap.m)) }
+        if (s.tool in listOf("turn", "size", "move", "copies", "layflat", "mirror")) { ToolValues(s, a); Hair(Modifier.padding(top = Gap.m)) }
         for (i in s.items) ItemRow(s, a, i)
         if (s.mode == Mode.Easy) Checks(s) else if (s.tool == null) { Section("Placement", Modifier.padding(start = Gap.l, top = Gap.l, bottom = Gap.xs)); ToolValues(s, a) }
         OwnSettings(s, a)
@@ -310,7 +313,7 @@ fun ToolValues(s: UiState, a: Actions) {
         Txt(name, Modifier.width(42.dp), Bench.type.note, c.ink2, 1)
         v.forEachIndexed { k, x -> NumberField(x, unit, "$name ${"XYZ"[k]}", { t -> (if (unit == Units.name) Units.read(t) else t.toDoubleOrNull())?.let { a.item(i.id, "$name ${"XYZ"[k]} $it"); true } ?: false }, Modifier.weight(1f), if (unit == Units.name) { up -> val now = listOf(if (name == "Size") i.size.x else i.x, if (name == "Size") i.size.y else i.y, if (name == "Size") i.size.z else i.z)[k]; a.item(i.id, "$name ${"XYZ"[k]} ${Units.next(now.toDouble(), 1.0, up)}") } else null, width = null, free = unit == "in") }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = Gap.l).padding(top = Gap.xs), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { if (s.tool == "copies" || s.tool == "layflat") return@Row; UnitKey(a, Modifier.width(42.dp)); for (x in listOf("X" to c.axisX, "Y" to c.axisY, "Z" to c.axisZ)) Txt(x.first, Modifier.weight(1f), Bench.type.small, c.ink3, 1, TextAlign.Center) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = Gap.l).padding(top = Gap.xs), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { if (s.tool == "copies" || s.tool == "layflat" || s.tool == "mirror") return@Row; UnitKey(a, Modifier.width(42.dp)); for (x in listOf("X" to c.axisX, "Y" to c.axisY, "Z" to c.axisZ)) Txt(x.first, Modifier.weight(1f), Bench.type.small, c.ink3, 1, TextAlign.Center) }
     if (s.tool == null || s.tool == "move") row("Place", Units.name, listOf(Units.show(i.x), Units.show(i.y), Units.show(i.z)))
     if (s.tool == null || s.tool == "size") row("Size", Units.name, listOf(Units.show(i.size.x), Units.show(i.size.y), Units.show(i.size.z)))
     if (s.tool == "size") row("Scale", "%", listOf(number(i.scale.x, 1), number(i.scale.y, 1), number(i.scale.z, 1)))
@@ -318,6 +321,7 @@ fun ToolValues(s: UiState, a: Actions) {
     if (s.tool == "size") SwitchRow("Keep the proportions", s.keepProportions, { a.option("uniform", it) })
     if (s.tool == "copies") Row(Modifier.fillMaxWidth().padding(horizontal = Gap.l), verticalAlignment = Alignment.CenterVertically) { Txt("Copies on the plate", Modifier.weight(1f), Bench.type.strong); StepField("${i.copies}", "", "Copies", { up -> a.item(i.id, if (up) "copy" else "fewer") }, { true }, width = 150.dp) }
     if (s.tool == "layflat") Txt("Tap the face that is to lie on the plate.", Modifier.padding(horizontal = Gap.l), color = c.ink2)
+    if (s.tool == "mirror") Column(Modifier.padding(horizontal = Gap.l, vertical = Gap.xs), verticalArrangement = Arrangement.spacedBy(Gap.s)) { for ((axis, name) in listOf("x" to "Left and right (X)", "y" to "Front and back (Y)", "z" to "Top and bottom (Z)")) Btn(name, { a.item(i.id, "mirror $axis") }, Modifier.fillMaxWidth()) }
     if (s.tool == "turn") Row(Modifier.padding(horizontal = Gap.l, vertical = Gap.xs), Arrangement.spacedBy(Gap.s)) { Btn("−45°", { a.item(i.id, "turn -45") }); Btn("+45°", { a.item(i.id, "turn 45") }); Btn("Lay flat", { a.tool("layflat") }, icon = Icons.Layflat) }
 }
 

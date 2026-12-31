@@ -98,7 +98,7 @@ fun TroubleshootDialog(app: AppState, onClose: () -> Unit) {
                     }
                     Spacer(Modifier.height(15.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        for ((icon, url) in listOf("toolbar_wiki" to "wiki_url", "toolbar_video_guide" to "video_url"))
+                        for ((icon, url) in listOf("toolbar_wiki" to "wiki_url"))
                             Box(Modifier.size(40.dp).clip(CircleShape).background(OrcaColors.accent).clickable { openUrl(ctx, t.optString(url)) }, Alignment.Center) {
                                 OrcaIcon(icon, 22.dp, darkVariant = false, tint = Color.White)
                             }

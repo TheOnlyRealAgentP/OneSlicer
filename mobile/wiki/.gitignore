@@ -1,0 +1,4 @@
+# "build/" is left out everywhere else; here it is the program that makes the wiki
+!/build/
+/build/target/
+/out/

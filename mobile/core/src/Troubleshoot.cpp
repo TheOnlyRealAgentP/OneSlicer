@@ -21,6 +21,7 @@
 #include "Host.hpp"
 #include "Platform.hpp"
 #include "Plater.hpp"
+#include "Wiki.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -218,14 +219,13 @@ json state()
             {"logo", resources_dir() + (dark ? "/images/OrcaSlicer_horizontal_dark.svg" : "/images/OrcaSlicer_horizontal_light.svg")},
             {"version", SoftFever_VERSION},
             {"build", GUI::build_commit_label},
-            {"build_url", std::string("https://github.com/OrcaSlicer/OrcaSlicer/commit/") + GUI::build_commit_hash},
+            {"build_url", "https://github.com/TheOnlyRealAgentP/OneSlicer"},
             {"sys_full", {d.GetOSinfo().ToStdString(), d.GetPackageType().ToStdString(), d.GetCPUinfo().ToStdString(),
                           (d.GetRAMinfo() + " RAM").ToStdString(), d.GetGPUinfo().ToStdString(), d.GetMONinfo().ToStdString()}},
             {"sys_short", {d.GetOStype().ToStdString()}},
             {"hide", _u8L("Hide")}, {"show", _u8L("Show")}, {"copy", _u8L("Copy")},
             {"hide_tip", _u8L("Show/Hide system information")}, {"copy_tip", _u8L("Copy system information to clipboard")},
-            {"wiki_url", "https://www.orcaslicer.com/wiki/troubleshoot_center"},
-            {"video_url", "https://www.youtube.com/watch?v=CFzt8W7OCx0"},
+            {"wiki_url", wiki_page("program-problems#report")},
             {"information", _u8L("Information")},
             {"info", {_u8L("We need information for diagnosing source of the issue. Check wiki page for detailed guide."),
                       _u8L("Pack button collects project file and logs of current session onto a ZIP archive."),

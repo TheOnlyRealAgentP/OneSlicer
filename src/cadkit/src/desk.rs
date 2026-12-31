@@ -63,12 +63,12 @@ pub struct LeafSize {
     pub lost: bool,
 }
 
-/// Draws the sheet that is open, again and again, until the session ends.
+/// Draws the sheet that is open, again and again, until the session ends; without threads until it is done.
 pub(super) fn draw(shared: &Shared) {
     let mut i = shared.lock();
     loop {
         // hollow parts are weighed here too: it takes a moment, and nobody should wait for it
-        while !i.ended && !i.sheet_waits() && i.to_weigh().is_none() { i = shared.changed.wait(i).unwrap_or_else(|e| e.into_inner()) }
+        while !i.ended && !i.sheet_waits() && i.to_weigh().is_none() { if shared.alone { return } i = shared.changed.wait(i).unwrap_or_else(|e| e.into_inner()) }
         if i.ended { return }
         if let Some((p, [before, after])) = i.to_weigh() {
             drop(i);

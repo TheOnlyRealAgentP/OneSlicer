@@ -7,6 +7,7 @@ name = "cadkit"
 version = "0.2.0"
 dependencies = [
  "lessons",
+ "rayon",
  "serde",
  "serde_json",
  "solidkit",

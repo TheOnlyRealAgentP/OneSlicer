@@ -202,6 +202,19 @@ pub fn shelve(shelf: &[u8], id: u32, design: &[u8], used: Option<&[u32]>) -> (Ve
     put(id, design);
     (out, id)
 }
+/// The designs of two projects in one block. Those of the second get other numbers: each its own plus the number that comes back.
+pub fn join(shelf: &[u8], more: &[u8]) -> (Vec<u8>, u32) {
+    let old = shelf_items(shelf);
+    let by = old.iter().map(|o| o.0).max().unwrap_or(0);
+    let mut out = SHELF.to_vec();
+    let new = shelf_items(more).into_iter().filter_map(|(id, data)| Some((id.checked_add(by)?, data)));
+    for (id, data) in old.iter().copied().chain(new) {
+        out.extend(id.to_le_bytes());
+        out.extend((data.len() as u64).to_le_bytes());
+        out.extend(data);
+    }
+    (out, by)
+}
 pub fn from_shelf(shelf: &[u8], id: u32) -> Option<&[u8]> {
     shelf_items(shelf).into_iter().find(|i| i.0 == id).map(|i| i.1)
 }

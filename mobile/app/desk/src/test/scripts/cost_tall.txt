@@ -1,0 +1,28 @@
+# window 1056x1691
+# What it costs on a tablet held upright: a filament, a selling price, back to the preview
+ready 120
+until Creality K1C 0.4 nozzle
+size 1056 1691
+sleep 2500
+files /w/tmp/desk/lamp_two_parts.3mf
+key CONTROL+O
+sleep 6000
+maybe No
+sleep 1500
+press Slice plate
+until What it costs: 
+sleep 1200
+click What it costs: 
+until Currency
+until typical price
+sleep 700
+fill On top of the total = 30
+until Selling price
+sleep 500
+shot /w/tmp/desk/cost_tall.png
+press Back
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1200

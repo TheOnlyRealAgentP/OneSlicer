@@ -6,7 +6,8 @@ EMCMAKE='' EMCONFIGURE='' EMMAKE='' AUTOHOST='' TBBOPT='' B2="toolset=gcc" FLAGS
 # no paths of the machine it is built on inside the program: they carry the name of its user (messages of Boost, CGAL and NLopt name their files)
 FLAGS="$FLAGS -ffile-prefix-map=$HOME=home -ffile-prefix-map=${SLICERS:-$HOME/tablet-ports/slicers}=."
 if [ "$1" != host ]; then
-  export EM_CONFIG=$_emsdk/.emscripten EMSDK=$_emsdk EM_CACHE=${SLICERS:-$HOME/tablet-ports/slicers}/env/em-cache-$1 EMSDK_PYTHON=/usr/bin/python3 EMCC_CORES=${JOBS:-4}
+  # the cache is in build/, not in env/: Emscripten empties it when it is called by another path, and env/ may be a link that several folders share
+  export EM_CONFIG=$_emsdk/.emscripten EMSDK=$_emsdk EM_CACHE=${SLICERS:-$HOME/tablet-ports/slicers}/build/em-cache-$1 EMSDK_PYTHON=/usr/bin/python3 EMCC_CORES=${JOBS:-4}
   export PATH=$_emsdk/upstream/emscripten:$_emsdk/upstream/bin:$PATH EM_COMPILER_WRAPPER=${EM_COMPILER_WRAPPER-ccache} CCACHE_DIR=${SLICERS:-$HOME/tablet-ports/slicers}/env/ccache CCACHE_MAXSIZE=15G
   EMCMAKE=emcmake EMCONFIGURE=emconfigure EMMAKE=emmake AUTOHOST="--host=wasm32-unknown-emscripten --build=x86_64-pc-linux-gnu" B2="toolset=clang-24"
   FLAGS="$FLAGS -fwasm-exceptions -sSUPPORT_LONGJMP=wasm -sWASM_LEGACY_EXCEPTIONS=1"

@@ -1,4 +1,5 @@
 #include "Slicer.hpp"
+#include "Cost.hpp"
 #include "MemNote.hpp"
 #include "ImexPlate.hpp"
 #include "Thumbnails.hpp"
@@ -247,6 +248,10 @@ void Slicer::run(std::vector<int> plates)
             ev["filament_m"] = st.total_used_filament / 1000.;
             ev["cost"] = st.total_cost;
             ev["layers"] = ps->layers;
+            {
+                std::lock_guard<std::mutex> l(result_mutex);
+                ev["cost_facts"] = cost_facts(*ps, plate);
+            }
             {
                 std::lock_guard<std::recursive_mutex> lock(core.mutex);
                 if (m_cancel) throw CanceledException();   // a new project was started meanwhile (Plater::reset_project)

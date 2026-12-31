@@ -37,7 +37,8 @@ add('OrcaSlicer, Bambu Studio, PrusaSlicer, Slic3r, and this program (AGPL-3.0)'
 for name, files in {
     'Boost': [D / 'boost/LICENSE_1_0.txt'], 'GMP': [D / 'gmp/COPYING.LESSERv3', D / 'gmp/COPYINGv3'], 'MPFR': [D / 'mpfr/COPYING.LESSER'],
     'oneTBB': [D / 'tbb/LICENSE.txt'], 'NLopt': [D / 'nlopt/COPYING'], 'Qhull': [D / 'qhull/COPYING.txt'], 'libpng': [D / 'png/LICENSE'], 'zlib': [D / 'zlib/LICENSE'],
-    'libjpeg-turbo': [D / 'jpeg/LICENSE.md'], 'libnoise (LGPL-2.1-or-later)': [D / 'noise/src/basictypes.h'], 'Expat': [D / 'expat/COPYING'],
+    'libjpeg-turbo': [D / 'jpeg/LICENSE.md'], 'libnoise (LGPL-2.1-or-later)': [D / 'noise/src/basictypes.h'], 'Expat': [D / 'expat/COPYING'], 'Draco (Apache-2.0)': [D / 'draco/LICENSE'],
+    'Open CASCADE Technology, only in the program for STEP files (LGPL-2.1 with exception)': [D.parent.parent / 'web-deps-st/src/occt/LICENSE_LGPL_21.txt', D.parent.parent / 'web-deps-st/src/occt/OCCT_LGPL_EXCEPTION.txt'],
     'Eigen (MPL-2.0, https://mozilla.org/MPL/2.0/)': [usr / 'eigen3/Eigen/Core'], 'cereal (BSD-3-Clause)': [usr / 'cereal/cereal.hpp'],
     'CGAL (GPL-3.0-or-later and LGPL-3.0-or-later; text of the GPL under GMP)': [usr / 'CGAL/version.h'],
     'ADMesh (GPL-2.0-or-later)': [d / 'admesh/stl.h'], 'Anti-Grain Geometry': [d / 'agg/copying'], 'ankerl::unordered_dense': [d / 'ankerl/unordered_dense.h'],
@@ -50,6 +51,8 @@ for name, files in {
     'Lucide (some icons)': [W / '../app/ui/icons/lucide-license.txt'],
 }.items():
     add(name, *files)
+# OrcaSlicer brings this file along without a text for it
+text.append(f'{"=" * 100}\nHarmonyOS Sans SC (the letters of the design tool)\nCopyright 2021 Huawei Device Co., Ltd. All Rights Reserved. Made by Hanyi Fonts.\nThe font file comes with OrcaSlicer and is passed on unchanged.\n')
 env = dict(os.environ, RUSTC_BOOTSTRAP='1')
 crates = {}
 for toml in (ORCA / 'src/oneslicer-rs/Cargo.toml', W / 'pagekit/Cargo.toml'):

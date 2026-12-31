@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Core.hpp"
+#include "Place.hpp"
 #include "Plater.hpp"
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Model.hpp"
@@ -167,6 +168,38 @@ bool can_paste()
     return true;
 }
 
+// Where pasted objects go: as one group, laid out as they were copied, to the nearest place that is free. (The empty cell of
+// GLCanvas3D only asks whether the middle of a part is free, a group was moved from there onto other parts, and all instances
+// of an object got the same place.)
+void place_pasted(Plater &p, const Selection &from)
+{
+    Model                 &m      = p.model();
+    const ModelObjectPtrs &source = from.m_clipboard.get_objects();
+    std::vector<int>       objects;
+    for (const SelItem &s : from.m_pasted)
+        if (s.vol < 0) objects.push_back(s.obj);
+    if (objects.empty() || objects.size() != source.size()) return;
+    std::sort(objects.begin(), objects.end());   // they were added in the order of the clipboard
+    Instances     group;
+    BoundingBoxf3 box;
+    for (size_t k = 0; k < objects.size(); ++k) {
+        ModelObject *mo = m.objects[objects[k]];
+        for (size_t i = 0; i < mo->instances.size(); ++i) {
+            if (i < source[k]->instances.size()) mo->instances[i]->set_offset(source[k]->instances[i]->get_offset());
+            group.push_back({objects[k], int(i)});
+        }
+        mo->invalidate_bounding_box();
+        for (size_t i = 0; i < mo->instances.size(); ++i) box.merge(mo->instance_bounding_box(i));
+    }
+    // copied on another plate: to the middle of this one
+    const BoundingBoxf3 plate = p.plate_box(p.current_plate);
+    const Vec3d         c     = box.center();
+    const bool          here  = c.x() > plate.min.x() && c.x() < plate.max.x() && c.y() > plate.min.y() && c.y() < plate.max.y();
+    std::vector<Vec2d>  beside;
+    if (here) beside.push_back(Vec2d(c.x(), c.y()));
+    place_added({std::move(group)}, std::move(beside));
+}
+
 json paste(const json &)
 {
     Plater &p = Plater::get();
@@ -179,6 +212,7 @@ json paste(const json &)
     std::swap(cur.m_clipboard, s.m_clipboard);
     cur.m_valid = true;
     cur.paste_from_clipboard();
+    place_pasted(p, cur);
     std::swap(cur.m_clipboard, s.m_clipboard);
     if (!cur.m_pasted.empty()) p.selection = cur.m_pasted;
     for (ModelObject *mo : p.model().objects) mo->invalidate_bounding_box();

@@ -1,5 +1,6 @@
 package org.orcaport.mobile.ui
 
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import org.orcaport.mobile.AppState
@@ -136,8 +137,7 @@ fun AppState.runSpeedDial(key: String, param: String) {
         key == "help_tip_of_the_day" -> dailyTips = true
         key == "help_check_updates" -> checkUpdates(true)
         key == "help_about" -> about = true
-        key == "open_wiki" -> openUrl("https://www.orcaslicer.com/wiki/")
-        key == "open_youtube" -> openUrl("https://www.youtube.com/@OfficialOrcaSlicer/videos")
+        key == "open_wiki" -> wikiPage("")
         key == "open_recent_project" -> openRecent(param)
         key == "open_plugins" -> if ("plugins" !in webDialogs) webDialogs.add("plugins")
         key == "refresh_plugins" -> call("plugins.refresh")
@@ -147,6 +147,9 @@ fun AppState.runSpeedDial(key: String, param: String) {
         key == "help_keyboard_shortcuts" -> shortcutsDialog = "global"
     }
 }
+
+/** A page of the wiki in the browser, "calibration" or "settings#layer_height"; the address is the core's (Wiki.hpp). */
+fun AppState.wikiPage(page: String) { scope.launch { runCatching { engine.pure("wiki.url", jobj("page" to page)) as? String }.getOrNull()?.let(::openUrl) } }
 
 fun AppState.openUrl(url: String) {
     runCatching {

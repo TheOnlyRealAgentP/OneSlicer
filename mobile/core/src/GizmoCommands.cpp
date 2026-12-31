@@ -145,6 +145,18 @@ Single single()
 
 json vec(const Vec3d &v) { return {v.x(), v.y(), v.z()}; }
 
+// The three angles of a turn. Upstream's lie between 0 and 180 for Z, so a part turned by -45 was said to be turned by 180, -180
+// and 135, and an angle typed into one of the boxes went into those. Of the two ways to say the same turn this is the smaller one.
+Vec3d angles(const Geometry::Transformation &tr)
+{
+    Vec3d a = tr.get_rotation(), b(a.x() + M_PI, M_PI - a.y(), a.z() + M_PI);
+    for (int i = 0; i < 3; ++i) {
+        a[i] = std::remainder(a[i], 2. * M_PI);
+        b[i] = std::remainder(b[i], 2. * M_PI);
+    }
+    return b.cwiseAbs().sum() < a.cwiseAbs().sum() - 1e-6 ? b : a;
+}
+
 // GizmoObjectManipulation::update_settings_value
 json info(const json &a)
 {
@@ -166,7 +178,7 @@ json info(const json &a)
         r["scale"] = vec(Vec3d::Constant(100.));
         if (s.mo != nullptr) {
             Geometry::Transformation tr = s.vol >= 0 ? s.mo->volumes[s.vol]->get_transformation() : s.mo->instances[s.inst]->get_transformation();
-            r["absolute_rotation"] = vec(tr.get_rotation() * (180. / M_PI));
+            r["absolute_rotation"] = vec(angles(tr) * (180. / M_PI));
         }
         return r;
     }
@@ -174,7 +186,7 @@ json info(const json &a)
     Geometry::Transformation tr = s.vol >= 0 ? s.mo->volumes[s.vol]->get_transformation() : s.mo->instances[s.inst]->get_transformation();
     r["position"] = vec(Vec3d::Zero());
     r["rotation"] = vec(Vec3d::Zero());
-    r["absolute_rotation"] = vec(tr.get_rotation() * (180. / M_PI));
+    r["absolute_rotation"] = vec(angles(tr) * (180. / M_PI));
     r["scale"] = vec(tr.get_scaling_factor() * 100.);
     // the size along the object's (part's) own axes
     BoundingBoxf3 raw = s.vol >= 0 ? s.mo->volumes[s.vol]->mesh().bounding_box() : s.mo->raw_mesh_bounding_box();
@@ -219,7 +231,7 @@ json input(const json &a)
     if (field == "absolute_rotation" || field == "reset_rotation") {
         if (s.mo == nullptr) throw CommandError("select a single object");
         Geometry::Transformation tr = s.vol >= 0 ? s.mo->volumes[s.vol]->get_transformation() : s.mo->instances[s.inst]->get_transformation();
-        Vec3d r = tr.get_rotation();
+        Vec3d r = angles(tr);
         if (field == "reset_rotation") r = Vec3d::Zero(); else r[axis] = value * M_PI / 180.;
         Geometry::Transformation target = tr;
         target.set_rotation(r);

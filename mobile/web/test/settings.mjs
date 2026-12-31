@@ -48,7 +48,7 @@ export default ({ take, slice, conf, notes, parts, ready, gcodeOf, model, wait, 
       if (v === undefined) { await openSet(p, k); v = await p.$$eval(`#set-${k} [type=radio]`, l => l.findIndex(e => !e.checked)); }
       let old; if (k === 'curr_bed_type') { await openSet(p, k); old = await p.$$eval(`#set-${k} [type=radio]`, l => l.findIndex(e => e.checked)); v = await p.$$eval(`#set-${k} label`, l => l.findIndex(e => /smooth|high temp/i.test(e.innerText))); assert.ok(v >= 0); }
       await set(p, g, k, v); if (await p.$('dialog[open]')) await say(p, 'Yes'); assert.equal(await notes(p).then(t => /not taken|did not work/.test(t ?? '')), false, `${k}: ${await notes(p)}`);
-      if (k === 'print_sequence') { await press(p, '#tool-arrange'); await idle(p); }   // one after the other needs more room between them
+      if (k === 'print_sequence') { await press(p, '#tool-arrange'); await idle(p); await press(p, '#arrange-go'); await idle(p); }   // one after the other needs more room between them
       const now = await file(), key = { hot_plate_temp: 'textured_plate_temp' }[k] ?? k; assert.notEqual(conf(now, key), undefined, k); assert.notEqual(conf(now, key), conf(was, key), `${k}: its line in the file stays ${conf(was, key)}`);
       if (typeof v === 'string') assert.equal(Number(conf(now, key).split(',')[0].replace('%', '')), Number(v), k); assert.notEqual(body(now), body(was), `${k}: the moves stay the same`); seen.push(`${k} ${conf(was, key)} > ${conf(now, key)}`); n++;
       if (stay) was = now; else { await group(p, g); if (old !== undefined) await set(p, g, k, old); else { await press(p, `#back-${k}`); await idle(p); } }

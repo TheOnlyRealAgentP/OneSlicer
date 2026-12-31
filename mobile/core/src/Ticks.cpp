@@ -85,7 +85,10 @@ json state(const json &a)
     auto it = c.ticks.ticks.find(TickCode{layer});
     const bool sequential = Core::get().full_config().opt_enum<PrintSequence>("print_sequence") == PrintSequence::ByObject;
     if (layer >= 0 && it == c.ticks.ticks.end()) {
-        menu.push_back({{"label", _u8L("Add Pause")}, {"id", "pause"}, {"enabled", !sequential}, {"tooltip", _u8L("Insert a pause command at the beginning of this layer.")}});
+        // without a command for it (every eleventh printer preset) the print would just go on
+        const bool can_pause = !gcode(PausePrint).empty();
+        menu.push_back({{"label", can_pause ? _u8L("Add Pause") : _u8L("Add Pause: this printer's settings have no command for it")}, {"id", "pause"},
+                        {"enabled", !sequential && can_pause}, {"no_command", !can_pause}, {"tooltip", _u8L("Insert a pause command at the beginning of this layer.")}});
         menu.push_back({{"label", _u8L("Add Custom G-code")}, {"id", "custom"}, {"enabled", !sequential}, {"tooltip", _u8L("Insert custom G-code at the beginning of this layer.")}});
         if (!gcode(Template).empty())
             menu.push_back({{"label", _u8L("Add Custom Template")}, {"id", "template"}, {"enabled", !sequential},

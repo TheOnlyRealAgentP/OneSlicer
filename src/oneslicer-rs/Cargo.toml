@@ -16,7 +16,7 @@ default = ["printers", "plugins", "design"]
 printers = ["dep:printers", "dep:station"]
 # around the Python plugins, which a build for browsers has not
 plugins = ["dep:pluginkit"]
-# the design tool; the web page does not have it yet
+# the design tool
 design = ["dep:cadkit"]
 
 [dependencies]

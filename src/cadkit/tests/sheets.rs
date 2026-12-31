@@ -86,6 +86,7 @@ fn an_object_of_the_plate_that_comes_late_does_not_take_the_new_part_away() {
 
 #[test]
 fn a_lesson_that_begins_or_ends_says_which_file_was_not_opened() {
+    if std::env::var_os("ALONE").is_some() { return }   // without threads nothing goes on beside it that could be left
     let said = |x: &Shown, name: &str| assert_eq!(x.message.as_ref().unwrap().to_string(), format!("\"{name}\" was not opened, because a lesson began or ended in the meantime. Open it again."));
     let s = session();
     s.arm(Kind::Cone);

@@ -36,3 +36,15 @@ expect {"at": "/plates", "count": 1}
 expect {"at": "/plates/0/count", "is": 4}
 expect {"at": "/plates/0/outside", "is": false}
 slice
+
+# pasted parts lie beside the others, laid out as they were copied: two cubes above each other, their copies 25 mm to the side
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"]}
+project.load {"paths": ["${models}/good/cube.stl"]}
+selection.all
+clipboard.copy
+clipboard.paste
+expect {"at": "/objects", "count": 4}
+expect {"at": "/objects/2/instances/0/offset/1", "min": 109.99, "max": 110.01}
+expect {"at": "/objects/3/instances/0/offset/1", "min": 134.99, "max": 135.01}
+expect {"at": "/plates/0/outside", "is": false}

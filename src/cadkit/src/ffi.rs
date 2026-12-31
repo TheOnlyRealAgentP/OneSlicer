@@ -228,8 +228,26 @@ fn touch(phase: i32, r: &[f64; 8]) -> bool {
     true
 }
 
+/// In a browser each thread is a worker with memory of its own, and the slicer has its own ones already; without shared memory
+/// everything is done by the thread that asks.
+fn few_threads() {
+    #[cfg(target_family = "wasm")]
+    {
+        let pool = rayon::ThreadPoolBuilder::new().stack_size(4 << 20);
+        // Only without threads the pool may be the one who asks: others would wait for it for ever.
+        let pool = if cfg!(target_feature = "atomics") {
+            pool.num_threads(std::thread::available_parallelism().map_or(1, |n| n.get()).min(4))
+        } else {
+            pool.num_threads(1).use_current_thread()
+        };
+        // (it is there already when this is asked for again)
+        let _ = pool.build_global();
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn cad_start(news: extern "C" fn()) {
+    few_threads();
     let _ = NEWS.set(news);
     guarded((), || {
         session();
@@ -242,7 +260,7 @@ pub extern "C" fn cad_start(news: extern "C" fn()) {
 pub unsafe extern "C" fn cad_call(json: *const c_char) -> *mut c_char {
     let json = unsafe { text(json) };
     let answer = guarded(None, || {
-        let r = match serde_json::from_str::<Command>(&json) {
+        let r = match serde_json::from_slice::<Command>(json.as_bytes()) {
             Ok(c) => run(c),
             Err(e) => Err(Text::new("The design tool does not know this: %1%").with(e)),
         };
@@ -378,7 +396,7 @@ impl Default for About {
 pub unsafe extern "C" fn cad_open(corners: *const f32, corner_count: u64, triangles: *const u32, triangle_count: u64, about: *const c_char) {
     let (c, t, a) = unsafe { (slice(corners.cast::<[f32; 3]>(), corner_count).to_vec(), slice(triangles.cast::<[u32; 3]>(), triangle_count).to_vec(), text(about)) };
     guarded((), || {
-        let a: About = serde_json::from_str(&a).unwrap_or_default();
+        let a: About = serde_json::from_slice(a.as_bytes()).unwrap_or_default();
         let unit = match a.unit.as_str() {
             "mm" => Unit::Millimeter,
             "in" => Unit::Inch,
@@ -429,9 +447,10 @@ impl Object {
 /// `about` is text that ends with 0, `error` can be written.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn cad_object(about: *const c_char, error: *mut *mut c_char) -> *mut CadPlate {
+    few_threads();
     let a = unsafe { text(about) };
     let r = guarded(Err(Text::new("Something went wrong inside the program.")), || {
-        let o: Object = serde_json::from_str(&a).map_err(|_| Text::new("This object can't be read."))?;
+        let o: Object = serde_json::from_slice(a.as_bytes()).map_err(|_| Text::new("This object can't be read."))?;
         let font = std::fs::read(&o.font).ok().and_then(|b| crate::letters::Font::new(b).ok());
         crate::objects::build(&o.design()?, font, &Job::with_limits(solidkit::Limits { time: Some(std::time::Duration::from_secs(30)), ..Default::default() }))
     });
@@ -545,6 +564,18 @@ pub unsafe extern "C" fn cad_shelve(shelf: *const u8, size: u64, id: *mut u32, n
     let data = data.into_boxed_slice();
     unsafe {
         id.write(got);
+        new_size.write(data.len() as u64);
+    }
+    Box::into_raw(data).cast()
+}
+/// # Safety
+/// `shelf` and `more` point to as many bytes as is said; `by` and `new_size` can be written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_shelf_join(shelf: *const u8, size: u64, more: *const u8, more_size: u64, by: *mut u32, new_size: *mut u64) -> *mut u8 {
+    let (data, moved) = crate::pack::join(unsafe { slice(shelf, size) }, unsafe { slice(more, more_size) });
+    let data = data.into_boxed_slice();
+    unsafe {
+        by.write(moved);
         new_size.write(data.len() as u64);
     }
     Box::into_raw(data).cast()

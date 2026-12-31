@@ -1,0 +1,70 @@
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_ShapeDivide.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_ShapeDivide.cxx
+@@ -185,6 +185,8 @@
+       TopoDS_Shape sh   = myContext->Apply(F, TopAbs_SHAPE);
+       for (TopExp_Explorer exp2(sh, TopAbs_FACE); exp2.More(); exp2.Next())
+       {
++        // a function of its own: with this block inside the two loops LLVM 24 makes a jump table for WebAssembly that no browser takes
++        [&]() __attribute__((noinline)) {
+         try
+         {
+           OCC_CATCH_SIGNALS
+@@ -223,6 +225,7 @@
+           (void)anException;
+           myStatus |= ShapeExtend::EncodeStatus(ShapeExtend_FAIL2);
+         }
++        }();
+ 
+         if (!exp2.More())
+         {
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeCustom/ShapeCustom_BSplineRestriction.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeCustom/ShapeCustom_BSplineRestriction.cxx
+@@ -843,6 +843,8 @@
+       aTol3d = myTol3d * i / 2;
+       while (aCU >= 0 || aCV >= 0)
+       {
++        // a function of its own: with this block inside the loops LLVM 24 makes a jump table for WebAssembly that no browser takes
++        const int what = [&]() __attribute__((noinline)) -> int {
+         try
+         {
+           OCC_CATCH_SIGNALS
+@@ -902,11 +904,11 @@
+               Bsc->SetVKnots(vknots);
+             }
+ 
+-            return true;
++            return 1;
+           }
+           else
+           {
+-            break;
++            return 2;
+           }
+         }
+ 
+@@ -921,7 +923,7 @@
+           // szv: protection against loop
+           if (aCU == 0 && aCV == 0)
+           {
+-            break;
++            return 2;
+           }
+           if (aCU > 0)
+           {
+@@ -932,6 +934,16 @@
+             aCV--;
+           }
+         }
++          return 0;
++        }();
++        if (what == 1)
++        {
++          return true;
++        }
++        if (what == 2)
++        {
++          break;
++        }
+       }
+       if (prevTol <= newTol)
+       {

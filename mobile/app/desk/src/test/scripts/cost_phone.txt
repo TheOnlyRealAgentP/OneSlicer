@@ -1,0 +1,27 @@
+# What it costs on a phone: from the numbers of the preview, a price typed in, back
+ready 120
+size 420 860
+sleep 3000
+files /w/tmp/desk/bracket.stl
+key CONTROL+O
+sleep 3500
+press Slice plate
+until What it costs: 
+sleep 1200
+click What it costs: 
+until Currency
+until typical price
+sleep 700
+press Enter what you paid
+until What did you pay for the spool?
+sleep 400
+fill What did you pay for the spool? = 21.5
+until from a spool of 1 kg for $21.50
+sleep 500
+shot /w/tmp/desk/cost_phone.png
+press Back
+until What it costs: 
+close
+sleep 1200
+maybe No
+sleep 1200

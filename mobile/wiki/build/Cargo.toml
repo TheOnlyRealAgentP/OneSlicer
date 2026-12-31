@@ -1,0 +1,17 @@
+[package]
+name = "oneslicer-wiki"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Makes the wiki: a static site from the Markdown files beside it and the engine's own descriptions of its settings"
+publish = false
+
+[dependencies]
+lookkit = { path = "../../lookkit", default-features = false }
+miniz_oxide = "0.9.1"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = 2
+strip = "debuginfo"

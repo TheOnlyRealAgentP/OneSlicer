@@ -1,0 +1,22 @@
+# Two colors where the preset turns the prime tower by 90 degrees: it stands beside its anchor, and has to be on the plate all the same
+printer {"name": "Prusa XL 5T 0.4 nozzle", "filaments": ["Generic PLA @Prusa XL 5T", "Generic PLA @Prusa XL 5T"]}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"]}
+project.load {"paths": ["${models}/good/cube.stl"]}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice {"expect": "done"}
+printer {"name": "Creality Hi 0.4 nozzle", "filaments": ["Generic PLA @Creality Hi-all", "Generic PLA @Creality Hi-all"]}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"]}
+project.load {"paths": ["${models}/good/cube.stl"]}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice {"expect": "done"}
+printer {"name": "Creality Ender-3 V4 0.4 nozzle", "filaments": ["Generic PLA @Ender-3 V4-all", "Generic PLA @Ender-3 V4-all"]}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"]}
+project.load {"paths": ["${models}/good/cube.stl"]}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice {"expect": "done"}

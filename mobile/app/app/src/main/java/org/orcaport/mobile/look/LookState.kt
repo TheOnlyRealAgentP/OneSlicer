@@ -1,5 +1,6 @@
 package org.orcaport.mobile.look
 
+import org.orcaport.mobile.ui.wikiPage
 import org.orcaport.mobile.card.saveToCard
 import org.orcaport.mobile.prepare.loadPurge
 import android.content.Context
@@ -285,7 +286,38 @@ class LookState(val app: AppState) : Actions {
             stale = stale, raw = if (needsAll) pro.rows else emptyList(), rawTab = rawTab, rawPage = rawPage, search = search, hits = hits, onlyChanged = onlyChanged, lit = lit, scope = pro.scope, scopes = scopes, presets = presets.optJSONArray("presets").objects().map { it.optString("name") to it.optString("label").ifEmpty { it.optString("name") } },
             loaded = app.presets.optJSONArray("filaments").objects().map { f -> Material(f.optString("name"), f.optString("type").ifEmpty { "–" }, f.optString("label"), material(f.optString("color")) ?: Color.Gray, "", 0, 0, "") }, rawSlot = rawSlot,
             nozzles = maxOf(1, pro.model(bench.model.Tab.Printer).state?.extruders ?: 1), rawNozzle = pro.nozzle, calibrations = bench.screens.CALIBRATIONS, plugins = plugins, plugin = pluginOpen,
-            sendsTo = app.device.optString("url").takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it).host ?: it }, ownPrinter = ownPrinter, connected = false, keepProportions = proportions, corner = if (org.size == 2 && bed.size == 4) org[0] + bed[0] to org[1] + bed[1] else 0f to 0f, count = if (bed.size == 4) bed[0] to bed[1] else 0f to 0f)
+            cost = if (page == Page.Cost || step >= Step.Preview) cost else null, sendsTo = app.device.optString("url").takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it).host ?: it }, ownPrinter = ownPrinter, connected = false, keepProportions = proportions, corner = if (org.size == 2 && bed.size == 4) org[0] + bed[0] to org[1] + bed[1] else 0f to 0f, count = if (bed.size == 4) bed[0] to bed[1] else 0f to 0f)
+    }
+
+    // ---- what it costs: the engine says what the plate needs, lookkit/src/cost.rs works out the rest; the prices stay on this device
+    private val costPrefs = app.appContext!!.getSharedPreferences("cost", Context.MODE_PRIVATE)
+    private var prices by mutableStateOf(runCatching { JSONObject(costPrefs.getString("prices", "{}")!!) }.getOrDefault(JSONObject()))
+    /** asked for when the slice did not say it: a print file that was opened */
+    private var askedFacts by mutableStateOf<Pair<Int, JSONObject>?>(null)
+    /** while it is sliced again the page keeps what it had */
+    private var lastFacts: Pair<Int, JSONObject>? = null
+    private val costTag: String get() = listOf("LC_ALL", "LC_MONETARY", "LANG").firstNotNullOfOrNull { n -> System.getenv(n)?.ifEmpty { null } } ?: java.util.Locale.getDefault(java.util.Locale.Category.FORMAT).toLanguageTag()
+    private val costJson by derivedStateOf {
+        val facts = app.sliceResults[plate]?.takeIf { it.optString("state") == "done" }?.optJSONObject("cost_facts")?.also { lastFacts = plate to it }
+            ?: askedFacts?.takeIf { it.first == plate && app.preview.optBoolean("loaded") }?.second ?: lastFacts?.takeIf { it.first == plate && app.slicing }?.second
+        if (facts == null) null else Lookkit.ask("cost", jobj("facts" to facts, "prices" to prices, "tag" to costTag, "inches" to Units.inches, "old" to (!sliced && !app.slicing && app.sliceResults[plate] != null), "name" to app.project.optString("project")).toString())?.let { JSONObject(it) }
+    }
+    val cost by derivedStateOf { costJson?.let(::readCost) }
+    suspend fun loadCost() {
+        askedFacts = if (app.sliceResults[plate]?.has("cost_facts") == true || !app.preview.optBoolean("loaded")) null
+            else runCatching { app.engine.obj("cost.facts", jobj("plate" to plate)) }.getOrNull()?.takeIf { (it.optJSONArray("filaments")?.length() ?: 0) > 0 }?.let { plate to it }
+    }
+    override fun cost(field: String, text: String): String? {
+        val r = Lookkit.ask("cost", jobj("prices" to prices, "tag" to costTag, "field" to field, "text" to text).toString())?.let { JSONObject(it) } ?: return "That did not work."
+        r.optJSONObject("prices")?.let { p -> prices = p; costPrefs.edit().putString("prices", p.toString()).apply() }
+        return r.optString("error").ifEmpty { null }
+    }
+    override fun costSave(kind: String) {
+        val j = costJson ?: return
+        if (kind == "text") {
+            (app.appContext!!.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("What it costs", j.optString("text")))
+            app.toast = "Copied"
+        } else app.saveText(j.optString("file", "cost.csv"), j.optString("csv"))
     }
 
     private fun result(c: Palette?): Sliced {
@@ -338,7 +370,7 @@ class LookState(val app: AppState) : Actions {
     override fun look(look: Look) { this.look = look; keep { putString("scheme", look.scheme); putString("light", look.light.name); putInt("own", look.own.toArgb()); putBoolean("left", look.leftHanded); putBoolean("still", look.still); putBoolean("dense", look.dense) } }
     override fun mode(mode: Mode) { this.mode = mode; design.changed(); keep { putString("mode", mode.name) } }
     override fun go(step: Step) { if (page == Page.Design) design.leave(); if (app.classic) app.leaveClassic(); gizmo(null); this.step = step; page = Page.Path; app.tab = if (step == Step.Preview) MainTab.Preview else MainTab.Prepare }
-    override fun page(page: Page, about: String?) { if (this.page == Page.Design && page != Page.Design && page != Page.Command) design.leave(); if (page == Page.Design) return showDesign(); question = null; if (app.classic && page != Page.Sites) app.leaveClassic(); when (page) { Page.Sites -> classic("sites"); Page.Plugins -> app.plugins.open = true; Page.Command -> { search = about.orEmpty(); this.page = page }; Page.Calibration -> this.page = page; Page.Learn -> { this.page = page; design.loadLessons() }; Page.Welcome -> app.wizard = "models"; Page.Look, Page.Path -> this.page = page; else -> classic() } }
+    override fun page(page: Page, about: String?) { if (this.page == Page.Design && page != Page.Design && page != Page.Command) design.leave(); if (page == Page.Design) return showDesign(); question = null; if (app.classic && page != Page.Sites) app.leaveClassic(); when (page) { Page.Sites -> classic("sites"); Page.Plugins -> app.plugins.open = true; Page.Command -> { search = about.orEmpty(); this.page = page }; Page.Calibration -> this.page = page; Page.Learn -> { this.page = page; design.loadLessons() }; Page.Welcome -> app.wizard = "models"; Page.Look, Page.Cost, Page.Path -> this.page = page; else -> classic() } }
     override fun back() { if (page == Page.Command) search = ""; if (page == Page.Design) design.leave(); page = Page.Path }
     /** what Back does here; false: nothing, the system may leave the app */
     fun goBack(): Boolean { when { question != null -> question = null; page == Page.Plugins && pluginOpen != null -> pluginOpen = null; page == Page.Design && design.escape() -> {}; page != Page.Path -> back(); tool != null -> gizmo(null); step != Step.Model -> go(Step.entries[step.ordinal - 1]); else -> return false }; return true }
@@ -366,6 +398,9 @@ class LookState(val app: AppState) : Actions {
             "classic" -> classic()
             "plate+" -> app.projectCall("plate.add"); "plate-" -> app.projectCall("plate.delete", jobj("plate" to plate))
             "copies" -> { gizmo(null); tool = "copies" }
+            "mirror" -> { gizmo(null); tool = if (tool == id) null else id }
+            "tip" -> { gizmo(null); input("rotation", 0, 90.0) }
+            "split" -> { gizmo(null); org.orcaport.mobile.prepare.runMenu(app, "split:objects") }
             in GIZMOS -> gizmo(if (tool == id) null else id)
             "moves" -> { Native.previewSet("""{"toggle_option":0}"""); app.redraw() }
             else -> classic(id)
@@ -383,6 +418,7 @@ class LookState(val app: AppState) : Actions {
             "menu" -> app.scope.launch { kotlinx.coroutines.delay(150); menuAt = w[1].toFloat() to w[2].toFloat() }
             "copy" -> app.projectCall("objects.instances", jobj("delta" to 1)); "fewer" -> app.projectCall("objects.instances", jobj("delta" to -1))
             "turn" -> input("rotation", 2, w[1].toDouble())
+            "mirror" -> org.orcaport.mobile.prepare.runMenu(app, "mirror:${w[1]}")
             "Place" -> input("position", "XYZ".indexOf(w[1]), w[2].toDouble()); "Size" -> input("size", "XYZ".indexOf(w[1]), w[2].toDouble()); "Scale" -> input("scale", "XYZ".indexOf(w[1]), w[2].toDouble()); "Turn" -> input("absolute_rotation", "XYZ".indexOf(w[1]), w[2].toDouble())
             else -> classic()
         }
@@ -401,6 +437,10 @@ class LookState(val app: AppState) : Actions {
         when (id.substringBefore(':')) {
             "supports-slice" -> { supports(true); app.scope.launch { kotlinx.coroutines.delay(300); app.slice() } }
             "colors" -> app.colorAsk = true
+            "cost-colors" -> { back(); app.colorAsk = true }
+            "cost-supports" -> { go(Step.Settings); group("supports") }
+            "slice-cost" -> app.slice()
+            "wiki" -> app.wikiPage(id.substringAfter(':'))
             "examples" -> app.examples.show(learn = true)
             "examples-objects" -> app.examples.show(learn = false)
             "examples-menu" -> app.examples.show()
@@ -478,3 +518,20 @@ class LookState(val app: AppState) : Actions {
 
 /** What a part is called: its file, without the ending. */
 private fun partName(o: JSONObject) = o.optString("name").replace(Regex("\\.(stl|3mf|obj|step|stp|amf|svg)$", RegexOption.IGNORE_CASE), "")
+
+private fun readCost(j: JSONObject): Cost {
+    fun JSONObject.text(k: String) = if (isNull(k)) null else optString(k)
+    fun field(f: JSONObject) = CostField(f.optString("id"), f.optString("label"), f.optString("value"), f.optString("unit"), f.optString("hint"))
+    fun texts(a: JSONArray?) = List(a?.length() ?: 0) { a!!.optString(it) }
+    j.text("none")?.let { return Cost("–", "", "", none = it) }
+    return Cost(
+        j.optString("line"), j.optString("total"), j.optString("currency"), j.optString("about"), j.optString("missing"), j.text("each"), j.optString("time"), j.optString("old"),
+        j.optJSONArray("bar").objects().map { CostShare(it.optString("name"), it.optDouble("share").toFloat(), it.optString("percent"), it.optString("role")) },
+        j.optJSONArray("items").objects().map { i -> CostItem(i.optString("id"), i.optString("name"), i.optString("role"), colorOf(i.text("color")), i.text("amount"), i.optString("how"), i.optString("from"), i.optString("source"),
+            i.optJSONArray("lines").let { a -> List(a?.length() ?: 0) { texts(a!!.optJSONArray(it)) } }, i.optJSONArray("fields").objects().map(::field), i.optString("note"), i.optBoolean("easy"),
+            i.optJSONObject("all")?.let { Triple(it.optString("id"), it.optString("label"), it.optBoolean("on")) }, i.optString("button")) },
+        j.optJSONArray("objects").objects().map { CostObject(it.optString("name"), it.optInt("count"), it.optString("grams"), it.optString("amount"), it.text("each")) }, j.optString("objects_note"),
+        j.optJSONArray("waste").objects().map { CostWaste(it.optString("id"), it.optString("text"), it.optString("button")) },
+        j.optJSONObject("sell")?.text("amount"), j.optJSONObject("sell")?.optJSONObject("field")?.let(::field), j.optJSONArray("currencies").let { a -> List(a?.length() ?: 0) { a!!.getJSONArray(it).let { c -> c.getString(0) to c.getString(1) } } }, more = j.optString("more"),
+    )
+}

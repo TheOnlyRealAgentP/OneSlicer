@@ -1360,6 +1360,7 @@ static json color_purge(const json &a)
     const auto *now = b.project_config.option<ConfigOptionFloats>("flush_multiplier");
     json r = {{"semm", FlSidebar::should_show_SEMM_buttons()}, {"filaments", b.filament_presets.size()},
               {"multiplier", now && !now->values.empty() ? now->values.front() : 1.}, {"sliced", false}};
+    if (const auto *m = b.project_config.option<ConfigOptionFloats>("flush_volumes_matrix"); now && m) r.update({{"factors", now->values}, {"amounts", m->values}});
     PlateSlice *ps = Slicer::get().slice(a.value("plate", Plater::get().current_plate));
     if (!ps || !ps->valid || !ps->print) return r;
     const PrintConfig &c = ps->print->config();
@@ -1373,6 +1374,20 @@ static json color_purge(const json &a)
     }
     r.update({{"sliced", true}, {"made_with", c.flush_multiplier.values.empty() ? 1. : c.flush_multiplier.values.front()},
               {"changes", st.total_filament_changes}, {"flush", flush}, {"density", density}, {"speed", speed}});
+    // What each pair of colors takes: [into, amount without the factor, how often, what the printer's own change pushes through already].
+    // The nozzle has a table of its own, and GCode.cpp takes the last one off every purge.
+    json each = json::array();
+    const std::vector<int> nozzle_of = ps->print->get_filament_maps();
+    const size_t nozzles = c.nozzle_diameter.values.size();
+    for (const auto &[p, n] : ps->result.filament_change_count_map) {
+        const size_t e = size_t(p.second) < nozzle_of.size() && nozzle_of[p.second] > 0 ? size_t(nozzle_of[p.second] - 1) : 0;
+        if (e >= nozzles) continue;
+        const std::vector<double> m = get_flush_volumes_matrix(c.flush_volumes_matrix.values, e, nozzles);
+        const size_t N = size_t(std::lround(std::sqrt(double(m.size()))));
+        const size_t k = size_t(p.first) * N + size_t(p.second);
+        if (size_t(p.first) < N && size_t(p.second) < N && k < m.size()) each.push_back({p.second, m[k], n, c.grab_length.values.empty() ? 0. : c.grab_length.get_at(e) * 2.4});
+    }
+    r["each"] = each;
     // Printers that purge in the prime tower are not counted by filament in the print file: the changes and the table instead
     if (st.flush_per_filament.empty() && c.purge_in_prime_tower && ps->print->has_wipe_tower()) {
         std::map<std::pair<int, int>, int> pairs;
@@ -1393,6 +1408,21 @@ static json color_purge_set(const json &a)
     if (o) std::fill(o->values.begin(), o->values.end(), std::clamp(a.at("multiplier").get<double>(), 0., 3.));
     presets_changed();
     return color_purge(a);
+}
+
+// "factors" and "amounts" as color_purge told them: put on again when they still fit the filaments and nozzles
+static json color_purge_put(const json &a)
+{
+    auto &c = Core::get().preset_bundle->project_config;
+    auto *f = c.option<ConfigOptionFloats>("flush_multiplier"), *m = c.option<ConfigOptionFloats>("flush_volumes_matrix");
+    auto  factors = a.at("factors").get<std::vector<double>>(), amounts = a.at("amounts").get<std::vector<double>>();
+    if (!f || !m || factors.size() != f->values.size() || amounts.size() != m->values.size()) return false;
+    for (double &v : factors) v = std::clamp(v, 0., 3.);
+    for (double &v : amounts) v = std::max(v, 0.);
+    f->values = std::move(factors);
+    m->values = std::move(amounts);
+    presets_changed();
+    return true;
 }
 
 // every command: the upstream action on a fresh stand-in plater, then what follows a preset change
@@ -1437,6 +1467,10 @@ void filaments_refresh_mixed()
     wxGetApp().m_plater = nullptr;
 }
 
+json flushing_init();
+json flushing_update(int extruder_id);
+void flushing_store(const json &j);
+
 static Commands reg({
     // the sidebar's "+" (Sidebar::add_filament: a physical slot before the mixed ones) and "-" (delete_filament: the last)
     {"filaments.add", [](const json &) { return with_sidebar([](FlSidebar &s) { s.add_filament(); }); }},
@@ -1479,7 +1513,15 @@ static Commands reg({
                  {"cancel", _u8L("Cancel")}};
      }},
     {"colors.purge", color_purge},
+    // the table of flushing volumes, for a page that draws it itself
+    {"purge_table.get", [](const json &) { return flushing_init(); }},
+    {"purge_table.set", [](const json &a) {
+         flushing_init();
+         flushing_store(a);
+         return flushing_init();
+     }},
     {"colors.purge_set", color_purge_set},
+    {"colors.purge_put", color_purge_put},
     {"purge_mode.set", [](const json &a) -> json {
          Core::get().preset_bundle->project_config.set_key_value("prime_volume_mode", new ConfigOptionEnum<PrimeVolumeMode>(PrimeVolumeMode(a.at("mode").get<int>())));
          presets_changed();

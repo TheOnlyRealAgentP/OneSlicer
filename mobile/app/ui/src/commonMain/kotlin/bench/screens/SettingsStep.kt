@@ -288,6 +288,7 @@ fun SettingRow(x: Setting, open: Boolean, a: Actions, learn: Boolean = false) {
             }
             Row(Modifier.fillMaxWidth().padding(top = Gap.xs), verticalAlignment = Alignment.CenterVertically) {
                 if (learn) Link("Show me", { a.lesson("setting", 0) }, icon = Icons.Learn)
+                Link("More in the wiki", { a.fix("wiki:settings#${x.key}") }, icon = Icons.Globe)
                 Push()
                 if (x.changed) Btn("Back to ${x.text(x.preset)}${if (x.unit.isEmpty()) "" else " " + x.unit}", { a.reset(x.key) }, kind = BtnKind.Quiet, icon = Icons.Reset)
             }
@@ -443,6 +444,7 @@ private fun RawRow(r: RawSetting, a: Actions, found: String, field: androidx.com
             if (r.help.isNotBlank()) Txt(r.help, style = Bench.type.note, color = c.ink2)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Txt(r.key.substringBefore('#'), Modifier.weight(1f).padding(vertical = Gap.s), Bench.type.code, c.ink3, 1)
+                Btn("Wiki", { a.fix("wiki:settings#${r.key.substringBefore('#')}") }, kind = BtnKind.Quiet)
                 if (onPlace != null && r.hidden == null) Btn("Show its page", onPlace, kind = BtnKind.Quiet)
                 if (changed) Btn("Put back", { a.resetRaw(r.id) }, kind = BtnKind.Quiet, icon = Icons.Reset)
             }

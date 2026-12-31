@@ -9,6 +9,12 @@ use crate::{
 };
 use serde_json::Value;
 
+/// A name without the ending of a model's file.
+pub fn plain_name(n: &str) -> &str {
+    let low = n.to_ascii_lowercase();
+    [".stl", ".3mf", ".obj", ".amf", ".drc", ".step", ".stp"].iter().find(|e| low.len() > e.len() && low.ends_with(*e)).map_or(n, |e| &n[..n.len() - e.len()])
+}
+
 /// what the preview's colors stand for (libvgcode's EViewType)
 pub const BY_LINE: i64 = 1;
 pub const BY_MATERIAL: i64 = 2;
@@ -19,7 +25,7 @@ const MARKS: [(i64, &str); 4] = [(0, "Moves without printing"), (4, "Seams"), (2
 
 pub fn part_name(v: &Value) -> String {
     let n = v["name"].as_str().unwrap_or("Part");
-    esc(n.strip_suffix(".stl").or(n.strip_suffix(".STL")).or(n.strip_suffix(".obj")).unwrap_or(n))
+    esc(plain_name(n))
 }
 
 fn on(yes: bool) -> &'static str {
@@ -38,7 +44,7 @@ pub fn head(s: &State) -> String {
         r#"<div class="brand">{}<b>{APP}</b></div><div class="seg modes" role="radiogroup" aria-label="How much is shown">{}</div><nav role="tablist" aria-label="Workspaces">{}{}{}</nav><span class="gap"></span>{}<button class="quiet square" id="about" data-do="about" aria-label="About this page">{}</button>{}"#,
         mark(),
         MODES.map(|(id, name, m)| format!(r#"<label><input type="radio" name="mode" id="mode-{id}" data-do="mode:{id}"{}><span>{name}</span></label>"#, if s.mode() == m { " checked" } else { "" })).concat(),
-        tab(Tab::Models, "models", "Models", "globe", false),
+        tab(Tab::Models, "models", "Models", "globe", false) + &tab(Tab::Design, "design", "Design", "sketch", false),
         tab(Tab::Prepare, "prepare", "Prepare", "layers", false),
         tab(Tab::Preview, "preview", "Preview", "preview", !s.sliced() && !s.old_picture()),
         crate::tools::unit_switch(s, "unit") + r#"<button class="quiet square" id="shade" data-do="shade" aria-label="Light or dark">"# + &icon("look") + "</button>",
@@ -51,9 +57,9 @@ pub fn head(s: &State) -> String {
 fn phone_head(s: &State, tab: impl Fn(Tab, &str, &str, &str, bool) -> String) -> String {
     let mode = MODES.iter().find(|m| m.2 == s.mode()).map_or("", |m| m.1);
     let quick = |id: &str, name: &str, ic: &str, off: bool| format!(r#"<button class="quiet square" id="{id}" data-do="{id}" aria-label="{name}"{}>{}</button>"#, if off { " disabled" } else { "" }, icon(ic));
-    let back = if s.mode() != Mode::Easy && s.tab == Tab::Prepare && !s.parts().is_empty() { quick("undo", "Undo", "undo", s.project["can_undo"] != true) + &quick("redo", "Redo", "redo", s.project["can_redo"] != true) } else { String::new() };
+    let back = if s.tab == Tab::Design { quick("undo", "Undo", "undo", s.design.v["can_undo"] != true) + &quick("redo", "Redo", "redo", s.design.v["can_redo"] != true) } else if s.mode() != Mode::Easy && s.tab == Tab::Prepare && !s.parts().is_empty() { quick("undo", "Undo", "undo", s.project["can_undo"] != true) + &quick("redo", "Redo", "redo", s.project["can_redo"] != true) } else { String::new() };
     format!(r#"<div class="brand">{}</div><button class="pill" id="mode-now" data-do="modes" aria-haspopup="dialog" aria-label="Mode: {mode}">{mode}{}</button>{}<span class="gap"></span>{back}{}{}{}"#, mark(), icon("down"),
-        if s.lying { format!(r#"<nav role="tablist" aria-label="Workspaces">{}{}{}</nav>"#, tab(Tab::Models, "models", "Models", "globe", false), tab(Tab::Prepare, "prepare", "Prepare", "layers", false), tab(Tab::Preview, "preview", "Preview", "preview", !s.sliced() && !s.old_picture())) } else { String::new() },
+        if s.lying { format!(r#"<nav role="tablist" aria-label="Workspaces">{}{}{}</nav>"#, tab(Tab::Models, "models", "Models", "globe", false) + &tab(Tab::Design, "design", "Design", "sketch", false), tab(Tab::Prepare, "prepare", "Prepare", "layers", false), tab(Tab::Preview, "preview", "Preview", "preview", !s.sliced() && !s.old_picture())) } else { String::new() },
         quick("shade", "Light or dark", "look", false), quick("about", "About this page", "info", false), if s.lying { main_action(s, "") } else { String::new() })
 }
 fn modes(s: &State) -> String {
@@ -63,6 +69,7 @@ fn modes(s: &State) -> String {
 
 /// Slice, or stop, or save: whatever comes next.
 pub fn main_action(s: &State, id: &str) -> String {
+    if s.tab == Tab::Design && s.slicing.is_none() { return crate::design::main_action(s, id) }
     if s.slicing.is_some() && s.stopping {
         return format!(r#"<button class="main stop" id="go{id}" disabled><span>Stopping</span></button>"#);
     }
@@ -84,6 +91,7 @@ fn info(s: &State) -> String {
     let (name, more) = match s.tab {
         Tab::Preview if s.sliced() => { let f = |k: &str| s.result[k].as_f64().unwrap_or(0.); (clock(f("time")), format!("{} g, {} layers", number(f("weight"), 1), number(f("layers"), 0))) }
         Tab::Preview => ("Not up to date".into(), "Slice again".into()),
+        Tab::Design => crate::design::info(s),
         _ => {
             let l: Vec<Value> = s.parts().into_iter().filter(|p| s.here(p) || s.nowhere(p)).collect();
             let one = s.parts().iter().enumerate().find(|(i, p)| s.chosen(*i) && s.here(p)).map(|x| x.1.clone()).or_else(|| (l.len() == 1).then(|| l[0].clone()));
@@ -103,6 +111,7 @@ fn phone_action(s: &State) -> String {
         Phase::Starting => format!(r#"<div class="loads" role="status"><span>{}</span>{}</div>"#, esc(s.busy.as_deref().unwrap_or("Starting")), fetching(s)),
         Phase::FirstPrinter => one("printer", "printer", "Choose a printer"),
         Phase::Ready if s.tab == Tab::Prepare && s.slicing.is_none() && !s.parts().iter().any(|p| s.here(p)) => one("open", "folder", "Open a model"),
+        _ if s.tab == Tab::Design => main_action(s, "2"),
         _ if s.sliced() && s.can_share => format!(r#"<div class="acts"><button class="wide square" id="share" data-do="share" aria-label="Share the print file">{}</button>{}</div>"#, icon("share"), main_action(s, "2")),
         _ => main_action(s, "2"),
     }
@@ -115,7 +124,7 @@ pub fn foot(s: &State) -> String {
     format!(
         r#"{}<nav aria-label="Steps">{}{}{}</nav>"#,
         if s.phone { format!(r#"<div class="bar">{}{}</div>"#, info(s), phone_action(s)) } else { main_action(s, "2") },
-        t(Tab::Models, "models", "Models", "Find one".into(), false),
+        t(Tab::Models, "models", "Models", "Find one".into(), false) + &t(Tab::Design, "design", "Design", "Make one".into(), false),
         t(Tab::Prepare, "prepare", "Prepare", match n { 0 => "No model".into(), 1 => "1 part".into(), n => format!("{n} parts") }, false),
         t(Tab::Preview, "preview", "Preview", if s.sliced() { clock(s.result["time"].as_f64().unwrap_or(0.)) } else if s.old_picture() { "Old".into() } else { "Not sliced".into() }, !s.sliced() && !s.old_picture())
     )
@@ -123,10 +132,11 @@ pub fn foot(s: &State) -> String {
 
 pub fn side(s: &State) -> String {
     let body = match &s.phase {
-        Phase::Starting => format!(r#"<section class="wait" aria-busy="true"><p>{}</p>{}<p class="q">The first visit fetches about 8 MB, later visits start from this device.</p></section>"#, esc(s.busy.as_deref().unwrap_or("Starting")), fetching(s)),
+        Phase::Starting => format!(r#"<section class="wait" aria-busy="true"><p>{}</p>{}<p class="q">The first visit fetches about 10 MB, later visits start from this device.</p></section>"#, esc(s.busy.as_deref().unwrap_or("Starting")), fetching(s)),
         Phase::FirstPrinter => r#"<section class="wait"><h2>Which printer?</h2><p class="q">This is asked once and stays on this device.</p><button class="main" id="choose" data-do="printer">Choose a printer</button></section>"#.into(),
         Phase::Never(t, x) => format!(r#"<section class="wait" role="alert"><h2>{}</h2><p>{}</p></section>"#, esc(t), esc(x)),
         Phase::Ready if s.tab == Tab::Preview => preview(s),
+        Phase::Ready if s.tab == Tab::Design => crate::design::panel(s),
         Phase::Ready if s.mode() == Mode::Easy => prepare(s),
         Phase::Ready => panel::panel(s),
     };
@@ -171,14 +181,14 @@ pub fn models(s: &State) -> String {
     let plates = if s.plates() < 2 { String::new() } else {
         format!(r#"<label class="plates">Plate shown<select id="plate" data-do="plate">{}</select></label>"#, (0..s.plates()).map(|i| format!(r#"<option value="{i}"{}>{} of {}</option>"#, if i == s.plate() { " selected" } else { "" }, i + 1, s.plates())).collect::<String>())
     };
-    format!(r#"{plates}{}{open}<p class="q">STL, 3MF, OBJ, AMF or ZIP. It stays on this device.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") })
+    format!(r#"{plates}{}{open}<p class="q">STL, 3MF, STEP, OBJ, AMF or ZIP. It stays on this device.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") })
 }
 
 fn prepare(s: &State) -> String {
     let mut o = group("model", "Model", "", &models(s));
     // the machine
     let (name, _) = printer_name(s.presets["printer"]["name"].as_str().unwrap_or(""));
-    o += &group("printer", "Printer", "", &format!(r#"<button class="row" id="printer" data-do="printer">{}<span><b>{}</b><small>Change the printer</small></span>{}</button>{}"#, icon("printer"), esc(if s.choice.model.is_empty() { &name } else { &s.choice.model }), icon("right"), panel::printer_choices(s)));
+    o += &group("printer", "Printer", "", &format!(r#"<button class="row" id="printer" data-do="printer">{}<span><b>{}</b><small>Change the printer</small></span>{}</button>{}"#, icon("printer"), esc(crate::own_plate::name(s).unwrap_or(if s.choice.model.is_empty() { &name } else { &s.choice.model })), icon("right"), panel::printer_choices(s)));
     // material
     let slots = s.slots();
     let mut m = String::new();
@@ -195,6 +205,7 @@ fn prepare(s: &State) -> String {
         m += &format!(r#"<button class="wide" id="slot-add" data-do="slot-add">{}<span>Add a color</span></button>"#, icon("plus"));
         if slots.len() > 1 && s.bambu() { m += r#"<p class="q">The slots of the AMS are matched on the printer's screen when the print starts.</p>"#; }
     }
+    m += &crate::purging::row(s);
     o += &group("material", "Material", "", &m);
     // the choices of the easy mode
     let quality = s.quality();
@@ -232,6 +243,7 @@ fn preview(s: &State) -> String {
         if s.old().is_some() { " was" } else { "" },
         clock(f("time")), if s.old().is_some() { " <small>before the change</small>" } else { "" }, fact("Material", number(f("weight"), 1), &beside("g", s, || units::ounces(f("weight")))), fact("Length", number(f("filament_m"), 2), &beside("m", s, || units::feet(f("filament_m") * 1000.))), fact("Layers", number(f("layers"), 0), "")
     );
+    o += &crate::costs::line(s);
     let roles = s.picture()["roles"].as_array().cloned().unwrap_or_default();
     let all: f64 = roles.iter().filter_map(|x| x["time"].as_f64()).sum();
     let mut rows: Vec<(f64, String)> = roles.iter().filter_map(|x| {
@@ -274,11 +286,14 @@ fn preview(s: &State) -> String {
         let l: String = MARKS.iter().filter_map(|(id, name)| { let x = s.picture()["options"].as_array()?.iter().find(|x| x["option"] == *id)?; Some(format!(r#"<li><button role="switch" aria-checked="{}" id="mark-{id}" data-do="mark:{id}"><i></i><span>{name}</span></button></li>"#, on(x["visible"] == true))) }).collect();
         if !l.is_empty() { o += &group("marks", "Also show", "", &format!(r#"<ul class="lines marks">{l}</ul>"#)); }
     }
+    o += &crate::changes::section(s);
+    if more { o += &crate::inside::section(s); }
     let how = if s.bambu() {
         "save the print file to the microSD card, put the card into the printer and choose the file under Print Files. For several colors the printer asks which slot holds which."
     } else {
         "save the print file to the card or stick your printer reads, or upload it on the printer's own page."
     };
+    if s.mode() == Mode::Pro { o += &crate::code::section(s); }
     o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2>{}<p class="q">Without the network: {how}</p>{}<button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button></section>"#, crate::network::section(s),
         if several && used.len() > 1 {
             if !s.bambu() { r#"<p class="q">Each plate is a print file of its own: choose the plate above, then save.</p>"#.to_string() }
@@ -298,30 +313,33 @@ pub fn over(s: &State) -> String {
     }
     if s.phase == Phase::Ready && s.tab == Tab::Prepare {
         if s.parts().is_empty() && s.busy.is_none() {
-            o += &format!(r#"<button class="drop" id="drop" data-do="open">{}<b>{}</b><small>STL, 3MF, OBJ, AMF or ZIP. It stays on this device.</small></button>"#, icon("onplate"), if s.phone { "Open a model" } else { "Open a model or drop it here" });
-            if s.phone && s.shelf.count > 0 { o = format!(r#"<div class="starts">{o}<button class="wide" id="to-objects" data-do="to-objects">{}<span>Useful objects to print</span></button></div>"#, icon("box")); }
+            o += &format!(r#"<button class="drop" id="drop" data-do="open">{}<b>{}</b><small>STL, 3MF, STEP, OBJ, AMF or ZIP. It stays on this device.</small></button>"#, icon("onplate"), if s.phone { "Open a model" } else { "Open a model or drop it here" });
+            let shelf = if s.phone && s.shelf.count > 0 { format!(r#"<button class="wide" id="to-objects" data-do="to-objects">{}<span>Useful objects to print</span></button>"#, icon("box")) } else { String::new() };
+            o = format!(r#"<div class="starts">{o}{shelf}<button class="wide" id="to-design" data-do="tab:design">{}<span>Design a part</span></button></div>"#, icon("sketch"));
             o += &crate::learn::invitation(s);
         } else if !s.parts().is_empty() && s.mode() != Mode::Easy {
             o += &crate::tools::bar(s);
             o += &crate::tools::plates(s, "plates", true);
         } else if !s.parts().is_empty() {
             let t = |id: &str, name: &str, ic: &str| format!(r#"<button id="tool-{id}" data-do="{id}">{}<span>{name}</span></button>"#, icon(ic));
-            o += &format!(r#"<div class="tools" role="toolbar" aria-label="Tools">{}{}{}{}{}{}</div>"#, t("laydown", "Lay flat", "layflat"), t("turn:z", "Turn", "turn"), t("turn:x", "Tip over", "steps"), t("size", "Size", "size"), t("copy", "Copy", "copies"), t("arrange", "Arrange", "arrange"));
+            o += &format!(r#"<div class="tools" role="toolbar" aria-label="Tools">{}{}{}{}{}{}{}</div>"#, t("laydown", "Lay flat", "layflat"), t("turn:z", "Turn", "turn"), t("turn:x", "Tip over", "steps"), t("size", "Size", "size"), t("copy", "Copy", "copies"), t("arrange", "Arrange", "arrange"), r#"<button id="tool-edit" data-do="d-edit">"#.to_string() + &icon("sketch") + "<span>Edit</span></button>");
         }
     }
+    if s.phase == Phase::Ready && s.tab == Tab::Design { o += &crate::design::over(s); }
     let mut n = s.notices.clone();
     if s.phase == Phase::Ready && s.tab == Tab::Prepare && s.slicing.is_none() { n.extend(crate::words::plate_notices(&s.check, s.supports()).into_iter().map(|x| Notice { text: crate::words::measured(&x.text, s.unit()), ..x })); }
-    if s.phase == Phase::Ready && s.old().is_some() {
+    if s.phase == Phase::Ready && s.tab != Tab::Design && s.old().is_some() {
         n.insert(s.notices.len(), Notice::new(Tone::Warn, &format!("{}. Slice again", s.old().unwrap_or("")), if s.tab == Tab::Preview { "This is the print as it was before. It does not fit any more." } else { "" }, &[("slice", "Slice again")]));
     }
     if s.phase == Phase::Ready && s.tab == Tab::Preview && s.sliced() {
         n.extend(crate::words::slice_notices(&s.result["warnings"], s.supports()));
+        n.extend(crate::purging::notice(s));
     }
     if crate::learn::holds_back(s) { let own = s.notices.len(); let mut i = 0; n.retain(|x| { i += 1; i <= own || x.tone == Tone::Bad }); }
     if !n.is_empty() { o += &format!(r#"<div class="notes">{}</div>"#, n.iter().enumerate().map(|(i, x)| note(i, x, i < s.notices.len())).collect::<String>()); }
     // the layers come a moment after the numbers; a large print takes longer
     if s.phase == Phase::Ready && s.tab == Tab::Preview && s.sliced() && s.layer_heights().is_empty() { o += r#"<p class="busy slowly">Drawing the layers</p>"#; }
-    if let Some(b) = s.busy.as_ref().filter(|b| !b.is_empty() && s.phase == Phase::Ready) { o += &format!(r#"<p class="busy">{}</p>"#, esc(b)); }
+    if let Some(b) = s.busy.as_ref().filter(|b| !b.is_empty() && s.phase == Phase::Ready) { o += &format!(r#"<p class="busy">{}{}</p>"#, esc(b), if s.stoppable { r#"<button id="busy-stop" data-do="step:stop">Cancel</button>"# } else { "" }); }
     o
 }
 
@@ -365,10 +383,15 @@ pub fn dialog(s: &State) -> String {
     let field = |what: &str| format!(r#"<label class="find">{}<input type="search" id="query" data-do="query" value="{}" placeholder="{what}" aria-label="{what}" autocomplete="off" spellcheck="false" aria-controls="hits"></label>"#, icon("search"), esc(&s.query));
     match &s.dialog {
         None => String::new(),
+        Some(Dialog::Extra(kind, v)) => { let (title, body) = crate::extra::dialog(s, kind, v); frame(&title, body) }
         Some(Dialog::Arrived(_) | Dialog::Quick | Dialog::Zip(..)) => crate::models::dialog(s).map_or(String::new(), |(t, b)| frame(t, b)),
-        Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &makers(s) + &if s.phase == Phase::Ready { r#"<p class="q">The page makes the print file for it. You carry it there on a card, or print over your own network.</p>"#.to_string() } else { String::new() } + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
+        Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &makers(s) + &if s.phase == Phase::Ready { r#"<p class="q">The page makes the print file for it. You carry it there on a card, or print over your own network.</p>"#.to_string() } else { String::new() } + &if s.phase == Phase::Starting { String::new() } else { crate::extra::button("own-new", "ownp:new", "My printer is not in the list", true) } + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
         Some(Dialog::Material(_)) => frame("Material", field("Name, kind or brand") + r#"<div id="hits">"# + &material_hits(s) + "</div>"),
+        Some(Dialog::Calib) => { let (title, body) = crate::calib::dialog(s); frame(&title, body) }
+        Some(Dialog::Change(layer)) => { let (title, body) = crate::changes::dialog(s, *layer); frame(&title, body) }
+        Some(Dialog::Cost) => frame("What it costs", crate::costs::dialog(s)),
         Some(Dialog::Net) => { let (title, body) = crate::network::dialog(s); frame(title, body) }
+        Some(Dialog::Prepare) => frame("Make it ready for editing", crate::design::ready(&s.design.ready)),
         Some(Dialog::Modes) => frame("How much is shown", modes(s) + &format!(r#"<div class="line">Sizes in{}</div>"#, crate::tools::unit_switch(s, "menu-unit"))),
         Some(Dialog::Size) => frame("Size", format!(r#"<div class="line">Sizes in{}</div><label class="line">Percent of what it is now<input id="query" data-do="query" inputmode="decimal" value="{}" placeholder="100" autocomplete="off" aria-controls="hits"></label><div id="hits">{}</div>"#, crate::tools::unit_switch(s, "size-unit"), esc(&s.query), size_hits(s))),
         Some(Dialog::Save(kind)) => frame("Save as a preset of your own", save_preset(s, kind)),
@@ -390,6 +413,9 @@ pub fn dialog(s: &State) -> String {
             None => String::new(),
         },
         Some(Dialog::About) => frame(APP, about(s)),
+        Some(Dialog::Purging) => { let (title, body) = crate::purging::dialog(s); frame(&title, body) }
+        Some(Dialog::OwnPlate) => { let (title, body) = crate::own_plate::dialog(s); frame(&title, body) }
+        Some(Dialog::Keys) => frame("Keyboard shortcuts", crate::keys::list(s, &s.key_pages, s.mac)),
         Some(Dialog::Ask(title, text, buttons)) => frame(&esc(title), format!(r#"<p class="ask">{}</p><p class="answers">{}</p>"#, esc(text).replace('\n', "<br>"), buttons.iter().map(|(id, l)| format!(r#"<button id="answer-{id}" data-do="answer:{id}">{}</button>"#, esc(l))).collect::<String>())),
     }
 }
@@ -440,7 +466,7 @@ fn makers(s: &State) -> String {
 
 pub fn printer_hits(s: &State) -> String {
     let hits = s.printers();
-    if hits.is_empty() { return r#"<p class="q" role="status">No printer with that name. "Custom Printer" has plain ones for Klipper, Marlin and RepRap firmware.</p>"#.into(); }
+    if hits.is_empty() { return "<p class=\"q\" role=\"status\">No printer with that name. \u{201c}My printer is not in the list\u{201d} makes one.</p>".into(); }
     let mut o = String::new();
     let mut last = usize::MAX;
     let grouped = s.query.trim().is_empty();
@@ -521,13 +547,14 @@ fn about(s: &State) -> String {
 <div class="line">Light or dark<div class="seg shades" role="radiogroup" aria-label="Light or dark">{}</div></div>
 <label class="line">Colors<select id="scheme" data-do="scheme">{schemes}</select></label>
 <div class="line">Sizes in{}</div>
-<p class="q">{} {} The presets of all {} brands are {}.</p>
-<p class="q">Not in the page yet: STEP files, text on parts, the design tool. The program for tablets and computers has all of that.</p>
-<p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>"#,
+{}<p class="q">Version {} ({}). {} {} The presets of all {} brands are {}.</p>
+<p class="q">What only the program for tablets and computers does: plug-ins in Python, finding printers by itself, cameras and accounts. Not here yet: mixed colors, and the table of all parts.</p>
+<p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>
+<p class="q">{}</p>"#,
         [("", "Like the device"), ("light", "Light"), ("dark", "Dark")].map(|(id, name)| format!(r#"<label><input type="radio" name="shades" id="shade-{0}" data-do="shaded:{id}"{1}><span>{name}</span></label>"#, if id.is_empty() { "auto" } else { id }, if s.choice.shade == id { " checked" } else { "" })).concat(),
-        crate::tools::unit_switch(s, "about-unit"),
+        crate::tools::unit_switch(s, "about-unit"), if s.phone { String::new() } else { crate::tools::wide("keys", "keys", "keyboard", "Keyboard shortcuts") }, esc(&s.release), esc(&s.build),
         if s.threads > 1 { format!("Slices on {} threads.", s.threads) } else { "Slices on one thread, because this browser does not share memory between threads here. It works, but slower.".into() },
-        if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes)
+        if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes), crate::wiki::link(&crate::wiki::wiki_page(""), "The wiki: how everything works")
     )
 }
 
@@ -555,8 +582,8 @@ pub mod tests {
     #[test]
     fn all_pictures_of_the_page_are_sound() {
         let mut s = sample();
-        for tab in [Tab::Prepare, Tab::Preview] {
-            for d in [None, Some(Dialog::Printer), Some(Dialog::Material(0)), Some(Dialog::Size), Some(Dialog::About), Some(Dialog::Ask("<i>".into(), "a <b>\nc".into(), vec![(1, "Yes".into())]))] {
+        for tab in [Tab::Prepare, Tab::Preview, Tab::Design] {
+            for d in [None, Some(Dialog::Keys), Some(Dialog::Printer), Some(Dialog::Material(0)), Some(Dialog::Size), Some(Dialog::About), Some(Dialog::Ask("<i>".into(), "a <b>\nc".into(), vec![(1, "Yes".into())]))] {
                 s.tab = tab;
                 s.dialog = d;
                 sound(&format!("{}{}{}{}{}", head(&s), side(&s), over(&s), foot(&s), dialog(&s)));

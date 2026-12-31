@@ -102,7 +102,7 @@ pub const GROUPS: &[Group] = &[
         num(&["filament_retraction_length"], "Pull back before a move", "Pulls the material back a little, so that no strings form.", Draw::Pullback, "mm", (0., 2., 0.1), 5, 1, "filament"),
     ] },
     Group { id: "special", name: "Special", icon: "star", defs: &[
-        choice(&["fuzzy_skin"], "Rough skin", "The outer wall trembles on purpose and hides layer lines.", Draw::Fuzzy, &[("Off", "none"), ("Outside", "external"), ("All walls", "all")], "print"),
+        choice(&["fuzzy_skin"], "Rough skin", "The outer wall trembles on purpose and hides layer lines.", Draw::Fuzzy, &[("Off", "none"), ("Outside", "external"), ("With holes", "all")], "print"),
         switch(&["spiral_mode"], "Vase", "One wall in one long spiral, no seam. For open, thin shapes.", Draw::Vase),
         choice(&["print_sequence"], "Order of the parts", "All parts together, or one after the other when there is room for the head.", Draw::Order, &[("Layer by layer", "by layer"), ("Part by part", "by object")], "print"),
         switch(&["enable_prime_tower"], "Purge tower", "Cleans the nozzle after each change of color, beside the part.", Draw::Tower),

@@ -1,6 +1,7 @@
 package org.orcaport.mobile.prepare
 
 import bench.parts.lessonTarget
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -886,7 +887,14 @@ private fun LegendSections(app: AppState, sections: JSONArray) {
                 val pairs = s.getJSONArray("pairs")
                 for (k in 0 until pairs.length()) {
                     val pr = pairs.getJSONArray(k)
-                    Row(Modifier.padding(vertical = 2.dp)) {
+                    val cost = app.look?.cost
+                    if (Skin.on && cost != null && pr.getString(0).removeSuffix(":") == tr("Cost")) {   // the whole of it, not only the presets' price of the filament
+                        Row(Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)).semantics(mergeDescendants = true) { role = androidx.compose.ui.semantics.Role.Button; contentDescription = "What it costs: ${cost.line}" }
+                            .clickable { app.look?.page(bench.model.Page.Cost) }.heightIn(min = 36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr("Cost"), Modifier.width(161.dp), style = deskText(12)); Text(cost.line, style = deskText(13, androidx.compose.ui.text.font.FontWeight.SemiBold))
+                            Spacer(Modifier.width(10.dp)); bench.icons.Ico(bench.icons.Icons.Right, size = 16.dp, color = c.textDim)
+                        }
+                    } else Row(Modifier.padding(vertical = 2.dp)) {
                         Text(pr.getString(0), Modifier.width(170.dp), style = deskText(12))
                         Text(pr.getString(1), style = deskText(12))
                     }

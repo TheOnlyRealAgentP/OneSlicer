@@ -1,0 +1,1448 @@
+{
+  "edit": "Edit",
+  "locked": "Not customizable",
+  "pages": [
+    {
+      "caption": "Available anywhere in the window.",
+      "context": "global",
+      "rows": [
+        {
+          "customized": false,
+          "description": "New Project",
+          "keys": [
+            "Ctrl",
+            "N"
+          ],
+          "kind": "shortcut",
+          "section": "Project",
+          "shortcut": 0
+        },
+        {
+          "customized": false,
+          "description": "Open Project",
+          "keys": [
+            "Ctrl",
+            "O"
+          ],
+          "kind": "shortcut",
+          "section": "Project",
+          "shortcut": 1
+        },
+        {
+          "customized": false,
+          "description": "Save Project",
+          "keys": [
+            "Ctrl",
+            "S"
+          ],
+          "kind": "shortcut",
+          "section": "Project",
+          "shortcut": 2
+        },
+        {
+          "customized": false,
+          "description": "Save Project as",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "S"
+          ],
+          "kind": "shortcut",
+          "section": "Project",
+          "shortcut": 3
+        },
+        {
+          "customized": false,
+          "description": "Import geometry data from STL/STEP/3MF/OBJ/AMF files",
+          "keys": [
+            "Ctrl",
+            "I"
+          ],
+          "kind": "shortcut",
+          "section": "Project",
+          "shortcut": 4
+        },
+        {
+          "customized": false,
+          "description": "Publish 3MF",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "E"
+          ],
+          "kind": "shortcut",
+          "section": "Project",
+          "shortcut": 5
+        },
+        {
+          "customized": false,
+          "description": "Slice plate",
+          "keys": [
+            "Ctrl",
+            "R"
+          ],
+          "kind": "shortcut",
+          "section": "Slicing and printing",
+          "shortcut": 6
+        },
+        {
+          "customized": false,
+          "description": "Export plate sliced file",
+          "keys": [
+            "Ctrl",
+            "G"
+          ],
+          "kind": "shortcut",
+          "section": "Slicing and printing",
+          "shortcut": 7
+        },
+        {
+          "customized": false,
+          "description": "Print plate",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "G"
+          ],
+          "kind": "shortcut",
+          "section": "Slicing and printing",
+          "shortcut": 8
+        },
+        {
+          "customized": false,
+          "description": "Print host upload queue",
+          "keys": [
+            "Ctrl",
+            "J"
+          ],
+          "kind": "shortcut",
+          "section": "Slicing and printing",
+          "shortcut": 9
+        },
+        {
+          "customized": false,
+          "description": "Camera view - Default",
+          "keys": [
+            "Ctrl",
+            "0"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 63
+        },
+        {
+          "customized": false,
+          "description": "Camera view - Top",
+          "keys": [
+            "Ctrl",
+            "1"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 64
+        },
+        {
+          "customized": false,
+          "description": "Camera view - Bottom",
+          "keys": [
+            "Ctrl",
+            "2"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 65
+        },
+        {
+          "customized": false,
+          "description": "Camera view - Front",
+          "keys": [
+            "Ctrl",
+            "3"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 66
+        },
+        {
+          "customized": false,
+          "description": "Camera view - Behind",
+          "keys": [
+            "Ctrl",
+            "4"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 67
+        },
+        {
+          "customized": false,
+          "description": "Camera Angle - Left side",
+          "keys": [
+            "Ctrl",
+            "5"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 68
+        },
+        {
+          "customized": false,
+          "description": "Camera Angle - Right side",
+          "keys": [
+            "Ctrl",
+            "6"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 69
+        },
+        {
+          "customized": false,
+          "description": "Camera view - Current plate",
+          "keys": [
+            "Ctrl",
+            "7"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 70
+        },
+        {
+          "customized": false,
+          "description": "Show object labels in 3D scene.",
+          "keys": [
+            "Ctrl",
+            "E"
+          ],
+          "kind": "shortcut",
+          "section": "Display",
+          "shortcut": 74
+        },
+        {
+          "customized": false,
+          "description": "Preferences",
+          "keys": [
+            "Ctrl",
+            "P"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 80
+        },
+        {
+          "customized": false,
+          "description": "Search",
+          "keys": [
+            "Ctrl",
+            "F"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 81
+        },
+        {
+          "customized": false,
+          "description": "Go to the Home tab",
+          "keys": [],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 84
+        },
+        {
+          "customized": false,
+          "description": "Go to the Prepare tab",
+          "keys": [],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 86
+        },
+        {
+          "customized": false,
+          "description": "Go to the Preview tab",
+          "keys": [],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 87
+        },
+        {
+          "customized": false,
+          "description": "Go to the Device tab",
+          "keys": [],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 88
+        },
+        {
+          "customized": false,
+          "description": "Go to the Project tab",
+          "keys": [],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 90
+        },
+        {
+          "customized": false,
+          "description": "Go to the Calibration tab",
+          "keys": [],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 91
+        },
+        {
+          "customized": false,
+          "description": "Switch to the next tab",
+          "keys": [
+            "Ctrl",
+            "Tab"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 92
+        },
+        {
+          "customized": false,
+          "description": "Switch to the previous tab",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "Tab"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 93
+        },
+        {
+          "description": "Switch to the next main tab",
+          "keys": [
+            "Ctrl",
+            "Tab"
+          ],
+          "kind": "fixed",
+          "section": "Application"
+        },
+        {
+          "customized": false,
+          "description": "Open the Speed Dial",
+          "keys": [
+            "Space"
+          ],
+          "kind": "shortcut",
+          "section": "Speed Dial",
+          "shortcut": 97
+        },
+        {
+          "description": "Run favorite 1 to 10",
+          "keys": [
+            "Alt",
+            "1-9, 0"
+          ],
+          "kind": "fixed",
+          "section": "Speed Dial"
+        },
+        {
+          "description": "Pin or unpin the selected action",
+          "keys": [
+            "Ctrl",
+            "B"
+          ],
+          "kind": "fixed",
+          "section": "Speed Dial"
+        }
+      ],
+      "title": "Global"
+    },
+    {
+      "caption": "Available while the 3D view on the Prepare tab has focus.",
+      "context": "plater",
+      "rows": [
+        {
+          "customized": false,
+          "description": "Select all objects",
+          "keys": [
+            "Ctrl",
+            "A"
+          ],
+          "kind": "shortcut",
+          "section": "Selection",
+          "shortcut": 10
+        },
+        {
+          "customized": false,
+          "description": "Select all objects on all plates",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "A"
+          ],
+          "kind": "shortcut",
+          "section": "Selection",
+          "shortcut": 11
+        },
+        {
+          "description": "Select a part",
+          "keys": [
+            "Alt",
+            "Left mouse"
+          ],
+          "kind": "fixed",
+          "section": "Selection"
+        },
+        {
+          "description": "Select multiple objects",
+          "keys": [
+            "Ctrl",
+            "Left mouse"
+          ],
+          "kind": "fixed",
+          "section": "Selection"
+        },
+        {
+          "description": "Select objects by rectangle",
+          "keys": [
+            "Shift",
+            "Left mouse"
+          ],
+          "kind": "fixed",
+          "section": "Selection"
+        },
+        {
+          "description": "Deselect All",
+          "keys": [
+            "Esc"
+          ],
+          "kind": "fixed",
+          "section": "Selection"
+        },
+        {
+          "customized": false,
+          "description": "Undo",
+          "keys": [
+            "Ctrl",
+            "Z"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 12
+        },
+        {
+          "customized": false,
+          "description": "Redo",
+          "keys": [
+            "Ctrl",
+            "Y"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 13
+        },
+        {
+          "customized": false,
+          "description": "Cut",
+          "keys": [
+            "Ctrl",
+            "X"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 14
+        },
+        {
+          "customized": false,
+          "description": "Copy to clipboard",
+          "keys": [
+            "Ctrl",
+            "C"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 15
+        },
+        {
+          "customized": false,
+          "description": "Paste from clipboard",
+          "keys": [
+            "Ctrl",
+            "V"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 16
+        },
+        {
+          "customized": false,
+          "description": "Delete Selected",
+          "keys": [
+            "Del"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 17
+        },
+        {
+          "customized": false,
+          "description": "Delete All",
+          "keys": [
+            "Ctrl",
+            "D"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 18
+        },
+        {
+          "customized": false,
+          "description": "Clone Selected",
+          "keys": [
+            "Ctrl",
+            "K"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 19
+        },
+        {
+          "customized": false,
+          "description": "Add instance",
+          "keys": [
+            "+"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 20
+        },
+        {
+          "customized": false,
+          "description": "Remove instance",
+          "keys": [
+            "-"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 21
+        },
+        {
+          "customized": false,
+          "description": "Toggle printable for object/part",
+          "keys": [
+            "V"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 22
+        },
+        {
+          "customized": false,
+          "description": "Reload from disk",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "R"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 24
+        },
+        {
+          "description": "Keyboard 1-9: set filament for object/part",
+          "keys": [
+            "1-9"
+          ],
+          "kind": "fixed",
+          "section": "Objects"
+        },
+        {
+          "customized": false,
+          "description": "Arrange all objects",
+          "keys": [
+            "A"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 25
+        },
+        {
+          "customized": false,
+          "description": "Arrange objects on selected plates",
+          "keys": [
+            "Shift",
+            "A"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 26
+        },
+        {
+          "customized": false,
+          "description": "Auto orient all/selected objects",
+          "keys": [
+            "Q"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 27
+        },
+        {
+          "customized": false,
+          "description": "Auto orient all objects on current plate",
+          "keys": [
+            "Shift",
+            "Q"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 28
+        },
+        {
+          "customized": false,
+          "description": "Move selection 10mm in negative X direction",
+          "keys": [
+            "Arrow Left"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 29
+        },
+        {
+          "customized": false,
+          "description": "Move selection 10mm in positive X direction",
+          "keys": [
+            "Arrow Right"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 30
+        },
+        {
+          "customized": false,
+          "description": "Move selection 10mm in positive Y direction",
+          "keys": [
+            "Arrow Up"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 31
+        },
+        {
+          "customized": false,
+          "description": "Move selection 10mm in negative Y direction",
+          "keys": [
+            "Arrow Down"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 32
+        },
+        {
+          "customized": false,
+          "description": "Rotate selection 45 degrees counterclockwise",
+          "keys": [
+            "PgUp"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 33
+        },
+        {
+          "customized": false,
+          "description": "Rotate selection 45 degrees clockwise",
+          "keys": [
+            "PgDn"
+          ],
+          "kind": "shortcut",
+          "section": "Placement",
+          "shortcut": 34
+        },
+        {
+          "description": "Movement step set to 1mm",
+          "keys": [
+            "Shift",
+            "Key"
+          ],
+          "kind": "fixed",
+          "section": "Placement"
+        },
+        {
+          "description": "Movement in camera space",
+          "keys": [
+            "Ctrl",
+            "Key"
+          ],
+          "kind": "fixed",
+          "section": "Placement"
+        },
+        {
+          "customized": false,
+          "description": "Gizmo move",
+          "keys": [
+            "M"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 35
+        },
+        {
+          "customized": false,
+          "description": "Gizmo rotate",
+          "keys": [
+            "R"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 36
+        },
+        {
+          "customized": false,
+          "description": "Gizmo scale",
+          "keys": [
+            "S"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 37
+        },
+        {
+          "customized": false,
+          "description": "Gizmo place face on bed",
+          "keys": [
+            "F"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 38
+        },
+        {
+          "customized": false,
+          "description": "Gizmo cut",
+          "keys": [
+            "C"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 39
+        },
+        {
+          "customized": false,
+          "description": "Gizmo mesh boolean",
+          "keys": [
+            "B"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 40
+        },
+        {
+          "customized": false,
+          "description": "Gizmo FDM paint-on supports",
+          "keys": [
+            "L"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 41
+        },
+        {
+          "customized": false,
+          "description": "Gizmo FDM paint-on seam",
+          "keys": [
+            "P"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 42
+        },
+        {
+          "customized": false,
+          "description": "Gizmo FDM paint-on fuzzy skin",
+          "keys": [
+            "H"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 43
+        },
+        {
+          "customized": false,
+          "description": "Gizmo multi-material painting",
+          "keys": [
+            "N"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 44
+        },
+        {
+          "customized": false,
+          "description": "Gizmo text emboss/engrave",
+          "keys": [
+            "T"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 45
+        },
+        {
+          "customized": false,
+          "description": "Gizmo measure",
+          "keys": [
+            "U"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 46
+        },
+        {
+          "customized": false,
+          "description": "Gizmo assemble",
+          "keys": [
+            "Y"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 47
+        },
+        {
+          "customized": false,
+          "description": "Gizmo brim ears",
+          "keys": [
+            "E"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 48
+        },
+        {
+          "customized": false,
+          "description": "Gizmo texture displacement painting",
+          "keys": [
+            "D"
+          ],
+          "kind": "shortcut",
+          "section": "Gizmos",
+          "shortcut": 49
+        },
+        {
+          "customized": false,
+          "description": "Zoom in",
+          "keys": [
+            "I"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 71
+        },
+        {
+          "customized": false,
+          "description": "Zoom out",
+          "keys": [
+            "O"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 72
+        },
+        {
+          "customized": false,
+          "description": "Show/Hide 3Dconnexion devices settings dialog",
+          "keys": [
+            "Ctrl",
+            "M"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 73
+        },
+        {
+          "description": "Rotate View",
+          "keys": [
+            "Left mouse"
+          ],
+          "kind": "mouse",
+          "preference": "left_mouse_drag_action",
+          "section": "Camera"
+        },
+        {
+          "description": "Pan View",
+          "keys": [
+            "Middle mouse"
+          ],
+          "kind": "mouse",
+          "preference": "middle_mouse_drag_action",
+          "section": "Camera"
+        },
+        {
+          "description": "Pan View",
+          "keys": [
+            "Right mouse"
+          ],
+          "kind": "mouse",
+          "preference": "right_mouse_drag_action",
+          "section": "Camera"
+        },
+        {
+          "description": "Zoom View",
+          "keys": [
+            "Mouse wheel"
+          ],
+          "kind": "fixed",
+          "section": "Camera"
+        },
+        {
+          "customized": false,
+          "description": "Show/Hide wireframe",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "Enter"
+          ],
+          "kind": "shortcut",
+          "section": "Display",
+          "shortcut": 76
+        },
+        {
+          "description": "Move section plane",
+          "keys": [
+            "Alt",
+            "Mouse wheel"
+          ],
+          "kind": "fixed",
+          "section": "Display"
+        },
+        {
+          "customized": false,
+          "description": "Switch between Prepare/Preview",
+          "keys": [
+            "Tab"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 82
+        },
+        {
+          "customized": false,
+          "description": "Collapse/Expand the sidebar",
+          "keys": [
+            "Shift",
+            "Tab"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 83
+        },
+        {
+          "customized": false,
+          "description": "Reload the device page",
+          "keys": [
+            "F5"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 94
+        },
+        {
+          "customized": false,
+          "description": "Show keyboard shortcuts list",
+          "keys": [
+            "?"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 95
+        }
+      ],
+      "title": "Prepare"
+    },
+    {
+      "caption": "Available while a painting gizmo is open: supports, seam, fuzzy skin or color painting.",
+      "context": "painting",
+      "rows": [
+        {
+          "description": "Deselect All",
+          "keys": [
+            "Esc"
+          ],
+          "kind": "fixed",
+          "section": "Gizmos"
+        },
+        {
+          "description": "Move: press to snap by 1mm",
+          "keys": [
+            "Shift",
+            "Left mouse"
+          ],
+          "kind": "fixed",
+          "section": "Gizmos"
+        },
+        {
+          "customized": false,
+          "description": "Circle",
+          "keys": [
+            "C"
+          ],
+          "kind": "shortcut",
+          "section": "Painting tools",
+          "shortcut": 57
+        },
+        {
+          "customized": false,
+          "description": "Sphere",
+          "keys": [
+            "S"
+          ],
+          "kind": "shortcut",
+          "section": "Painting tools",
+          "shortcut": 58
+        },
+        {
+          "customized": false,
+          "description": "Fill",
+          "keys": [
+            "F"
+          ],
+          "kind": "shortcut",
+          "section": "Painting tools",
+          "shortcut": 59
+        },
+        {
+          "customized": false,
+          "description": "Gap Fill",
+          "keys": [
+            "G"
+          ],
+          "kind": "shortcut",
+          "section": "Painting tools",
+          "shortcut": 60
+        },
+        {
+          "customized": false,
+          "description": "Triangle",
+          "keys": [
+            "T"
+          ],
+          "kind": "shortcut",
+          "section": "Painting tools",
+          "shortcut": 61
+        },
+        {
+          "customized": false,
+          "description": "Height Range",
+          "keys": [
+            "H"
+          ],
+          "kind": "shortcut",
+          "section": "Painting tools",
+          "shortcut": 62
+        },
+        {
+          "description": "Support/Color Painting: adjust pen radius",
+          "keys": [
+            "Ctrl",
+            "Mouse wheel"
+          ],
+          "kind": "fixed",
+          "section": "Painting tools"
+        }
+      ],
+      "title": "Painting"
+    },
+    {
+      "caption": "Available while the object list has focus.",
+      "context": "objectlist",
+      "rows": [
+        {
+          "customized": false,
+          "description": "Select all objects",
+          "keys": [
+            "Ctrl",
+            "A"
+          ],
+          "kind": "shortcut",
+          "section": "Selection",
+          "shortcut": 10
+        },
+        {
+          "description": "Deselect All",
+          "keys": [
+            "Esc"
+          ],
+          "kind": "fixed",
+          "section": "Selection"
+        },
+        {
+          "customized": false,
+          "description": "Undo",
+          "keys": [
+            "Ctrl",
+            "Z"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 12
+        },
+        {
+          "customized": false,
+          "description": "Redo",
+          "keys": [
+            "Ctrl",
+            "Y"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 13
+        },
+        {
+          "customized": false,
+          "description": "Cut",
+          "keys": [
+            "Ctrl",
+            "X"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 14
+        },
+        {
+          "customized": false,
+          "description": "Copy to clipboard",
+          "keys": [
+            "Ctrl",
+            "C"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 15
+        },
+        {
+          "customized": false,
+          "description": "Paste from clipboard",
+          "keys": [
+            "Ctrl",
+            "V"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 16
+        },
+        {
+          "customized": false,
+          "description": "Delete Selected",
+          "keys": [
+            "Del"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 17
+        },
+        {
+          "customized": false,
+          "description": "Clone Selected",
+          "keys": [
+            "Ctrl",
+            "K"
+          ],
+          "kind": "shortcut",
+          "section": "Editing",
+          "shortcut": 19
+        },
+        {
+          "customized": false,
+          "description": "Add instance",
+          "keys": [
+            "+"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 20
+        },
+        {
+          "customized": false,
+          "description": "Remove instance",
+          "keys": [
+            "-"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 21
+        },
+        {
+          "customized": false,
+          "description": "Toggle printable for object/part",
+          "keys": [
+            "V"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 22
+        },
+        {
+          "customized": false,
+          "description": "Auto Drop",
+          "keys": [
+            "D"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 23
+        },
+        {
+          "customized": false,
+          "description": "Reload from disk",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "R"
+          ],
+          "kind": "shortcut",
+          "section": "Objects",
+          "shortcut": 24
+        },
+        {
+          "description": "Set extruder number for the objects and parts",
+          "keys": [
+            "1-9"
+          ],
+          "kind": "fixed",
+          "section": "Objects"
+        },
+        {
+          "description": "Select the object/part and press space to change the name",
+          "keys": [
+            "Space"
+          ],
+          "kind": "fixed",
+          "section": "Objects"
+        },
+        {
+          "description": "Select the object/part and mouse click to change the name",
+          "keys": [
+            "Mouse click"
+          ],
+          "kind": "fixed",
+          "section": "Objects"
+        }
+      ],
+      "title": "Objects list"
+    },
+    {
+      "caption": "Available while the 3D view on the Preview tab has focus.",
+      "context": "preview",
+      "rows": [
+        {
+          "customized": false,
+          "description": "Jump to layer",
+          "keys": [
+            "Shift",
+            "G"
+          ],
+          "kind": "shortcut",
+          "section": "Sliders",
+          "shortcut": 50
+        },
+        {
+          "customized": false,
+          "description": "Vertical slider - Move active thumb Up",
+          "keys": [
+            "Arrow Up"
+          ],
+          "kind": "shortcut",
+          "section": "Sliders",
+          "shortcut": 51
+        },
+        {
+          "customized": false,
+          "description": "Vertical slider - Move active thumb Down",
+          "keys": [
+            "Arrow Down"
+          ],
+          "kind": "shortcut",
+          "section": "Sliders",
+          "shortcut": 52
+        },
+        {
+          "customized": false,
+          "description": "Horizontal slider - Move active thumb Left",
+          "keys": [
+            "Arrow Left"
+          ],
+          "kind": "shortcut",
+          "section": "Sliders",
+          "shortcut": 53
+        },
+        {
+          "customized": false,
+          "description": "Horizontal slider - Move active thumb Right",
+          "keys": [
+            "Arrow Right"
+          ],
+          "kind": "shortcut",
+          "section": "Sliders",
+          "shortcut": 54
+        },
+        {
+          "customized": false,
+          "description": "Horizontal slider - Move to start position",
+          "keys": [
+            "Home"
+          ],
+          "kind": "shortcut",
+          "section": "Sliders",
+          "shortcut": 55
+        },
+        {
+          "customized": false,
+          "description": "Horizontal slider - Move to last position",
+          "keys": [
+            "End"
+          ],
+          "kind": "shortcut",
+          "section": "Sliders",
+          "shortcut": 56
+        },
+        {
+          "description": "Move slider 5x faster",
+          "keys": [
+            "Shift/Ctrl",
+            "Key"
+          ],
+          "kind": "fixed",
+          "section": "Sliders"
+        },
+        {
+          "description": "Scroll slider 5x faster",
+          "keys": [
+            "Shift/Ctrl",
+            "Mouse wheel"
+          ],
+          "kind": "fixed",
+          "section": "Sliders"
+        },
+        {
+          "customized": false,
+          "description": "Zoom in",
+          "keys": [
+            "I"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 71
+        },
+        {
+          "customized": false,
+          "description": "Zoom out",
+          "keys": [
+            "O"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 72
+        },
+        {
+          "customized": false,
+          "description": "Show/Hide 3Dconnexion devices settings dialog",
+          "keys": [
+            "Ctrl",
+            "M"
+          ],
+          "kind": "shortcut",
+          "section": "Camera",
+          "shortcut": 73
+        },
+        {
+          "customized": false,
+          "description": "Show/Hide wireframe",
+          "keys": [
+            "Ctrl",
+            "Shift",
+            "Enter"
+          ],
+          "kind": "shortcut",
+          "section": "Display",
+          "shortcut": 76
+        },
+        {
+          "customized": false,
+          "description": "On/Off G-code window",
+          "keys": [
+            "C"
+          ],
+          "kind": "shortcut",
+          "section": "Display",
+          "shortcut": 77
+        },
+        {
+          "customized": false,
+          "description": "On/Off one layer mode of the vertical slider",
+          "keys": [
+            "L"
+          ],
+          "kind": "shortcut",
+          "section": "Display",
+          "shortcut": 78
+        },
+        {
+          "customized": false,
+          "description": "Show raw G-code (belt only)",
+          "keys": [
+            "B"
+          ],
+          "kind": "shortcut",
+          "section": "Display",
+          "shortcut": 79
+        },
+        {
+          "description": "Move section plane",
+          "keys": [
+            "Alt",
+            "Mouse wheel"
+          ],
+          "kind": "fixed",
+          "section": "Display"
+        },
+        {
+          "customized": false,
+          "description": "Switch between Prepare/Preview",
+          "keys": [
+            "Tab"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 82
+        },
+        {
+          "customized": false,
+          "description": "Collapse/Expand the sidebar",
+          "keys": [
+            "Shift",
+            "Tab"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 83
+        },
+        {
+          "customized": false,
+          "description": "Reload the device page",
+          "keys": [
+            "F5"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 94
+        },
+        {
+          "customized": false,
+          "description": "Show keyboard shortcuts list",
+          "keys": [
+            "?"
+          ],
+          "kind": "shortcut",
+          "section": "Application",
+          "shortcut": 95
+        }
+      ],
+      "title": "Preview"
+    }
+  ],
+  "preferences": "Preferences",
+  "reset": "Reset",
+  "title": "Keyboard Shortcuts"
+}

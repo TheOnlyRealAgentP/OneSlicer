@@ -343,7 +343,7 @@ fun MainMenu(s: UiState, a: Actions, modifier: Modifier = Modifier) {
     val c = Bench.colors
     Box(modifier.press({ open = true }, label = "$APP_NAME menu", shape = androidx.compose.ui.graphics.RectangleShape), Alignment.Center) {
         AppMark(size = 26.dp, ink = c.ink, lit = c.main)
-        Menu(open, { open = false }, fileMenu(s, a) + listOfNotNull(MenuItem.LINE, MenuItem("Printers", Icons.Printer) { a.go(Step.Print) }, if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Colors and layout", Icons.Look) { a.page(Page.Look) }, MenuItem("About $APP_NAME", Icons.Info) { a.page(Page.Command, "about") }))
+        Menu(open, { open = false }, fileMenu(s, a) + listOfNotNull(MenuItem.LINE, MenuItem("Printers", Icons.Printer) { a.go(Step.Print) }, if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Colors and layout", Icons.Look) { a.page(Page.Look) }, MenuItem("Wiki", Icons.Globe) { a.fix("wiki:") }, MenuItem("About $APP_NAME", Icons.Info) { a.page(Page.Command, "about") }))
     }
 }
 

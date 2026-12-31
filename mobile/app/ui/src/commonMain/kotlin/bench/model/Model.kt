@@ -18,7 +18,7 @@ enum class Step(val title: String) { Model("Prepare"), Settings("Settings"), Pre
 enum class Mode(val title: String) { Easy("Easy"), Intermediate("Intermediate"), Pro("Pro") }
 
 /** What fills the window. [Path] is the 3D view with the four steps, everything else comes back to it. */
-enum class Page { Path, Welcome, Sites, Site, Learn, Look, Plugins, Design, Command, Calibration }
+enum class Page { Path, Welcome, Sites, Site, Learn, Look, Plugins, Design, Command, Calibration, Cost }
 
 enum class Load { Closed, Open, Delta }
 enum class Ready { Ready, Printing, Finished, Offline, Attention }
@@ -232,6 +232,7 @@ data class UiState(
     val options: Map<String, Boolean> = emptyMap(),
     val notices: List<NoticeInfo> = emptyList(),
     val ask: Ask? = null,
+    val cost: Cost? = null,
     val lesson: Lesson? = null,
     val lessonStep: Int = 0,
     val lessons: List<Lesson> = emptyList(),
@@ -331,6 +332,10 @@ interface Actions {
     fun move(at: Float) {}
     fun slot(material: Int, slot: Int) {}
     fun option(id: String, on: Boolean) {}
+    /** a number of "What it costs"; what is wrong with it, or nothing */
+    fun cost(field: String, text: String): String? = null
+    /** "csv" or "text" */
+    fun costSave(kind: String) {}
     fun pause() {}
     fun lesson(id: String?, step: Int = 0) {}
     fun plugin(id: String?, on: Boolean? = null) {}

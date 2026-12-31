@@ -36,10 +36,7 @@ fun CalibrationMenu(app: AppState, open: Boolean, onDismiss: () -> Unit) {
         MenuItem(tr("VFA"), enabled = enabled) { run("vfa") }
         MenuItem(tr("Calibration Guide"), enabled = enabled) {
             onDismiss()
-            runCatching {
-                app.appContext?.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://www.orcaslicer.com/wiki/calibration_guide")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
+            app.wikiPage("calibration")
         }
     }
 }

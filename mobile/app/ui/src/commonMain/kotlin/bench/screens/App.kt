@@ -48,6 +48,7 @@ fun App(s: UiState, a: Actions, platform: Platform) = CompositionLocalProvider(L
                 Page.Site -> SitePage(s, a)
                 Page.Learn -> LearnPage(s, a)
                 Page.Look -> LookPage(s, a)
+                Page.Cost -> CostPage(s, a)
                 Page.Plugins -> PluginsPage(s, a)
                 Page.Calibration -> CalibrationPage(s, a)
                 Page.Design -> s.cad?.let { CadPage(s, it, a) } ?: DesignPage(s, a)

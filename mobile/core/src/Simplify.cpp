@@ -184,7 +184,7 @@ void Simplify::process()
     m_state_mv = mv;
     m_status = Status::running;
     auto its = std::make_unique<indexed_triangle_set>(mv->mesh().its);
-    m_worker = std::thread([this](std::unique_ptr<indexed_triangle_set> its) {
+    auto work = [this](std::unique_ptr<indexed_triangle_set> its) {
         std::function<void(void)> throw_on_cancel = [this]() {
             std::lock_guard<std::mutex> lk(m_mutex);
             if (m_status == Status::cancelling) throw SimplifyCanceledException();
@@ -219,7 +219,13 @@ void Simplify::process()
         std::lock_guard<std::mutex> lk(m_mutex);
         m_finished = true;   // worker_finished runs on the engine thread at the next state poll
         Viewport::get().request_redraw();
-    }, std::move(its));
+    };
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    l.unlock();   // the work takes the lock itself
+    work(std::move(its));   // a web page without shared memory has one thread; the next look at the state takes the result
+#else
+    m_worker = std::thread(work, std::move(its));
+#endif
 }
 
 void Simplify::worker_finished()

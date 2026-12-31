@@ -1,0 +1,89 @@
+# What it costs: a real plate with two parts, prices typed in, one for all of a brand and material, wrong numbers, the sums, a file, and
+# older numbers after a change
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 2500
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press Slice plate
+until Total estimation
+until What it costs: 
+sleep 800
+click What it costs: 
+until Currency
+# nothing is entered yet: a typical price is called so, and electricity is asked for
+until typical price
+until Without electricity: no price yet.
+until for each of the 2 pieces
+sleep 700
+press Enter what you paid
+until What did you pay for the spool?
+until For all Generic PLA
+fill What did you pay for the spool? = 40
+until from a spool of 1 kg for $40.00
+fill Filament on the spool = 500
+until from a spool of 500 g for $40.00
+gone typical price
+sleep 700
+press Enter your price
+until What does a kWh cost you?
+fill What does a kWh cost you? = a lot
+until That is not a number.
+fill What does a kWh cost you? = 0,35
+gone That is not a number.
+until $0.35 per kWh
+gone Without electricity: no price yet.
+fill Average while printing = 120
+until at 120 watts
+# the rest is behind More in Easy
+sleep 700
+click More: Wear
+sleep 700
+click Failed prints
+until Added for failed prints
+fill Added for failed prints = 200
+until From 0 to 100.
+fill Added for failed prints = 10
+until 10 % of filament, electricity and wear
+sleep 700
+click Wear of the printer
+until What did the printer cost?
+fill What did the printer cost? = 450
+fill Hours it will print in its life = 4,500
+until $0.10 an hour
+fill On top of the total = 50
+until Selling price
+sleep 500
+shot /w/tmp/desk/cost.png
+files /w/tmp/desk/cost.csv
+sleep 700
+press Save as a table (CSV)
+until cost.csv
+sleep 1500
+press Back
+until Total estimation
+# changed since: said, and sliced again from there
+sleep 700
+click Fine
+sleep 1500
+click What it costs: 
+until Something was changed since. Slice again for new numbers.
+sleep 700
+# the first one is the picture's own, below this page
+click Slice again #1
+gone Something was changed since. Slice again for new numbers.
+idle 120
+gone The numbers follow when it is done.
+sleep 700
+until from a spool of 500 g for $40.00
+size 1056 900
+sleep 1200
+shot /w/tmp/desk/cost_upright.png
+close
+sleep 1200
+maybe No
+sleep 1200

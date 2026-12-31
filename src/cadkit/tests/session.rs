@@ -274,6 +274,7 @@ fn a_downloaded_model_can_be_changed_right_away() {
 
 #[test]
 fn opening_can_be_canceled_and_refuses_politely() {
+    if std::env::var_os("ALONE").is_some() { return }   // without threads nothing goes on beside it that could be left
     let h = Hand::new();
     let (c, t) = site_file();
     h.0.open(c, t, Source::default(), OpenOptions::default());
@@ -567,6 +568,27 @@ fn a_model_opened_beside_a_part_can_be_seen_and_may_be_in_inches() {
     assert_eq!(h.wait().parts, 1);
 }
 
+/// A page in a browser fetches the letters only when a design has some.
+#[test]
+fn letters_may_come_after_the_text() {
+    let h = Hand::new();
+    h.0.arm(Kind::Box);
+    h.0.arm(Kind::Text);
+    h.tap(0.0, 0.0, 20.0);
+    let s = h.wait();
+    let volume = s.volume;
+    assert_eq!(s.steps[1].note.as_ref().map(|n| n.msg), Some("The letters are not there."));
+    let font = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/fonts/HarmonyOS_Sans_SC_Regular.ttf")).unwrap();
+    h.0.set_font(font.clone()).unwrap();
+    let s = h.wait();
+    assert!(s.steps[1].note.is_none() && (s.volume - volume).abs() > 1.0, "{} {volume}", s.volume);
+    // the same ones again change nothing
+    let scene = s.scene;
+    h.0.set_font(font).unwrap();
+    assert_eq!(h.wait().scene, scene);
+    assert!(h.0.set_font(vec![1, 2, 3]).is_err());
+}
+
 #[test]
 fn typing_a_text_is_one_step_back() {
     let h = Hand::new();
@@ -618,6 +640,7 @@ fn named(name: &str) -> Source {
 
 #[test]
 fn a_file_opened_while_another_is_on_its_way_comes_too() {
+    if std::env::var_os("ALONE").is_some() { return }   // without threads nothing goes on beside it that could be left
     let h = Hand::new();
     let (c, t) = site_file();
     h.0.open(c, t, named("Plate"), OpenOptions::default());
@@ -832,4 +855,22 @@ fn sizes_go_along_when_the_whole_part_is_moved() {
     assert!((f64::from(x(&h)) - (50.0 + 5.0 - 3.0 + 4.0)).abs() < 0.6, "{}", x(&h));
     h.set("left", "10");
     assert!((f64::from(x(&h)) - (50.0 - 20.0 + 10.0 + 4.0)).abs() < 0.05, "{}", x(&h));
+}
+
+/// Two projects are put together: each part finds its own design again.
+#[test]
+fn designs_of_two_projects_keep_apart() {
+    use cadkit::pack::{from_shelf, join, shelve};
+    let one = shelve(&shelve(&[], 0, b"first", None).0, 0, b"second", None).0;
+    let two = shelve(&shelve(&[], 7, b"third", None).0, 1, b"fourth", None).0;
+    let (all, by) = join(&one, &two);
+    assert_eq!(by, 2);
+    for (n, text) in [(1, &b"first"[..]), (2, b"second"), (9, b"third"), (3, b"fourth")] { assert_eq!(from_shelf(&all, n), Some(text), "{n}"); }
+    // the next one gets a free number
+    assert_eq!(shelve(&all, 0, b"new", None).1, 10);
+    // nothing, and no shelf at all
+    assert_eq!(join(&one, &[]), (one.clone(), 2));
+    assert_eq!(from_shelf(&join(b"x", &two).0, 7), Some(&b"third"[..]));
+    // a number there is no room for is left out
+    assert_eq!(from_shelf(&join(&one, &shelve(&[], u32::MAX, b"last", None).0).0, 1), Some(&b"first"[..]));
 }

@@ -41,8 +41,8 @@ pub struct Guide {
 fn ask(q: Value) -> Value {
     serde_json::from_str(&examples::ask(&q.to_string())).unwrap_or_default()
 }
-/// These need what the page does not have yet: a change of the color at a height, layers of varying height, the design tool.
-const NOT_HERE: [&str; 3] = ["colors", "curves", "change"];
+/// Guides that need what the page does not have: none.
+const NOT_HERE: [&str; 0] = [];
 /// The guided examples, and the settings they touch.
 pub fn all() -> (Vec<Value>, Vec<String>) {
     let l = ask(json!({"op": "list"}));
@@ -70,7 +70,9 @@ pub fn settings(s: &State) -> Value {
 pub fn now(s: &State) -> Value {
     let height = s.check["parts"].as_array().into_iter().flatten().filter_map(|p| p["height"].as_f64()).fold(0., f64::max);
     let outside = s.parts().iter().filter(|p| s.here(p) || s.nowhere(p)).any(|p| p["instances"].as_array().is_some_and(|l| l.iter().any(|i| i["outside"] == true)));
-    json!({"outside": outside, "sliced": s.sliced(), "slices": s.slices, "saves": s.saves, "height": height, "parts": s.parts().iter().filter(|p| s.here(p) || s.nowhere(p)).count(), "settings": settings(s)})
+    let varied = s.parts().iter().filter(|p| s.here(p)).any(|p| p["variable_layer_height"] == true);
+    json!({"outside": outside, "varied": varied, "changes": crate::changes::here(s).len(), "sliced": s.sliced(), "slices": s.slices, "saves": s.saves, "height": height, "parts": s.parts().iter().filter(|p| s.here(p) || s.nowhere(p)).count(), "settings": settings(s),
+        "designing": s.tab == Tab::Design && s.design.v["empty"] == false})
 }
 pub fn open(s: &State, id: &str, file: &str, guided: bool) -> Value {
     ask(json!({"op": "open", "id": id, "file": file, "guided": guided, "plates": s.plates(), "plate": s.plate(), "objects": s.parts(), "settings": settings(s)}))
@@ -119,7 +121,9 @@ pub fn section(s: &State) -> String {
     let (guides, _) = all();
     let learned = guides.iter().filter(|g| s.choice.learned.iter().any(|d| g["id"] == d.as_str())).count();
     o += &fold("guides", "Learn", &if learned > 0 { format!("{} guided examples, {learned} done", guides.len()) } else { format!("{} guided examples of a few minutes", guides.len()) }, "learn", x.guides);
+    o += &fold("calib", "Calibration", "9 test prints that find the right values", "gauge", s.calib.open).replace("data-do=\"fold:calib\"", "data-do=\"calib:fold\"");
     o += "</div>";
+    if s.calib.open { o += &crate::calib::list(s); }
     if x.count > 0 && x.objects { o += &format!(r#"<div id="objects">{}</div>"#, objects(s)); }
     if x.guides {
         o += r#"<div id="guides"><p class="q">An example comes onto a plate of its own, and a card leads through it step by step. When you leave, your plate and your settings are as they were.</p><ul class="shelf">"#;
@@ -152,7 +156,8 @@ pub fn hits(s: &State) -> String {
     let mut o = String::from(r#"<ul class="shelf">"#);
     for e in &found {
         let id = text(e, "id");
-        o += &format!(r#"<li>{}<b>{}</b><p>{}</p><small>{}</small><div class="acts"><button class="wide" id="get-print-{id}" data-do="get:print:{id}" aria-label="Print it: {1}">Print it</button><button class="quiet square" id="get-plate-{id}" data-do="get:plate:{id}" aria-label="Put on the plate: {1}" title="Put on the plate">{}</button></div></li>"#,
+        let change = if e["design"].is_string() { format!(r#"<button class="quiet" id="get-change-{id}" data-do="d-object:{id}" aria-label="Change it: {}">Change it</button>"#, esc(text(e, "name"))) } else { String::new() };
+        o += &format!(r#"<li>{}<b>{}</b><p>{}</p><small>{}</small><div class="acts"><button class="wide" id="get-print-{id}" data-do="get:print:{id}" aria-label="Print it: {1}">Print it</button>{change}<button class="quiet square" id="get-plate-{id}" data-do="get:plate:{id}" aria-label="Put on the plate: {1}" title="Put on the plate">{}</button></div></li>"#,
             picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), if e["size"].as_array().is_some_and(|l| l.len() == 3) { s.size(&e["size"], 1.) } else { String::new() }, icon("onplate"));
     }
     o + "</ul>"
@@ -169,7 +174,11 @@ fn said(s: &State, id: &str, step: &Value) -> (String, String) {
         // where things are here
         ("hold", _) => (title, "In Intermediate, under Plate, choose a brim around the outside. It holds small and tall parts.".into()),
         ("mode", _) => (title, "In Intermediate, under Special, switch Vase on. Accept what it changes.".into()),
+        (t, "change") if t.starts_with("change:") => (title, "Open Useful objects on the Models page, and press Change it on Shelf bracket.".into()),
+        ("", "change") => (title, "Change a size in the panel, and the whole part follows. The lessons of the design tool go further: press New part to see them.".into()),
         ("tool:orient", _) => (title, "Press Lay flat. Flat on the plate they print quickly and stand firm.".into()),
+        ("layers", _) => (title, "Drag the top handle of the layer ruler down until only the letters are left. Press the plus beside it and choose Pause here, or another filament.".into()),
+        ("tool:heights", _) => (title, "In Intermediate, choose Layers and press Fit the layers to the shape.".into()),
         ("tool:cut", _) => (title, "In Intermediate, choose Cut, add pins if you like, and keep both halves.".into()),
         _ => (title, words),
     }
@@ -205,23 +214,26 @@ pub fn marks(s: &State) -> Vec<String> {
     match target {
         "slice" => vec!["#go[data-do=slice]".into(), "#go2[data-do=slice]".into()],
         "export" => if s.sliced() { vec!["#go[data-do=save]".into(), "#go2[data-do=save]".into()] } else { vec!["#go".into(), "#go2".into()] },
+        "layers" if s.tab == Tab::Preview => vec!["#at-layer".into(), "#scale".into()],
         "preview" | "layers" => if s.tab == Tab::Preview { vec!["#scale".into()] } else { tab("preview") },
         "supports" => setting(".switch:has(#supports)", "enable_support", "supports"),
         "strength" => setting(".card:has(#strength-strong)", "wall_loops", "walls"),
         "mode" => if s.mode() == Mode::Easy && s.tab == Tab::Prepare { vec!["#mode-now".into(), ".modes label:has(#mode-middle)".into()] } else { setting("", "spiral_mode", "special") },
         "tool:cut" => if s.tab != Tab::Prepare { tab("prepare") } else if s.mode() == Mode::Easy { vec!["#mode-now".into(), ".modes label:has(#mode-middle)".into()] } else { vec!["#cut-go".into(), "#tool-cut".into()] },
+        "tool:heights" => if s.tab != Tab::Prepare { tab("prepare") } else if s.mode() == Mode::Easy { vec!["#mode-now".into(), ".modes label:has(#mode-middle)".into()] } else { vec!["#heights-fit".into(), "#tool-variable".into()] },
         "arrange" => if s.tab != Tab::Prepare { tab("prepare") } else { vec!["#tool-arrange".into()] },
         "material" => if s.tab != Tab::Prepare { tab("prepare") } else { vec!["#mat-0".into()] },
         "hold" => if s.mode() == Mode::Easy && s.tab == Tab::Prepare { vec!["#mode-now".into(), ".modes label:has(#mode-middle)".into()] } else { setting("", "brim_type", "plate") },
         // the way is the button in the note about it
         "" if e["steps"][g.step]["waits"] == true => if s.tab != Tab::Prepare { tab("prepare") } else { vec![".note [data-do=arrange]".into(), "#tool-arrange".into()] },
+        t if t.starts_with("change:") => if s.tab != Tab::Models { tab("models") } else if !s.shelf.objects { vec!["#fold-objects".into()] } else { vec![format!("#get-change-{}", &t[7..])] },
         "tool:layflat" | "tool:orient" => if s.tab != Tab::Prepare { tab("prepare") } else { vec!["#tool-laydown".into()] },
         _ => vec![],
     }
 }
 
 pub fn card(s: &State) -> String {
-    let Some(g) = &s.guide else { return String::new() };
+    let Some(g) = &s.guide else { return crate::calib::card(s) };
     let Some(e) = one(&g.id) else { return String::new() };
     let steps = e["steps"].as_array().cloned().unwrap_or_default();
     let name = esc(text(&e, "name"));
@@ -279,7 +291,7 @@ mod tests {
         let mut s = shelf();
         let h = section(&s);
         sound(&h);
-        assert!(!h.contains("<img") && !h.contains("learn:") && h.matches("aria-expanded=\"false\"").count() == 2, "{h}");
+        assert!(!h.contains("<img") && !h.contains("learn:") && h.matches("aria-expanded=\"false\"").count() == 3, "{h}");
         s.shelf.objects = true;
         s.shelf.guides = true;
         s.shelf.base = "v-1/".into();
@@ -346,7 +358,7 @@ mod tests {
                 let mut s = running(id, n);
                 for mode in ["easy", "middle", "pro"] {
                     s.choice.mode = mode.into();
-                    for tab in [Tab::Prepare, Tab::Preview, Tab::Models] {
+                    for tab in [Tab::Prepare, Tab::Preview, Tab::Models, Tab::Design] {
                         s.tab = tab;
                         let h = card(&s);
                         sound(&h);

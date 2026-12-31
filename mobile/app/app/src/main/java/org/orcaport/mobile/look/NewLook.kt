@@ -142,6 +142,7 @@ private fun LookEffects(app: AppState, st: LookState) {
     LaunchedEffect(app.project) { st.keepScope() }
     val results = app.sliceResults.toMap()
     LaunchedEffect(results) { st.noteResults() }
+    LaunchedEffect(results, app.preview.optBoolean("loaded"), app.project.optInt("current_plate")) { st.loadCost() }
 }
 
 @Composable

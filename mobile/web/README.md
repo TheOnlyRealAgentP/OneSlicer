@@ -10,8 +10,9 @@ On Linux. `SLICERS` is a folder for tools and results, about 12 GB; nothing goes
     web/setup.sh tests                    # Emscripten 7.0.5, Rust 1.100, wasm-bindgen, two Python packages, Chrome for Testing
     web/deps.sh mt && web/deps.sh st      # libraries, with and without threads
     web/engine.sh mt configure && web/engine.sh mt build        # the same for st
+    web/deps.sh st occt && web/engine.sh step                   # OpenCASCADE and the small program for STEP files
     web/test/caches.sh $SLICERS/build/web-engine-mt $SLICERS/build/caches      # fast preset files, again after every change of presets
-    web/page.sh OUT --mt $SLICERS/build/web-engine-mt --st $SLICERS/build/web-engine-st --caches $SLICERS/build/caches --source ADDRESS
+    web/page.sh OUT --mt $SLICERS/build/web-engine-mt --st $SLICERS/build/web-engine-st --step $SLICERS/build/web-step --caches $SLICERS/build/caches --source ADDRESS
 
 The engine's source is found by itself: two folders up, or in `../../work/orca`.
 
@@ -25,9 +26,11 @@ it the page calls itself a test copy.
 - `CMakeLists.txt`: takes the engine and the glue as they are and swaps out what the page leaves out
 - `src/Main_web.cpp`, `src/Host_web.cpp`: the page's side of the glue (what `Jni.cpp` and `Host.cpp` are on Android)
 - `src/left_out.cpp`, `src/left_out_app.cpp`, `shim/`: stand-ins for what is left out
-- `pagekit/`: the page itself in Rust. `state`, `view`, `panel`, `settings`, `tools`, `models`, `words`, `draw` know nothing of the browser and are tested with `cargo test`; `page` connects them.
+- `pagekit/`: the page itself in Rust. `state`, `view`, `panel`, `settings`, `tools`, `models`, `design`, `paper`, `words`, `draw` know nothing of the browser and are tested with `cargo test`; `page` connects them.
   The settings of Intermediate and the drawings are `../lookkit` (`middle.rs`, `drawings.rs`), which the app uses too; the pages of Pro are `layout.json`, made by `../tools/gen_settings_layout.py`.
   Which links to the model sites count and what is said about a print is `src/modelsites` of the engine, which the app uses too.
+  `extra` is the object tools of the app (text, SVG, measure, simplify, combine, dovetail cut, the menu of a part, plate settings, arrange with choices,
+  STL and OBJ export, the print code), each in a file of its own; their tests in the browser are `test/extras.mjs`.
   `learn` shows the examples: the guided ones and when a step of theirs is done are `src/examples`, the useful objects lie in `resources/objects`.
   Pages fetch those only when somebody looks at them.
 - `page/`: `start.js` (can this browser do it, threads or not), `worker.js` (loads the engine, draws the 3D view), `sw.js`, style sheet; `icons/` is made by `../lookkit` (`src/bin/logo.rs`)
@@ -39,6 +42,22 @@ it the page calls itself a test copy.
   of control once and names orders that no test uses.
   `test/look.mjs`: pictures of the modes. `test/data.mjs`: takes the engine's answers that `pagekit`'s own tests read (again after a change of presets or settings). `test/bench.mjs` with `test/trial/`: measuring. `test/linux.sh` and `test/compare.py`: print files
   against the normal engine
+
+## Files of single tools
+A tool that is more than a few lines has a file of its own in `pagekit/src` (`network`, `heights`, `changes`, `calib`, `step`): what it shows first, tested
+with `cargo test`, and below that what it does, in a module that only exists in a browser. `page.rs` and `tools.rs` only call it.
+- `heights.rs`: layers of different heights, fitted to the shape or between two heights. The engine keeps one of the two; what is set last replaces the other.
+- `changes.rs`: a pause, another filament or own code at a layer of the preview. A printer whose settings have no command for a pause gets no such button.
+  The plate is sliced again by itself afterwards. `test/heights.mjs` has the tests of both.
+- `calib.rs`: the nine test prints, on the Models page. They bring settings of their own, so what the person had is kept aside and comes back with one press,
+  and also when the page is closed in between (`remember` in `page.rs`). Their parts are `res/calib.pack`, fetched when one is made. `test/calib.mjs`.
+- `wiki.rs`: the links into the wiki (`../wiki`), under each setting, at the test prints and in the box about the page. The address is in `../core/src/AppName.h`.
+- `step.rs`, `page/step.js`, `step/step.cpp`: a STEP file is made into meshes by a program of its own with OpenCASCADE, in a worker that is started for this
+  file and ended after it, also when the person cancels. It is fetched only then. The engine reads the meshes under the name of the STEP file (`Step` in
+  `src/left_out.cpp`). When there are more triangles than the device can take they are made again, coarser, which the page says with a way back.
+  The meshes are those of the app: the same parts, names, sizes and volumes. `test/stepfiles.mjs`, `test/step.mjs` (the program by itself), `test/bigstep.cpp` (makes large files).
+  OpenCASCADE is under the LGPL 2.1 with an exception: `step.wasm` is a file of its own that anybody can build again with a changed OpenCASCADE, with the
+  two commands above (`deps.sh st occt`, `engine.sh step`); our changes to it are `patches/occt-*.patch` and the engine's `deps/OCCT/0001-*.patch`.
 
 ## On a phone
 Up to 760 points wide, or lying and up to 460 high, the page is built differently (`State::phone`; `[data-phone]` in the style sheet; `page.rs`, "a small screen"):
@@ -64,6 +83,11 @@ plate from `images`. They are packs of their own, `res/BRAND.plate.pack` for eac
 can be used already (`maker_plate` in `page.rs`), the labels first: the engine looks for files again when it is told its colors (`look.scene`) after the
 brand's files appeared. Without them the plain grid stays, and nothing is said. `test/plate.mjs` has the tests.
 
+## What it costs
+`costs.rs` shows the box behind the cost in the preview; what is in it is `../lookkit/src/cost.rs`, the app's own, from what the engine says with every
+slice (`cost_facts`, `../core/src/Cost.cpp`; an engine without it shows no cost). What the person typed is kept in `localStorage` as
+`oneslicer-web.prices`, never sent. Currency and numbers follow the browser's language with its country. `test/cost.mjs` has the tests.
+
 ## Printing over the network
 A web page cannot speak to Bambu Lab and Creality printers, so it speaks to a print station: OneSlicer on another device in the same network, which has
 the printers already (`src/station` in the engine's repository: protocol, station, and the client for the page in `web.rs`). Klipper and OctoPrint can also be
@@ -77,9 +101,32 @@ in `page.rs` hold the connection. Rules that are tested:
 `test/station.sh` runs page, station and simulated printers in a network namespace without a way out. The browser's own question about the local network
 cannot be shown there: the tests set its answer. Works in Chrome and Edge from version 147, not in Firefox, Safari and any browser on an iPhone.
 
+## The design tool
+The tab Design is the design tool of the app: `src/cadkit` and `src/solidkit` in the engine's repository decide everything, `core/src/CadView.cpp` draws the
+part, and the page shows what the engine says. `design.rs` (panel, tools, sizes and handles over the picture, lessons) and `paper.rs` (the drawing on
+paper) know nothing of the browser; `designing.rs` belongs to `page` and holds what a press does. Tools, words and order are those of the app
+(`CadPage.kt`, `LeafPage.kt`): whoever changes one changes the other.
+- `cad.call` and `cad.view` do not wait in the line of the engine's commands: with threads they have a thread of their own (`Main_web.cpp`), so one can
+  design while the slicer works. Without threads cadkit does its work inside of the question.
+- The page asks (`{"do": "show"}`) until the tool is finished and its latest scene was drawn; the event `cad` only makes it ask sooner.
+- The worker says where the picture is seen from after each picture (event `camera`: a matrix, the eye, the size). With that the page puts lines, sizes and
+  handles over it as SVG. The page says which part of the picture is free (`{"do": "free"}`), and what one looks at is in the middle of that.
+- The letters are the program's own font file, unchanged, 5.5 MB in `res/letters.pack`: other letters would make another part. They are fetched once,
+  when a design gets its first text.
+- What is open is kept in the browser (Cache storage `oneslicer-design`): cadkit writes it to `/data/design` after each change, the page copies it from
+  there. When the engine stopped while the tool was open, the design is only opened again when somebody asks for it.
+- Rust's own library is built with exceptions here (`src/oneslicer-rs/CMakeLists.txt`): a fault in the design tool ends in a sentence, not in a dead engine.
+
+It takes 1.3 MB more to fetch, and nothing measurable at the start. Tests: `test/design.mjs` (run by `page.mjs`: every tool, drawings and their files, models
+opened, changed and put back, what is kept, paper, inches, phones, all lessons; `designslow` with a processor slowed four times), `test/design.sh`
+(designs saved by the program for Linux and by the page, each opened by the other), `test/designs.mjs` (all lessons in the bare engine, compared with
+`cargo run --release --example lessons` in `src/cadkit`).
+
+STEP files come in as meshes, through the same program as on the plate (`step.rs`). Not here: STEP files out of a design, and other sizes on the card of a useful object ("Change it" opens its design, where they are).
+
 ## Left out
-STEP and SVG as models (OpenCASCADE), Draco, FBX/GLB (Assimp), pictures to print colors (OpenCV), hollowing for resin printers (OpenVDB),
-the CAD part, Python plugins, accounts, updates.
+SVG as a model (OpenCASCADE), FBX/GLB (Assimp), pictures to print colors (OpenCV), hollowing for resin printers (OpenVDB),
+Python plugins, accounts, updates.
 
 ## Traps
 - Chrome started by a test asks systemd for a group of its own: then no limit on memory holds, and it goes on when the test is stopped.

@@ -43,6 +43,9 @@ const DOT: &str = r#" <i class="dot"></i><span class="hide">changed</span>"#;
 pub fn printer_choices(s: &State) -> String {
     let model = s.brands.iter().find(|b| b.id == s.choice.brand).and_then(|b| b.models.iter().find(|m| m.0 == s.choice.model));
     let nozzles: String = model.map(|m| m.1.iter().map(|n| format!(r#"<option{}>{}</option>"#, if *n == s.choice.nozzle { " selected" } else { "" }, esc(n))).collect()).unwrap_or_default();
+    // a printer of the person's own has one nozzle: with another one it would be the maker's plain printer again, with that one's plate
+    let own = crate::own_plate::name(s).is_some();
+    let nozzles = if own { format!(r#"<option selected>{}</option><option value="+">Another</option>"#, esc(&s.choice.nozzle)) } else { nozzles };
     let mut o = format!(r#"<div class="pair"><label>Nozzle<select id="nozzle" data-do="nozzle">{nozzles}</select></label>"#);
     let bed = &s.presets["printer"]["bed_type"];
     if bed["enabled"] == true && bed["types"].as_array().is_some_and(|t| t.len() > 1) {
@@ -53,8 +56,8 @@ pub fn printer_choices(s: &State) -> String {
 }
 fn printer(s: &State) -> String {
     let name = s.presets["printer"]["name"].as_str().unwrap_or("");
-    let shown = if s.choice.model.is_empty() { printer_name(name).0 } else { s.choice.model.clone() };
-    let sub = if s.conf["printer"]["is_user"] == true { esc(short_preset(name)) } else { "Printer".into() };
+    let shown = if let Some(n) = crate::own_plate::name(s) { n.to_string() } else if s.choice.model.is_empty() { printer_name(name).0 } else { s.choice.model.clone() };
+    let sub = if crate::own_plate::name(s).is_some() { esc(&s.choice.model) } else if s.conf["printer"]["is_user"] == true { esc(short_preset(name)) } else { "Printer".into() };
     format!(r#"<section class="box" aria-label="Printer"><button class="row" id="printer" data-do="printer">{}<span><small>{sub}</small><b>{}</b></span>{}{}</button>{}</section>"#, icon("printer"), esc(&shown), count(s.changes("printer").len()), icon("right"), printer_choices(s))
 }
 fn materials(s: &State) -> String {
@@ -67,7 +70,7 @@ fn materials(s: &State) -> String {
             if slots.len() > 1 { tool(&format!("mat-del-{i}"), &format!("slot-remove:{i}"), "minus", &format!("Remove material {}", i + 1)) } else { String::new() },
             if i + 1 == slots.len() && i < 15 { tool("slot-add", "slot-add", "plus", "Add a material") } else { String::new() });
     }
-    o + "</section>"
+    o + &crate::purging::row(s) + "</section>"
 }
 
 // ---- how it is printed -----------------------------------------------------------------------------------------------------------------
@@ -157,6 +160,9 @@ fn warmth(s: &State, unit: &str, value: &str) -> String {
 }
 /// The search also finds the switch for what sizes are shown in.
 fn units_found(s: &State) -> String {
+    crate::calib::found(s) + &units_only(s)
+}
+fn units_only(s: &State) -> String {
     let q = s.search.trim().to_lowercase();
     if q.len() < 2 || !["units", "inches", "metric", "imperial", "millimeters", "us sizes", "measurement"].iter().any(|w| w.starts_with(&q)) && q != "mm" { return String::new() }
     format!(r#"<div class="line">Sizes in{}</div>"#, crate::tools::unit_switch(s, "found-unit"))
@@ -234,7 +240,7 @@ fn setting(s: &State, d: &Def) -> String {
         if typed { format!(r#"<span class="num"><input id="now-{key}" data-do="set:{key}" inputmode="decimal" value="{say}" aria-label="{}" autocomplete="off"><small>{}</small></span>"#, d.name, warmth(s, d.unit, &n.text)) } else { String::new() });
     if is_open {
         let text = format!("{} {}", d.say(&n.text), d.unit);
-        let _ = write!(o, r#"<div class="body"><div id="big-{key}">{}</div><p>{}</p>"#, large(d.draw, shown(s, d, &n.text, text.trim())), d.note);
+        let _ = write!(o, r#"<div class="body"><div id="big-{key}">{}</div><p>{} {}</p>"#, large(d.draw, shown(s, d, &n.text, text.trim())), d.note, crate::wiki::of_setting(key));
         if let Some(w) = &n.off { let _ = write!(o, r#"<p class="why">{} {}</p>"#, icon("info"), esc(w)); }
         else if d.kind == What::Number { o += &scale(d, &n); }
         else {
@@ -314,6 +320,7 @@ fn pro(s: &State) -> String {
     if t == "printer" && s.conf["printer"]["extruders"].as_u64().unwrap_or(1) > 1 {
         let _ = write!(o, r#"<label class="line">Nozzle number<select id="nozzle-of" data-do="nozzle-of">{}</select></label>"#, (0..s.conf["printer"]["extruders"].as_u64().unwrap_or(1) as usize).map(|i| format!(r#"<option value="{i}"{}>{}</option>"#, if i == s.nozzle { " selected" } else { "" }, i + 1)).collect::<String>());
     }
+    if t == "printer" && pages.first() == Some(&page) { o += &crate::extra::button("own-edit", "ownp:edit", "The plate: size, shape and picture", true); }
     let mut last = "";
     for (i, r) in rows.iter().enumerate().filter(|(_, r)| r.page == page && r.hidden.is_none()) {
         if r.group != last { let _ = write!(o, "<h3>{}</h3>", esc(&r.group)); last = &r.group; }
@@ -367,7 +374,7 @@ fn row(s: &State, tab: &str, i: usize, r: &Row) -> String {
         if !r.help.is_empty() { let _ = write!(o, "<p>{}</p>", esc(&r.help).replace('\n', "<br>")); }
         if r.changed { let one = format!("{}#{}", r.key, r.at); let all = &s.conf["print"]["values"][r.key.as_str()]; let old = if s.scope.is_some() { all.as_str().or(all[r.at].as_str()) } else { s.before[tab][one.as_str()].as_str().or(s.before[tab][r.key.as_str()].as_str()) }; if let Some(old) = old { let _ = write!(o, r#"<p class="q">{} {}{}.</p>"#, if s.scope.is_some() { "All others have" } else { "The preset has" }, esc(&say(r, old)), if r.unit.is_empty() { String::new() } else { format!(" {}", esc(&r.unit)) }); } }
         if r.kind == Kind::Own { o += r#"<p class="q">This one has a window of its own in the program; here it can only be read.</p>"#; }
-        let _ = write!(o, r#"<p class="q key"><code>{}</code></p></div>"#, esc(&r.key));
+        let _ = write!(o, r#"<p class="q key"><code>{}</code> {}</p></div>"#, esc(&r.key), crate::wiki::of_setting(&r.key));
     }
     o + "</div>"
 }

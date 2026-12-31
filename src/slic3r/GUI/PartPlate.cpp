@@ -4115,14 +4115,22 @@ arrangement::ArrangePolygon PartPlate::estimate_wipe_tower_polygon(const Dynamic
 	// The position is in the printer's frame, where a bed may start below 0 (centred origin).
 	const float bed_x  = float(m_bounding_box.min.x() - m_origin.x());
 	const float bed_y  = float(m_bounding_box.min.y() - m_origin.y());
-	const float x_lo   = bed_x + margin;
-	const float y_lo   = bed_y + margin;
-	const float x_hi   = std::max(x_lo, bed_x + plate_width - w - margin);
-	const float y_hi   = std::max(y_lo, bed_y + plate_depth - depth - margin);
+	// How far the tower reaches from its anchor to each side: it turns about it, and with 90 degrees
+	// (Prusa XL, Creality Hi) it lies left of the anchor, not right of it.
+	Polygon turned({ {0, 0}, {scaled(w), 0}, {scaled(w), scaled(depth)}, {0, scaled(depth)} });
+	if (const auto *rotation = config.option<ConfigOptionFloat>("wipe_tower_rotation_angle"); rotation != nullptr && rotation->value != 0.)
+		turned.rotate(Geometry::deg2rad(rotation->value));
+	const BoundingBox reach = get_extents(turned);
+	const float left = float(unscaled(reach.min.x())), right = float(unscaled(reach.max.x()));
+	const float front = float(unscaled(reach.min.y())), back = float(unscaled(reach.max.y()));
+	const float x_lo   = bed_x + margin - left;
+	const float y_lo   = bed_y + margin - front;
+	const float x_hi   = std::max(x_lo, bed_x + plate_width - right - margin);
+	const float y_hi   = std::max(y_lo, bed_y + plate_depth - back - margin);
 	const float margin_c = (float) WIPE_TOWER_AUTO_MARGIN + wp_brim_width;
-	float x_lo_c = bed_x + margin_c, x_hi_c = bed_x + plate_width - w - margin_c;
+	float x_lo_c = bed_x + margin_c - left, x_hi_c = bed_x + plate_width - right - margin_c;
 	if (x_lo_c > x_hi_c) { x_lo_c = x_lo; x_hi_c = x_hi; }
-	float y_lo_c = bed_y + margin_c, y_hi_c = bed_y + plate_depth - depth - margin_c;
+	float y_lo_c = bed_y + margin_c - front, y_hi_c = bed_y + plate_depth - back - margin_c;
 	if (y_lo_c > y_hi_c) { y_lo_c = y_lo; y_hi_c = y_hi; }
 	// Drag clamps reach this limit through the volume's bounding box (post-slice: the real
 	// mesh, a couple of mm inside this reserved estimate), so a drop can land slightly out

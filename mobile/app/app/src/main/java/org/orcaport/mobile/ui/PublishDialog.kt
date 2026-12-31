@@ -109,12 +109,8 @@ fun PublishDialog(app: AppState) {
             HorizontalDivider(color = c.border)
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // the guides
-                Box(Modifier.size(30.dp).clip(CircleShape).background(OrcaColors.accent).clickable { app.openUrl("https://www.orcaslicer.com/wiki/publishing_3mf/publish_3mf") }, Alignment.Center) {
+                Box(Modifier.size(30.dp).clip(CircleShape).background(OrcaColors.accent).clickable { app.wikiPage("file-formats#save") }, Alignment.Center) {
                     OrcaIcon("toolbar_wiki", 16.dp, darkVariant = false, tint = Color.White)
-                }
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(30.dp).clip(CircleShape).background(OrcaColors.accent).clickable { app.openUrl("https://www.youtube.com/watch?v=-xt1N29UIOg") }, Alignment.Center) {
-                    OrcaIcon("toolbar_video_guide", 16.dp, darkVariant = false, tint = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
                 PanelButton("OK", primary = true) {

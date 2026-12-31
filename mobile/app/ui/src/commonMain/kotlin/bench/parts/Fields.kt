@@ -78,7 +78,10 @@ fun NumberField(
     enabled: Boolean = true, changed: Boolean = false, width: Dp? = 116.dp, height: Dp = 40.dp, style: TextStyle = Bench.type.strong, free: Boolean = false,
     /** Enter counts also when the number is the one that was there: a measured size becomes a wanted one */
     always: Boolean = false,
+    /** the text goes out as it was typed: money is read with the signs of the country */
+    asTyped: Boolean = false,
 ) {
+    fun out(t: String) = t.trim().let { if (asTyped) it else it.replace(',', '.') }
     val c = Bench.colors
     val i = remember { MutableInteractionSource() }
     val focused by i.collectIsFocusedAsState()
@@ -89,7 +92,7 @@ fun NumberField(
     var wrong by remember(value) { mutableStateOf(false) }
     LaunchedEffect(focused) {
         if (focused) text = text.copy(selection = TextRange(0, text.text.length))
-        else if (text.text != value) wrong = !onCommit(text.text.trim().replace(',', '.'))
+        else if (text.text != value) wrong = !onCommit(out(text.text))
     }
     val edge = when { !enabled -> c.line; wrong -> c.bad; focused -> c.signal; over -> c.ink2; else -> c.edge }
     // the text itself is a small thing to hit: a touch anywhere in the frame, also on the unit, means the field
@@ -112,7 +115,7 @@ fun NumberField(
             keyboardOptions = KeyboardOptions(keyboardType = if (free) KeyboardType.Text else KeyboardType.Decimal, imeAction = ImeAction.Done),
             // with a real keyboard the field stays where it is, ready for the next number; on glass it is done
             keyboardActions = KeyboardActions(onDone = {
-                if (keys.inputMode == androidx.compose.ui.input.InputMode.Keyboard) { if (always || text.text != value) wrong = !onCommit(text.text.trim().replace(',', '.')); text = text.copy(selection = TextRange(0, text.text.length)) }
+                if (keys.inputMode == androidx.compose.ui.input.InputMode.Keyboard) { if (always || text.text != value) wrong = !onCommit(out(text.text)); text = text.copy(selection = TextRange(0, text.text.length)) }
                 else { if (always && text.text == value) onCommit(value); focus.clearFocus() }
             }),
         )

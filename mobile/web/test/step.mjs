@@ -1,0 +1,12 @@
+// The program for STEP files by itself, without a page: how long it takes, how much memory, and what comes out. usage: node step.mjs DIR [--most N] FILE...
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const args = process.argv.slice(2), at = args.indexOf('--most'), most = at < 0 ? 0 : Number(args.splice(at, 2)[1]), [dir, ...files] = args, { default: create } = await import(pathToFileURL(path.resolve(dir, 'step.mjs')));
+export const parts = b => { const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = []; let at = 7; const n = v.getUint32(at, true); at += 4; for (let i = 0; i < n; i++) { const l = v.getUint32(at, true); const name = Buffer.from(b.subarray(at + 4, at + 4 + l)).toString(); at += 4 + l; const t = v.getUint32(at, true); at += 4; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let volume = 0; for (let k = 0; k < t; k++) { const p = [0, 1, 2].map(c => [0, 1, 2].map(x => v.getFloat32(at + (k * 9 + c * 3 + x) * 4, true))); for (const q of p) for (const x of [0, 1, 2]) { lo[x] = Math.min(lo[x], q[x]); hi[x] = Math.max(hi[x], q[x]); } const [a, c, d] = p; volume += (a[0] * (c[1] * d[2] - c[2] * d[1]) - a[1] * (c[0] * d[2] - c[2] * d[0]) + a[2] * (c[0] * d[1] - c[1] * d[0])) / 6; } at += t * 36; out.push({ name, triangles: t, size: hi.map((h, x) => +(h - lo[x]).toFixed(3)), volume: +volume.toFixed(2) }); } return out; };
+for (const f of files) {
+  const t0 = performance.now(), said = [], m = await create({ onProgress: p => said.push(p), print() {}, printErr() {} }), t1 = performance.now(); m.FS.writeFile('/in.step', fs.readFileSync(f)); const wrong = m.ccall('step_mesh', 'string', ['string', 'string', 'number', 'number', 'number', 'number'], ['/in.step', '/out', 0.003, 0.5, most, most * 4]), t2 = performance.now();
+  if (wrong) { console.log(`${path.basename(f)}: ${wrong}, ${((t2 - t1) / 1000).toFixed(1)} s`); continue; }
+  const out = m.FS.readFile('/out'), l = parts(out); console.log(`${path.basename(f)}: to ${m._step_linear()} mm, ${(fs.statSync(f).size / 1e6).toFixed(2)} MB, started in ${((t1 - t0) / 1000).toFixed(2)} s, meshes after ${((t2 - t1) / 1000).toFixed(1)} s, memory ${(m.HEAPU8.length / 1e6).toFixed(0)} MB, ${l.length} parts, ${l.reduce((n, p) => n + p.triangles, 0)} triangles, ${(out.length / 1e6).toFixed(1)} MB, progress ${said.length} times up to ${said.at(-1)}`);
+  for (const p of l.slice(0, 4)) console.log(`   ${JSON.stringify(p)}`);
+}

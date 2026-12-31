@@ -3,3 +3,5 @@
 #define APP_NAME "OneSlicer"
 // The slicer as a web page: the only page that may use the print station.
 #define APP_PAGE "https://theonlyrealagentp.github.io/OneSlicer/app/"
+// The help. Every link of the program into it is made from this address (wiki/README.md); a test there looks whether the pages exist.
+#define APP_WIKI "https://theonlyrealagentp.github.io/OneSlicer/wiki/"

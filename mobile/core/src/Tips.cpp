@@ -20,6 +20,7 @@
 
 #include "Core.hpp"
 #include "Host.hpp"
+#include "Wiki.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Exception.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -95,7 +96,7 @@ json tip(HintDataNavigation nav)
             {"hypertext", hint_data->hypertext},
             {"follow_text", hint_data->follow_text},
             {"image", (boost::filesystem::path(resources_dir()) / img).string()},
-            {"wiki", hint_data->documentation_link},
+            {"wiki", wiki_instead_of(hint_data->documentation_link)},
             {"wiki_line", _u8L("For more information, please check out our Wiki")},
             {"wiki_part", _u8L("Wiki")},
             {"page", HintDatabase::get_instance().get_index() + 1},

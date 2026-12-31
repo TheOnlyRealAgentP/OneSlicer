@@ -58,7 +58,7 @@ val MIDDLE: List<DefGroup> by lazy(LazyThreadSafetyMode.NONE) {
             num("filament_retraction_length", "Pull back before a move", "Pulls the material back a little, so that no strings form.", Draw.Pullback, "mm", 0, 2, 0.1, 5, 1, "filament"),
         )),
         DefGroup("special", "Special", Icons.Star, listOf(
-            choice("fuzzy_skin", "Rough skin", "The outer wall trembles on purpose and hides layer lines.", Draw.Fuzzy, "Off" to "none", "Outside" to "external", "All walls" to "all", home = "print"),
+            choice("fuzzy_skin", "Rough skin", "The outer wall trembles on purpose and hides layer lines.", Draw.Fuzzy, "Off" to "none", "Outside" to "external", "With holes" to "all", home = "print"),
             switch("spiral_mode", "Vase", "One wall in one long spiral, no seam. For open, thin shapes.", Draw.Vase),
             choice("print_sequence", "Order of the parts", "All parts together, or one after the other when there is room for the head.", Draw.Order, "Layer by layer" to "by layer", "Part by part" to "by object", home = "print"),
             switch("enable_prime_tower", "Purge tower", "Cleans the nozzle after each change of color, beside the part.", Draw.Tower),

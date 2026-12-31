@@ -15,8 +15,10 @@
 #include <boost/log/trivial.hpp>
 
 #include "Core.hpp"
+#include "Gizmos.hpp"
 #include "Host.hpp"
 #include "Host_web.hpp"
+#include "LayersEditing.hpp"
 #include "Preview.hpp"
 #include "Slicer.hpp"
 #include "Viewport.hpp"
@@ -64,23 +66,40 @@ static void answer(int id, const std::string &cmd, json out)
 
 #ifdef __EMSCRIPTEN_PTHREADS__
 struct Job { int id; std::string cmd, args; };
-static std::mutex              g_jobs_mutex;
-static std::condition_variable g_jobs_cv;
-static std::deque<Job>         g_jobs;
-
-static void *engine_thread(void *)
+// the commands of the engine, one after the other; and beside them the questions to the design tool, which answers while the slicer works
+struct Line
 {
+    std::mutex              mutex;
+    std::condition_variable cv;
+    std::deque<Job>         jobs;
+    void put(Job j) { { std::lock_guard<std::mutex> l(mutex); jobs.push_back(std::move(j)); } cv.notify_one(); }
+};
+static Line g_engine, g_design;
+
+static void *work(void *line)
+{
+    Line &w = *static_cast<Line *>(line);
     for (;;) {
         Job j;
         {
-            std::unique_lock<std::mutex> l(g_jobs_mutex);
-            g_jobs_cv.wait(l, [] { return !g_jobs.empty(); });
-            j = std::move(g_jobs.front());
-            g_jobs.pop_front();
+            std::unique_lock<std::mutex> l(w.mutex);
+            w.cv.wait(l, [&] { return !w.jobs.empty(); });
+            j = std::move(w.jobs.front());
+            w.jobs.pop_front();
         }
         answer(j.id, j.cmd, run(j.cmd, j.args));
     }
 }
+static void begin(Line &line)
+{
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setstacksize(&a, 16 << 20);
+    pthread_t t;
+    pthread_create(&t, &a, work, &line);
+    pthread_detach(t);
+}
+static bool for_design(const char *cmd) { return !strcmp(cmd, "cad.call") || !strcmp(cmd, "cad.view"); }   // these are pure commands (CadView.cpp)
 #endif
 
 extern "C" {
@@ -88,19 +107,18 @@ EMSCRIPTEN_KEEPALIVE void web_start(int threads)
 {
 #ifdef __EMSCRIPTEN_PTHREADS__
     g_threads = threads < 1 ? 1 : threads;
-    pthread_attr_t a;
-    pthread_attr_init(&a);
-    pthread_attr_setstacksize(&a, 16 << 20);
-    pthread_t t;
-    pthread_create(&t, &a, engine_thread, nullptr);
-    pthread_detach(t);
+    begin(g_engine);
 #endif
 }
 EMSCRIPTEN_KEEPALIVE void web_post(int id, const char *cmd, const char *args)
 {
 #ifdef __EMSCRIPTEN_PTHREADS__
-    { std::lock_guard<std::mutex> l(g_jobs_mutex); g_jobs.push_back({id, cmd, args}); }
-    g_jobs_cv.notify_one();
+    static bool designs = false;
+    if (for_design(cmd)) {
+        if (!designs) { designs = true; begin(g_design); }   // most visits never design
+        return g_design.put({id, cmd, args});
+    }
+    g_engine.put({id, cmd, args});
 #else
     answer(id, cmd, run(cmd, args));
 #endif
@@ -110,8 +128,21 @@ EMSCRIPTEN_KEEPALIVE void web_reply(const char *a) { orca::web_answer(a); }
 EMSCRIPTEN_KEEPALIVE void web_view_start() { orca::Viewport::get().gl_created(); }
 EMSCRIPTEN_KEEPALIVE void web_view_resize(int w, int h) { orca::Viewport::get().resize(w, h); }
 EMSCRIPTEN_KEEPALIVE int web_view_draw() { return orca::Viewport::get().draw(); }
+// Where the picture is seen from, so that the page can put sizes and handles over it: 16 numbers that take a place to the picture (column by
+// column), the eye, and the size of the picture in points
+EMSCRIPTEN_KEEPALIVE void web_view_camera(double *out)
+{
+    const orca::Camera    cam = orca::Viewport::get().camera();
+    const Eigen::Matrix4d m   = cam.projection(1, 10000) * cam.view();
+    std::copy(m.data(), m.data() + 16, out);
+    const Slic3r::Vec3d eye = cam.eye();
+    for (int i = 0; i < 3; ++i) out[16 + i] = eye[i];
+    out[19] = cam.width;
+    out[20] = cam.height;
+}
 EMSCRIPTEN_KEEPALIVE void web_view_do(const char *text)
 {
+    static bool s_on_bar = false;
     const json a = json::parse(text, nullptr, false);
     if (!a.is_object()) return;
     auto &v = orca::Viewport::get();
@@ -124,10 +155,19 @@ EMSCRIPTEN_KEEPALIVE void web_view_do(const char *text)
     else if (what == "zoom_to") v.zoom_to(a.value("name", "plate"));
     else if (what == "preview") { v.set_preview(a.value("on", false)); if (a.value("on", false)) orca::Preview::get().show_plate(a.value("plate", 0)); }
     else if (what == "preview_set") orca::Preview::get().set(a["set"]);
-    else if (what == "drag_start") orca::web_emit("drag", json(v.drag_start(x, y)).dump());
-    else if (what == "drag_move") v.drag_move(x, y);
-    else if (what == "drag_end") orca::web_emit("drag_end", v.drag_end().dump());
+    // the bar of the layer heights at the right edge is held by a finger like a handle of any other tool
+    else if (what == "drag_start") { s_on_bar = orca::LayersEditing::get().press(x, y); orca::web_emit("drag", json(s_on_bar || v.drag_start(x, y)).dump()); }
+    else if (what == "drag_move") { if (s_on_bar) orca::LayersEditing::get().move(x, y); else v.drag_move(x, y); }
+    else if (what == "drag_end") {
+        if (s_on_bar) { orca::LayersEditing::get().release(); orca::web_emit("drag_end", R"({"gizmo": "layers"})"); }
+        else orca::web_emit("drag_end", v.drag_end().dump());
+        s_on_bar = false;
+    }
     else if (what == "pick") orca::web_emit("pick", v.pick(x, y).dump());
+    // the part of the picture that nothing of the page covers: what one looks at is in the middle of it
+    else if (what == "free") v.set_free(x, y, a.value("r", 0.), a.value("b", 0.));
+    // how many points of the picture one of the page's takes: how near a finger has to come depends on it, and how thick lines are
+    else if (what == "design") orca::Gizmos::get().set_ui_scale(a.value("on", false) ? a.value("scale", 1.f) : 1.f);
 }
 EMSCRIPTEN_KEEPALIVE double web_heap() { return double(emscripten_get_heap_size()); }
 }

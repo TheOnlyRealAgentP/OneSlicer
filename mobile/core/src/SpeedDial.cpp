@@ -18,6 +18,7 @@
 #include "Host.hpp"
 #include "Menu.hpp"
 #include "Plater.hpp"
+#include "Wiki.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Preset.hpp"
 #include "slic3r/GUI/GUI.hpp"
@@ -125,10 +126,10 @@ namespace MenuFactory {
 using HandyModel = orca::HandyModel;
 inline const std::vector<HandyModel> &handy_models() { return orca::handy_models(); }
 } // namespace MenuFactory
-// The catalog entries the app has no counterpart for (AMS, the desktop's window layout) are left out of the palette.
+// The catalog entries the app has no counterpart for (AMS, the desktop's window layout, OrcaSlicer's own channel) are left out of the palette.
 bool unsupported(const std::string &key)
 {
-    static const std::unordered_set<std::string> keys{"sync_ams", "reset_window_layout"};
+    static const std::unordered_set<std::string> keys{"sync_ams", "reset_window_layout", "open_youtube"};
     return keys.count(key) > 0;
 }
 namespace NativeCommands {
@@ -213,8 +214,7 @@ void ActionRegistry::materialize_setting_actions()
         action->source_en     = path(type_context, page, r.value("group_en", ""));
         action->icon          = r.value("icon", "");
         action->tooltip       = r.value("tooltip", "");
-        if (const std::string wiki = r.value("wiki", ""); !wiki.empty())
-            action->help_url = "https://www.orcaslicer.com/wiki/" + wiki;   // OptionsGroup::get_url
+        action->help_url      = wiki_page("settings#" + key);   // every setting has its entry there
         seed_from(stats, favs, id, *action);
         const std::string action_id = action->id();
         m_actions.insert_or_assign(action_id, std::shared_ptr<AppAction>(std::move(action)));

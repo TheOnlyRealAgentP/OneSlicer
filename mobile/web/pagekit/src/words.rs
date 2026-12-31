@@ -63,7 +63,7 @@ pub fn ago(now: f64, then: f64) -> String {
 
 pub fn file_kind(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
-    ["stl", "3mf", "obj", "amf", "zip"].into_iter().find(|e| n.ends_with(&format!(".{e}")))
+    ["stl", "3mf", "obj", "amf", "step", "stp", "drc", "zip"].into_iter().find(|e| n.ends_with(&format!(".{e}")))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,9 +94,8 @@ pub fn before_opening(name: &str, bytes: f64, limit: f64) -> Result<Option<Notic
     let Some(kind) = file_kind(name) else {
         let ending = name.rsplit_once('.').map_or("", |x| x.1).to_lowercase();
         return Err(match ending.as_str() {
-            "step" | "stp" => Notice::new(Tone::Bad, "STEP files cannot be opened here", "Save the part as STL or 3MF in the program it was drawn with, then open that.", &[]),
-            "gcode" => Notice::new(Tone::Bad, "This is a finished print file", "The page opens models: STL, 3MF, OBJ, AMF, and ZIP files with such models.", &[]),
-            _ => Notice::new(Tone::Bad, "This kind of file cannot be opened", "The page opens models: STL, 3MF, OBJ, AMF, and ZIP files with such models.", &[]),
+            "gcode" => Notice::new(Tone::Bad, "This is a finished print file", "The page opens models: STL, 3MF, STEP, OBJ, AMF, and ZIP files with such models.", &[]),
+            _ => Notice::new(Tone::Bad, "This kind of file cannot be opened", "The page opens models: STL, 3MF, STEP, OBJ, AMF, and ZIP files with such models.", &[]),
         });
     };
     if bytes < 1. {
@@ -112,6 +111,12 @@ pub fn before_opening(name: &str, bytes: f64, limit: f64) -> Result<Option<Notic
         return Ok(Some(Notice::new(Tone::Warn, "This may be too much for this device", format!("{} is a lot here: slicing it can need more memory than a page gets. If it does, make the model coarser and try again.", megabytes(bytes)), &[])));
     }
     Ok(None)
+}
+
+/// How many triangles the engine can take and slice with that limit, and how many it can at least show (see `before_opening`; a triangle has 50 bytes there).
+pub fn triangles_that_fit(limit: f64) -> (f64, f64) {
+    let of = |times: f64| ((limit - 230.) / times * 1e6 / 50.).floor();
+    (of(35.), of(8.))
 }
 
 /// MB the engine may take on a device with that many GB (0: the browser does not tell). The page needs about 700 MB more around it, and the
@@ -132,8 +137,12 @@ pub fn out_of_memory(raw: &str) -> bool {
     ["memory", "bad_alloc", "oom", "enlarge"].iter().any(|w| t.contains(w)) && !t.contains("out of bounds")
 }
 
+/// Not a word of the engine: it said nothing at all at the start.
+pub const NO_ANSWER: &str = "no answer";
+
 /// What stopped the engine, in words for people. `heap` and `limit`: MB it had last, and could have.
 pub fn why_it_stopped(raw: &str, heap: f64, limit: f64) -> Notice {
+    if raw == NO_ANSWER { return Notice::new(Tone::Info, "The engine was started again", "It did not answer at first. Nothing is lost.", &[]) }
     if out_of_memory(raw) || heap > limit * 0.6 {
         return Notice::new(Tone::Bad, "Not enough memory", "The model is too big for what this page gets on this device. Make it coarser or smaller, or slice it on a computer or tablet. Your settings are kept.", &[]);
     }
@@ -266,7 +275,8 @@ mod tests {
         let (small, large) = (heap_limit(4., false), heap_limit(8., false));
         assert_eq!((small, large, heap_limit(0., false), heap_limit(2., false)), (1280., 4096., 4096., 900.));
         assert_eq!(before_opening("a.STL", 1e6, small), Ok(None));
-        assert!(before_opening("a.step", 1e6, small).unwrap_err().title.contains("STEP"));
+        assert_eq!(before_opening("a.step", 1e6, small), Ok(None));
+        assert_eq!((file_kind("Lid.STP"), file_kind("a.svg")), (Some("stp"), None));
         assert!(before_opening("a.gcode.3mf", 1e6, small).is_ok());
         assert!(before_opening("noending", 1e6, small).is_err());
         assert!(before_opening("a.stl", 0., small).unwrap_err().title.contains("empty"));
@@ -278,6 +288,7 @@ mod tests {
         assert!(before_opening("a.stl", 200e6, large).unwrap().is_some());
         assert_eq!(before_opening("a.stl", 40e6, large), Ok(None));
         assert!(before_opening("a.stl", 600e6, large).is_err());
+        assert_eq!((triangles_that_fit(small), triangles_that_fit(large)), ((600e3, 2625e3), (2209142., 9665e3)));
     }
 
     #[test]

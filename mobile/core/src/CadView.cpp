@@ -26,6 +26,7 @@
 #include "Viewport.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/Utils.hpp"
 
 using namespace Slic3r;
 
@@ -596,7 +597,35 @@ json print_with(const json &)
         {"bottom", thick("bottom_shell_layers", "bottom_shell_thickness")}, {"nozzle", nozzle}, {"infill", c.option<ConfigOptionPercent>("sparse_infill_density")->value / 100.}, {"density", density && density->get_at(0) > 0 ? density->get_at(0) : 1.24}});
 }
 
-Commands reg({{"cad.print", print}, {"cad.edit", edit}, {"cad.open_file", open_file}, {"cad.print_with", print_with}});
+// A useful object with other sizes: the design tool builds it (cadkit, without a session) into a binary STL at "stl".
+// {"about": {"path", "sizes", "texts"}, "stl"}
+json build_object(const json &a)
+{
+    json about = a.at("about");
+    about["font"] = resources_dir() + "/fonts/HarmonyOS_Sans_SC_Regular.ttf";
+    char     *error = nullptr;
+    CadPlate *plate = cad_object(about.dump().c_str(), &error);
+    if (!plate) {
+        const std::string said = error ? error : "";
+        if (error) cad_text_free(error);
+        const json e = json::parse(said, nullptr, false);
+        throw CommandError(e.is_object() ? e.value("msg", std::string("These sizes don't go together.")) : std::string("These sizes don't go together."));
+    }
+    std::unique_ptr<CadPlate, void (*)(CadPlate *)> guard(plate, cad_plate_free);
+    indexed_triangle_set all;
+    for (uint32_t i = 0; i < cad_plate_parts(plate); ++i) {
+        uint32_t body = 0, key = 0; int32_t same = 0; const char *name = ""; const float *c = nullptr; const uint32_t *t = nullptr; uint64_t cn = 0, tn = 0;
+        cad_plate_part(plate, i, &body, &name, &c, &cn, &t, &tn, &key, &same);
+        const int first = int(all.vertices.size());
+        for (uint64_t k = 0; k < cn; ++k) all.vertices.emplace_back(c[3 * k], c[3 * k + 1], c[3 * k + 2]);
+        for (uint64_t k = 0; k < tn; ++k) all.indices.emplace_back(first + int(t[3 * k]), first + int(t[3 * k + 1]), first + int(t[3 * k + 2]));
+    }
+    if (all.indices.empty() || !its_write_stl_binary(a.at("stl").get<std::string>().c_str(), "", all))
+        throw CommandError("The object could not be written.");
+    return json::object();
+}
+
+Commands reg({{"cad.print", print}, {"cad.edit", edit}, {"cad.open_file", open_file}, {"cad.print_with", print_with}, {"examples.build", build_object}});
 
 // not on the engine thread: the design tool answers while the slicer works
 PureCommands pure({
@@ -635,8 +664,21 @@ void project_opened(Model &into, const Model &from, const std::vector<size_t> &o
         into.cad_recipe = from.cad_recipe;
         return;
     }
-    // two projects in one: numbers of designs would get mixed up, so these objects are edited as meshes from now on
-    for (size_t i : objects) if (into.objects[i]->module_name.rfind(LINK, 0) == 0) into.objects[i]->module_name.clear();
+    // two projects in one: the designs of the second get other numbers, and their parts are told
+    uint32_t       by = 0;
+    uint64_t       size = 0;
+    uint8_t *const all = cad_shelf_join(reinterpret_cast<const uint8_t *>(into.cad_recipe.data()), into.cad_recipe.size(), reinterpret_cast<const uint8_t *>(from.cad_recipe.data()), from.cad_recipe.size(), &by, &size);
+    into.cad_recipe.assign(reinterpret_cast<const char *>(all), size);
+    cad_bytes_free(all, size);
+    for (size_t i : objects) {
+        std::string &link = into.objects[i]->module_name;
+        if (link.rfind(LINK, 0) != 0) continue;
+        const char *const at = link.c_str() + strlen(LINK);
+        char             *end = nullptr;
+        const unsigned long long n = std::strtoull(at, &end, 10);
+        if (end == at || n == 0 || n + by > UINT32_MAX) link.clear();
+        else link = LINK + std::to_string(n + by) + end;
+    }
 }
 
 bool touch(const Camera &cam, int phase, double px, double py)

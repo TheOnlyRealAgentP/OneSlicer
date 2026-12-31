@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import bench.icons.Ico
 import bench.icons.Icons
 import bench.model.Actions
 import bench.model.ColorBy
@@ -34,6 +35,7 @@ import bench.model.Mode
 import bench.model.Sliced
 import bench.model.UiState
 import bench.model.number
+import bench.parts.press
 import bench.parts.Btn
 import bench.parts.BtnKind
 import bench.parts.Hair
@@ -156,7 +158,7 @@ fun ColumnScope.PreviewPanel(s: UiState, a: Actions, r: Sliced) {
             Row(Modifier.fillMaxWidth().padding(top = if (tight) 0.dp else Gap.s), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Readout(beside("Material", bench.model.Units.ounces(r.grams)), numbers(number(r.grams, 1) to "g"), Modifier.weight(1f)); Upright(28.dp); Spacer(Modifier.width(Gap.m))
                 Readout(beside("Length", bench.model.Units.feet(r.meters)), numbers(number(r.meters, 2) to "m"), Modifier.weight(1f)); Upright(28.dp); Spacer(Modifier.width(Gap.m))
-                Readout("Cost", numbers(number(r.cost, 2) to r.currency), Modifier.weight(1f))
+                Row(Modifier.weight(1f).press({ a.page(bench.model.Page.Cost) }, label = "What it costs: ${s.cost?.line.orEmpty()}"), verticalAlignment = Alignment.CenterVertically) { Readout("Cost", numbers((s.cost?.line ?: "–") to ""), Modifier.weight(1f)); Ico(Icons.Right, size = 16.dp, color = c.ink3) }
             }
         }
         if (s.stale) bench.parts.Notice(bench.parts.Tone.Info, "The settings have changed", Modifier.padding(horizontal = Gap.m).padding(top = Gap.m), "You still see the print as it was sliced before.", listOf(bench.parts.Fix("Slice again", true, Icons.Slice) { a.slice() }))

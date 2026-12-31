@@ -1,0 +1,11 @@
+# A pause at a height is only offered where the printer has a command for it: without one the print would just go on
+printer {"name": "Creality K2 Plus 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+ticks.get {"layer": 2, "layers": [0.2, 0.4, 0.6, 0.8]}
+expect {"at": "/menu/0/id", "is": "pause"}
+expect {"at": "/menu/0/enabled", "is": true}
+printer {"name": "Sovol Zero 0.4 nozzle"}
+ticks.get {"layer": 2, "layers": [0.2, 0.4, 0.6, 0.8]}
+expect {"at": "/menu/0/id", "is": "pause"}
+expect {"at": "/menu/0/enabled", "is": false}
+expect {"at": "/menu/0/no_command", "is": true}

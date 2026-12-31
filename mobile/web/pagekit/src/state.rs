@@ -67,6 +67,17 @@ pub struct Choice {
     pub printer: String,
     /// What differs from the presets, for each kind of preset: the engine forgets it when the page is closed.
     pub changed: BTreeMap<String, BTreeMap<String, Value>>,
+    /// how much is purged between the colors: the factor of each nozzle, and the amount for each change
+    pub factors: Vec<f64>,
+    pub amounts: Vec<f64>,
+}
+
+impl Choice {
+    /// How the page is used now, with printer, materials and settings from another time.
+    pub fn with_settings_of(&self, then: &Choice) -> Choice {
+        let t = then.clone();
+        Choice { brand: t.brand, model: t.model, nozzle: t.nozzle, nozzle_sure: t.nozzle_sure, bed: t.bed, slots: t.slots, quality: t.quality, strength: t.strength, supports: t.supports, preset: t.preset, own_printer: t.own_printer, edit: t.edit, changed: t.changed, factors: t.factors, amounts: t.amounts, ..self.clone() }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,6 +93,7 @@ pub enum Tab {
     Prepare,
     Preview,
     Models,
+    Design,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +104,12 @@ pub enum Dialog {
     /// the material of this slot
     Material(usize),
     About,
+    /// the keyboard shortcuts (`State::key_pages`)
+    Keys,
+    /// what color changes throw away (`State::purging`)
+    Purging,
+    /// a printer of the person's own, or the plate of the one that is set (`State::own_plate`)
+    OwnPlate,
     /// a new size, typed in percent
     Size,
     /// a name for the changed preset of this kind ("print", "filament", "printer")
@@ -106,16 +124,26 @@ pub enum Dialog {
     Code(String, usize),
     /// another name for a part
     Name(usize),
+    /// what the printer does at this layer
+    Change(usize),
+    /// a test print is set up (`State::calib`)
+    Calib,
     /// a model came in: what is it for?
     Arrived(crate::models::Arrival),
     /// "Print": over the network (`State::net`)
     Net,
     /// "Get ready to print": how far it is (`State::quick`)
     Quick,
+    /// "What it costs"
+    Cost,
     /// the models in a ZIP file, by their place in it, and whether they are wanted; how many there are that cannot be opened here
     Zip(String, Vec<(String, bool)>, usize),
+    /// Pro: what is done to a model before it is changed in the design tool (`State::design`)
+    Prepare,
     /// a question of the engine: title, text and (id, label) of its buttons
     Ask(String, String, Vec<(i64, String)>),
+    /// a box of one of the object tools (`extra::dialog`): which, and what it shows
+    Extra(String, serde_json::Value),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -201,6 +229,28 @@ pub struct State {
     pub saves: u32,
     /// printing over the network
     pub net: crate::network::Net,
+    /// what is done now can be canceled
+    pub stoppable: bool,
+    /// test prints
+    pub calib: crate::calib::Calib,
+    /// what happens at a height of the print
+    pub changes: crate::changes::Changes,
+    /// the engine's list of keyboard shortcuts, and whether this is a Mac
+    pub key_pages: serde_json::Value,
+    pub mac: bool,
+    pub purging: crate::purging::Purging,
+    pub own_plate: crate::own_plate::Own,
+    /// how far the picture is cut open, from 0 (whole) to 1
+    pub inside: f64,
+    /// the tool for layer heights: between two heights, or by the shape; nothing until the person chooses
+    pub heights_by_hand: Option<bool>,
+    /// "What it costs"
+    pub costs: crate::costs::Costs,
+    /// the version of the program, the same as on Android and Linux, and which build of the page this is
+    pub release: String,
+    pub build: String,
+    /// the design tool
+    pub design: crate::design::Design,
     /// what people measure in where the browser is
     pub usual: Unit,
     /// models that were opened before, and the time of now
@@ -491,7 +541,7 @@ pub fn css(roles: &crate::scheme::Roles) -> String {
 /// The files a saved print gets: Bambu Lab printers read a sliced 3MF from their card, the others plain print code.
 pub fn file_name(model: &str, bambu: bool) -> String {
     let base: String = model.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
-    let base = base.trim().trim_end_matches(".3mf").trim_end_matches(".stl").trim_end_matches(".obj").trim_matches('.');
+    let base = crate::view::plain_name(base.trim()).trim_matches('.');
     format!("{}{}", if base.is_empty() { "print" } else { base }, if bambu { ".gcode.3mf" } else { ".gcode" })
 }
 
@@ -560,6 +610,7 @@ pub mod tests {
     fn names_of_files() {
         assert_eq!(file_name("Box/lid.stl", true), "Box_lid.gcode.3mf");
         assert_eq!(file_name("Box.stl", false), "Box.gcode");
+        assert_eq!((file_name("tower.drc", true), file_name("Lid.STEP", false)), ("tower.gcode.3mf".to_string(), "Lid.gcode".to_string()));
         assert_eq!(file_name("", false), "print.gcode");
         assert_eq!(file_name("...", true), "print.gcode.3mf");
     }

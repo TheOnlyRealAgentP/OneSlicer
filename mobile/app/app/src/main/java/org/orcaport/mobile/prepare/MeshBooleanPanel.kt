@@ -28,7 +28,11 @@ fun MeshBooleanPanel(app: AppState, modifier: Modifier) {
     LaunchedEffect(app.gizmoRevision, app.project.optJSONArray("selection")?.toString()) {
         app.call("boolean.state") { if (it is JSONObject) st = it }
     }
-    if (!st.optBoolean("active")) return
+    if (!st.optBoolean("active")) {   // an object of one part: said, instead of an empty box
+        if (st.has("active")) Text("Choose a model that has two parts or more.", modifier.widthIn(max = 400.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(desk().panel)
+            .padding(horizontal = 12.dp, vertical = 10.dp), style = deskText(13))
+        return
+    }
     fun set(vararg kv: Pair<String, Any>) = app.call("boolean.set", jobj(*kv)) { if (it is JSONObject) { st = it; app.redraw() } }
     val c = desk()
     val labels = st.optJSONObject("labels") ?: JSONObject()

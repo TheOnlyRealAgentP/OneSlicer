@@ -251,6 +251,9 @@ void Viewport::resize(int w, int h)
     if (!m_cam.has_free() && m_cam.width > 1 && m_cam.height > 1 && w > 1 && h > 1) m_cam.distance *= fit(w, h) / fit(m_cam.width, m_cam.height);
     m_cam.width = std::max(1, w);
     m_cam.height = std::max(1, h);
+    // At the start the size of the window, what its panels leave free and the printer come in any order. A view fitted between two of them
+    // was too near or too far for good
+    if (m_auto_fit && !cad_view::on()) m_zoom_to_bed = true;
     glViewport(0, 0, w, h);
     m_dirty = true;
 }
@@ -1611,6 +1614,7 @@ void Viewport::orbit(double dx, double dy)
 {
     std::lock_guard<std::mutex> l(m_cam_mutex);
     auto_type(false);   // GLCanvas3D::on_mouse rotation
+    m_auto_fit = false;
     m_cam.azimuth -= dx * 0.3;
     m_cam.elevation = std::clamp(m_cam.elevation + dy * 0.3, -89.9, 89.9);
     m_dirty = true;
@@ -1620,6 +1624,7 @@ void Viewport::set_free(double l, double t, double r, double b)
 {
     std::lock_guard<std::mutex> g(m_cam_mutex);
     const double v[4] = {l, t, r, b};
+    if (m_auto_fit && !cad_view::on() && !std::equal(v, v + 4, m_cam.free)) m_zoom_to_bed = true;
     std::copy(v, v + 4, m_cam.free);
     m_dirty = true;
 }
@@ -1627,6 +1632,7 @@ void Viewport::set_free(double l, double t, double r, double b)
 void Viewport::pan(double dx, double dy)
 {
     std::lock_guard<std::mutex> l(m_cam_mutex);
+    m_auto_fit = false;
     // world units per pixel at the target distance
     double k = 2 * m_cam.distance * std::tan(rad(m_cam.fov) / 2) / m_cam.span();
     Eigen::Matrix4d v = m_cam.view();
@@ -1638,6 +1644,7 @@ void Viewport::pan(double dx, double dy)
 void Viewport::zoom(double factor, double px, double py)
 {
     std::lock_guard<std::mutex> l(m_cam_mutex);
+    m_auto_fit = false;
     // the zoom keys (Camera::update_zoom): toward the centre of the view
     if (px < 0) { px = m_cam.cx(); py = m_cam.cy(); }
     // zoom toward the fingers: keep the point under them fixed on the plane through the target
@@ -1979,7 +1986,8 @@ void Viewport::zoom_to(const std::string &what)
         for (auto &r : m_volumes)
             if (what == "all" || r.selected) box.merge(r.bbox);
     }
-    if (!box.defined) {
+    const bool plate = !box.defined;
+    if (plate) {
         // never wait for a busy engine here: it may itself wait for the answer to a question, which only this thread can bring
         // in a web page. The next frame tries again.
         std::unique_lock<std::recursive_mutex> lock(Core::get().mutex, std::try_to_lock);
@@ -1991,6 +1999,7 @@ void Viewport::zoom_to(const std::string &what)
     }
     m_zoom_to_bed = false;   // an earlier wish that still waited is out of date
     std::lock_guard<std::mutex> l(m_cam_mutex);
+    if (!plate) m_auto_fit = false;   // somebody asked for something else
     m_cam.target = box.center();
     double r = box.radius();
     m_cam.distance = std::max(10.0, r / std::sin(rad(m_cam.fov) / 2) * (!m_cam.has_free() && m_cam.width < m_cam.height ? double(m_cam.height) / m_cam.width : 1.0) * 1.05);

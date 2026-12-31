@@ -13,7 +13,7 @@ async function unpack(url, root) {
     for (const [name, size] of index) {
       const path = root + '/' + name, dir = path.slice(0, path.lastIndexOf('/'));
       if (!made.has(dir)) { engine.FS.mkdirTree(dir); made.add(dir); }
-      engine.FS.writeFile(path, buf.subarray(at, at + size)); at += size;
+      try { engine.FS.unlink(path); } catch {} engine.FS.writeFile(path, buf.subarray(at, at + size)); at += size;   // it would append to a file that is there
     }
   };
 }
@@ -51,7 +51,8 @@ async function start({ kind, threads, vendors, limit = 4096 }) {
   engine = await createEngine({
     threads, wasmMemory: memory(kind === 'mt', limit),
     instantiateWasm: (imports, done) => { fetchEngine(kind, imports, done).catch(e => postMessage({ event: 'died', data: String(e?.message ?? e) })); return {}; },
-    onEvent: (event, data) => { tellHeap(); if (event === 'result') queue.shift(); else if (event === 'slice') slicing = true; else if (event === 'slice_finished') slicing = false; if (view && event !== 'slice') view.due = true; postMessage({ event, data }); },
+    // the questions to the design tool are not in the queue: they are answered beside it
+    onEvent: (event, data) => { tellHeap(); if (event === 'result') { if (!data.startsWith('{"cmd":"cad.call"') && !data.startsWith('{"cmd":"cad.view"')) queue.shift(); } else if (event === 'slice') slicing = true; else if (event === 'slice_finished') slicing = false; if (view && event !== 'slice') view.due = true; postMessage({ event, data }); },
     print: t => postMessage({ event: 'log', data: t }), printErr: t => postMessage({ event: 'log', data: t }),
     onAbort: what => postMessage({ event: 'died', data: String(what) }),
   });
@@ -87,14 +88,27 @@ function show({ canvas, width, height, phone }) {
       const now = performance.now(); view.due = true; view.wait = now + Math.max(queue.length || slicing ? 400 : 60, 4 * (now - t));
     }
     if (view.after) { const m = view.after; view.after = null; viewDo(m); if (m.room) viewDo({ do: 'zoom', factor: m.room, x: view.full[0] / 2, y: view.full[1] / 2 }); }
+    if (view.design) camera();
     view.frames++; view.ms += performance.now() - t;
   };
   frame();
 }
+// Over a design lie sizes and handles, which the page draws: it has to know where the picture is seen from.
+let place = 0, seen = '';
+function camera() {
+  place ||= engine._malloc(168); engine._web_view_camera(place);
+  const now = JSON.stringify(Array.from(new Float64Array(engine.wasmMemory.buffer, place, 21)));
+  if (now !== seen) postMessage({ event: 'camera', data: seen = now });
+}
 // what is on the plate reaches the view with the next picture: a look at everything waits for that one
 // Fewer points than the canvas has room for; the browser enlarges the picture.
-const points = k => { if (k === view.scale) return; view.scale = k; const [w, h] = view.full.map(v => Math.max(1, Math.round(v * k))); view.canvas.width = w; view.canvas.height = h; engine.GL.makeContextCurrent(view.gl); engine._web_view_resize(w, h); };
+const points = k => { if (k === view.scale) return; view.scale = k; const [w, h] = view.full.map(v => Math.max(1, Math.round(v * k))); view.canvas.width = w; view.canvas.height = h; engine.GL.makeContextCurrent(view.gl); engine._web_view_resize(w, h); inPoints(); };
+// what the page said in shares of the picture and in its own points, in the points that are drawn now
+const tellView = m => withText(JSON.stringify(m), p => engine._web_view_do(p));
+const inPoints = () => { const [w, h] = view.full.map(v => v * view.scale); if (view.free) tellView({ do: 'free', x: view.free.x * w, y: view.free.y * h, r: view.free.r * w, b: view.free.b * h }); if (view.design) tellView({ do: 'design', on: true, scale: view.ui * view.scale }); };
 const viewDo = m => {
+  if (m.do === 'design') { view.design = m.on; view.ui = m.scale; seen = ''; if (m.on) { inPoints(); view.due = true; return; } }
+  if (m.do === 'free') { view.free = m; inPoints(); view.due = true; view.wait = 0; return; }
   if (/^(orbit|pan|zoom|drag_move)$/.test(m.do)) { const now = performance.now(); if (now - view.moved > 250) view.began = now; view.moved = now; points(view.rest); }
   // places are in points of the whole picture; turning goes by the way of the finger
   if (view.scale !== 1 && m.do !== 'orbit' && m.x !== undefined) m = { ...m, x: m.x * view.scale, y: m.y * view.scale };
@@ -108,12 +122,14 @@ self.inside = () => ({ engine, view });   // so that a test can press on the eng
 onmessage = async ({ data: m }) => {
   try {
     if (m.type === 'start') await start(m);
-    else if (m.type === 'call') { queue.push(m.cmd); withText(m.cmd, c => withText(JSON.stringify(m.args ?? {}), a => engine._web_post(m.id, c, a))); }
-    else if (m.type === 'write') { try { engine.FS.unlink(m.path); } catch {} engine.FS.writeFile(m.path, new Uint8Array(m.data));   // it would append to a file that is there
+    else if (m.type === 'call') { if (m.cmd !== 'cad.call' && m.cmd !== 'cad.view') queue.push(m.cmd); withText(m.cmd, c => withText(JSON.stringify(m.args ?? {}), a => engine._web_post(m.id, c, a))); }
+    else if (m.type === 'write') { engine.FS.mkdirTree(m.path.slice(0, m.path.lastIndexOf('/'))); try { engine.FS.unlink(m.path); } catch {} engine.FS.writeFile(m.path, new Uint8Array(m.data));   // it would append to a file that is there
       postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'read') { const d = engine.FS.readFile(m.path); if (m.remove) engine.FS.unlink(m.path); postMessage({ event: 'done', id: m.id, data: d.buffer }, [d.buffer]); }
     else if (m.type === 'files') { for (const [n, t] of Object.entries(m.files)) { const p = `${m.root}/${n}`; engine.FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); try { engine.FS.unlink(p); } catch {} engine.FS.writeFile(p, t); } postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'tree') { const all = {}; const walk = d => { for (const n of engine.FS.readdir(m.root + d)) if (n !== '.' && n !== '..') { const p = `${d}/${n}`, s = engine.FS.stat(m.root + p); if ((s.mode & 0o170000) === 0o040000) walk(p); else if (/\.(json|info)$/.test(n)) all[p.slice(1)] = engine.FS.readFile(m.root + p, { encoding: 'utf8' }); } }; try { engine.FS.stat(m.root); } catch { return postMessage({ event: 'done', id: m.id, data: all }); } walk(''); postMessage({ event: 'done', id: m.id, data: all }); }
+    // all files of a folder as they are; those in `have` are only named
+    else if (m.type === 'folder') { const all = {}; let l = []; try { l = engine.FS.readdir(m.root); } catch {} for (const n of l) if (!n.startsWith('.') && !n.endsWith('.part')) all[n] = m.have.includes(n) ? null : engine.FS.readFile(`${m.root}/${n}`).buffer; postMessage({ event: 'done', id: m.id, data: all }); }
     else if (m.type === 'pack') { (await pack(m.name))(); postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'remove') { engine.FS.unlink(m.path); postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'rename') { engine.FS.rename(m.path, m.to); postMessage({ event: 'done', id: m.id }); }

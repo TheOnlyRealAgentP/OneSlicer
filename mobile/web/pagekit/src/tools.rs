@@ -11,8 +11,8 @@ use serde_json::Value;
 use std::fmt::Write;
 
 /// (the engine's name of the tool, ours, icon). "Mirror" is only a box of ours: the engine has no tool for it.
-pub const TOOLS: [(&str, &str, &str); 9] = [
-    ("Move", "Move", "move"), ("Rotate", "Turn", "turn"), ("Scale", "Size", "size"), ("Lay on face", "On a face", "layflat"), ("Cut", "Cut", "cut"), ("Mirror", "Mirror", "mirror"),
+pub const TOOLS: [(&str, &str, &str); 10] = [
+    ("Move", "Move", "move"), ("Rotate", "Turn", "turn"), ("Scale", "Size", "size"), ("Lay on face", "On a face", "layflat"), ("Cut", "Cut", "cut"), ("Mirror", "Mirror", "mirror"), (crate::heights::TOOL, "Layers", "layers"),
     ("Support painting", "Supports", "supports"), ("Seam painting", "Seam", "seam"), ("Color painting", "Colors", "brush"),
 ];
 pub fn painting(tool: &str) -> bool {
@@ -46,9 +46,11 @@ pub fn bar(s: &State) -> String {
         if tool == "Color painting" && s.slots().len() < 2 { continue }
         let _ = write!(o, r#"<button id="tool-{}" data-do="tool:{tool}" aria-pressed="{}" title="{name}">{}<span>{name}</span></button>"#, tool.split(' ').next().unwrap_or("").to_lowercase(), s.tool == tool, icon(ic));
     }
+    o += &crate::extra::bar(s);
     o += "</div><div>";
     o += &button("tool-split", "split:objects", "split", "Split", false);
     o += &button("tool-copy", "copy", "copies", "Copy", false);
+    o += &button("tool-edit", "d-edit", "sketch", "Edit", false);
     o += &button("tool-delete", "delete", "trash", "Remove", false);
     o + "</div></div>"
 }
@@ -64,6 +66,8 @@ pub fn plates(s: &State, id: &str, change: bool) -> String {
     if s.used_plates().len() > 1 { let _ = write!(o, r#"<button id="{id}-all" data-do="slice-all"{}>{}Slice all</button>"#, if s.slicing.is_some() || s.used_plates().iter().all(|p| p.1) { " disabled" } else { "" }, icon("slice")); }
     if !change { return o + "</div>" }
     let _ = write!(o, r#"<button class="square" id="{id}-add" data-do="plate-add" aria-label="Add a plate" title="Add a plate">{}</button>"#, icon("plus"));
+    let _ = write!(o, r#"<button class="square" id="{id}-set" data-do="x:plate:open" aria-label="Plate menu" title="Plate menu">{}</button>"#, icon("gear"));
+    let _ = write!(o, r#"<button class="square" id="{id}-inside" data-do="tool:{0}" aria-pressed="{1}" aria-label="{0}" title="{0}">{2}</button>"#, crate::inside::TOOL, s.inside > 0. || s.tool == crate::inside::TOOL, icon("hollow"));
     if l.len() > 1 { let _ = write!(o, r#"<button class="square" id="{id}-del" data-do="plate-del" aria-label="Remove this plate" title="Remove this plate">{}</button>"#, icon("trash")); }
     o + "</div>"
 }
@@ -87,7 +91,7 @@ pub fn length(s: &State, mm: f64) -> String {
     if s.unit() == Unit::Mm { fixed(mm, 2) } else { units::short(mm, Unit::Inch, 2).replace('-', "\u{2212}") }
 }
 /// The keys a phone shows: those for numbers have no sign for a fraction or an inch.
-fn keys(s: &State) -> &'static str {
+pub fn keys(s: &State) -> &'static str {
     if s.unit() == Unit::Mm { "decimal" } else { "text" }
 }
 /// The switch between mm and inches, where sizes are shown or typed. `id`: which of its places this is.
@@ -95,7 +99,7 @@ pub fn unit_switch(s: &State, id: &str) -> String {
     let one = |u: Unit, name: &str| format!(r#"<label title="{name}"><input type="radio" name="{id}" id="{id}-{0}" data-do="unit:{0}" aria-label="{name}"{1}><span>{0}</span></label>"#, u.name(), if s.unit() == u { " checked" } else { "" });
     format!(r#"<div class="seg units" role="radiogroup" aria-label="Sizes in">{}{}</div>"#, one(Unit::Mm, "Millimeters"), one(Unit::Inch, "Inches"))
 }
-fn wide(id: &str, does: &str, ic: &str, name: &str) -> String {
+pub fn wide(id: &str, does: &str, ic: &str, name: &str) -> String {
     format!(r#"<button class="wide" id="{id}" data-do="{does}">{}<span>{name}</span></button>"#, if ic.is_empty() { String::new() } else { icon(ic) })
 }
 fn tick(id: &str, does: &str, name: &str, on: bool) -> String {
@@ -119,12 +123,15 @@ fn slider(id: &str, does: &str, name: &str, unit: &str, (from, to, step): (f64, 
 
 /// The box of the tool that is open; nothing when none is.
 pub fn toolbox(s: &State) -> String {
-    let Some((tool, name, ic)) = TOOLS.iter().find(|t| t.0 == s.tool) else { return String::new() };
+    let Some((tool, name, ic)) = TOOLS.iter().find(|t| t.0 == s.tool).map(|t| (t.0, t.1, t.2)).or_else(|| (s.tool == crate::inside::TOOL).then_some((crate::inside::TOOL, crate::inside::TOOL, "hollow"))).or_else(|| crate::extra::head(&s.tool).map(|h| (s.tool.as_str(), h.0, h.1))) else { return String::new() };
     let i = &s.info;
-    let mut o = format!(r#"<header>{}<h2>{name}</h2>{}<button class="done" id="tool-done" data-do="tool:">Done</button></header>"#, icon(ic), if ["Move", "Scale", "Cut"].contains(tool) { unit_switch(s, "tool-unit") } else { String::new() });
+    let sized = ["Move", "Scale", "Cut", "Text shape", "SVG", "Measure"].contains(&tool) || tool == crate::heights::TOOL && s.heights_by_hand == Some(true);
+    let mut o = format!(r#"<header>{}<h2>{name}</h2>{}<button class="done" id="tool-done" data-do="tool:">Done</button></header>"#, icon(ic), if sized { unit_switch(s, "tool-unit") } else { String::new() });
     let nothing = !(0..s.parts().len()).any(|k| s.chosen(k));
-    if nothing { return o + r#"<p class="q" role="status">Press a part on the plate to choose it.</p>"#; }
-    match *tool {
+    if nothing && !crate::extra::free(tool) { return o + r#"<p class="q" role="status">Press a part on the plate to choose it.</p>"#; }
+    match tool {
+        crate::inside::TOOL => o += &crate::inside::view(s),
+        t if crate::extra::head(t).is_some() => o += &crate::extra::body(s, t),
         "Move" => {
             o += &lengths(s, "Place on the plate", "position", &i["world"]["position"]);
             o += &format!(r#"<div class="two">{}{}</div>"#, wide("center", "center", "crosshair", "To the middle"), wide("drop", "give:drop:2", "down", "Onto the plate"));
@@ -151,6 +158,7 @@ pub fn toolbox(s: &State) -> String {
             for (k, t) in ["Left and right", "Front and back", "Top and bottom"].iter().enumerate() { o += &wide(&format!("mirror-{k}"), &format!("mirror:{k}"), "", &format!("{t} ({})", AXES[k])); }
         }
         "Cut" => o += &cut(s),
+        crate::heights::TOOL => o += &crate::heights::toolbox(s),
         _ => o += &paint(s, tool),
     }
     o
@@ -168,8 +176,9 @@ fn cut(s: &State) -> String {
     if !pins {
         let _ = write!(o, r#"<label class="line-num"><span>Height of the cut</span><span class="num"><input id="cut-z-now" data-do="cut-z" inputmode="{}" value="{}" autocomplete="off"><small>{}</small></span></label><input type="range" class="plain" id="cut-z" data-do="cut-z" min="{low:.2}" max="{high:.2}" step="{}" value="{z:.2}" aria-label="Height of the cut" aria-valuetext="{}">"#, keys(s), length(s, z), s.unit().name(), units::step(0.1, s.unit()), units::said(z, s.unit(), 2));
         o += r#"<p class="q">Rings and arrow in the picture tilt and move it.</p>"#;
+        o += &crate::groove::rows(s, c);
         if c["initial"] == false || count > 0 { o += &wide("cut-reset", "cut-reset", "reset", "Level, through the middle"); }
-        o += &wide("pins", "pins:on", "bolt", &if count > 0 { format!("Pins: {count}") } else { "Add pins to join the halves".into() });
+        if c["groove"]["mode"] != 1 { o += &wide("pins", "pins:on", "bolt", &if count > 0 { format!("Pins: {count}") } else { "Add pins to join the halves".into() }); }
         if count == 0 {
             o += &tick("cut-upper", "cut-opt:keep_upper", "Keep the upper half", on("keep_upper", true));
             o += &tick("cut-lower", "cut-opt:keep_lower", "Keep the lower half", on("keep_lower", true));
@@ -178,6 +187,7 @@ fn cut(s: &State) -> String {
         o += &tick("cut-flip", "cut-opt:flip_lower", "Turn the lower half over", on("flip_lower", false));
         let none = count == 0 && !on("keep_upper", true) && !on("keep_lower", true);
         let _ = write!(o, r#"<button class="main" id="cut-go" data-do="cut-go"{}>{}<span>Cut</span></button>"#, if none { " disabled" } else { "" }, icon("cut"));
+        o += &crate::groove::hint(c);
     } else {
         let p = &c["params"];
         let _ = write!(o, r#"<p>Press the cut face where a pin shall be. {}</p>"#, match count { 0 => "None yet.".to_string(), 1 => "1 pin.".into(), n => format!("{n} pins.") });
@@ -189,7 +199,7 @@ fn cut(s: &State) -> String {
     o
 }
 
-fn paint(s: &State, tool: &str) -> String {
+pub(crate) fn paint(s: &State, tool: &str) -> String {
     let p = &s.info["paint"];
     let (mode, brush) = (p["mode"].to_string(), p["tool"].as_str().unwrap_or("circle"));
     let mut o = String::new();
@@ -198,6 +208,7 @@ fn paint(s: &State, tool: &str) -> String {
             o += &seg("paint-mode", "What is painted", &[("0", "Hold up"), ("1", "Leave free"), ("2", "Erase")], &mode, "paint-mode");
             if !s.supports() { let _ = write!(o, r#"<p class="why">{} Supports are off, so nothing painted is printed.</p>{}"#, icon("info"), wide("paint-supports", "supports:on", "supports", "Turn on supports")); }
         }
+        "Fuzzy skin painting" => o += &seg("paint-mode", "What is painted", &[("0", "Add fuzzy skin"), ("1", "Remove fuzzy skin")], &mode, "paint-mode"),
         "Seam painting" => o += &seg("paint-mode", "What is painted", &[("0", "Seam here"), ("1", "Not here"), ("2", "Erase")], &mode, "paint-mode"),
         _ => {
             o += r#"<div class="swatches" role="radiogroup" aria-label="Color">"#;
@@ -207,9 +218,10 @@ fn paint(s: &State, tool: &str) -> String {
             let _ = write!(o, r#"<label class="none"><input type="radio" name="paint-color" id="paint-color-none" data-do="paint-mode:2"{} aria-label="Erase"><span>{}</span></label></div>"#, if mode == "2" { " checked" } else { "" }, icon("close"));
         }
     }
-    let kinds: &[(&str, &str)] = if tool == "Color painting" { &[("circle", "Brush"), ("smart_fill", "Fill"), ("height_range", "Band")] } else if tool == "Seam painting" { &[("circle", "Brush"), ("sphere", "Ball")] } else { &[("circle", "Brush"), ("sphere", "Ball"), ("smart_fill", "Fill")] };
+    let kinds: &[(&str, &str)] = if tool == "Color painting" { &[("circle", "Brush"), ("smart_fill", "Fill"), ("height_range", "Band"), ("gap_fill", "Gaps")] } else if tool == "Fuzzy skin painting" { &[("circle", "Brush"), ("sphere", "Ball"), ("smart_fill", "Fill")] } else if tool == "Seam painting" { &[("circle", "Brush"), ("sphere", "Ball")] } else { &[("circle", "Brush"), ("sphere", "Ball"), ("smart_fill", "Fill")] };
     o += &seg("brush", "Brush", kinds, brush, "brush");
     match brush {
+        "gap_fill" => o += &crate::groove::gaps(s),
         "smart_fill" => o += &slider("paint-angle", "paint-angle", "Fill up to an edge of", "\u{b0}", (0., 90., 1.), p["smart_fill_angle"].as_f64().unwrap_or(30.)),
         "height_range" => o += &length_slider(s, "paint-height", "Height of the band", (0.1, 8., 0.1), p["height"].as_f64().unwrap_or(1.)),
         _ => o += &length_slider(s, "paint-radius", "Size", (0.4, 8., 0.2), p["radius"].as_f64().unwrap_or(2.)),
@@ -222,7 +234,7 @@ fn paint(s: &State, tool: &str) -> String {
 /// The parts, plate by plate; each can have settings, a material and a name of its own.
 pub fn list(s: &State) -> String {
     let parts = s.parts();
-    if parts.is_empty() { return format!(r#"<p class="q">Nothing on the plate yet.</p>{}<p class="q">STL, 3MF, OBJ, AMF or ZIP. It stays on this device.</p>"#, wide("open", "open", "folder", "Open a model")) }
+    if parts.is_empty() { return format!(r#"<p class="q">Nothing on the plate yet.</p>{}{}<p class="q">STL, 3MF, STEP, OBJ, AMF or ZIP. It stays on this device.</p>"#, wide("open", "open", "folder", "Open a model"), if s.mode() == crate::state::Mode::Pro { crate::extra::button("add-ready", "x:menu:plate", "Add shapes and ready models", true) } else { String::new() }) }
     let slots = s.slots();
     let slot = |i: usize, v: i64, e: u64, name: &str| -> String {
         if slots.len() < 2 { return String::new() }
@@ -246,7 +258,7 @@ pub fn list(s: &State) -> String {
             let tags: Vec<&str> = [("supports_painted", "supports painted"), ("seam_painted", "seam painted"), ("mm_painted", "colors painted")].iter().filter(|t| p[t.0] == true).map(|t| t.1).collect();
             let _ = write!(rows, r#"<li{}><button class="name" id="part-{i}" data-do="pick:{i}" aria-pressed="{}"><b>{name}</b><small>{}{}{}</small></button>{}{}<button class="quiet square" id="part-del-{i}" data-do="remove:{i}" aria-label="Remove {name}">{}</button></li>"#,
                 if s.chosen(i) { r#" class="on""# } else { "" }, s.chosen(i), s.size(&p["size"], 1.), if copies > 1 { format!(", {copies} times") } else { String::new() }, if tags.is_empty() { String::new() } else { format!(", {}", tags.join(", ")) },
-                slot(i, -1, p["extruder"].as_u64().unwrap_or(0), &name), own(i, -1, p, &name), icon("trash"));
+                slot(i, -1, p["extruder"].as_u64().unwrap_or(0), &name), own(i, -1, p, &name) + &crate::part_menu::row(s, i, p, &name), icon("trash"));
             let vols = p["volumes"].as_array().cloned().unwrap_or_default();
             if vols.len() > 1 {
                 for (v, x) in vols.iter().enumerate() {
@@ -264,6 +276,7 @@ pub fn list(s: &State) -> String {
         let name = part_name(&parts[i]);
         let _ = write!(o, r#"<div class="two"><button class="wide" id="part-name" data-do="name-part:{i}">{}<span>Name</span></button><button class="wide" id="part-split" data-do="split:parts" aria-label="Split {name} into pieces that stay together">{}<span>Split into pieces</span></button></div>"#, icon("pencil"), icon("split"));
     }
+    if s.mode() == crate::state::Mode::Pro { o += &crate::extra::button("add-ready", "x:menu:plate", "Add shapes and ready models", true); let _ = write!(o, r#"<div class="two">{}{}</div>"#, crate::extra::button("export-all", "x:export:all", "Export all as one STL", true), crate::extra::button("export-each", "x:export:stls", "Export as STLs", true)); }
     o + &wide("open", "open", "folder", "Add a model")
 }
 
@@ -291,6 +304,7 @@ mod tests {
         s.project["plates"] = json!([{"name": "", "count": 1}, {"name": "<b>", "count": 0, "sliced": true}]);
         s.info = json!({"world": {"position": [128.0, 127.999, 0.0], "size": [72, 40, 30], "absolute_rotation": [0, -0.0, 90], "single": true}, "own": {"single": true, "scale": [100, 100, 100]},
             "cut": {"valid": true, "z": 15.0, "min_z": 0, "max_z": 30, "initial": true, "editing": false, "connectors": 0, "params": {"type": 0, "size": 2.5, "depth": 3}},
+            "obj": 0, "ranges": [], "vlh": {"enabled": true, "object": 0, "adaptive_quality": 0.5},
             "paint": {"mode": 0, "tool": "circle", "radius": 2.0, "extruder": 0}});
         s
     }

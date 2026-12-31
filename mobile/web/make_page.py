@@ -11,6 +11,7 @@ import argparse, gzip, hashlib, json, os, re, shutil, struct, subprocess, sys, t
 from pathlib import Path
 
 W = Path(__file__).resolve().parent
+LETTERS = 'HarmonyOS_Sans_SC_Regular.ttf'   # the program's usual font; TextGizmo.cpp, designing.rs and CadView.cpp name it too
 ORCA = next(p for p in (W / '../../work/orca', W / '../..') if (p / 'version.inc').is_file()).resolve()   # the second one in the public repository
 RES = ORCA / 'resources'
 
@@ -45,7 +46,7 @@ def stamp():
 
 a = argparse.ArgumentParser()
 a.add_argument('out')
-a.add_argument('--mt'); a.add_argument('--st'); a.add_argument('--vendors', default='BBL'); a.add_argument('--caches')
+a.add_argument('--mt'); a.add_argument('--st'); a.add_argument('--step', help='the program for STEP files (engine.sh step)'); a.add_argument('--vendors', default='BBL'); a.add_argument('--caches')
 a.add_argument('--kit'); a.add_argument('--source', help='the public address of the source; the license asks for it as soon as the page is public'); a.add_argument('--trial', action='store_true')
 a.add_argument('--objects', default=str(RES / 'objects'), help='the useful objects: a folder with entry.json, model and picture for each')
 o = a.parse_args()
@@ -69,8 +70,39 @@ for d in ('info', 'flush', 'filament_mixing', 'shaders/ES'):
     base += tree(d, RES)
 base.append(('printers/bambu_filament_ids.json', (RES / 'printers/bambu_filament_ids.json').read_bytes()))   # Bambu's numbers of the filaments, for print files
 sizes['base'] = pack(base, out / 'res/base.pack')
+# The letters of the design tool and of text on a part, the program's own file as it is: large, so it is fetched when somebody first writes.
+# Both ask for it at this one address, so that nobody fetches it twice.
+sizes['letters'] = pack([(f'fonts/{LETTERS}', (RES / 'fonts' / LETTERS).read_bytes())], out / 'res/letters.pack')
+
+
+def stub(names):
+    """A font file that has its names and nothing else: the engine lists it, and the real one is fetched when it is chosen."""
+    return struct.pack('>IHHHH4sIII', 0x00010000, 1, 16, 0, 0, b'name', 0, 28, len(names)) + names
+
+
+def fonts():
+    """The other fonts, one file each. fontnames.pack stands in for them until then; `list` tells the page which file has which face."""
+    from fontTools.ttLib import TTFont
+    stubs, listed = [], []
+    for p in sorted((RES / 'fonts').glob('*.ttf')):
+        f = TTFont(p)
+        n = f['name']
+        family, style = n.getDebugName(16) or n.getDebugName(1), n.getDebugName(17) or n.getDebugName(2) or ''
+        face = family if style.lower() in ('', 'regular') else f'{family} {style}'
+        key = 'letters' if p.name == LETTERS else 'font-' + p.stem
+        listed.append([face, family, 'bold' in style.lower(), key])
+        if p.name != LETTERS:
+            sizes[key] = pack([(f'fonts/{p.name}', p.read_bytes())], out / f'res/{key}.pack')
+            stubs.append((f'fonts/{p.name}', stub(f.reader['name'])))
+    sizes['fontnames'] = pack(stubs, out / 'res/fontnames.pack')
+    (out / 'fonts.json').write_text(json.dumps(listed, separators=(',', ':'), ensure_ascii=False))
+fonts()
+# the ready models of the menu ("Add Handy models"): fetched when one is chosen
+sizes['handy'] = pack(tree('handy_models', RES), out / 'res/handy.pack')
 # what is printed on the plates, one picture for each kind of plate; fetched together with the first brand's plates
 sizes['plates'] = pack([(f'images/{f.name}', f.read_bytes()) for f in sorted((RES / 'images').glob('*.svg')) if f.name.startswith('bbl_bed_') or f.name == 'orca_bed_pct_left.svg' or '_extruder_only_area' in f.name], out / 'res/plates.pack')
+# the parts of the test prints, fetched when somebody makes one
+sizes['calib'] = pack(tree('calib', RES, lambda p: p.suffix != '.py'), out / 'res/calib.pack')
 lib = 'OrcaFilamentLibrary'
 for v in [lib] + o.vendors.split(','):
     cache = Path(o.caches) / f'{v}.opc' if o.caches else None
@@ -89,6 +121,11 @@ for kind in ('mt', 'st'):
         (out / kind).mkdir()
         for f in ('engine.mjs', 'engine.wasm'):
             shutil.copy(Path(src) / f, out / kind / f)
+if o.step:   # fetched only when somebody opens a STEP file
+    (out / 'step').mkdir()
+    for f in ('step.mjs', 'step.wasm'):
+        shutil.copy(Path(o.step) / f, out / 'step' / f)
+    shutil.copy(W / 'page/step.js', out / 'step.js')
 if o.trial:
     (out / 'version.json').write_text(json.dumps({'kinds': [k for k in ('mt', 'st') if getattr(o, k)], 'vendors': o.vendors.split(','), 'stamp': stamp()}))
 
@@ -142,9 +179,10 @@ def objects(folder, out):
         assert e['id'] == d.name and re.fullmatch('[a-z0-9_]{1,64}', d.name), d
         model = next(p for p in (d / 'model.stl', d / 'model.3mf') if p.is_file())
         (out / 'objects' / d.name).mkdir(parents=True)
-        for p in (model, d / 'picture.png'):
+        design = d / 'design.json'   # its steps, for the design tool
+        for p in (model, d / 'picture.png', *([design] if design.is_file() else [])):
             shutil.copyfile(p, out / 'objects' / d.name / p.name)
-        l.append({k: e[k] for k in ('id', 'name', 'group', 'line', 'order', 'words', 'settings') if k in e} | {'model': f'objects/{d.name}/{model.name}', 'picture': f'objects/{d.name}/picture.png', 'size': corners(model)})
+        l.append({k: e[k] for k in ('id', 'name', 'group', 'line', 'order', 'words', 'settings') if k in e} | {'model': f'objects/{d.name}/{model.name}', 'picture': f'objects/{d.name}/picture.png', 'size': corners(model)} | ({'design': f'objects/{d.name}/design.json'} if design.is_file() else {}))
     if l:
         (out / 'objects/index.json').write_text(json.dumps(l, separators=(',', ':'), ensure_ascii=False))
     return len(l)
@@ -207,6 +245,13 @@ def flat(css):
     return text
 
 
+def release():
+    """One version for Android, Linux and the page: the first word of VERSION."""
+    v = (W / '../VERSION').read_text().split()[0]
+    assert re.fullmatch(r'\d+\.\d+\.\d+', v), v
+    return v
+
+
 def app_name():
     return re.search(r'"([^"]+)"', (W / '../core/src/AppName.h').read_text()).group(1)
 
@@ -249,13 +294,13 @@ if not o.trial:
         shutil.copy(W / 'page/icons' / p, top / old)
     source = f'The complete source, with everything needed to build it: <a href="{o.source}">{o.source}</a>' if o.source else '<strong>This is a test copy that is not public.</strong> Before it becomes public, the address of the source has to stand here.'
     for f in ('index.html', 'sw.js', 'manifest.webmanifest', 'source.html'):
-        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source).replace('@OBJECTS@', str(things))
+        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source).replace('@OBJECTS@', str(things)).replace('@RELEASE@', release())
         assert not re.search('@[A-Z]+@', t), f
         (top / f).write_text(t)
     shutil.copy(ORCA / 'LICENSE.txt', top / 'LICENSE.txt')
     subprocess.run([sys.executable, str(W / 'licenses.py'), str(top / 'licenses.txt'), str(Path(os.environ['SLICERS']) / 'build/web-deps-mt/src')], check=True)
     (top / '.nojekyll').write_text('')
-    print(f'{name}, version {version}: {len(b)} brands, {sum(len(x["models"]) for x in b)} printers, {things} objects')
+    print(f'{name} {release()}, version {version}: {len(b)} brands, {sum(len(x["models"]) for x in b)} printers, {things} objects')
 big = [p for p in top.rglob('*') if p.is_file() and p.stat().st_size >= 100_000_000]
 assert not big, f'too large for GitHub Pages: {big}'
 raw, gz = map(sum, zip(*sizes.values()))

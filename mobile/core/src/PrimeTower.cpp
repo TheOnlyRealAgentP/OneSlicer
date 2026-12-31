@@ -164,15 +164,20 @@ void set_default_wipe_tower_pos(int plate_idx, bool init_pos)
 
     // Brim-aware margin: the brim extends outward from the tower position.
     const float margin = WIPE_TOWER_AUTO_MARGIN + float(footprint.brim_width);
-    if (x + margin + wipe_tower_size(0) > x_max_local) x = x_max_local - wipe_tower_size(0) - margin;
-    else if (x < margin + x_min_local) x = margin + x_min_local;
-    if (y + margin + wipe_tower_size(1) > y_max_local) y = y_max_local - wipe_tower_size(1) - margin;
-    else if (y < margin) y = margin;
+    // It turns about its anchor: with 90 degrees (Prusa XL, Creality Hi) it lies left of it. How far it reaches to each side:
+    Polygon turned({{0, 0}, {scaled(wipe_tower_size(0)), 0}, {scaled(wipe_tower_size(0)), scaled(wipe_tower_size(1))}, {0, scaled(wipe_tower_size(1))}});
+    turned.rotate(Geometry::deg2rad(full_config.opt_float("wipe_tower_rotation_angle")));
+    const BoundingBox reach = get_extents(turned);
+    const float left = float(unscaled(reach.min.x())), right = float(unscaled(reach.max.x())), front = float(unscaled(reach.min.y())), back = float(unscaled(reach.max.y()));
+    if (x + margin + right > x_max_local) x = x_max_local - right - margin;
+    else if (x + left < margin + x_min_local) x = margin + x_min_local - left;
+    if (y + margin + back > y_max_local) y = y_max_local - back - margin;
+    else if (y + front < margin) y = margin - front;
 
     // pull it onto a delta / hexagonal bed's real outline
     {
         Polygons bed{Polygon::new_scale(p.bed_shape())};
-        const BoundingBox tower(Point::new_scale(x, y), Point::new_scale(x + wipe_tower_size(0), y + wipe_tower_size(1)));
+        const BoundingBox tower(Point::new_scale(x + left, y + front), Point::new_scale(x + right, y + back));
         const Vec2f move = WipeTower::move_box_inside_polygon(tower, bed, scaled<coord_t>(margin));
         x += move.x();
         y += move.y();

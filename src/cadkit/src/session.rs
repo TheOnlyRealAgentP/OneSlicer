@@ -394,6 +394,21 @@ struct Shared {
     changed: Condvar,
     /// tells the screens that there is something new to show
     tell: Box<dyn Fn() + Send + Sync>,
+    /// there are no other threads: what they would do is done by `Session::catch_up`
+    alone: bool,
+    alone_with: Mutex<Work>,
+    /// the file that would be opened in the background
+    waiting: Mutex<Option<(u64, File, Job)>>,
+}
+/// What the thread that computes keeps from one time to the next.
+#[derive(Default)]
+struct Work {
+    computer: Computer,
+    written: Arc<Design>,
+}
+/// A page in a browser without shared memory has one thread. ALONE=1 plays that in tests.
+fn alone() -> bool {
+    cfg!(all(target_family = "wasm", not(target_feature = "atomics"))) || cfg!(debug_assertions) && std::env::var_os("ALONE").is_some()
 }
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -488,17 +503,33 @@ impl Session {
             }),
             changed: Condvar::new(),
             tell: Box::new(tell),
+            alone: alone(),
+            alone_with: Mutex::default(),
+            waiting: Mutex::default(),
         });
+        if shared.alone {
+            let watched = shared.lock().working_on.clone();
+            shared.alone_with.lock().unwrap_or_else(|e| e.into_inner()).computer.now = watched;
+            return Session(shared);
+        }
         let s = shared.clone();
         // the screens hold the session; when it goes, this thread ends with the next look at `ended`
-        let _ = std::thread::Builder::new().name("design".into()).stack_size(8 << 20).spawn(move || compute(&s));
+        let _ = std::thread::Builder::new().name("design".into()).stack_size(8 << 20).spawn(move || {
+            let mut work = Work::default();
+            work.computer.now = s.lock().working_on.clone();
+            compute(&s, &mut work);
+        });
         let s = shared.clone();
         let _ = std::thread::Builder::new().name("design-paper".into()).stack_size(8 << 20).spawn(move || desk::draw(&s));
         Session(shared)
     }
 
+    /// The letters. They may come later than a design that has some: then it is done again with them.
     pub fn set_font(&self, data: Vec<u8>) -> Result<(), Text> {
-        self.0.lock().store.font = Some(Font::new(data)?);
+        let font = Font::new(data)?;
+        self.edit(|i| {
+            if i.store.font.replace(font).is_none() { i.wanted += 1 }
+        });
         Ok(())
     }
 
@@ -507,8 +538,27 @@ impl Session {
         self.edit(|i| i.printing = Some(p).filter(Printing::is_sound));
     }
 
+    /// Without other threads: does what they would do by now. Else nothing, and it costs nothing.
+    pub fn catch_up(&self) {
+        let s = &self.0;
+        if !s.alone { return }
+        // (asked for again by what it does itself)
+        let Ok(mut work) = s.alone_with.try_lock() else { return };
+        loop {
+            compute(s, &mut work);
+            let file = s.waiting.lock().unwrap_or_else(|e| e.into_inner()).take();
+            let Some(f) = file else {
+                desk::draw(s);
+                return;
+            };
+            let next = open_file(&Arc::downgrade(s), f);
+            *s.waiting.lock().unwrap_or_else(|e| e.into_inner()) = next;
+        }
+    }
+
     /// Waits until the result of the last change is there. For tests, and before a design goes to the plate.
     pub fn settle(&self, most: Duration) -> bool {
+        self.catch_up();
         let end = Instant::now() + most;
         let mut i = self.0.lock();
         while !i.settled() {
@@ -538,6 +588,7 @@ impl Session {
     fn edit<T>(&self, work: impl FnOnce(&mut Inner) -> T) -> T {
         let r = work(&mut self.0.lock());
         self.0.changed.notify_all();
+        self.catch_up();
         (self.0.tell)();
         r
     }
@@ -949,7 +1000,7 @@ impl Session {
             i.message = None;
             if i.opening.is_some() { i.files.push_back(file) } else { first = Some(i.begin_file(file)) }
         });
-        if let Some(f) = first { open_files(Arc::downgrade(&self.0), f) }
+        if let Some(f) = first { self.open_files(f) }
     }
     /// Leaves the model that is on its way; the next one, if there is one, begins.
     /// Without one: leaves the step that is being worked on, and takes it back.
@@ -962,7 +1013,7 @@ impl Session {
             }
             next = i.files.pop_front().map(|f| i.begin_file(f));
         });
-        if let Some(f) = next { open_files(Arc::downgrade(&self.0), f) }
+        if let Some(f) = next { self.open_files(f) }
     }
 
     fn cancel_step(&self) {
@@ -1032,63 +1083,74 @@ pub(crate) fn for_plate(state: &State, design: &Design, models: &Models) -> Resu
     }).collect()
 }
 
-/// Prepares models in the background, one after the other, and puts each into the design.
-fn open_files(shared: Weak<Shared>, first: (u64, File, Job)) {
-    let _ = std::thread::Builder::new().name("design-open".into()).stack_size(8 << 20).spawn(move || {
-        let mut next = Some(first);
-        while let Some((id, mut f, job)) = next.take() {
-            // tells the screens how far it is
-            let (s, j) = (shared.clone(), job.clone());
-            let ticking = Arc::new(AtomicBool::new(true));
-            let t = ticking.clone();
-            let _ = std::thread::Builder::new().name("design-progress".into()).spawn(move || {
-                while t.load(Ordering::Relaxed) && !j.is_canceled() {
-                    if let Some(s) = s.upgrade() { (s.tell)() }
-                    std::thread::sleep(Duration::from_millis(200));
-                }
-            });
-            let step = shared.upgrade().map_or(1, |s| s.lock().design.next);
-            let r = catch_unwind(AssertUnwindSafe(|| open::triangles(&f.corners, &f.triangles, &OpenOptions { step, ..f.options }, &job)));
-            ticking.store(false, Ordering::Relaxed);
-            if let Ok(Ok(o)) = &r && o.report.unit.millimeters() != 1.0 {
-                let by = o.report.unit.millimeters() as f32;
-                f.corners.iter_mut().flatten().for_each(|x| *x *= by);
-            }
-            let Some(s) = shared.upgrade() else { return };
-            let mut i = s.lock();
-            // where it goes depends on what is there: the change before it has to be done
-            while i.is_open(id) && !i.ended && i.computed != i.wanted {
-                i = s.changed.wait_timeout(i, Duration::from_millis(100)).unwrap_or_else(|e| e.into_inner()).0;
-            }
-            // left meanwhile: what is on its way now belongs to somebody else
-            if !i.is_open(id) || i.ended {
-                return;
-            }
-            i.opening = None;
-            match r {
-                Ok(r) => i.opened(r, Raw { corners: f.corners, triangles: f.triangles }, step, f.source, f.part),
-                Err(_) => i.message = Some(Text::new(NOT_OPENED)),
-            }
-            next = i.files.pop_front().map(|f| i.begin_file(f));
-            drop(i);
-            s.changed.notify_all();
-            (s.tell)();
+impl Session {
+    /// Prepares models in the background, one after the other, and puts each into the design.
+    fn open_files(&self, first: (u64, File, Job)) {
+        if self.0.alone {
+            *self.0.waiting.lock().unwrap_or_else(|e| e.into_inner()) = Some(first);
+            return self.catch_up();
         }
-    });
+        let shared = Arc::downgrade(&self.0);
+        let _ = std::thread::Builder::new().name("design-open".into()).stack_size(8 << 20).spawn(move || {
+            let mut next = Some(first);
+            while let Some(f) = next.take() { next = open_file(&shared, f) }
+        });
+    }
+}
+
+/// Prepares one model and puts it into the design; what comes back is the one after it.
+fn open_file(shared: &Weak<Shared>, (id, mut f, job): (u64, File, Job)) -> Option<(u64, File, Job)> {
+    // tells the screens how far it is
+    let (s, j) = (shared.clone(), job.clone());
+    let ticking = Arc::new(AtomicBool::new(true));
+    let t = ticking.clone();
+    let alone = shared.upgrade().is_none_or(|s| s.alone);
+    let _ = (!alone).then(|| std::thread::Builder::new().name("design-progress".into()).spawn(move || {
+        while t.load(Ordering::Relaxed) && !j.is_canceled() {
+            if let Some(s) = s.upgrade() { (s.tell)() }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }));
+    let step = shared.upgrade().map_or(1, |s| s.lock().design.next);
+    let r = catch_unwind(AssertUnwindSafe(|| open::triangles(&f.corners, &f.triangles, &OpenOptions { step, ..f.options }, &job)));
+    ticking.store(false, Ordering::Relaxed);
+    if let Ok(Ok(o)) = &r && o.report.unit.millimeters() != 1.0 {
+        let by = o.report.unit.millimeters() as f32;
+        f.corners.iter_mut().flatten().for_each(|x| *x *= by);
+    }
+    let s = shared.upgrade()?;
+    let mut i = s.lock();
+    // where it goes depends on what is there: the change before it has to be done
+    while i.is_open(id) && !i.ended && i.computed != i.wanted {
+        i = s.changed.wait_timeout(i, Duration::from_millis(100)).unwrap_or_else(|e| e.into_inner()).0;
+    }
+    // left meanwhile: what is on its way now belongs to somebody else
+    if !i.is_open(id) || i.ended {
+        return None;
+    }
+    i.opening = None;
+    match r {
+        Ok(r) => i.opened(r, Raw { corners: f.corners, triangles: f.triangles }, step, f.source, f.part),
+        Err(_) => i.message = Some(Text::new(NOT_OPENED)),
+    }
+    let next = i.files.pop_front().map(|f| i.begin_file(f));
+    drop(i);
+    s.changed.notify_all();
+    (s.tell)();
+    next
 }
 
 /// A step that takes longer says so.
 const SHOWN_AFTER: Duration = Duration::from_millis(400);
 
-/// The thread that computes: always the latest design, never one that is outdated before it starts.
-fn compute(shared: &Shared) {
-    let mut written = Arc::default();
+/// The thread that computes: always the latest design, never one that is outdated before it starts. Without threads it comes
+/// back when all is done.
+fn compute(shared: &Shared, Work { computer, written }: &mut Work) {
     let mut i = shared.lock();
     let watched = i.working_on.clone();
-    let new = || { let mut c = Computer::default(); c.now = watched.clone(); c };
-    let mut computer = new();
     loop {
         while i.computed == i.wanted && !i.ended {
+            if shared.alone { return }
             i = shared.changed.wait(i).unwrap_or_else(|e| e.into_inner());
         }
         if i.ended {
@@ -1101,7 +1163,8 @@ fn compute(shared: &Shared) {
         let done = catch_unwind(AssertUnwindSafe(|| computer.compute_for(&design, &store, &job, live).map(Arc::new)));
         let state = done.unwrap_or_else(|_| {
             // never seen: a step that fails is caught where it is done. What was there stays
-            computer = new();
+            *computer = Computer::default();
+            computer.now = watched.clone();
             Some(shared.lock().state.clone())
         });
         i = shared.lock();
@@ -1148,11 +1211,11 @@ fn compute(shared: &Shared) {
         i.pictured = done;
         shared.changed.notify_all();
         // not while a finger drags: a design that is only half dragged is not the user's
-        let keep = i.folder.clone().filter(|_| i.drag.is_none() && !Arc::ptr_eq(&i.design, &written)).map(|f| (f, i.design.clone(), i.store.models.clone()));
+        let keep = i.folder.clone().filter(|_| i.drag.is_none() && !Arc::ptr_eq(&i.design, written)).map(|f| (f, i.design.clone(), i.store.models.clone()));
         drop(i);
         (shared.tell)();
         if let Some((folder, design, models)) = keep && crate::pack::keep(&folder, &design, &models).is_ok() {
-            written = design;
+            *written = design;
         }
         i = shared.lock();
     }

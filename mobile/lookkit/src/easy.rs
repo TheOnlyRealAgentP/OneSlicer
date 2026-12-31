@@ -62,6 +62,7 @@ pub fn ask(what: &str, q: &Value) -> Value {
             let now = list.iter().find(|s| s.2 == n("walls_now") && s.3 == n("infill_now")).map(|s| s.0);
             json!({"list": list.map(|(id, name, walls, infill)| json!({"id": id, "name": name, "walls": walls, "infill": infill})), "now": now})
         }
+        "cost" => crate::cost::ask(q),
         "find" => crate::find::ask(q),
         "units" => crate::units::ask(q),
         "order" => crate::order::ask(q),

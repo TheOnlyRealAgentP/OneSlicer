@@ -266,6 +266,7 @@ fn vase(n: u32, rings: u32) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
 
 #[test]
 fn views_that_take_long_say_so_and_can_be_left() {
+    if std::env::var_os("ALONE").is_some() { return }   // without threads nothing goes on beside it that could be left
     let (c, t) = vase(1200, 600);
     let s = Session::new(|| ());
     s.open(c, t, cadkit::design::Source { name: "Vase".into(), ..Default::default() }, solidkit::open::OpenOptions::default());

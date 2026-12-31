@@ -245,6 +245,7 @@ fn vase(n: u32, rings: u32) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
 /// A step that takes long says what it does and how far it is, and can be left: then it was never there.
 #[test]
 fn a_long_step_can_be_left() {
+    if std::env::var_os("ALONE").is_some() { return }   // without threads nothing goes on beside it that could be left
     let (c, t) = vase(420, 220);
     let h = Hand::new();
     h.0.open(c, t, Source { name: "Vase".into(), ..Source::default() }, OpenOptions::default());

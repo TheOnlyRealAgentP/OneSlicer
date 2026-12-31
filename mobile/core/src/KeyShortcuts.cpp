@@ -279,6 +279,7 @@ orca::Commands reg({
                      if (not_here(*s)) continue;
                      r["kind"]        = "shortcut";
                      r["shortcut"]    = int(*s);
+                     r["key"]         = shortcut_info(*s).key;
                      r["description"] = _(shortcut_info(*s).name).ToStdString();
                      r["keys"]        = parts_json(to_wx(shortcuts.binding(*s).display_parts()));
                      r["customized"]  = shortcuts.is_customized(*s);

@@ -26,12 +26,17 @@ if (_triple)
     list(APPEND _args --target ${_triple})
 endif ()
 if (EMSCRIPTEN)
-    list(APPEND _args --no-default-features)   # no printers, plugins and design tool in a browser
-    set(_flags " -Cpanic=abort")
+    list(APPEND _args --no-default-features --features design)   # no printers and plugins in a browser
+    # A fault in the design tool is answered with a sentence, as elsewhere; in the form of exceptions that the C++ parts have.
+    set(_flags " -Cpanic=unwind -Cllvm-args=-wasm-use-legacy-eh")
+    # what is fetched over a network is made small. (In a browser the geometry was not faster with "2".)
+    foreach (_p cadkit solidkit lessons examples modelsites serde serde_core serde_json ttf-parser)
+        list(APPEND _args --config "profile.release.package.${_p}.opt-level='s'")
+    endforeach ()
+    # Rust's own library has to be built the same way, for faults and for shared memory. The stable compiler only does that when told so
+    list(APPEND _env RUSTC_BOOTSTRAP=1)
+    list(APPEND _args -Zbuild-std=std,panic_unwind)
     if (CMAKE_CXX_FLAGS MATCHES "-pthread")
-        # shared memory: Rust's own library has to be built for it too, which the stable compiler only does when told so
-        list(APPEND _env RUSTC_BOOTSTRAP=1)
-        list(APPEND _args -Zbuild-std=std,panic_abort)
         string(APPEND _flags " -Ctarget-feature=+atomics,+bulk-memory")
     endif ()
 endif ()

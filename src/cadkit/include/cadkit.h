@@ -64,6 +64,8 @@ uint32_t cad_link(void);
 /* A shelf holds all designs of a project in one block of bytes. Puts the open design there under its number (0: a new one,
  * written back) and gives the new shelf (cad_bytes_free). */
 uint8_t *cad_shelve(const uint8_t *shelf, uint64_t size, uint32_t *id, uint64_t *new_size);
+/* The designs of two projects in one block (cad_bytes_free). Those of the second get other numbers: each its own plus `by`. */
+uint8_t *cad_shelf_join(const uint8_t *shelf, uint64_t size, const uint8_t *more, uint64_t more_size, uint32_t *by, uint64_t *new_size);
 /* opens a design from the shelf; 1 when it was there */
 int32_t cad_unshelve(const uint8_t *shelf, uint64_t size, uint32_t id);
 /* the same for the sheet with this number (0: any); 2: the user is on a later sheet, nothing was opened */

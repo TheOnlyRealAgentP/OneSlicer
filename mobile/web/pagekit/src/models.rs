@@ -179,7 +179,7 @@ pub fn page(s: &State) -> String {
     let ways = if s.browser.drags() { r#"<b>Drop the file here</b>"# } else { "" };
     // beside each other where there is room: the way in, and what came in before
     if !s.recent.is_empty() { o += r#"<div class="both">"#; }
-    o += &format!(r#"<section class="bring" aria-labelledby="h-bring"><h2 id="h-bring">Bring it here</h2><div class="dropzone">{}{ways}<p>{}</p><button class="main" id="open-download" data-do="open-download">{}<span>Open the file you downloaded</span></button><small>STL, 3MF, OBJ, AMF or ZIP</small></div>
+    o += &format!(r#"<section class="bring" aria-labelledby="h-bring"><h2 id="h-bring">Bring it here</h2><div class="dropzone">{}{ways}<p>{}</p><button class="main" id="open-download" data-do="open-download">{}<span>Open the file you downloaded</span></button><small>STL, 3MF, STEP, OBJ, AMF or ZIP</small></div>
 <div class="link"><input id="link" data-do="link-text" value="{}" inputmode="url" placeholder="Or paste a link to a model" aria-label="Link to a model" autocomplete="off" spellcheck="false"><button class="wide" id="link-go" data-do="link">Open</button></div></section>"#,
         if s.browser.drags() { icon("download") } else { String::new() }, s.browser.way(), icon("folder"), esc(&s.link));
     if !s.recent.is_empty() {
@@ -269,7 +269,7 @@ pub fn zip(name: &str, list: &[(String, bool)], others: usize) -> String {
         o += &format!(r#"<li><label class="check"><span>{}{}</span><span class="tick"><input type="checkbox" id="zip-{i}" data-do="zip:{i}"{}></span></label></li>"#, esc(file), if folder.is_empty() { String::new() } else { format!("<small>{}</small>", esc(folder)) }, if *on { " checked" } else { "" });
     }
     o += "</ul></div>";
-    if others > 0 { o += &format!(r#"<p class="q">{others} more {} of a kind that this page cannot open, like STEP.</p>"#, if others == 1 { "is" } else { "are" }); }
+    if others > 0 { o += &format!(r#"<p class="q">{others} more {} of a kind that this page cannot open, like SVG.</p>"#, if others == 1 { "is" } else { "are" }); }
     o + &format!(r#"<p class="answers"><button id="zip-go" data-do="zip-go"{}>{}</button><button id="zip-no" data-do="close">Cancel</button></p>"#, if n == 0 { " disabled" } else { "" }, match n { 0 | 1 => "Open it".to_string(), n => format!("Open {n} models") })
 }
 

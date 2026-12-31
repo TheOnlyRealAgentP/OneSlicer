@@ -70,6 +70,8 @@ val SHOTS: List<Shot> = listOf(
         values = listOf(bench.model.CadValue("gap", "Gap", "0.3", "mm"), bench.model.CadValue("length", "Length (0: all of it)", "12", "mm")), pick = bench.model.CadPick("Size", listOf("M8", "M10", "M12", "Own size"), 1), mates = listOf("nut", "cap"),
         filament = listOf("Prints well: with a 0.4 mm nozzle that is so from M8 on.", "The gap is the play between the two threads, half of it on each. Too tight: more. Wobbly: less."))) },
     Shot("50-inches-size", "Sizes in inches, layer heights in mm") { Data.base(it).copy(mode = Mode.Intermediate, tool = "size") }.inches(),
+    Shot("52-cost", "What it costs: four filaments, one white and one black, much purged") { Data.base(it).copy(page = Page.Cost, mode = Mode.Intermediate, step = Step.Preview, cost = DemoCost.four) },
+    Shot("53-cost-easy", "What it costs: one filament, nothing entered yet") { Data.base(it).copy(page = Page.Cost, step = Step.Preview, cost = DemoCost.one) },
     Shot("51-inches-find", "The search knows the switch") { Data.base(it).copy(page = Page.Command, mode = Mode.Pro, search = "inch") }.inches(),
 )
 

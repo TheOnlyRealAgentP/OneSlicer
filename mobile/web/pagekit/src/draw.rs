@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn every_icon_that_is_asked_for_is_there() {
         assert!(ICONS.len() > 120);
-        let src = [include_str!("view.rs"), include_str!("panel.rs"), include_str!("page.rs")].concat();
+        let src = [include_str!("view.rs"), include_str!("panel.rs"), include_str!("page.rs"), include_str!("tools.rs"), include_str!("extra.rs"), include_str!("part_menu.rs"), include_str!("plate_box.rs"), include_str!("measure.rs"), include_str!("combine.rs")].concat();
         for name in src.split("icon(\"").skip(1).map(|t| t.split('"').next().unwrap()) { assert!(icon(name).contains("<path"), "{name}"); }
         for g in crate::middle::GROUPS { assert!(icon(g.icon).contains("<path"), "{}", g.icon); }
     }

@@ -519,6 +519,15 @@ class AppState(ctx: Context) {
         progress = null
     }
 
+    /** a text of our own into a file the person picks */
+    fun saveText(name: String, text: String) = saveDocument(name) { uri ->
+        scope.launch {
+            try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) { appContext!!.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("cannot write $name") }
+                toast = tr("Exported successfully") + "\n" + name; saves++
+            } catch (e: Exception) { toast = e.message }
+        }
+    }
     fun export(cmd: String, args: JSONObject, name: String, done: String) = saveDocument(name) { uri -> exportInto(uri, cmd, args, name, done) }
 
     /** an export that writes several files (one per object, an OBJ with its MTL): into a folder the user picks; the

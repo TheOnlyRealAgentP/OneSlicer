@@ -6,6 +6,7 @@
 
 #include "Core.hpp"
 #include "Plater.hpp"
+#include "Wiki.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/Utils.hpp"
@@ -93,8 +94,7 @@ json home_message(const json &a)
         set_recent({});
         scripts.push_back(send_recent_list());
     } else if (cmd == "userguide_wiki_open") {
-        const std::string page = msg.contains("data") ? msg["data"].value("guide_page", std::string()) : std::string();
-        out["url"] = "https://www.orcaslicer.com/wiki/" + page;
+        out["url"] = wiki_page("");
     }
     // the OrcaCloud account row (GUI_App::handle_web_request): the login page, sign out, the account info
     else if (cmd == "homepage_login_or_register" || cmd == "homepage_orca_login_or_register") {

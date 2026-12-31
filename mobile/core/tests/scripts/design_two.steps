@@ -1,0 +1,45 @@
+# Two projects with designs are put together: each part leads to its own design, also after going back.
+printer {"name": "Creality K1C 0.4 nozzle"}
+cad.call {"do": "new", "sheet": 2}
+cad.call {"do": "arm", "kind": "box"}
+cad.call {"do": "set", "key": "width", "value": "31"}
+cad.call {"do": "settle", "seconds": 60}
+cad.print {}
+project.save {"path": "${out}/first.3mf"}
+objects.delete_all {}
+cad.call {"do": "new", "sheet": 3}
+cad.call {"do": "arm", "kind": "cylinder"}
+cad.call {"do": "set", "key": "diameter", "value": "17"}
+cad.call {"do": "settle", "seconds": 60}
+cad.print {}
+project.save {"path": "${out}/second.3mf"}
+objects.delete_all {}
+
+project.load {"paths": ["${out}/first.3mf"], "load_config": false, "ask_multi": false}
+project.load {"paths": ["${out}/second.3mf"], "load_config": false, "ask_multi": false}
+project.state
+expect {"at": "/objects", "count": 2}
+cad.edit {"obj": 0, "sheet": 4}
+cad.call {"do": "settle", "seconds": 60}
+expect {"at": "/steps/0/name", "is": "Box"}
+expect {"at": "/size/0", "min": 30.99, "max": 31.01}
+cad.edit {"obj": 1, "sheet": 5}
+cad.call {"do": "settle", "seconds": 60}
+expect {"at": "/steps/0/name", "is": "Cylinder"}
+expect {"at": "/size/0", "min": 16.9, "max": 17.01}
+# the part that was there first is changed and comes back to its place
+cad.edit {"obj": 0, "sheet": 6}
+cad.call {"do": "settle", "seconds": 60}
+cad.call {"do": "set", "key": "width", "value": "33"}
+cad.call {"do": "settle", "seconds": 60}
+cad.print {}
+expect {"at": "/objects", "count": 2}
+cad.edit {"obj": 1, "sheet": 7}
+cad.call {"do": "settle", "seconds": 60}
+expect {"at": "/steps/0/name", "is": "Cylinder"}
+# all gone, and another one comes: it has its steps too
+objects.delete_all {}
+project.load {"paths": ["${out}/second.3mf"], "load_config": false, "ask_multi": false}
+cad.edit {"obj": 0, "sheet": 8}
+cad.call {"do": "settle", "seconds": 60}
+expect {"at": "/steps/0/name", "is": "Cylinder"}

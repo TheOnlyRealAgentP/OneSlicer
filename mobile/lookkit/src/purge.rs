@@ -1,7 +1,8 @@
 //! "Clean or Thrifty": one factor for all flushing volumes, and what each choice throws away. Where the print file counts
 //! the purged volume of each filament, that is taken and grows and shrinks with the factor. Printers that purge in the
 //! prime tower are summed from the color changes and the table of flushing volumes (within 2 % of a real slice). The
-//! first kind has fixed amounts in the printer's own color change, so only the choice sliced with is exact there.
+//! first kind has a fixed amount in the printer's own color change, which is taken off each purge: with the number of
+//! changes between each two colors that is reckoned with, without it only the choice sliced with is exact.
 use serde_json::{Value, json};
 
 pub const CLEAN: f64 = 1.0;
@@ -56,6 +57,18 @@ fn tower(q: &Value, filaments: usize, to: f64) -> Vec<f64> {
     flush
 }
 
+/// How much more or less is purged with the factor `to` than with `made_with`, where the printer's own color change pushes some
+/// through already: from `each`, [into, amount without the factor, how often, what is pushed through already]. Only the whole
+/// is compared: the slice counts a part of each purge for the color before it. `None` when the engine did not say it.
+fn after_grab(q: &Value, made_with: f64, to: f64) -> Option<f64> {
+    let each = q["each"].as_array()?;
+    let sum = |factor: f64| -> f64 {
+        each.iter().map(|x| [1, 2, 3].map(|i| x[i].as_f64().unwrap_or(0.0))).map(|[amount, often, done]| (amount * factor - done).max(0.0) * often).sum()
+    };
+    let then = sum(made_with);
+    (then > 0.0).then(|| sum(to) / then)
+}
+
 pub fn ask(q: &Value) -> Value {
     let list = |k: &str| q[k].as_array().map(|a| a.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect::<Vec<_>>()).unwrap_or_default();
     let multiplier = q["multiplier"].as_f64().unwrap_or(CLEAN);
@@ -73,7 +86,13 @@ pub fn ask(q: &Value) -> Value {
     }
     let (density, speed) = (list("density"), list("speed"));
     for (key, to) in [("clean", CLEAN), ("thrifty", THRIFTY)] {
-        let (grams, minutes) = if in_tower { cost(&tower(q, flush.len(), to), &density, &speed, 1.0, 1.0) } else { cost(&flush, &density, &speed, made_with, to) };
+        let (grams, minutes) = if in_tower {
+            cost(&tower(q, flush.len(), to), &density, &speed, 1.0, 1.0)
+        } else {
+            // without it: as much more as the factor
+            let share = after_grab(q, made_with, to).unwrap_or(to / made_with);
+            cost(&flush, &density, &speed, 1.0, share)
+        };
         r[key] = json!({"grams": grams, "minutes": minutes, "estimate": !in_tower && (to - made_with).abs() >= 0.005});
     }
     r
@@ -117,6 +136,24 @@ mod tests {
         let r = ask(&q);
         assert!((r["clean"]["grams"].as_f64().unwrap() - 5.8).abs() < 1e-9);
         assert!((r["thrifty"]["grams"].as_f64().unwrap() - 2.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn what_the_printer_pushes_through_itself_is_taken_off() {
+        // black to white 600, white to black 100, each 10 times; 40 of every change is done already. Thrifty purges 1400, Clean 6200
+        let sliced = |made_with: f64, flush: [f64; 2]| {
+            json!({"sliced": true, "made_with": made_with, "changes": 20, "flush": flush, "density": [1.0, 1.0], "speed": [10.0, 10.0],
+                "each": [[1, 600, 10, 40], [0, 100, 10, 40]]})
+        };
+        let grams = |r: &Value, k: &str| r[k]["grams"].as_f64().unwrap();
+        let r = ask(&sliced(THRIFTY, [400.0, 1000.0]));
+        assert!((grams(&r, "thrifty") - 1.4).abs() < 1e-9 && r["thrifty"]["estimate"] == false);
+        assert!((grams(&r, "clean") - 6.2).abs() < 1e-9 && r["clean"]["estimate"] == true);
+        assert!((grams(&ask(&sliced(CLEAN, [2200.0, 4000.0])), "thrifty") - 1.4).abs() < 1e-9);
+        // nothing left to purge with Thrifty: then the factor is all there is
+        let mut q = sliced(THRIFTY, [30.0, 0.0]);
+        q["each"] = json!([[1, 100, 10, 40]]);
+        assert!((grams(&ask(&q), "clean") - 0.1).abs() < 1e-9);
     }
 
     #[test]

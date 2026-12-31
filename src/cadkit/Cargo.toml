@@ -13,6 +13,9 @@ lessons = { path = "../lessons" }
 solidkit = { path = "../solidkit" }
 ttf-parser = "0.25"
 
+[target.'cfg(target_family = "wasm")'.dependencies]
+rayon = "1.12"   # solidkit brings it anyway; here it is told how many threads a page may have
+
 [profile.dev]
 opt-level = 1
 [profile.test]

@@ -328,6 +328,7 @@ private fun MainMenu(app: AppState, open: Boolean, onDismiss: () -> Unit) {
         HorizontalDivider()
         // generate_help_menu
         SubMenu(tr("Help")) { close ->
+            MenuItem(tr("Wiki")) { close(); onDismiss(); app.wikiPage("") }
             MenuItem(tr("Keyboard Shortcuts"), keys = app.keyOf("keyboard_shortcuts")) { close(); onDismiss(); app.shortcutsDialog = "global" }
             MenuItem(tr("Setup Wizard")) { close(); onDismiss(); app.wizard = "models" }
             HorizontalDivider()

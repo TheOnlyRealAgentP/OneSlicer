@@ -107,7 +107,7 @@ public:
     // the box of the selected volumes as drawn (Selection::get_bounding_box)
     Slic3r::BoundingBoxf3 selection_box();
     Camera camera() { std::lock_guard<std::mutex> l(m_cam_mutex); return m_cam; }
-    void   set_camera(const Camera &c) { std::lock_guard<std::mutex> l(m_cam_mutex); m_cam = c; m_dirty = true; }
+    void   set_camera(const Camera &c) { std::lock_guard<std::mutex> l(m_cam_mutex); m_cam = c; m_auto_fit = false; m_dirty = true; }
     void request_redraw() { m_dirty = true; }
     void request_snapshot() { m_revision = ~0u; m_dirty = true; }   // the gizmo changed: planes / boxes again
     // GLCanvas3D's section view, shared by Prepare and Preview (the canvas toolbar's button and panel)
@@ -177,6 +177,7 @@ private:
     Slic3r::Vec3f             m_up_direction{0.f, 0.f, 1.f};   // build_plate_tilt_up_direction, cached by update_view_presets
     bool                      m_preview{false};
     bool                      m_gl_ready{false};
+    bool                      m_auto_fit{true};   // nobody has moved the view yet: whatever changes in the layout, the plate is fitted again (under m_cam_mutex)
     Slic3r::Pointfs           m_fitted_shape;   // the bed the view was last fitted to (under the core lock)
     std::string               m_bed_key;
     // a picture on the plate: left, front, right, back from the plate's origin

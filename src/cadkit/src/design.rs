@@ -608,7 +608,8 @@ impl Computer {
         self.live = live;
         let names = design.values();
         let values = Values { names: &names, unit: design.unit() };
-        let mut key = 0u64;
+        // what was made without letters is another thing
+        let mut key = u64::from(store.font.is_some());
         let mut state = State::default();
         let steps: Vec<&Arc<Step>> = design.steps.iter().filter(|s| !s.off).take(MOST_STEPS).collect();
         // from here on the results are not kept: they rest on some that were made in one go

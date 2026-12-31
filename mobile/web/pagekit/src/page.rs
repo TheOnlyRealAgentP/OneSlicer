@@ -19,6 +19,9 @@ use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Document, Element, Event, File, HtmlElement, HtmlInputElement, HtmlSelectElement, KeyboardEvent, MessageEvent, PointerEvent, WheelEvent, Window, Worker};
 
+#[path = "designing.rs"]
+mod designing;
+
 type Answer = Result<JsValue, String>;
 // other pages may live at the same address (user.github.io), so the names say whose they are
 const KEEP: &str = "oneslicer-web.choice";
@@ -38,21 +41,26 @@ const NETWORK: &str = "oneslicer-web.network";
 const KINDS: [&str; 3] = ["print", "filament", "printer"];
 type Job = Pin<Box<dyn Future<Output = Result<(), String>>>>;
 
+// The files of single tools (network, heights, changes, ...) hold what they show and what they do; these are what they may use of the page.
 #[derive(Default)]
-struct App {
-    s: State,
+pub(crate) struct App {
+    pub(crate) s: State,
     worker: Option<Worker>,
     /// where the files of this version are
-    base: String,
-    kind: String,
+    pub(crate) base: String,
+    pub(crate) kind: String,
     next: u32,
     waiting: HashMap<u32, (Function, Function)>,
     loaded: Option<(Function, Function)>,
     /// what each area shows now, so that only what changed is replaced
     shown: HashMap<&'static str, String>,
     /// the models on the plate, to open them again when the engine had to be started again
-    files: Vec<File>,
-    packs: Vec<String>,
+    pub(crate) files: Vec<File>,
+    pub(crate) packs: Vec<String>,
+    /// files that only some people need, to keep once they were needed
+    more: Vec<String>,
+    /// the STEP file that is being read, or was shown coarser than it is
+    pub(crate) step: crate::step::Reading,
     /// brands whose build plates are there, and the one that is being fetched
     plates: Vec<String>,
     plate_comes: String,
@@ -68,6 +76,13 @@ struct App {
     said: u32,
     /// jobs that came to their end, for the tests (data-done)
     done: u32,
+    /// Ctrl or Shift was held at the last press
+    many: bool,
+    /// the engine's table of keyboard shortcuts
+    pub(crate) keys: Value,
+    /// seconds since the last word from the engine, and whether it was started again because of that
+    silent: u32,
+    woken: bool,
     restarts: u32,
     /// the dialog was put on the screen, and nothing here has closed it since
     modal: bool,
@@ -114,6 +129,8 @@ struct App {
     /// the settings are drawn anew even when the text is the same: a control may show what was not taken over
     anew: bool,
     anew_tool: bool,
+    /// the part that is pressed next shall get its menu
+    menu_next: bool,
     /// the height the cut shall have next, while its slider is held
     cut_next: Option<f64>,
     cutting: bool,
@@ -158,19 +175,19 @@ fn net<R>(f: impl FnOnce(&mut Connection) -> R) -> R {
     NET.with(|n| f(&mut n.borrow_mut()))
 }
 
-fn with<R>(f: impl FnOnce(&mut App) -> R) -> R {
+pub(crate) fn with<R>(f: impl FnOnce(&mut App) -> R) -> R {
     APP.with(|a| f(&mut a.borrow_mut()))
 }
-fn window() -> Window {
+pub(crate) fn window() -> Window {
     web_sys::window().unwrap()
 }
-fn doc() -> Document {
+pub(crate) fn doc() -> Document {
     window().document().unwrap()
 }
-fn el(id: &str) -> Option<Element> {
+pub(crate) fn el(id: &str) -> Option<Element> {
     doc().get_element_by_id(id)
 }
-fn js(v: &Value) -> JsValue {
+pub(crate) fn js(v: &Value) -> JsValue {
     js_sys::JSON::parse(&v.to_string()).unwrap_or(JsValue::NULL)
 }
 fn get(o: &JsValue, k: &str) -> JsValue {
@@ -179,7 +196,7 @@ fn get(o: &JsValue, k: &str) -> JsValue {
 fn text(o: &JsValue, k: &str) -> String {
     get(o, k).as_string().unwrap_or_default()
 }
-fn error_text(e: &JsValue) -> String {
+pub(crate) fn error_text(e: &JsValue) -> String {
     e.as_string().or_else(|| get(e, "message").as_string()).unwrap_or_else(|| "unknown error".into())
 }
 fn listen(target: &web_sys::EventTarget, kind: &str, passive: bool, f: impl FnMut(JsValue) + 'static) {
@@ -195,7 +212,7 @@ fn listen(target: &web_sys::EventTarget, kind: &str, passive: bool, f: impl FnMu
     let _ = target.add_event_listener_with_callback_and_add_event_listener_options(kind, c.as_ref().unchecked_ref(), &o);
     HOLD.with(|h| h.borrow_mut().push(c));
 }
-async fn sleep(ms: i32) {
+pub(crate) async fn sleep(ms: i32) {
     let p = Promise::new(&mut |ok, _| { let _ = window().set_timeout_with_callback_and_timeout_and_arguments_0(&ok, ms); });
     let _ = JsFuture::from(p).await;
 }
@@ -203,7 +220,7 @@ async fn sleep(ms: i32) {
 // ---- the engine ----------------------------------------------------------------------------------------------------------------
 
 /// Sends the worker a request and waits for its answer.
-async fn ask(mut m: Vec<(&str, JsValue)>, give: Option<JsValue>) -> Answer {
+pub(crate) async fn ask(mut m: Vec<(&str, JsValue)>, give: Option<JsValue>) -> Answer {
     let mut p = None;
     let made = with(|a| {
         let w = a.worker.clone()?;
@@ -221,23 +238,24 @@ async fn ask(mut m: Vec<(&str, JsValue)>, give: Option<JsValue>) -> Answer {
     JsFuture::from(p.unwrap()).await.map_err(|e| error_text(&e))
 }
 /// One of the program's commands, the same as in the Android app.
-async fn call(cmd: &str, args: Value) -> Result<Value, String> {
+pub(crate) async fn call(cmd: &str, args: Value) -> Result<Value, String> {
     let r = ask(vec![("type", "call".into()), ("cmd", cmd.into()), ("args", js(&args))], None).await?;
     Ok(serde_json::from_str(&r.as_string().unwrap_or_default()).unwrap_or(Value::Null))
 }
-fn tell(kind: &str, fields: &[(&str, JsValue)]) {
+pub(crate) fn tell(kind: &str, fields: &[(&str, JsValue)]) {
     let o = Object::new();
     let _ = Reflect::set(&o, &"type".into(), &kind.into());
     for (k, v) in fields { let _ = Reflect::set(&o, &(*k).into(), v); }
     if let Some(w) = with(|a| a.worker.clone()) { let _ = w.post_message(&o); }
 }
-fn look(what: Value) {
+pub(crate) fn look(what: Value) {
     tell("view", &[("what", js(&what))]);
 }
 
 fn from_worker(e: MessageEvent) {
     let m = e.data();
     let (event, data) = (text(&m, "event"), text(&m, "data"));
+    with(|a| a.silent = 0);
     match event.as_str() {
         "loaded" => if let Some((ok, _)) = with(|a| a.loaded.take()) { let _ = ok.call1(&JsValue::NULL, &data.into()); },
         "result" => {
@@ -276,10 +294,12 @@ fn on_event(event: &str, v: Value) {
     match event {
         "presets" => with(|a| a.s.presets = v),
         "project" => with(|a| a.s.project = v),
-        "preview" => with(|a| a.s.preview = v),
+        "preview" => { with(|a| a.s.preview = v); crate::changes::look_up(); crate::code::run::moved() }
         "ask" => {
             let buttons: Vec<(i64, String)> = v["buttons"].as_array().into_iter().flatten().map(|b| (b["id"].as_i64().unwrap_or(0), b["label"].as_str().unwrap_or("OK").to_string())).collect();
             // what the page decides by itself: changed values are put on again after another preset is chosen
+            // "how large shall it be?" for a shape of the menu
+            if v["kind"] == "shape_size" { settle(); with(|a| a.s.dialog = Some(Dialog::Extra("shape".into(), v))); return render() }
             if v["kind"] == "unsaved_changes" { return tell("answer", &[("data", js(&json!({"action": "discard"})))]); }
             if with(|a| a.quiet) { return tell("answer", &[("data", js(&json!({})))]); }
             // a message with nothing to decide becomes a notice; what the page has no form for gets the usual answer
@@ -288,25 +308,32 @@ fn on_event(event: &str, v: Value) {
             settle();
             with(|a| a.s.dialog = Some(Dialog::Ask(v["caption"].as_str().filter(|c| !c.is_empty()).unwrap_or("One question").into(), v["message"].as_str().unwrap_or("").into(), buttons)));
         }
+        "cad" => return designing::changed(),
+        "camera" => return designing::camera(&v),
         "drag" => return with(|a| { a.painted |= v == true; a.drag = Some(v == true && !a.fingers.is_empty()) }),
         "drag_end" => {
             let tool = with(|a| a.s.tool.clone());
             // a brush is lifted: the part is painted now
             if crate::tools::painting(&tool) { if with(|a| std::mem::take(&mut a.painted)) { job("", refresh()); } return }
             if v["matrix"].is_array() { job("", async move { call("selection.transform_world", json!({"matrix": v["matrix"], "name": v["name"]})).await?; refresh().await }); return }
+            if v["gizmo"] == "layers" { return job("", refresh()); }
             if v["gizmo"] == "cut" {
                 job("", async move { if v["connector"].is_number() { call("gizmo.cut_connector_move", json!({"index": v["connector"], "pos": v["pos"]})).await?; } tool_info().await });
                 return
             }
             let d: Vec<f64> = v.as_array().map(|d| d.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+            if d.iter().all(|x| x.abs() <= 0.01) && matches!(tool.as_str(), "Text shape" | "SVG" | "Brim ears") { job("", refresh()) }
             if v["wipe_tower"].is_number() { job("Moving", async move { call("wipe_tower.move", json!({"plate": v["wipe_tower"], "delta": v["delta"]})).await?; refresh().await }); }
             else if d.iter().any(|x| x.abs() > 0.01) { job("Moving", async move { call("selection.translate", json!({"delta": d})).await?; refresh().await }); }
             return
         }
         "pick" => {
+            if v["design"] == true { return designing::touched() }
             if v["flatten"].is_object() { let f = v["flatten"].clone(); job("Laying it on this face", async move { call("object.lay_on_face", json!({"obj": f["obj"], "inst": f["inst"], "normal": f["normal"]})).await?; refresh().await }); return }
             let hit = v["obj"].as_i64().filter(|_| v["hit"] == true);
+            let menu = with(|a| std::mem::take(&mut a.menu_next));
             if hit.is_some() || with(|a| a.s.project["selection"].as_array().is_some_and(|l| !l.is_empty())) { select(hit); }
+            if menu { crate::part_menu::run::open(None) }
             return
         }
         // without threads nothing can wait for an answer: the engine took the usual one
@@ -331,6 +358,7 @@ fn on_event(event: &str, v: Value) {
 /// The engine is gone: say why, start it again, keep the choices.
 fn died(why: &str) {
     doing(None);
+    designing::gone();
     web_sys::console::error_1(&why.into());
     let (waiting, first) = with(|a| {
         if let Some(w) = a.worker.take() { w.terminate(); }
@@ -362,8 +390,28 @@ fn died(why: &str) {
     render();
 }
 
+/// Seconds without a word from the engine while the page waits for it at the start: more than the slowest phone takes for one command there.
+const SILENT: u32 = 20;
+/// Once in many hundred starts the engine stood still with a command and never answered. Then it is ended and started again, once; nothing is lost by
+/// that, because everything that is kept is only read when the engine is ready.
+async fn watch_start() {
+    let mine = with(|a| { a.silent = 0; a.restarts });
+    loop {
+        sleep(1000).await;
+        let (over, s) = with(|a| { a.silent += u32::from(!a.waiting.is_empty()); (a.s.phase != Phase::Starting || a.restarts != mine, a.silent) });
+        if over { return }
+        if s < SILENT { continue }
+        if with(|a| std::mem::replace(&mut a.woken, true)) {
+            let w = with(|a| a.worker.take());
+            if let Some(w) = w { w.terminate(); }
+            return never("The engine does not start", "It was started twice and did not answer. Close other tabs and reload the page; your settings and what was on the plate are kept.");
+        }
+        return died(words::NO_ANSWER);
+    }
+}
+
 async fn start_engine() {
-    with(|a| { a.s.phase = Phase::Starting; a.packs.clear(); a.plates.clear(); a.plate_comes.clear(); a.canvas = false; a.s.busy = Some("Fetching the slicing engine".into()); });
+    with(|a| { a.s.phase = Phase::Starting; a.s.inside = 0.; a.packs.clear(); a.plates.clear(); a.plate_comes.clear(); a.canvas = false; a.s.busy = Some("Fetching the slicing engine".into()); });
     render();
     let o = web_sys::WorkerOptions::new();
     o.set_type(web_sys::WorkerType::Module);
@@ -375,6 +423,7 @@ async fn start_engine() {
     let p = Promise::new(&mut |ok, no| with(|a| a.loaded = Some((ok, no))));
     tell("start", &[("kind", kind.into()), ("threads", threads.into()), ("vendors", js(&json!([]))), ("limit", with(|a| a.s.limit).into())]);
     if JsFuture::from(p).await.is_err() { return }
+    spawn_local(watch_start());
     with(|a| a.s.busy = Some("Reading the presets".into()));
     render();
     let r = run_first().await;
@@ -392,11 +441,15 @@ async fn run_first() -> Result<(), String> {
     // the person's own presets lie in the browser's storage between visits
     if let Some(t) = stored(PRESETS) { let _ = ask(vec![("type", "files".into()), ("root", USER.into()), ("files", js(&serde_json::from_str(&t).unwrap_or(json!({}))))], None).await; }
     call("init", json!({"resources": "/res", "data": "/data", "language": "en"})).await?;
+    crate::own_plate::put_back().await;
     // opening a project instead of what is there is asked once; a second question about saving that first is not needed
     call("app.set", json!({"key": "save_project_choise", "value": "no"})).await?;
+    // how fine a STEP file becomes is settled before the engine sees it
+    call("app.set", json!({"key": "enable_step_mesh_setting", "value": "false"})).await?;
     // no copies of open projects for the case of a crash: they would lie in this page's memory and go with it
     call("prefs.set", json!({"kind": "backup", "value": false})).await?;
     colors_to_engine().await;
+    crate::keys::learn().await?;
     let c = with(|a| a.s.choice.clone());
     if with(|a| !a.s.brands.iter().any(|b| b.id == c.brand && b.models.iter().any(|m| m.0 == c.model))) {
         settle();
@@ -429,7 +482,7 @@ fn on_plate() -> String {
 }
 /// Puts the open project into the browser's storage, on a phone only. `now`: the page goes out of sight, and may not come back.
 fn put_away(now: bool) {
-    let (phone, busy, any, guided, facets) = with(|a| (a.s.phone, a.putting || a.s.phase != Phase::Ready || a.s.slicing.is_some() || a.s.busy.is_some(), !a.s.parts().is_empty(), a.s.guide.is_some(), a.s.parts().iter().filter_map(|p| p["facets"].as_f64()).sum::<f64>()));
+    let (phone, busy, any, guided, facets) = with(|a| (a.s.phone, a.s.calib.before.is_some() || a.putting || a.s.phase != Phase::Ready || a.s.slicing.is_some() || a.s.busy.is_some(), !a.s.parts().is_empty(), a.s.guide.is_some(), a.s.parts().iter().filter_map(|p| p["facets"].as_f64()).sum::<f64>()));
     if !phone || busy || guided || !now && facets > 200e3 { return }
     let is = if any { on_plate() } else { String::new() };
     if with(|a| a.put_away == is) { return }
@@ -486,14 +539,14 @@ fn stored(key: &str) -> Option<String> {
 }
 
 /// Fetches a brand's presets once.
-async fn need(brand: &str) -> Result<(), String> {
+pub(crate) async fn need(brand: &str) -> Result<(), String> {
     if with(|a| a.packs.iter().any(|p| p == brand)) { return Ok(()) }
     ask(vec![("type", "pack".into()), ("name", brand.into())], None).await.map_err(|_| "The presets of this brand could not be fetched. Is there a network?".to_string())?;
     with(|a| a.packs.push(brand.into()));
     Ok(())
 }
 
-async fn set_printer(brand: String, model: String, nozzle: String, old: Option<Choice>, along: Along) -> Result<(), String> {
+pub(crate) async fn set_printer(brand: String, model: String, nozzle: String, old: Option<Choice>, along: Along) -> Result<(), String> {
     need(&brand).await?;
     let first = old.is_none() && with(|a| a.s.choice.brand.is_empty());
     let kinds: Vec<String> = if first { vec!["PLA".into()] } else { with(|a| a.s.slots().iter().map(|f| f["type"].as_str().unwrap_or("").to_string()).collect()) };
@@ -508,7 +561,7 @@ async fn set_printer(brand: String, model: String, nozzle: String, old: Option<C
         with(|a| a.s.choice.nozzle = v["variant"].as_str().unwrap_or("").into());
     }
     with(|a| { a.s.choice.brand = brand; a.s.choice.model = model; });
-    let c = old.unwrap_or_else(|| with(|a| Choice { bed: 0, slots: vec![], changed: Default::default(), preset: String::new(), own_printer: String::new(), edit: 0, ..a.s.choice.clone() }));
+    let c = old.unwrap_or_else(|| with(|a| Choice { bed: 0, slots: vec![], factors: vec![], amounts: vec![], changed: Default::default(), preset: String::new(), own_printer: String::new(), edit: 0, ..a.s.choice.clone() }));
     if along == Along::All && !c.own_printer.is_empty() && listed("printer", &c.own_printer).await? { call("presets.select", json!({"type": "printer", "name": c.own_printer, "force": true})).await?; }
     if first { let _ = call("presets.filament_color", json!({"slot": 0, "color": "#C9CDD2"})).await; }
     if c.bed > 0 { let _ = call("presets.bed_type", json!({"value": c.bed})).await; }
@@ -518,6 +571,7 @@ async fn set_printer(brand: String, model: String, nozzle: String, old: Option<C
         if listed("filament", &slot.preset).await? { let _ = call("presets.select", json!({"type": "filament", "slot": i, "name": slot.preset})).await; }
         let _ = call("presets.filament_color", json!({"slot": i, "color": slot.color})).await;
     }
+    if along == Along::All { crate::purging::put_on(&c).await?; }
     // on another printer the slots keep their kind of material
     if c.slots.is_empty() {
         let st = call("presets.state", json!({})).await?;
@@ -663,7 +717,7 @@ async fn edit(slot: usize) -> Result<(), String> {
 }
 
 /// Asks the engine how things are now.
-async fn refresh() -> Result<(), String> {
+pub(crate) async fn refresh() -> Result<(), String> {
     let presets = call("presets.state", json!({})).await?;
     let prints = call("look.presets", json!({})).await?;
     let values = call("look.values", crate::state::asked()).await?;
@@ -674,6 +728,7 @@ async fn refresh() -> Result<(), String> {
         if conf[kind]["dirty"].as_array().is_some_and(|l| !l.is_empty()) && conf[kind]["is_user"] != true { before[kind] = call("look.before", json!({"type": kind, "keys": conf[kind]["dirty"]})).await?; }
     }
     let project = call("project.state", json!({})).await?;
+    let sums = crate::purging::sums(presets["filaments"].as_array().map_or(0, Vec::len)).await?;
     let check = if project["objects"].as_array().is_some_and(|o| !o.is_empty()) { call("look.check", json!({"plate": project["current_plate"]})).await? } else { Value::Null };
     // the part whose settings are shown may be gone
     let scope = with(|a| a.s.scope).filter(|(o, v)| { let p = &project["objects"][*o]; p.is_object() && (*v < 0 || p["volumes"][*v as usize].is_object()) });
@@ -685,7 +740,9 @@ async fn refresh() -> Result<(), String> {
     with(|a| {
         let s = &mut a.s;
         s.scope = scope;
+        s.purging.sums = sums;
         s.presets = presets; s.prints = prints; s.values = values; s.project = project; if s.slicing.is_none() { s.show_result(); } s.check = check; s.conf = conf; s.before = before;
+        if !s.parts().is_empty() { s.notices.retain(|n| n.title != crate::keys::EMPTIED); }
         s.choice.slots = s.slots().iter().map(|f| Slot { preset: f["name"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("#888888").into() }).collect();
         s.choice.bed = s.presets["printer"]["bed_type"]["value"].as_i64().unwrap_or(0);
         s.choice.edit = s.choice.edit.min(s.slots().len().saturating_sub(1));
@@ -698,26 +755,38 @@ async fn refresh() -> Result<(), String> {
         s.choice.supports = s.supports();
         s.choice.own_printer = if s.conf["printer"]["is_user"] == true { s.conf["printer"]["preset"].as_str().unwrap_or("").into() } else { String::new() };
         s.choice.changed = s.changed();
+        let l = |v: &Value| v.as_array().map(|l| l.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+        (s.choice.factors, s.choice.amounts) = (l(&s.purging.sums["factors"]), l(&s.purging.sums["amounts"]));
     });
     if with(|a| a.s.phase == Phase::Ready) { remember(); }
     if with(|a| !a.s.tool.is_empty()) { tool_info().await?; }
     guide_look();
     render();
     maker_plate();
+    crate::changes::look_up();
     // a moment after the last change
     if with(|a| a.s.phone) { let n = with(|a| { a.changes += 1; a.changes }); spawn_local(async move { sleep(4000).await; if with(|a| a.changes == n) { put_away(false) } }); }
     Ok(())
 }
 
-fn remember() {
-    let c = with(|a| serde_json::to_string(&a.s.choice).unwrap_or_default());
+/// Nothing is on the plate any more: what the page knew about it goes too.
+pub(crate) fn clear_plate() {
+    with(|a| { a.files.clear(); a.s.results.clear(); a.s.result = Value::Null; a.s.changes = Default::default(); });
+}
+/// Sets printer, materials and settings as they were then.
+pub(crate) async fn restore(c: Choice) -> Result<(), String> {
+    set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c), Along::All).await
+}
+pub(crate) fn remember() {
+    // the settings of a test print are not the person's: what was there before it is what the next visit begins with
+    let c = with(|a| match &a.s.calib.before { Some(b) => serde_json::to_string(&a.s.choice.with_settings_of(b)), None => serde_json::to_string(&a.s.choice) }.unwrap_or_default());
     if let Ok(Some(st)) = window().local_storage() { let _ = st.set_item(KEEP, &c); }
 }
 
 // ---- what is done ----------------------------------------------------------------------------------------------------------------
 
 /// Runs one thing at a time, with a word about it, and says so when it did not work. What comes meanwhile waits for its turn.
-fn job(what: &str, f: impl Future<Output = Result<(), String>> + 'static) {
+pub(crate) fn job(what: &str, f: impl Future<Output = Result<(), String>> + 'static) {
     if with(|a| a.s.slicing.is_some()) { return }
     with(|a| a.later.push_back((what.into(), Box::pin(f))));
     if with(|a| a.s.busy.is_none()) { next_job() }
@@ -768,11 +837,11 @@ async fn about(f: &File) -> crate::project::About {
 }
 
 /// One of the browser's own functions that answers later: `nav(&caches, "open", …)`.
-async fn later(o: &JsValue, k: &str, args: &Array) -> Option<JsValue> {
+pub(crate) async fn later(o: &JsValue, k: &str, args: &Array) -> Option<JsValue> {
     let p: Promise = get(o, k).dyn_into::<Function>().ok()?.apply(o, args).ok()?.dyn_into().ok()?;
     JsFuture::from(p).await.ok()
 }
-async fn box_of(name: &str) -> Option<JsValue> {
+pub(crate) async fn box_of(name: &str) -> Option<JsValue> {
     later(&get(&window(), "caches"), "open", &Array::of1(&name.into())).await
 }
 fn at_recent(id: u64) -> Array {
@@ -839,7 +908,7 @@ fn unpack(files: Vec<File>, site: String, what: String) {
             let l = call("zip.list", json!({"path": path})).await.map_err(|_| format!("{name} is damaged, or it is no ZIP file."))?;
             let all: Vec<String> = l["entries"].as_array().into_iter().flatten().filter_map(|e| e["path"].as_str().map(str::to_string)).filter(|p| !p.starts_with("__MACOSX/")).collect();
             let list: Vec<(String, bool)> = all.iter().filter(|p| words::file_kind(p).is_some_and(|k| k != "zip")).map(|p| (p.clone(), true)).collect();
-            if list.is_empty() { return Err(if all.is_empty() { format!("There is no model in {name}.") } else { format!("The models in {name} are of a kind that this page cannot open, like STEP.") }) }
+            if list.is_empty() { return Err(if all.is_empty() { format!("There is no model in {name}.") } else { format!("The models in {name} are of a kind that this page cannot open, like SVG.") }) }
             with(|a| a.zip = Some((path, site.clone(), what.clone())));
             // the other files wait for their turn
             let others: Vec<File> = plain.drain(..).chain(rest).collect();
@@ -1238,7 +1307,7 @@ fn can_bring(what: &str) -> bool {
     true
 }
 /// A file of the page itself.
-async fn own_file(url: &str) -> Option<JsValue> {
+pub(crate) async fn own_file(url: &str) -> Option<JsValue> {
     let r: web_sys::Response = JsFuture::from(window().fetch_with_str(url)).await.ok()?.unchecked_into();
     if !r.ok() { return None }
     JsFuture::from(r.array_buffer().ok()?).await.ok()
@@ -1361,12 +1430,14 @@ fn can_open(files: Vec<File>) -> Vec<File> {
     good
 }
 
-fn open_files(files: Vec<File>) {
+pub(crate) fn open_files(files: Vec<File>) {
     if files.is_empty() { return }
+    if with(|a| a.s.tab == Tab::Design && a.s.phase == Phase::Ready) { return designing::open(files) }
     if with(|a| a.s.phase != Phase::Ready) {
         let starts = with(|a| { a.early.extend(files); a.s.phase == Phase::Starting });
         return with_note(if starts { Notice::new(Tone::Info, "The engine is on its way", "The model opens as soon as it is here.", &[]) } else { Notice::new(Tone::Info, "Choose your printer first", "Then the model opens.", &[]) });
     }
+    if files.len() == 1 && files[0].name().to_lowercase().ends_with(".svg") && with(|a| a.s.mode() != Mode::Easy) { let f = files[0].clone(); return job("Adding the drawing", crate::svg::run::open(f, "part".into())) }
     let good = can_open(files);
     if good.is_empty() { with(|a| a.done += 1); return render() }
     if good.iter().any(is_zip) { return unpack(good, String::new(), "open".into()) }
@@ -1391,6 +1462,8 @@ async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), Strin
         let name = f.name();
         doing(Some(&name));
         let buf = JsFuture::from(f.array_buffer()).await.map_err(|_| format!("{name} could not be read."))?;
+        // a STEP file is made into meshes first, by a program of its own
+        let buf = if crate::step::is(&name) { match crate::step::meshes(&name, buf, &f).await? { Some(b) => b, None => { crate::changes::look_up(); continue } } } else { buf };
         let path = format!("/in/{}", name.chars().map(|c| if c.is_alphanumeric() || " .-_()+,&".contains(c) { c } else { '_' }).collect::<String>());
         let project = if name.to_lowercase().ends_with(".3mf") && f.size() < 100e6 { crate::project::read(&Uint8Array::new(&buf).to_vec()) } else { None };
         ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", buf.clone())], Some(buf)).await?;
@@ -1444,7 +1517,7 @@ async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), Strin
 }
 
 /// After a project was opened with its own settings: the page's choices are the ones the engine has now.
-async fn adopt() -> Result<(), String> {
+pub(crate) async fn adopt() -> Result<(), String> {
     with(|a| { a.s.results.clear(); a.s.result = Value::Null; });
     let st = call("presets.state", json!({})).await?;
     let (model, nozzle) = words::printer_name(st["printer"]["name"].as_str().unwrap_or(""));
@@ -1474,7 +1547,7 @@ fn went_wrong(title: &str, why: &str) {
     if words::out_of_memory(why) { died(why) } else { with(|a| a.s.notices.push(Notice::new(Tone::Bad, title, words::for_here(why), if why.contains("too close") { &[("arrange", "Arrange")] } else { &[] }))) }
 }
 
-fn slice_this() {
+pub(crate) fn slice_this() {
     with(|a| a.all = false);
     slice();
 }
@@ -1551,7 +1624,7 @@ fn plate() -> usize {
     with(|a| a.s.plate())
 }
 
-fn show_tab(t: Tab) {
+pub(crate) fn show_tab(t: Tab) {
     if t == Tab::Preview { close_tool(); }
     let was = with(|a| { a.s.now = js_sys::Date::now(); if a.s.phone && !a.s.lying && a.s.tab != t { a.s.sheet = 0; } std::mem::replace(&mut a.s.tab, t) });
     look(json!({"do": "preview", "on": t == Tab::Preview, "plate": plate()}));
@@ -1567,39 +1640,48 @@ enum Save {
     All,
     Project,
 }
-/// Saves with the browser's own dialog where there is one (it can write straight to a card), else as a download.
+/// The browser's own dialog for saving, where there is one: it can write straight to a card. It has to be asked for while the press still counts.
+fn where_to(name: &str, what: &str, kind: &str) -> Option<Promise> {
+    let w = window();
+    let ending = &name[name.rfind('.').unwrap_or(0)..];
+    get(&w, "showSaveFilePicker").dyn_into::<Function>().ok()?.call1(&w, &js(&json!({"suggestedName": name, "types": [{"description": what, "accept": {kind: [ending]}}]}))).ok()?.dyn_into().ok()
+}
+/// The place the person chose (none inside: it becomes a download); nothing at all when they changed their mind.
+async fn answered(p: Option<Promise>) -> Option<Option<JsValue>> {
+    let Some(p) = p else { return Some(None) };
+    match JsFuture::from(p).await { Ok(h) => Some(Some(h)), Err(e) if text(&e, "name") == "AbortError" => None, Err(_) => Some(None) }
+}
+/// Writes the file to the chosen place or downloads it, and says so.
+async fn hand_out(to: Option<JsValue>, data: &JsValue, name: &str) -> Result<(), String> {
+    let bytes = Uint8Array::new(data).length() as f64;
+    let done = to.is_some();
+    if let Some(h) = to {
+        let write = async {
+            let s = JsFuture::from(get(&h, "createWritable").dyn_into::<Function>()?.call0(&h)?.dyn_into::<Promise>()?).await?;
+            JsFuture::from(get(&s, "write").dyn_into::<Function>()?.call1(&s, data)?.dyn_into::<Promise>()?).await?;
+            JsFuture::from(get(&s, "close").dyn_into::<Function>()?.call0(&s)?.dyn_into::<Promise>()?).await
+        };
+        write.await.map_err(|e| format!("The file could not be written: {}. Is the card full, taken out or write-protected?", error_text(&e)))?;
+    } else { download(data, name)?; }
+    with_note(Notice::new(Tone::Info, "Saved", if done { format!("{name}, {}", words::megabytes(bytes)) } else { format!("{name}, {}{}", words::megabytes(bytes), with(|a| a.s.browser).kept()) }, &[]));
+    Ok(())
+}
+/// Saves the print file or the project.
 fn save(what: Save) {
     let project = what == Save::Project;
     let bambu = with(|a| a.s.bambu());
     let name = if project { file_name(&with(|a| a.s.parts().first().and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default()), true).replace(".gcode.3mf", ".3mf") } else { print_name(what == Save::All, bambu) };
     let packed = project || bambu;
-    let w = window();
-    let picker: Option<Function> = get(&w, "showSaveFilePicker").dyn_into().ok();
-    let promise = picker.and_then(|f| {
-        let ending = if packed { ".3mf" } else { ".gcode" };
-        let accept = if packed { "model/3mf" } else { "text/x.gcode" };
-        f.call1(&w, &js(&json!({"suggestedName": name, "types": [{"description": if project { "Project" } else { "Print file" }, "accept": {accept: [ending]}}]}))).ok()?.dyn_into::<Promise>().ok()
-    });
+    let promise = where_to(&name, if project { "Project" } else { "Print file" }, if packed { "model/3mf" } else { "text/x.gcode" });
     job("Writing the file", async move {
-        let to = match promise { Some(p) => match JsFuture::from(p).await { Ok(h) => Some(h), Err(e) if text(&e, "name") == "AbortError" => return Ok(()), Err(_) => None }, None => None };
+        let Some(to) = answered(promise).await else { return Ok(()) };
         let data = if project {
             let path = "/out/print.3mf";
             call("project.save", json!({"path": path})).await?;
             ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?
         } else { print_file(what == Save::All).await?.1 };
-        let bytes = Uint8Array::new(&data).length() as f64;
-        let mut done = false;
-        if let Some(h) = to {
-            let write = async {
-                let s = JsFuture::from(get(&h, "createWritable").dyn_into::<Function>()?.call0(&h)?.dyn_into::<Promise>()?).await?;
-                JsFuture::from(get(&s, "write").dyn_into::<Function>()?.call1(&s, &data)?.dyn_into::<Promise>()?).await?;
-                JsFuture::from(get(&s, "close").dyn_into::<Function>()?.call0(&s)?.dyn_into::<Promise>()?).await
-            };
-            match write.await { Ok(_) => done = true, Err(e) => return Err(format!("The file could not be written: {}. Is the card full, taken out or write-protected?", error_text(&e))) }
-        }
-        if !done { download(&data, &name)?; }
+        hand_out(to, &data, &name).await?;
         if !project { with(|a| a.s.saves += 1); guide_look(); }
-        with_note(Notice::new(Tone::Info, "Saved", if done { format!("{name}, {}", words::megabytes(bytes)) } else { format!("{name}, {}{}", words::megabytes(bytes), with(|a| a.s.browser).kept()) }, &[]));
         Ok(())
     });
 }
@@ -1644,7 +1726,7 @@ fn print_name(all: bool, project: bool) -> String {
     if all { file_name(&format!("{} all plates", file_name(&model, false).trim_end_matches(".gcode")), project) } else { file_name(&model, project) }
 }
 
-fn download(data: &JsValue, name: &str) -> Result<(), String> {
+pub(crate) fn download(data: &JsValue, name: &str) -> Result<(), String> {
     let blob = web_sys::Blob::new_with_u8_array_sequence(&Array::of1(data)).map_err(|e| error_text(&e))?;
     let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(|e| error_text(&e))?;
     let a: web_sys::HtmlAnchorElement = doc().create_element("a").unwrap().unchecked_into();
@@ -1656,7 +1738,7 @@ fn download(data: &JsValue, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn with_note(n: Notice) {
+pub(crate) fn with_note(n: Notice) {
     say(&n.title);
     with(|a| { a.s.notices.retain(|x| x.title != n.title); a.s.notices.push(n) });
     render();
@@ -1665,11 +1747,14 @@ fn with_note(n: Notice) {
 }
 
 /// One control was used.
-fn act(what: &str, value: &str, from: &Element) {
+pub(crate) fn act(what: &str, value: &str, from: &Element) {
+    if designing::act(what, value, from) { return }
     let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
     let num = |t: &str| t.parse::<usize>().unwrap_or(0);
     match verb {
+        "x" => crate::extra::run::act(rest, value, true),
         "tab" if rest == "models" => show_tab(Tab::Models),
+        "tab" if rest == "design" => show_tab(Tab::Design),
         "words" => {
             with(|a| a.s.words = value.into());
             for (i, x) in crate::take::SITES.iter().enumerate() {
@@ -1757,7 +1842,7 @@ fn act(what: &str, value: &str, from: &Element) {
         "modes" => dialog(Some(Dialog::Modes)),
         "mode" => {
             if with(|a| a.s.dialog == Some(Dialog::Modes)) { dialog(None); }
-            if rest == "easy" { close_tool(); }
+            if rest == "easy" { close_tool(); crate::inside::run::whole(); }
             with(|a| a.s.scope = None);
             with(|a| { a.s.choice.mode = rest.into(); a.s.search.clear(); a.s.only_changed = false; a.s.open.clear(); });
             remember();
@@ -1794,6 +1879,13 @@ fn act(what: &str, value: &str, from: &Element) {
             Some(z) => job("", async move { let c = call("gizmo.cut_set", json!({"z": z})).await?; with(|a| a.s.info["cut"] = c); Ok(()) }),
             None => not_taken(value, "Height of the cut", if with(|a| a.s.unit()) == Unit::Inch { "a length like 1 1/2, 1.5 or 38 mm" } else { "a number" }),
         },
+        "heights" => crate::heights::act(rest, value),
+        "ownp" => crate::own_plate::act(rest, value),
+        "purging" => crate::purging::act(rest, value),
+        "cost" => crate::costs::act(rest, value),
+        "changes" => crate::changes::act(rest),
+        "step" => crate::step::act(rest),
+        "calib" => crate::calib::act(rest, value),
         "cut-reset" => job("", async { let c = call("gizmo.cut_set", json!({"reset": true})).await?; with(|a| a.s.info["cut"] = c); Ok(()) }),
         "cut-opt" => { with(|a| { if !a.s.cut.is_object() { a.s.cut = json!({}); } a.s.cut[rest] = json!(value == "true"); }); render() }
         "cut-go" => job("Cutting", async {
@@ -1963,7 +2055,9 @@ fn act(what: &str, value: &str, from: &Element) {
         "stop" => if with(|a| a.kind == "mt") { { with(|a| a.s.stopping = true); render(); spawn_local(async { let _ = call("slice.cancel", json!({})).await; }) } } else { restart() },
         "printer" => dialog(Some(Dialog::Printer)),
         "about" => dialog(Some(Dialog::About)),
+        "keys" => crate::keys::open(),
         "close" => {
+            if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Extra(k, _)) if k == "shape") { tell("answer", &[("data", js(&json!({"ok": false})))]); }
             match with(|a| a.s.dialog.clone()) { Some(Dialog::Arrived(_)) => with(|a| { a.arrived.remove(0); }), Some(Dialog::Quick) => with(|a| a.s.quick = None), Some(Dialog::Zip(..)) => with(|a| a.zip = None), _ => {} }
             dialog(None);
             spawn_local(async { sleep(0).await; if with(|a| a.s.busy.is_none()) { next_arrival() } });
@@ -1994,6 +2088,7 @@ fn act(what: &str, value: &str, from: &Element) {
             if c.nozzle == rest { return render() }
             job("Changing the nozzle", set_printer(c.brand.clone(), c.model.clone(), rest.into(), Some(c), Along::Nozzle))
         }
+        "nozzle" if value == "+" => { with(|a| a.anew = true); render(); crate::own_plate::act("another", "") }
         "nozzle" => { with(|a| { a.s.choice.nozzle_sure = true; a.s.notices.retain(|n| !n.fixes.iter().any(|f| f.0.starts_with("nozzle-use:"))) }); if lost(&["printer"], what, value) { return } let c = with(|a| a.s.choice.clone()); job("Changing the nozzle", set_printer(c.brand.clone(), c.model.clone(), value.into(), Some(c), Along::Nozzle)) }
         "plate" => { let v: i64 = value.parse().unwrap_or(0); job("Changing the plate", async move { call("plate.select", json!({"plate": v})).await?; refresh().await?; look(json!({"do": "zoom_to", "name": "plate"})); Ok(()) }) }
         "bed" => { let v: i64 = value.parse().unwrap_or(0); job("Changing the plate", async move { call("presets.bed_type", json!({"value": v})).await?; refresh().await }) }
@@ -2033,12 +2128,14 @@ fn act(what: &str, value: &str, from: &Element) {
         }
         "supports" => { let yes = rest == "on" || value == "true"; job("Changing the supports", set_supports(yes)) }
         "laydown" => job("Laying it flat", async { call("orient", json!({"plate": plate()})).await?; call("arrange", json!({"plate": plate()})).await?; refresh().await }),
+        // the button over the plate asks for the choices; "Arrange" in a warning does it at once, as in the app
+        "arrange" if from.id() == "tool-arrange" && with(|a| a.s.guide.is_none() && crate::arrange_box::asks(&a.s)) => crate::arrange_box::run::open(),
         "arrange" => job("Arranging", async { call("arrange", json!({"plate": plate()})).await?; refresh().await }),
         "turn" => { let axis = if rest == "x" { 0 } else { 2 }; job("Turning", async move { for i in chosen() { turn(i, axis).await?; } refresh().await }) }
         "copy" => job("Copying", async { let l: Vec<Value> = chosen().into_iter().map(|i| json!({"obj": i, "inst": -1, "vol": -1})).collect(); call("selection.set", json!({"items": l})).await?; call("objects.clone", json!({"copies": 1})).await?; call("arrange", json!({"plate": plate()})).await?; refresh().await }),
         "size" => dialog(Some(Dialog::Size)),
         "resize" => if let Some(v) = words::percent(rest) { dialog(None); job("Changing the size", async move { for i in chosen() { scale(i, v).await?; } refresh().await }) },
-        "pick" => { let i = num(rest) as i64; select(if with(|a| a.s.chosen(i as usize)) { None } else { Some(i) }) }
+        "pick" => { let i = num(rest) as i64; select(if with(|a| a.s.chosen(i as usize) && !a.many) { None } else { Some(i) }) }
         "shrink" => { let (i, v) = rest.split_once(':').map(|(a, b)| (num(a), b.parse::<f64>().unwrap_or(100.))).unwrap_or_default(); job("Changing the size", async move { scale(i, v).await?; call("arrange", json!({"plate": plate()})).await?; refresh().await }) }
         "line" => {
             // the list answers at once, the picture as soon as it can
@@ -2143,7 +2240,7 @@ fn put_def(d: &'static Def, v: f64) {
         refresh().await
     })
 }
-fn not_taken(value: &str, name: &str, wants: &str) {
+pub(crate) fn not_taken(value: &str, name: &str, wants: &str) {
     with(|a| { a.anew = true; a.anew_tool = true; });
     with_note(Notice::new(Tone::Warn, &format!("{name}: not taken over"), format!("\u{201c}{}\u{201d} does not fit. It takes {}.", value.trim(), wants.trim()), &[]));
 }
@@ -2157,8 +2254,15 @@ fn drag(key: &str, value: &str) {
     if let Some(e) = el(&format!("scale-{key}")) { let _ = e.set_attribute("style", &format!("--at:{at:.2}")); }
     if let Some(e) = el(&format!("drag-{key}")) { let _ = e.set_attribute("aria-valuetext", format!("{text} {}", d.unit).trim()); }
 }
+/// What stands in a field, a list or a text.
+fn words_of(x: &Element) -> String {
+    if let Some(i) = x.dyn_ref::<HtmlInputElement>() { return i.value() }
+    if let Some(s) = x.dyn_ref::<HtmlSelectElement>() { return s.value() }
+    get(x, "value").as_string().unwrap_or_default()
+}
 /// A slider in the box of a tool: its number follows the hand, and so does the cut.
 fn slide(x: &Element, value: &str) {
+    if x.get_attribute("data-do").is_some_and(|d| d.starts_with("x:")) { return }
     let (v, unit) = (value.parse().unwrap_or(0.), with(|a| a.s.unit()));
     if x.has_attribute("data-length") { if let Some(e) = el(&format!("{}-text", x.id())) { e.set_text_content(Some(&units::said(v, unit, 2))); } }
     else if let Some(e) = el(&format!("{}-text", x.id())) { let t = e.text_content().unwrap_or_default(); let unit = t.split_once(' ').map_or("", |t| t.1); e.set_text_content(Some(&format!("{} {unit}", words::number(value.parse().unwrap_or(0.), 2)))); }
@@ -2193,7 +2297,7 @@ fn settings_only() {
 const USER: &str = "/data/user/default";
 
 /// Would this lose changed settings? Then it asks first, and says true. In the easy mode only what Easy does not set counts.
-fn lost(kinds: &[&str], what: &str, value: &str) -> bool {
+pub(crate) fn lost(kinds: &[&str], what: &str, value: &str) -> bool {
     let hit = with(|a| kinds.iter().find(|k| if **k == "print" { a.s.changes("print").iter().any(|c| !crate::state::EASY_KEYS.contains(&c.as_str())) || (a.s.mode() != Mode::Easy && !a.s.changes("print").is_empty()) } else { !a.s.changes(k).is_empty() }).map(|k| k.to_string()));
     let Some(kind) = hit else { return false };
     with(|a| a.anew = true);
@@ -2222,7 +2326,7 @@ fn own(at: &str) -> Option<(String, String, String)> {
 }
 /// Copies the engine's files of them into the browser's storage, and makes the list. Says whether the browser took them: some let a page keep
 /// nothing, and there is a limit of about 5 MB.
-async fn keep_presets() -> Result<bool, String> {
+pub(crate) async fn keep_presets() -> Result<bool, String> {
     let t = ask(vec![("type", "tree".into()), ("root", USER.into())], None).await?;
     let files: Value = serde_json::from_str(&js_sys::JSON::stringify(&t).ok().and_then(|t| t.as_string()).unwrap_or_default()).unwrap_or(json!({}));
     let mut l = settings::own(&files);
@@ -2276,14 +2380,20 @@ fn open_presets(files: Vec<File>) {
 /// Opens a tool, or closes the one that is open.
 fn open_tool(name: &str) {
     let name = if with(|a| a.s.tool == name) { String::new() } else { name.to_string() };
-    with(|a| { a.s.tool = name.clone(); a.s.info = Value::Null; });
-    if !name.is_empty() && with(|a| a.s.parts().is_empty()) { with(|a| a.s.tool.clear()); return }
+    with(|a| { a.s.tool = name.clone(); a.s.info = Value::Null; a.s.heights_by_hand = None; });
+    if !name.is_empty() && !crate::extra::free(&name) && with(|a| a.s.parts().is_empty()) { with(|a| a.s.tool.clear()); return }
+    if name == crate::inside::TOOL { crate::inside::run::open(); }
     job("", async move {
+        // measuring from one part to another needs both; the page has no way to choose two, so all of this plate are chosen
+        if matches!(name.as_str(), "Measure" | "Assemble") {
+            let items: Vec<Value> = with(|a| (0..a.s.parts().len()).filter(|&i| a.s.here(&a.s.parts()[i])).map(|i| json!({"obj": i, "inst": -1, "vol": -1})).collect());
+            if items.len() > 1 { call("selection.set", json!({"items": items})).await?; }
+        }
         // a tool is for something: the only part there is, or the first one here
-        if !name.is_empty() && with(|a| !(0..a.s.parts().len()).any(|i| a.s.chosen(i))) {
+        if !name.is_empty() && !crate::extra::free(&name) && with(|a| !(0..a.s.parts().len()).any(|i| a.s.chosen(i))) {
             let i = with(|a| a.s.parts().iter().position(|p| a.s.here(p)).unwrap_or(0));
             call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?;
-        } else if crate::tools::painting(&name) || name == "Cut" {
+        } else if crate::tools::painting(&name) || name == "Cut" || name == crate::heights::TOOL {
             // these are for one part
             let i = chosen()[0];
             if chosen().len() > 1 { call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?; }
@@ -2298,21 +2408,29 @@ fn close_tool() {
     spawn_local(async { let _ = call("gizmo.set", json!({"name": ""})).await; look(json!({"do": "redraw"})); });
 }
 /// Tells the engine which tool is open: again when something else was chosen, because it works on what is chosen then.
+pub(crate) async fn retool_open() -> Result<(), String> {
+    if with(|a| a.s.tool.is_empty()) { Ok(()) } else { retool().await }
+}
 async fn retool() -> Result<(), String> {
-    let (t, brush) = with(|a| (a.s.tool.clone(), a.s.info["paint"]["tool"].clone()));
-    call("gizmo.set", json!({"name": if t == "Mirror" { "" } else { &t }})).await?;
+    let (t, brush, open) = with(|a| (a.s.tool.clone(), a.s.info["paint"]["tool"].clone(), !a.s.info.is_null()));
+    // opening these again would write or draw once more on what is chosen now
+    if open && matches!(t.as_str(), "Text shape" | "SVG") { return Ok(()) }
+    crate::extra::run::ready_for(&t).await?;
+    call("gizmo.set", json!({"name": if t == "Mirror" || t == crate::inside::TOOL { "" } else { &t }})).await?;
     // it begins with the plain brush each time
     if crate::tools::painting(&t) && brush.is_string() { call("paint.set", json!({"tool": brush})).await?; }
     Ok(())
 }
 /// What the box of the tool shows.
-async fn tool_info() -> Result<(), String> {
+pub(crate) async fn tool_info() -> Result<(), String> {
     let t = with(|a| a.s.tool.clone());
     let i = match t.as_str() {
         "Move" | "Rotate" | "Scale" => json!({"world": call("gizmo.info", json!({"coords": "world"})).await?, "own": call("gizmo.info", json!({"coords": "object"})).await?}),
         "Cut" => json!({"cut": call("gizmo.cut_info", json!({})).await?}),
+        crate::heights::TOOL => crate::heights::info().await?,
+        crate::inside::TOOL => Value::Null,
         t if crate::tools::painting(t) => json!({"paint": call("paint.state", json!({})).await?}),
-        _ => json!({}),
+        t => crate::extra::run::info(t).await?.unwrap_or_else(|| json!({})),
     };
     with(|a| if a.s.tool == t { a.s.info = i });
     look(json!({"do": "redraw"}));
@@ -2321,9 +2439,12 @@ async fn tool_info() -> Result<(), String> {
 
 /// selects one part, or none
 fn select(obj: Option<i64>) {
+    // one more with Ctrl or Shift, or one less; a brush, the knife and the layers are for one part
+    let many = with(|a| a.many && !crate::tools::painting(&a.s.tool) && a.s.tool != "Cut" && a.s.tool != crate::heights::TOOL);
+    if many && obj.is_none() { return }
     let items: Vec<Value> = obj.into_iter().map(|i| json!({"obj": i, "inst": -1, "vol": -1})).collect();
     job("", async move {
-        call("selection.set", json!({"items": items})).await?;
+        call("selection.set", json!({"items": items, "add": many})).await?;
         if with(|a| !a.s.tool.is_empty()) { retool().await?; tool_info().await?; }
         Ok(())
     });
@@ -2445,10 +2566,12 @@ fn settle() {
     let was = with(|a| { a.shown.remove("dialog"); a.s.dialog.take() });
     match was { Some(Dialog::Arrived(_)) => with(|a| { a.arrived.remove(0); }), Some(Dialog::Quick) => with(|a| a.s.quick = None), Some(Dialog::Zip(..)) => with(|a| a.zip = None), _ => {} }
     if matches!(was, Some(Dialog::Ask(..))) { tell("answer", &[("data", js(&json!({})))]); }   // the engine waits for it
+    if matches!(&was, Some(Dialog::Extra(k, _)) if k == "shape") { tell("answer", &[("data", js(&json!({"ok": false})))]); }
 }
 
-fn render() {
+pub(crate) fn render() {
     settle();
+    designing::follow();
     let (head, side, over, foot, dlg, scale, label, tab, say_now, tool, moves) = with(|a| {
         let s = &a.s;
         let z = s.layer_heights().len();
@@ -2460,11 +2583,12 @@ fn render() {
     });
     if let Some(t) = say_now { say(&t) }
     let body: HtmlElement = doc().body().unwrap();
-    let _ = body.set_attribute("data-tab", match tab { Tab::Preview => "preview", Tab::Prepare => "prepare", Tab::Models => "models" });
+    let _ = body.set_attribute("data-tab", match tab { Tab::Preview => "preview", Tab::Prepare => "prepare", Tab::Models => "models", Tab::Design => "design" });
     // what lies below the Models page is not for the keys
     for id in ["side", "stage", "tool"] { if let Some(e) = el(id) { let _ = if tab == Tab::Models { e.set_attribute("inert", "") } else { e.remove_attribute("inert") }; } }
     area("models", with(|a| models::page(&a.s)));
-    area("guide", with(|a| learn::card(&a.s)));
+    area("marks", with(|a| if a.s.tab == Tab::Design { crate::design::scene(&a.s) } else { String::new() }));
+    area("guide", with(|a| crate::design::card(&a.s).unwrap_or_else(|| learn::card(&a.s))));
     let _ = body.set_attribute("data-mode", match with(|a| a.s.mode()) { Mode::Easy => "easy", Mode::Middle => "middle", Mode::Pro => "pro" });
     let _ = body.set_attribute("data-done", &with(|a| a.done).to_string());
     let _ = body.set_attribute("data-busy", if with(|a| a.s.busy.is_some()) { "1" } else { "" });
@@ -2479,6 +2603,7 @@ fn render() {
     if with(|a| a.s.dialog != Some(Dialog::Net) && a.s.net.link != Link::Off && !a.s.net.running()) { net_round(); net_drop(); }
     let open = !dlg.is_empty();
     area("dialog", dlg);
+    if let Some(d) = el("dialog") { let _ = d.set_attribute("data-box", if with(|a| a.s.dialog == Some(Dialog::Cost)) { "cost" } else { "" }); }
     if let Some(d) = el("dialog") {
         let d: web_sys::HtmlDialogElement = d.unchecked_into();
         if open && !d.open() { let _ = d.show_modal(); with(|a| a.modal = true); if let Some(q) = el("query").or_else(|| doc().query_selector("#dialog .for .main").ok().flatten()) { let _ = q.unchecked_into::<HtmlElement>().focus(); }
@@ -2497,6 +2622,7 @@ fn render() {
                 if doc().active_element().is_none_or(|e| e.id() != "layer") || input.value().is_empty() { input.set_value(&now.to_string()); }
                 let _ = input.set_attribute("aria-valuetext", &label.1);
                 area("layer-text", label.0);
+                area("ticks", with(|a| crate::changes::marks(&a.s)));
                 if let Some(e) = el("low") {
                     let e: HtmlInputElement = e.unchecked_into();
                     match low {
@@ -2520,6 +2646,7 @@ fn is(query: &str) -> bool {
 /// How large the screen is decides how the page is built. Turned to its side the panel stands open beside the picture; upright the picture comes first.
 fn screen() {
     let (phone, lying) = (is(PHONE), is(LYING));
+    with(|a| a.s.mac = agent().contains("Macintosh"));
     let new = with(|a| { let s = &mut a.s; let new = (s.phone, s.lying) != (phone, lying); if new { (s.phone, s.lying) = (phone, lying); s.sheet = u8::from(lying); } new });
     if new { render(); } else { lay(); }
 }
@@ -2639,7 +2766,7 @@ fn glass(at: Option<(f64, f64)>) {
 /// Marks the control the guide speaks of: the first of its places that can be seen.
 fn mark() {
     let seen = |e: &Element| e.get_bounding_client_rect().width() > 0.;
-    let hit = with(|a| learn::marks(&a.s)).into_iter().find_map(|q| doc().query_selector(&q).ok().flatten().filter(seen).map(|e| (q, e)));
+    let hit = with(|a| crate::design::marks_of_step(&a.s).unwrap_or_else(|| learn::marks(&a.s))).into_iter().find_map(|q| doc().query_selector(&q).ok().flatten().filter(seen).map(|e| (q, e)));
     // it is in the closed sheet: what opens that is marked
     let hit = hit.map(|(q, e)| if with(|a| a.s.phone && !a.s.lying && a.s.sheet == 0) && el("side").is_some_and(|s| s.contains(Some(&e))) { ("#info".to_string(), el("info").unwrap_or(e)) } else { (q, e) });
     if let Ok(l) = doc().query_selector_all(".marked") {
@@ -2648,10 +2775,14 @@ fn mark() {
     let Some((q, e)) = hit else { return with(|a| a.marked.clear()) };
     let _ = e.class_list().add_1("marked");
     // once it is brought into sight; after that the panel stays where the person moves it
-    let key = with(|a| a.s.guide.as_ref().map(|g| format!("{} {} {q}", g.id, g.step)).unwrap_or_default());
-    if with(|a| std::mem::replace(&mut a.marked, key.clone())) != key { if let Some(p) = el("side").filter(|p| p.contains(Some(&e))) {
+    let key = with(|a| a.s.guide.as_ref().map_or_else(|| format!("{} {q}", crate::design::step(&a.s)), |g| format!("{} {} {q}", g.id, g.step)));
+    if with(|a| std::mem::replace(&mut a.marked, key.clone())) != key { if let Some(p) = ["side", "models"].iter().filter_map(|p| el(p)).find(|p| p.contains(Some(&e))) {
         let (r, b) = (e.get_bounding_client_rect(), p.get_bounding_client_rect());
         if r.top() < b.top() + 60. || r.bottom() > b.bottom() - 20. { p.set_scroll_top(p.scroll_top() + (r.top() - b.top() - (b.height() - r.height()) / 2.) as i32); }
+    } else if let Ok(Some(row)) = e.closest(".tools") {
+        // a tool beyond the edge of a small screen
+        let (r, b) = (e.get_bounding_client_rect(), row.get_bounding_client_rect());
+        if r.left() < b.left() || r.right() > b.right() { row.set_scroll_left(row.scroll_left() + (r.left() - b.left() - (b.width() - r.width()) / 2.) as i32); }
     } }
 }
 
@@ -2667,10 +2798,14 @@ fn draw_moves(m: Option<(i64, i64, i64, String)>) {
     area("move-text", words::escape(&text));
 }
 
-fn dialog(d: Option<Dialog>) {
+pub(crate) fn dialog(d: Option<Dialog>) {
     settle();
     with(|a| { a.s.query.clear(); a.s.dialog = d });
     render();
+}
+/// The box is drawn again although it says the same: what was typed there and not taken over goes.
+pub(crate) fn dialog_anew() {
+    with(|a| a.shown.remove("dialog"));
 }
 fn hits() {
     if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Name(_))) { return }
@@ -2682,13 +2817,13 @@ fn hits() {
     with(|a| a.shown.insert("dialog", now));
 }
 /// for screen readers
-fn say(t: &str) {
+pub(crate) fn say(t: &str) {
     if let Some(e) = el("say") { e.set_text_content(Some(t)); }
 }
 
 // ---- the 3D view -----------------------------------------------------------------------------------------------------------------
 
-fn size() -> (u32, u32, f64) {
+pub(crate) fn size() -> (u32, u32, f64) {
     let c: HtmlElement = el("view").unwrap().unchecked_into();
     // more points than two per dot cost time and are not seen
     let k = window().device_pixel_ratio().clamp(1., 2.);
@@ -2713,6 +2848,10 @@ fn at(e: &PointerEvent) -> (f64, f64) {
     let (_, _, k) = size();
     (e.offset_x() as f64 * k, e.offset_y() as f64 * k)
 }
+/// May a press on the picture reach what is in it? The design tool answers also while the slicer works.
+fn may_touch(s: &State) -> bool {
+    s.tab == Tab::Design || s.tab == Tab::Prepare && s.busy.is_none() && s.slicing.is_none()
+}
 fn pointer(kind: &str, e: PointerEvent) {
     let (x, y) = at(&e);
     let id = e.pointer_id();
@@ -2720,13 +2859,14 @@ fn pointer(kind: &str, e: PointerEvent) {
     let hand = e.pointer_type() == "touch" && with(|a| a.s.phone);
     match kind {
         "down" => {
-            if hand { press_begins(x, y); }
+            // a finger that stays: it chooses on a phone, and moves a piece of a cut to the other side everywhere
+            if hand || e.pointer_type() == "touch" && with(|a| matches!(a.s.tool.as_str(), "Cut" | "Brim ears")) { press_begins(x, y); }
             let _ = e.target().unwrap().unchecked_into::<Element>().set_pointer_capture(id);
             let one = with(|a| {
                 a.fingers.retain(|f| f.0 != id);
                 a.fingers.push((id, x, y));
                 if a.fingers.len() == 1 { a.moved = 0.; a.painted = false; }
-                let one = a.fingers.len() == 1 && e.button() == 0 && !e.shift_key() && a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none() && (!hand || !a.s.tool.is_empty());
+                let one = a.fingers.len() == 1 && e.button() == 0 && !e.shift_key() && may_touch(&a.s) && (!hand || !a.s.tool.is_empty() || a.s.tab == Tab::Design);
                 // the engine says whether this takes hold of a selected part; until then nothing moves
                 a.drag = if one { None } else { Some(false) };
                 a.at = (x, y);
@@ -2749,7 +2889,7 @@ fn pointer(kind: &str, e: PointerEvent) {
             if now.len() == 1 {
                 match with(|a| a.drag) {
                     None => return,
-                    Some(true) => { if far { look(json!({"do": "drag_move", "x": x, "y": y})); if hand { glass(Some((x, y))); } } return }
+                    Some(true) => { if far { look(json!({"do": "drag_move", "x": x, "y": y})); if hand && with(|a| a.s.tab != Tab::Design) { glass(Some((x, y))); } } return }
                     Some(false) => {}
                 }
                 look(json!({"do": if e.buttons() & 2 != 0 || e.shift_key() { "pan" } else { "orbit" }, "x": dx, "y": dy}));
@@ -2763,15 +2903,23 @@ fn pointer(kind: &str, e: PointerEvent) {
             let (last, moved, drag, free) = with(|a| {
                 let last = a.fingers.len() == 1;
                 a.fingers.retain(|f| f.0 != id);
-                (last, a.moved, a.drag, a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none())
+                (last, a.moved, a.drag, may_touch(&a.s))
             });
             if hand { glass(None); }
             if drag == Some(true) || drag.is_none() { look(json!({"do": "drag_end"})); }
-            if hand && last && kind == "up" && with(|a| a.s.tool.is_empty()) { return tapped(x, y, moved, free) }
-            if last && moved < 6. && kind == "up" && free && e.button() == 0 {
+            if hand && last && kind == "up" && with(|a| a.s.tool.is_empty() && a.s.tab != Tab::Design) { return tapped(x, y, moved, free) }
+            // the other button: a piece of a cut changes sides; in Pro a part shows its menu
+            if last && moved < 6. && kind == "up" && free && e.button() == 2 {
+                let (tool, pins, pro) = with(|a| (a.s.tool.clone(), a.s.info["cut"]["editing"] == true, a.s.mode() == Mode::Pro));
+                if tool == "Cut" && !pins { crate::groove::run::toggle(x, y) }
+                else if tool == "Brim ears" { crate::brim::run::tap(x, y, true) }
+                else if tool.is_empty() && pro && with(|a| a.s.tab == Tab::Prepare) { with(|a| a.menu_next = true); look(json!({"do": "pick", "x": x, "y": y})); }
+            }
+            if last && moved < if hand { 12. } else { 6. } && kind == "up" && free && e.button() == 0 {
                 let (tool, pins) = with(|a| (a.s.tool.clone(), a.s.info["cut"]["editing"] == true));
                 if tool == "Cut" { if pins { job("", async move { call("gizmo.cut_connector_tap", json!({"x": x, "y": y})).await?; tool_info().await }); } }
-                else if !crate::tools::painting(&tool) { look(json!({"do": "pick", "x": x, "y": y})); }
+                // a short press on the bar of the layer heights is meant for the bar
+                else if !crate::extra::run::tap(&tool, x, y) && !crate::tools::painting(&tool) && !(tool == crate::heights::TOOL && drag == Some(true)) { look(json!({"do": "pick", "x": x, "y": y})); }
             }
         }
     }
@@ -2781,11 +2929,13 @@ fn press_begins(x: f64, y: f64) {
     let n = with(|a| { a.press += 1; a.long = false; a.press });
     spawn_local(async move {
         sleep(450).await;
-        let free = with(|a| a.press == n && a.fingers.len() == 1 && a.moved < 12. && a.s.tool.is_empty() && a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none());
+        let free = with(|a| a.press == n && a.fingers.len() == 1 && a.moved < 12. && (a.s.tool.is_empty() || a.s.tool == "Brim ears" || a.s.tool == "Cut" && a.s.info["cut"]["editing"] != true) && a.s.tab == Tab::Prepare && a.s.busy.is_none() && a.s.slicing.is_none());
         if !free { return }
         with(|a| a.long = true);
         let nav = get(&window(), "navigator");
         if let Ok(f) = get(&nav, "vibrate").dyn_into::<Function>() { let _ = f.call1(&nav, &12.into()); }
+        if with(|a| a.s.tool == "Cut") { return crate::groove::run::toggle(x, y) }
+        if with(|a| a.s.tool == "Brim ears") { return crate::brim::run::tap(x, y, true) }
         look(json!({"do": "pick", "x": x, "y": y}));
     });
 }
@@ -2802,9 +2952,12 @@ fn tapped(x: f64, y: f64, moved: f64, free: bool) {
     if !free { return }
     spawn_local(async move { sleep(330).await; if with(|a| a.tap.0 == now) { look(json!({"do": "pick", "x": x, "y": y})); } });
 }
-fn view_key(e: &KeyboardEvent) -> bool {
+pub(crate) fn middle() -> (f64, f64) {
     let (w, h, _) = size();
-    let mid = (w as f64 / 2., h as f64 / 2.);
+    (w as f64 / 2., h as f64 / 2.)
+}
+fn view_key(e: &KeyboardEvent) -> bool {
+    let mid = middle();
     match e.key().as_str() {
         k @ ("ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown") => {
             let (x, y) = match k { "ArrowLeft" => (-30, 0), "ArrowRight" => (30, 0), "ArrowUp" => (0, -30), _ => (0, 30) };
@@ -2820,14 +2973,24 @@ fn view_key(e: &KeyboardEvent) -> bool {
 
 // ---- without a network -------------------------------------------------------------------------------------------------------------
 
+/// Where a file of this version of the page is.
+pub(crate) fn address_of(name: &str) -> String {
+    with(|a| format!("{}{name}", a.base))
+}
+/// These were needed once: they are kept for a visit without a network too.
+pub(crate) fn keep_also(files: &[&str]) {
+    with(|a| for f in files { if !a.more.iter().any(|m| m == f) { a.more.push(f.to_string()); } });
+    keep_offline();
+}
 /// Has the service worker keep everything this page needs, and notes when it has.
-fn keep_offline() {
+pub(crate) fn keep_offline() {
     let sw = get(&get(&window(), "navigator"), "serviceWorker");
     let c = get(&sw, "controller");
     if c.is_undefined() || c.is_null() { return }
     let (base, kind, packs) = with(|a| (a.base.clone(), a.kind.clone(), a.packs.clone()));
-    let mut l: Vec<String> = ["page.js", "page_bg.wasm", "app.css", "worker.js", "sans.woff2", "brands.json", "layout.json", "res/base.pack", "res/OrcaFilamentLibrary.pack"].iter().map(|f| format!("{base}{f}")).collect();
+    let mut l: Vec<String> = ["page.js", "page_bg.wasm", "app.css", "worker.js", "sans.woff2", "brands.json", "fonts.json", "layout.json", "res/base.pack", "res/OrcaFilamentLibrary.pack"].iter().map(|f| format!("{base}{f}")).collect();
     for f in ["engine.mjs", "engine.wasm"] { l.push(format!("{base}{kind}/{f}")); }
+    for f in with(|a| a.more.clone()) { l.push(format!("{base}{f}")); }
     for p in packs { l.push(format!("{base}res/{}.pack", js_sys::encode_uri_component(&p))); }
     for (i, p) in with(|a| a.plates.clone()).into_iter().enumerate() { if i == 0 { l.push(format!("{base}res/plates.pack")); } l.push(format!("{base}res/{}.plate.pack", js_sys::encode_uri_component(&p))); }
     l.extend(["./", "manifest.webmanifest", "source.html"].map(String::from));
@@ -2854,7 +3017,10 @@ pub fn start(base: String, kind: String, threads: u32) {
         a.s.choice = saved;
         a.s.recent = stored(RECENT).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         a.s.uniform = true;
+        a.s.release = doc().body().and_then(|b| b.get_attribute("data-release")).unwrap_or_default();
+        a.s.build = a.base.trim_matches('/').rsplit('/').next().unwrap_or_default().trim_start_matches("v-").to_string();
         a.s.usual = units::starts_with(&get(&nav, "language").as_string().unwrap_or_default());
+        a.s.costs = crate::costs::kept(get(&nav, "language").as_string().unwrap_or_default());
         a.s.can_share = can_share(&nav);
         a.s.shelf.base = a.base.clone();
         a.s.shelf.count = el("models").and_then(|e| e.get_attribute("data-objects")).and_then(|n| n.parse().ok()).unwrap_or(0);
@@ -2862,6 +3028,8 @@ pub fn start(base: String, kind: String, threads: u32) {
     if let Some(w) = window().local_storage().ok().flatten().and_then(|s| s.get_item(DOING).ok().flatten()) { doing(None); with(|a| a.s.notices.push(words::ended_last_time(&w))); }
     recolor();
     let d = doc();
+    // several parts are chosen with Ctrl or Shift held
+    for k in ["click", "pointerup"] { let c = Closure::wrap(Box::new(|e: web_sys::MouseEvent| with(|a| a.many = e.ctrl_key() || e.meta_key() || e.shift_key())) as Box<dyn Fn(web_sys::MouseEvent)>); let _ = d.add_event_listener_with_callback_and_bool(k, c.as_ref().unchecked_ref(), true); c.forget(); }
     listen(&d, "click", true, |e| if let Some((x, what)) = target(&e, &["BUTTON"]) { act(&what, "", &x) });
     // a site: beside this window where there is room, else as the link it is; the words go along, or into the clipboard
     listen(&d, "click", false, |e| if let Some((x, what)) = target(&e, &["A"]) {
@@ -2891,14 +3059,20 @@ pub fn start(base: String, kind: String, threads: u32) {
             let v = l.map(|l| (0..l.length()).filter_map(|k| l.get(k)).collect()).unwrap_or_default();
             match i.id().as_str() { "presets" => open_presets(v), "download" => arrive(v, String::new()), _ => open_files(v) }
             i.set_value("");
-        } else if let Some((x, what)) = target(&e, &["INPUT", "SELECT"]) {
-            let v = if let Some(i) = x.dyn_ref::<HtmlInputElement>() { if i.type_() == "checkbox" { i.checked().to_string() } else { i.value() } } else { x.unchecked_ref::<HtmlSelectElement>().value() };
+        } else if let Some((x, what)) = target(&e, &["INPUT", "SELECT", "TEXTAREA"]) {
+            let v = if let Some(i) = x.dyn_ref::<HtmlInputElement>() { if i.type_() == "checkbox" { i.checked().to_string() } else { i.value() } } else { words_of(&x) };
             if !WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
         }
     });
-    listen(&d, "input", true, |e| if let Some((x, what)) = target(&e, &["INPUT"]) {
-        let v = x.unchecked_ref::<HtmlInputElement>().value();
-        if let Some(k) = what.strip_prefix("drag:") { drag(k, &v) }
+    listen(&d, "input", true, |e| if let Some((x, what)) = target(&e, &["INPUT", "TEXTAREA"]) {
+        let v = words_of(&x);
+        // a tool's slider and its text are followed while they are used; in a box in the middle everything typed is noted
+        if let Some(k) = what.strip_prefix("x:") {
+            let kind = x.dyn_ref::<HtmlInputElement>().map(HtmlInputElement::type_).unwrap_or_default();
+            if kind == "range" { slide(&x, &v) }
+            if kind == "range" || x.tag_name() == "TEXTAREA" || kind == "text" && x.closest("#dialog").ok().flatten().is_some() { crate::extra::run::act(k, &v, false) }
+        }
+        else if let Some(k) = what.strip_prefix("drag:") { drag(k, &v) }
         else if x.closest("#tool").ok().flatten().is_some() { slide(&x, &v) } else if WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
     });
     // a slider that is let go where it was taken says nothing: then the panel goes on by itself
@@ -2909,9 +3083,8 @@ pub fn start(base: String, kind: String, threads: u32) {
         let e: KeyboardEvent = e.unchecked_into();
         let ctrl = e.ctrl_key() || e.meta_key();
         let on_view = doc().active_element().is_some_and(|x| x.id() == "view");
-        let done = match e.key().as_str() {
+        let done = designing::key(&e) || match e.key().as_str() {
             "o" if ctrl => { act("open", "", &doc().document_element().unwrap()); true }
-            "s" if ctrl => { if with(|a| a.s.sliced()) { save(Save::Print) } true }
             "Enter" if ctrl => { if with(|a| a.s.sliced()) { save(Save::Print) } else { slice_this() } true }
             // Enter in a search field takes the first of what was found
             // so does a name for a preset
@@ -2919,11 +3092,13 @@ pub fn start(base: String, kind: String, threads: u32) {
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "words") => { let one = |q| doc().query_selector(q).ok().flatten(); if let Some(c) = one(".site.last").or_else(|| one(".site")) { c.unchecked_into::<HtmlElement>().click(); } true }
             "Enter" if doc().active_element().is_some_and(|x| x.id().starts_with("net-") && x.tag_name() == "INPUT") => { act(if with(|a| a.s.net.moving) { "net:moved" } else { "net:pair" }, "", &doc().document_element().unwrap()); true }
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "link") => { act("link", "", &doc().document_element().unwrap()); true }
+            "Enter" if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Extra(..))) && doc().active_element().is_some_and(|x| x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#dialog .answers button") { b.unchecked_into::<HtmlElement>().click(); } true }
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "query" && x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#hits button") { b.unchecked_into::<HtmlElement>().click(); } true }
             "z" | "Z" if ctrl && !typing() => { act(if e.shift_key() { "redo" } else { "undo" }, "", &doc().document_element().unwrap()); true }
             "y" if ctrl && !typing() => { act("redo", "", &doc().document_element().unwrap()); true }
-            "Delete" if !typing() && with(|a| a.s.mode() != Mode::Easy && a.s.tab == Tab::Prepare && a.s.dialog.is_none()) => { act("delete", "", &doc().document_element().unwrap()); true }
+            "Delete" if !typing() && with(|a| (a.s.tab == Tab::Design || a.s.mode() != Mode::Easy && a.s.tab == Tab::Prepare) && a.s.dialog.is_none()) => { act("delete", "", &doc().document_element().unwrap()); true }
             "Escape" if with(|a| a.s.dialog.is_none() && !a.s.tool.is_empty()) => { open_tool(""); true }
+            _ if crate::keys::pressed(&e) => true,
             _ if on_view && !ctrl => view_key(&e),
             _ => false,
         };
@@ -2933,6 +3108,7 @@ pub fn start(base: String, kind: String, threads: u32) {
     if let Some(x) = el("dialog") {
         listen(&x, "close", true, |_| render());
     }
+    designing::start();
     if let Some(stage) = el("stage") {
         for (k, n) in [("pointerdown", "down"), ("pointermove", "move"), ("pointerup", "up"), ("pointercancel", "up")] {
             listen(&stage, k, true, move |e| { let e: PointerEvent = e.unchecked_into(); if n != "down" || e.target().is_some_and(|t| t.unchecked_ref::<Element>().id() == "view") { pointer(n, e) } });
@@ -3002,7 +3178,7 @@ pub fn start(base: String, kind: String, threads: u32) {
     if let Ok(Some(m)) = window().match_media("(prefers-color-scheme: light)") { listen(&m, "change", true, |_| recolor()); }
     // installed as an app: files that are opened with it, and what the browser says about installing
     with(|a| { a.s.can_install = !get(&window(), "installer").is_undefined(); });
-    listen(&d, "visibilitychange", true, |_| if text(&doc(), "visibilityState") == "hidden" { put_away(true) });
+    listen(&d, "visibilitychange", true, |_| if text(&doc(), "visibilityState") == "hidden" { put_away(true); designing::hidden() });
     listen(&d, "installable", true, |_| { with(|a| a.s.can_install = !get(&window(), "installer").is_undefined()); render() });
     let q = get(&window(), "launchQueue");
     if let Ok(f) = get(&q, "setConsumer").dyn_into::<Function>() {
@@ -3039,12 +3215,12 @@ fn can_share(nav: &JsValue) -> bool {
     !get(nav, "share").is_undefined() && get(nav, "canShare").dyn_into::<Function>().ok().and_then(|c| c.call1(nav, &what).ok()).is_some_and(|r| r.is_truthy())
 }
 /// is something being typed? Then the keys are for the text
-fn typing() -> bool {
+pub(crate) fn typing() -> bool {
     doc().active_element().is_some_and(|e| e.tag_name() == "TEXTAREA" || e.dyn_ref::<HtmlInputElement>().is_some_and(|i| ["text", "search"].contains(&i.type_().as_str())))
 }
 
 /// these answer to every letter, the others when the person is done
-const WHILE_TYPING: [&str; 12] = ["net-address", "net-code", "net-key", "query", "layer", "low", "move", "search", "preset-name", "words", "link-text", "shelf-search"];
+const WHILE_TYPING: [&str; 13] = ["d-text", "net-address", "net-code", "net-key", "query", "layer", "low", "move", "search", "preset-name", "words", "link-text", "shelf-search"];
 
 /// the control an event belongs to, when it is one of these kinds and can be used
 fn target(e: &JsValue, tags: &[&str]) -> Option<(Element, String)> {

@@ -13,6 +13,7 @@
 #include "Host.hpp"
 #include "Plater.hpp"
 #include "Slicer.hpp"
+#include "Wiki.hpp"
 #include "libslic3r/Arrange.hpp"
 #include "libslic3r/CutUtils.hpp"
 #include "libslic3r/Flow.hpp"
@@ -316,7 +317,7 @@ json dialog(const json &a)
     std::string title, wiki;
     const bool belt = is_belt_printer_selected();
     if (kind == "pa") {
-        title = _u8L("PA Calibration"); wiki = "https://www.orcaslicer.com/wiki/pressure_advance_calib";
+        title = _u8L("PA Calibration"); wiki = wiki_page("calibration-tests#pressure-advance");
         fields.push_back(radio("extruder_type", _u8L("Extruder type"), {_u8L("DDE"), _u8L("Bowden")}));
         fields.push_back(radio("method", _u8L("Method"), {_u8L("PA Tower"), _u8L("PA Line"), _u8L("PA Pattern")}));
         // reset_params: the defaults per method / extruder type (the app applies them)
@@ -328,7 +329,7 @@ json dialog(const json &a)
         fields.push_back(text("speeds", _u8L("Speeds: "), "", ""));
         if (belt) fields.push_back(note(_u8L("Not enabled yet on belt printers — use the PA Tower method instead.")));
     } else if (kind == "temp") {
-        title = _u8L("Temperature calibration"); wiki = "https://www.orcaslicer.com/wiki/temp_calib";
+        title = _u8L("Temperature calibration"); wiki = wiki_page("calibration-tests#temperature");
         fields.push_back(radio("filament_type", _u8L("Filament type"),
                                {_u8L("PLA"), _u8L("ABS/ASA"), _u8L("PETG"), _u8L("PCTG"), _u8L("TPU"), _u8L("PA-CF"), _u8L("PET-CF"), _u8L("Custom")}));
         if (belt) fields.push_back(radio("model", _u8L("Test model"), {_u8L("Standard"), _u8L("Overhang")}));
@@ -337,26 +338,26 @@ json dialog(const json &a)
         fields.push_back(text("step", _u8L("Temp step: "), "5", "℃"));
         fields.push_back(check("resize", _u8L("Auto-scale for nozzle"), true, scale_tip()));
     } else if (kind == "max_flowrate") {
-        title = _u8L("Max volumetric speed test"); wiki = "https://www.orcaslicer.com/wiki/volumetric_speed_calib";
+        title = _u8L("Max volumetric speed test"); wiki = wiki_page("calibration-tests#max-flow");
         fields.push_back(text("start", _u8L("Start volumetric speed: "), "5", "mm³/s"));
         fields.push_back(text("end", _u8L("End volumetric speed: "), "20", "mm³/s"));
         fields.push_back(text("step", _u8L_CONTEXT("Step", "Increment") + ": ", "0.5", "mm³/s"));
     } else if (kind == "vfa") {
-        title = _u8L("VFA test"); wiki = "https://www.orcaslicer.com/wiki/vfa_calib";
+        title = _u8L("VFA test"); wiki = wiki_page("calibration-tests#vfa");
         fields.push_back(text("start", _u8L("Start speed: "), "40", "mm/s"));
         fields.push_back(text("end", _u8L("End speed: "), "200", "mm/s"));
         fields.push_back(text("step", _u8L_CONTEXT("Step", "Increment") + ": ", "10", "mm/s"));
         fields.push_back(check("resize", _u8L("Auto-scale for nozzle"), true, scale_tip()));
         fields.push_back(check("auto_adjust", _u8L("Auto-adjust to max volumetric speed"), true));
     } else if (kind == "retraction") {
-        title = _u8L("Retraction"); wiki = "https://www.orcaslicer.com/wiki/retraction_calib";
+        title = _u8L("Retraction"); wiki = wiki_page("calibration-tests#retraction");
         fields.push_back(text("start", _u8L("Start retraction length: "), "0", "mm"));
         fields.push_back(text("end", _u8L("End retraction length: "), "2", "mm"));
         fields.push_back(text("step", _u8L_CONTEXT("Step", "Increment") + ": ", "0.1", "mm"));
     } else if (kind == "is_freq" || kind == "is_damp") {
         const bool rrf = flavor() == gcfRepRapFirmware;
         title = kind == "is_freq" ? _u8L("Input shaping Frequency test") : _u8L("Input shaping Damp test");
-        wiki = "https://www.orcaslicer.com/wiki/input_shaping_calib";
+        wiki = kind == "is_freq" ? wiki_page("calibration-tests#input-shaping") : wiki_page("calibration-tests#input-shaping-damping");
         fields.push_back(radio("model", _u8L("Test model"), {_u8L("Ringing Tower"), _u8L("Fast Tower")}));
         std::vector<std::string> types = get_shaper_type_values();
         fields.push_back(radio("type", _u8L("Input shaper type"), types));
@@ -374,7 +375,7 @@ json dialog(const json &a)
             fields.push_back(text("damp_end", "", fmt3(0.4), ""));
         }
     } else if (kind == "cornering") {
-        title = _u8L("Cornering test"); wiki = "https://www.orcaslicer.com/wiki/cornering_calib";
+        title = _u8L("Cornering test"); wiki = wiki_page("calibration-tests#cornering");
         fields.push_back(radio("model", _u8L("Test model"), {_u8L("Ringing Tower"), _u8L("Fast Tower"), _u8L("SCV-V2")}));
         const bool jd = junction_deviation();
         fields.push_back(text("start", _u8L("Start: "), jd ? fmt3(0.0) : fmt3(1.0), jd ? "mm" : "mm/s"));
@@ -387,7 +388,7 @@ json dialog(const json &a)
             n += "\n" + _u8L("RepRap detected: Jerk in mm/s.\nOrcaSlicer will convert the values to mm/min when necessary.");
         fields.push_back(note(n));
     } else if (kind == "flowrate") {
-        title = _u8L("Flow Ratio Calibration"); wiki = "https://www.orcaslicer.com/wiki/flow_rate_calib";
+        title = _u8L("Flow Ratio Calibration"); wiki = wiki_page("calibration-tests#flow-ratio");
         fields.push_back(radio("type", _u8L("Calibration Test Type"),
                                {_u8L("Pass 1 (Coarse)"), _u8L("Pass 2 (Fine)"), _u8L("YOLO (Recommended)"), _u8L("YOLO (Perfectionist)")}, 2));
         fields.push_back(radio("pattern", _u8L("Top Surface Pattern"), {_u8L("Archimedean Chords"), _u8L("Monotonic")}));

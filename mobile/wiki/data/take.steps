@@ -1,0 +1,3 @@
+# What the wiki takes from the running program. usage: linux/core.sh -q --out wiki/data wiki/data/take.steps
+shortcuts.pages {}
+write {"file": "shortcuts.json"}

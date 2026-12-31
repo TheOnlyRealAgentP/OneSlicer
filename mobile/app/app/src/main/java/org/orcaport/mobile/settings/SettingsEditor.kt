@@ -543,6 +543,7 @@ private fun RowView(
         }
         if (help && r.tooltip.isNotEmpty())
             Text(r.tooltip, Modifier.padding(start = 26.dp, end = 4.dp, bottom = 6.dp), style = deskText(12, color = c.textDim))
+        if (help) Text("More in the wiki", Modifier.padding(start = 22.dp, bottom = 4.dp).clickable { app.wikiPage("settings#${first.key}") }.padding(horizontal = 4.dp, vertical = 8.dp), style = deskText(13, color = OrcaColors.accent))
     }
 }
 
