@@ -13,7 +13,11 @@ A free, open source 3D printing slicer for **Android, Linux and the browser**. I
 - **Easy, Intermediate and Pro**: from a few pictures to choose from up to every setting of OrcaSlicer.
 - **Design tool**: shapes, sketches, drawings (DXF, SVG, PDF), rounding, hollowing, threads, gears, patterns and drawing sheets, in mm or inches. Downloaded models can be edited too. Its geometry engine is written from scratch in Rust (`src/solidkit`, `src/cadkit`), with guided lessons (`src/lessons`).
 - **What a print costs**: filament by brand with your own prices, supports and purging, electricity, wear and your time.
-- **81 useful objects** with sizes to set, and ten guided examples.
+- **Five strengths** from Light to Impact, each with its time and weight, and extras such as Watertight or Quiet.
+- **Supports** that come off easily or leave a smooth underside; thin tips; two kinds in one part.
+- **Paths of its own**: slower where a tall part gets thin, lighter inside, ironing where you paint it, a material's own speeds.
+- **Spools, prints, queue**: what is left on each spool, a history with pictures, and a queue for each printer.
+- **83 useful objects** with sizes to set, and ten guided examples.
 - **Models** from Printables, MakerWorld, Thingiverse, Thangs and Creality Cloud. Some of them ask for an account.
 - **Printers in the local network**: Bambu Lab, Creality and Klipper, without any maker's cloud. The web page can print through OneSlicer on another device (`src/station`).
 - **Python plugins**, with a maker for your own.
