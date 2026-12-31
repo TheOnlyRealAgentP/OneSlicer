@@ -7,12 +7,16 @@
 #include "../I18N.hpp"
 
 #include "svg.hpp"
+#include "LargeDrawing.hpp"
 #include "nanosvg/nanosvg.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstddef>
+#include <memory>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopLoc_Location.hxx>
+#include <Standard_Failure.hxx>
 #include <Standard_Handle.hxx>
 #include <Poly_Triangulation.hxx>
 #include <BRep_Tool.hxx>
@@ -44,12 +48,28 @@ namespace Slic3r {
 const double STEP_TRANS_CHORD_ERROR = 0.005;
 const double STEP_TRANS_ANGLE_RES   = 1;
 
+// A drawing with more line pieces than this, counted after every line and curve is split into nine, is made into plates by LargeDrawing::help() instead of
+// OpenCASCADE, whose work grows with the square of them and can't be stopped. Measured on a desktop processor, one outline with so many pieces:
+//   2,000: 0.20 s    3,000: 0.33 s    4,000: 0.52 s    6,000: 1.0 s    8,000: 1.8 s    18,000: 10 s    300,000 (a map): 23 s and 2.9 GB
+// (the last one without the search for lines that cross, which takes more than a minute there). A tablet needs about three times as long, so with 3,000 everything
+// below still ends within a second. The other way makes the map in 0.25 s and with less memory than the program needs to start.
+const size_t LARGE_DRAWING_PIECES = 3000;
+
 struct Element_Info
 {
     std::string name;
     unsigned int color;
     TopoDS_Shape shape;
+    indexed_triangle_set plate; // instead of the shape: for a large drawing always, else when the shape doesn't become what the outlines say
 };
+
+// Is this mesh closed, and does it have the area of its outlines all the way up? OpenCASCADE leaves out or adds triangles for outlines that lie apart,
+// cross, or run the same way as the one around them.
+static bool is_what_was_drawn(const TriangleMesh &mesh, const indexed_triangle_set &plate)
+{
+    const double volume = std::abs(its_volume(plate));
+    return mesh.stats().open_edges == 0 && std::abs(mesh.stats().volume - volume) <= 0.005 * volume;
+}
 
 bool is_same_points(gp_Pnt pt1, gp_Pnt pt2) {
     return abs(pt1.X() - pt2.X()) < 0.001
@@ -84,6 +104,15 @@ void interp_v2_v2v2v2v2_cubic(float p[2], const float v1[2], const float v2[2], 
     interp_v2_v2v2(r1, q1, q2, u);
 
     interp_v2_v2v2(p, r0, r1, u);
+}
+
+// a line, which nanosvg keeps as a curve with its control points at the thirds
+bool is_straight(const float *p)
+{
+    for (int k = 0; k < 2; ++k)
+        if (std::abs(p[2 + k] - (p[k] + (p[6 + k] - p[k]) / 3)) > 1e-4f || std::abs(p[4 + k] - (p[k] + (p[6 + k] - p[k]) * 2 / 3)) > 1e-4f)
+            return false;
+    return true;
 }
 
 bool is_two_lines_interaction(gp_Pnt pL1, gp_Pnt pL2, gp_Pnt pR1, gp_Pnt pR2) {
@@ -152,8 +181,16 @@ bool get_svg_profile(const char *path, std::vector<Element_Info> &element_infos,
         return false;
     }
 
+    std::unique_ptr<NSVGimage, void (*)(NSVGimage *)> svg_owner(svg_data, nsvgDelete);
+    size_t pieces = 0;
+    for (NSVGshape *shape = svg_data->shapes; shape; shape = shape->next)
+        for (NSVGpath *path = shape->paths; path; path = path->next)
+            pieces += size_t(std::max(path->npts - 1, 0) / 3) * 9;
+    const bool large = pieces > LARGE_DRAWING_PIECES && LargeDrawing::help().plate;
+
     int name_index = 1;
     for (NSVGshape *shape = svg_data->shapes; shape; shape = shape->next) {
+        LargeDrawing::go_on();
         char *      id     = shape->id;
 
         int interpolation_precision = 10;  // Number of interpolation points
@@ -168,6 +205,10 @@ bool get_svg_profile(const char *path, std::vector<Element_Info> &element_infos,
                 float *            p = &path->pts[i * 2];
                 float              a = 0.0f;
                 std::vector<Point_2D> curve_points;  // points on a curve
+                // the same without the points between; the last one keeps them, an open outline is closed with its last piece
+                if (large && i + 4 < path->npts && is_straight(p))
+                    curve_points = {{p[0], -p[1]}, {p[6], -p[7]}};
+                else
                 for (int v = 0; v < interpolation_precision; v++) {
                     float pt[2];
 
@@ -215,7 +256,7 @@ bool get_svg_profile(const char *path, std::vector<Element_Info> &element_infos,
             if (shape->fill.gradient != nullptr)
                 profile_line_points.back().second = profile_line_points[0].first;
             
-            if (is_profile_self_interaction(profile_line_points))
+            if (!large && is_profile_self_interaction(profile_line_points))
                 BOOST_LOG_TRIVIAL(warning) << "the profile is self interaction.";
 
             path_line_points.push_back(profile_line_points);
@@ -235,11 +276,22 @@ bool get_svg_profile(const char *path, std::vector<Element_Info> &element_infos,
                 pt_path.points.push_back(Point(path_line_points[i].back().second.X() * scale_size, path_line_points[i].back().second.Y() * scale_size));
 
                 close_polygon = pt_path.points.front() == pt_path.points.back();
-                if (stroke_width > 0)
+                if (large)
+                    LargeDrawing::go_on();
+                if (large && stroke_width > 0 && LargeDrawing::turn_for_sweep(pt_path)) {
+                    for (Point &p : pt_path.points)
+                        p = Point(-p.y(), p.x());
+                    Polygons turned = offset(pt_path, stroke_width / 2, jtMiter, 2., close_polygon ? etClosedLine : etOpenSquare);
+                    for (Polygon &polygon : turned)
+                        for (Point &p : polygon.points)
+                            p = Point(p.y(), -p.x());
+                    append(polygons, std::move(turned));
+                } else if (stroke_width > 0)
                     append(polygons, offset(pt_path, stroke_width / 2, jtMiter, 2., close_polygon ? etClosedLine : etOpenSquare));
             }
 
-            if (!close_polygon)
+            // (a large drawing is united by its fill rule when it is made into a plate)
+            if (!close_polygon && !large)
                 polygons = union_(polygons);
 
             std::vector<std::pair<gp_Pnt, gp_Pnt>> profile_line_points;
@@ -260,6 +312,36 @@ bool get_svg_profile(const char *path, std::vector<Element_Info> &element_infos,
             path_line_points = new_path_line_points;
         }
 
+        indexed_triangle_set plate;
+        if (LargeDrawing::help().plate) {
+            std::vector<std::vector<Vec2d>> rings;
+            for (const auto &profile : path_line_points) {
+                rings.emplace_back();
+                for (const auto &line : profile)
+                    rings.back().emplace_back(line.first.X(), line.first.Y());
+            }
+            // as a browser draws it; the outlines of strokes have their holes turned the other way
+            const bool even_odd = shape->fill.gradient != nullptr && shape->fillRule == NSVG_FILLRULE_EVENODD;
+            try {
+                plate = LargeDrawing::help().plate(rings, even_odd, 10.);
+            } catch (const LargeDrawing::Refused &) {
+                if (large)
+                    throw;
+            }
+        }
+        if (large) {
+            if (plate.empty())
+                continue;
+            Element_Info element_info;
+            element_info.name  = "part_" + std::to_string(name_index++);
+            element_info.color = shape->fill.color;
+            element_info.plate = std::move(plate);
+            element_infos.push_back(std::move(element_info));
+            continue;
+        }
+
+        Element_Info element_info;
+        try {
         // generate all profile curves
         std::vector<TopoDS_Wire> wires;
         int index = 0;
@@ -291,18 +373,20 @@ bool get_svg_profile(const char *path, std::vector<Element_Info> &element_infos,
         }
 
         TopoDS_Face face = face_make.Face();
-        TopoDS_Shape element_shape = BRepPrimAPI_MakePrism(face, dir, false, false).Shape();
+        element_info.shape = BRepPrimAPI_MakePrism(face, dir, false, false).Shape();
+        } catch (const Standard_Failure &) { // an outline with a gap
+            if (plate.empty())
+                throw;
+        }
 
-        Element_Info element_info;
         element_info.name  = "part_" + std::to_string(name_index);
         element_info.color = shape->fill.color;
-        element_info.shape = element_shape;
-        element_infos.push_back(element_info);
+        element_info.plate = std::move(plate);
+        element_infos.push_back(std::move(element_info));
 
         name_index++;
     }
 
-    nsvgDelete(svg_data);
     return true;
 }
 
@@ -316,6 +400,8 @@ bool load_svg(const char *path, Model *model, std::string &message)
     stl.resize(namedSolids.size());
     // todo: zhimin, Can be accelerated in parallel with tbb 
     for (size_t i = 0 ; i < namedSolids.size(); i++) {
+        if (namedSolids[i].shape.IsNull())
+            continue;
         BRepMesh_IncrementalMesh mesh(namedSolids[i].shape, STEP_TRANS_CHORD_ERROR, false, STEP_TRANS_ANGLE_RES, true);
         // BBS: calculate total number of the nodes and triangles
         int aNbNodes     = 0;
@@ -393,9 +479,12 @@ bool load_svg(const char *path, Model *model, std::string &message)
     auto stage_unit3 = stl.size() / LOAD_STEP_STAGE_UNIT_NUM + 1;
     for (size_t i = 0; i < stl.size(); i++) {
         // BBS: maybe mesh is empty from step file. Don't add
-        if (stl[i].stats.number_of_facets > 0) {
+        if (stl[i].stats.number_of_facets > 0 || !namedSolids[i].plate.empty()) {
             TriangleMesh triangle_mesh;
-            triangle_mesh.from_stl(stl[i]);
+            if (stl[i].stats.number_of_facets > 0)
+                triangle_mesh.from_stl(stl[i]);
+            if (!namedSolids[i].plate.empty() && !is_what_was_drawn(triangle_mesh, namedSolids[i].plate))
+                triangle_mesh = TriangleMesh(std::move(namedSolids[i].plate));
             ModelVolume *new_volume       = new_object->add_volume(std::move(triangle_mesh));
             new_volume->name              = namedSolids[i].name;
             new_volume->source.input_file = path;

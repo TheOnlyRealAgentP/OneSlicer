@@ -40,7 +40,7 @@ fun ColorDecomposeAsk(ask: Ask) {
         Column(Modifier.widthIn(min = 477.dp, max = 640.dp).clip(RoundedCornerShape(6.dp)).background(c.panel).padding(horizontal = 30.dp, vertical = 22.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.optString("title"), Modifier.weight(1f), style = deskText(15))
-                Text("✕", Modifier.clickable { reply("action" to "cancel") }.padding(6.dp), style = deskText(15, color = c.textDim))
+                org.orcaport.mobile.ui.CloseKey(c.textDim) { reply("action" to "cancel") }
             }
             Spacer(Modifier.height(12.dp))
             // the material type: the project's types and the standard recommendations, under disabled group titles

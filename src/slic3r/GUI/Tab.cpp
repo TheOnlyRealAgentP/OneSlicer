@@ -1,4 +1,5 @@
 //#include "slic3r/Utils/Serial.hpp"
+#include "libslic3r/GCode/FilamentOverrides.hpp"
 #include "Tab.hpp"
 #include "PresetHints.hpp"
 #include "libslic3r/IMEXHelpers.hpp"
@@ -3097,6 +3098,8 @@ void TabPrint::build()
 
         optgroup = page->new_optgroup(L("Ironing"), L"param_ironing");
         optgroup->append_single_option_line("ironing_type", "quality_settings_ironing#type");
+        optgroup->append_single_option_line("ironing_min_area");
+        optgroup->append_single_option_line("ironing_every_layers");
         optgroup->append_single_option_line("ironing_pattern", "quality_settings_ironing#pattern");
         optgroup->append_single_option_line("ironing_flow", "quality_settings_ironing#flow");
         optgroup->append_single_option_line("ironing_spacing", "quality_settings_ironing#line-spacing");
@@ -3168,6 +3171,9 @@ void TabPrint::build()
 
         optgroup = page->new_optgroup(L("Overhangs"), L"param_overhang");
         optgroup->append_single_option_line("detect_overhang_wall", "quality_settings_overhangs#detect-overhang-wall");
+        optgroup->append_single_option_line("overhang_arcs");
+        optgroup->append_single_option_line("overhang_arc_speed");
+        optgroup->append_single_option_line("overhang_arc_radius");
         optgroup->append_single_option_line("unsupported_wall_last", "quality_settings_overhangs#unsupported-wall-last");
         optgroup->append_single_option_line("make_overhang_printable", "quality_settings_overhangs#make-overhang-printable");
         optgroup->append_single_option_line("make_overhang_printable_angle", "quality_settings_overhangs#maximum-angle");
@@ -3212,6 +3218,9 @@ void TabPrint::build()
         optgroup->append_single_option_line("adaptive_infill_mode", "strength_settings_patterns#adaptive-density");
         optgroup->append_single_option_line("adaptive_infill_interior_density", "strength_settings_patterns#interior-density");
         optgroup->append_single_option_line("adaptive_infill_gradient", "strength_settings_patterns#adaptive-gradient");
+        optgroup->append_single_option_line("graded_infill");
+        optgroup->append_single_option_line("graded_infill_depth");
+        optgroup->append_single_option_line("graded_infill_inside");
         optgroup->append_single_option_line("gyroid_optimized", "strength_settings_patterns#gyroid-optimized");
         optgroup->append_single_option_line("sparse_infill_smooth_factor", "strength_settings_infill#sparse-infill-smooth-factor");
         optgroup->append_single_option_line("infill_direction", "strength_settings_infill#direction");
@@ -3293,6 +3302,15 @@ void TabPrint::build()
         optgroup = page->new_optgroup(L("Travel speed"), L"param_travel_speed", 15);
         optgroup->append_single_option_line("travel_speed", "speed_settings_travel", 0);
 
+        optgroup = page->new_optgroup(L("Tall prints"), L"param_speed", 15);
+        optgroup->append_single_option_line("tall_slowdown");
+        optgroup->append_single_option_line("tall_slowdown_start_height");
+        optgroup->append_single_option_line("tall_slowdown_end_height");
+        optgroup->append_single_option_line("tall_slowdown_start_ratio");
+        optgroup->append_single_option_line("tall_slowdown_end_ratio");
+        optgroup->append_single_option_line("tall_slowdown_speed");
+        optgroup->append_single_option_line("tall_slowdown_acceleration");
+
         optgroup = page->new_optgroup(L("Acceleration"), L"param_acceleration", 15);
         optgroup->append_single_option_line("default_acceleration", "speed_settings_acceleration#normal-printing", 0);
         optgroup->append_single_option_line("outer_wall_acceleration", "speed_settings_acceleration#outer-wall", 0);
@@ -3330,6 +3348,7 @@ void TabPrint::build()
         optgroup->append_single_option_line("enable_support", "support_settings_support");
         optgroup->append_single_option_line("support_type", "support_settings_support#type");
         optgroup->append_single_option_line("support_style", "support_settings_support#style");
+        optgroup->append_single_option_line("support_kind");
         optgroup->append_single_option_line("support_threshold_angle", "support_settings_support#threshold-angle");
         optgroup->append_single_option_line("support_threshold_overlap", "support_settings_support#threshold-overlap");
         optgroup->append_single_option_line("raft_first_layer_density", "support_settings_support#initial-layer-density");
@@ -3380,6 +3399,9 @@ void TabPrint::build()
         optgroup->append_single_option_line("independent_support_layer_height", "support_settings_advanced#independent-support-layer-height");
 
         optgroup = page->new_optgroup(L("Tree supports"), L"param_support_tree");
+        optgroup->append_single_option_line("support_thin_tips");
+        optgroup->append_single_option_line("support_thin_tip_diameter");
+        optgroup->append_single_option_line("support_thin_tip_length");
         optgroup->append_single_option_line("tree_support_tip_diameter", "support_settings_tree#tip-diameter");
         optgroup->append_single_option_line("tree_support_branch_distance", "support_settings_tree#branch-distance");
         optgroup->append_single_option_line("tree_support_branch_distance_organic", "support_settings_tree#branch-distance");
@@ -4558,13 +4580,13 @@ void TabFilament::add_filament_overrides_page()
                                      })
         append_retraction_option(toolchange_optgroup, opt_key, extruder_idx);
 
-    ConfigOptionsGroupShp ironing_optgroup = page->new_optgroup(L("Ironing"), L"param_ironing");
-    auto append_ironing_option = [this, ironing_optgroup](const std::string& opt_key, int opt_index)
+    // A value of the print settings that the filament may set itself
+    auto append_process_option = [this](ConfigOptionsGroupShp optgroup, const std::string& opt_key, int opt_index)
     {
         Line line {"",""};
-        line = ironing_optgroup->create_single_option_line(ironing_optgroup->get_option(opt_key, opt_index));
+        line = optgroup->create_single_option_line(optgroup->get_option(opt_key, opt_index));
 
-        line.near_label_widget = [this, optgroup_wk = ConfigOptionsGroupWkp(ironing_optgroup), opt_key, opt_index](wxWindow* parent) {
+        line.near_label_widget = [this, optgroup_wk = ConfigOptionsGroupWkp(optgroup), opt_key, opt_index](wxWindow* parent) {
             auto check_box = new ::CheckBox(parent); // ORCA modernize checkboxes
             check_box->Bind(wxEVT_TOGGLEBUTTON, [this, optgroup_wk, opt_key, opt_index](wxCommandEvent& evt) {
                 const bool is_checked = evt.IsChecked();
@@ -4572,7 +4594,7 @@ void TabFilament::add_filament_overrides_page()
                     if (Field *field = optgroup_sh->get_fieldc(opt_key, opt_index); field != nullptr) {
                         field->toggle(is_checked);
 
-                        const std::string process_opt_key = opt_key.substr(strlen("filament_"));
+                        const std::string process_opt_key = opt_key.substr(strlen(boost::starts_with(opt_key, FilamentOverrides::prefix) ? FilamentOverrides::prefix : "filament_"));
                         const auto process_config = m_preset_bundle->prints.get_edited_preset().config;
                         const ConfigOption *process_option = process_config.option(process_opt_key);
                         const auto *process_vector = dynamic_cast<const ConfigOptionVectorBase*>(process_option);
@@ -4635,15 +4657,53 @@ void TabFilament::add_filament_overrides_page()
             return check_box;
         };
 
-        ironing_optgroup->append_line(line);
+        optgroup->append_line(line);
     };
 
+    ConfigOptionsGroupShp ironing_optgroup = page->new_optgroup(L("Ironing"), L"param_ironing");
     for (const std::string opt_key : {  "filament_ironing_flow",
                                         "filament_ironing_spacing",
                                         "filament_ironing_inset",
                                         "filament_ironing_speed"
                                      })
-        append_ironing_option(opt_key, extruder_idx);
+        append_process_option(ironing_optgroup, opt_key, extruder_idx);
+
+    ConfigOptionsGroupShp walls_optgroup = page->new_optgroup(L("Walls"), L"param_wall");
+    for (const std::string opt_key : {  "filament_print_wall_loops"
+                                     })
+        append_process_option(walls_optgroup, opt_key, extruder_idx);
+
+    ConfigOptionsGroupShp speed_optgroup = page->new_optgroup(L("Speed"), L"param_speed");
+    for (const std::string opt_key : {  "filament_print_outer_wall_speed",
+                                        "filament_print_inner_wall_speed",
+                                        "filament_print_sparse_infill_speed",
+                                        "filament_print_internal_solid_infill_speed",
+                                        "filament_print_top_surface_speed",
+                                        "filament_print_gap_infill_speed",
+                                        "filament_print_bridge_speed",
+                                        "filament_print_support_speed",
+                                        "filament_print_support_interface_speed",
+                                        "filament_print_initial_layer_speed",
+                                        "filament_print_initial_layer_infill_speed"
+                                     })
+        append_process_option(speed_optgroup, opt_key, extruder_idx);
+
+    ConfigOptionsGroupShp overhang_optgroup = page->new_optgroup(L("Overhang speed"), L"param_overhang_speed");
+    for (const std::string opt_key : {  "filament_print_overhang_1_4_speed",
+                                        "filament_print_overhang_2_4_speed",
+                                        "filament_print_overhang_3_4_speed",
+                                        "filament_print_overhang_4_4_speed"
+                                     })
+        append_process_option(overhang_optgroup, opt_key, extruder_idx);
+
+    ConfigOptionsGroupShp acceleration_optgroup = page->new_optgroup(L("Acceleration"), L"param_acceleration");
+    for (const std::string opt_key : {  "filament_print_default_acceleration",
+                                        "filament_print_outer_wall_acceleration",
+                                        "filament_print_inner_wall_acceleration",
+                                        "filament_print_top_surface_acceleration",
+                                        "filament_print_initial_layer_acceleration"
+                                     })
+        append_process_option(acceleration_optgroup, opt_key, extruder_idx);
 }
 
 void TabFilament::update_filament_overrides_page(const DynamicPrintConfig* printers_config)
@@ -4741,42 +4801,35 @@ void TabFilament::update_filament_overrides_page(const DynamicPrintConfig* print
         update_option_tooltip(field, m_option_state_registry.description(opt_key));
     }
 
-    // Handle ironing overrides
-    const auto og_ironing_it = std::find_if(page->m_optgroups.begin(), page->m_optgroups.end(), [](const ConfigOptionsGroupShp og) { return og->title == "Ironing"; });
-    if (og_ironing_it != page->m_optgroups.end())
-    {
-        ConfigOptionsGroupShp ironing_optgroup = *og_ironing_it;
+    // Handle the values taken from the process otherwise: ironing, walls, speeds and accelerations
+    for (const auto &[opt_key, check_box] : m_overrides_options) {
+        const bool of_print = boost::starts_with(opt_key, FilamentOverrides::prefix);
+        if (!of_print && !boost::starts_with(opt_key, "filament_ironing_"))
+            continue;
 
-        std::vector<std::string> ironing_opt_keys = {
-            "filament_ironing_flow",
-            "filament_ironing_spacing",
-            "filament_ironing_inset",
-            "filament_ironing_speed"
-        };
-
-        for (const std::string& opt_key : ironing_opt_keys)
-        {
-            if (m_overrides_options.find(opt_key) == m_overrides_options.end())
-                continue;
-
-            bool is_checked = !dynamic_cast<ConfigOptionVectorBase*>(m_config->option(opt_key))->is_nil(extruder_idx);
-            m_overrides_options[opt_key]->Enable(true);
-            m_overrides_options[opt_key]->SetValue(is_checked);
-
-            Field* field = ironing_optgroup->get_fieldc(opt_key, 0);
-            if (field == nullptr) continue;
-
-            if (!is_checked) {
-                // Get the default value from the process config (ironing_* without filament_ prefix)
-                const std::string process_opt_key = opt_key.substr(strlen("filament_"));
-                const auto process_config = m_preset_bundle->prints.get_edited_preset().config;
-                const boost::any process_config_value = ironing_optgroup->get_config_value(process_config, process_opt_key, 0);
-                field->update_na_value(process_config_value);
-                field->set_value(process_config_value, false);
+        Field *field = nullptr;
+        ConfigOptionsGroupShp optgroup;
+        for (const ConfigOptionsGroupShp &og : page->m_optgroups)
+            if (field = og->get_fieldc(opt_key, 0); field != nullptr) {
+                optgroup = og;
+                break;
             }
 
-            field->toggle(is_checked);
+        const bool is_checked = !dynamic_cast<ConfigOptionVectorBase*>(m_config->option(opt_key))->is_nil(extruder_idx);
+        check_box->Enable(true);
+        check_box->SetValue(is_checked);
+        if (field == nullptr) continue;
+
+        if (!is_checked) {
+            // Get the default value from the process config (the same name without the prefix)
+            const std::string process_opt_key = opt_key.substr(strlen(of_print ? FilamentOverrides::prefix : "filament_"));
+            const auto process_config = m_preset_bundle->prints.get_edited_preset().config;
+            const boost::any process_config_value = optgroup->get_config_value(process_config, process_opt_key, 0);
+            field->update_na_value(process_config_value);
+            field->set_value(process_config_value, false);
         }
+
+        field->toggle(is_checked);
     }
 }
 
@@ -5009,6 +5062,11 @@ void TabFilament::build()
         optgroup->append_single_option_line("enable_overhang_bridge_fan", "material_cooling#force-cooling-for-overhangs-and-bridges");
         optgroup->append_single_option_line("overhang_fan_threshold", "material_cooling#overhang-cooling-activation-threshold");
         optgroup->append_single_option_line("overhang_fan_speed", "material_cooling#overhangs-and-external-bridges-fan-speed");
+        optgroup->append_single_option_line("overhang_fan_steps");
+        optgroup->append_single_option_line("overhang_fan_speed_25");
+        optgroup->append_single_option_line("overhang_fan_speed_50");
+        optgroup->append_single_option_line("overhang_fan_speed_75");
+        optgroup->append_single_option_line("overhang_fan_speed_100");
         optgroup->append_single_option_line("internal_bridge_fan_speed", "material_cooling#internal-bridges-fan-speed"); // ORCA: Add support for separate internal bridge fan speed control
         optgroup->append_single_option_line("support_material_interface_fan_speed", "material_cooling#support-interface-fan-speed");
         optgroup->append_single_option_line("ironing_fan_speed", "material_cooling#ironing-fan-speed"); // ORCA: Add support for ironing fan speed control
@@ -5218,6 +5276,12 @@ void TabFilament::toggle_options()
         bool has_enable_overhang_bridge_fan = m_config->opt_bool("enable_overhang_bridge_fan", 0);
         for (auto el : {"overhang_fan_speed", "overhang_fan_threshold", "internal_bridge_fan_speed"}) // ORCA: Add support for separate internal bridge fan speed control
             toggle_option(el, has_enable_overhang_bridge_fan, -1, _L("Enable cooling for overhangs and bridges to edit this setting."));
+        const bool overhang_fan_steps = has_enable_overhang_bridge_fan && m_config->opt_bool("overhang_fan_steps", 0);
+        toggle_line("overhang_fan_steps", has_enable_overhang_bridge_fan, -1, _L("Enable cooling for overhangs and bridges to edit this setting."));
+        for (auto el : {"overhang_fan_speed_25", "overhang_fan_speed_50", "overhang_fan_speed_75", "overhang_fan_speed_100"})
+            toggle_line(el, overhang_fan_steps, -1, _L("Turn on the fan by steepness of the overhang to edit this setting."));
+        if (overhang_fan_steps)
+            toggle_option("overhang_fan_threshold", false, -1, _L("The fan by steepness of the overhang has its own thresholds."));
 
         // Orca: toggle dont slow down for external perimeters if
         bool has_slow_down_for_layer_cooling = m_config->opt_bool("slow_down_for_layer_cooling", 0);

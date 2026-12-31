@@ -1,0 +1,153 @@
+# Small drawings (SVG) as models: each is closed and has the area it is drawn with, by the fill rule a browser goes by, 10 mm high. Those that OpenCASCADE
+# makes right are left as they are: the comparison run (golden.sh) looks at every byte of the files.
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/apart.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 6246.88, "max": 6253.12}
+export.stl {"path": "${out}/apart.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/apart_holes.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 5557.22, "max": 5562.78}
+export.stl {"path": "${out}/apart_holes.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/apart_turned.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 6246.88, "max": 6253.12}
+export.stl {"path": "${out}/apart_turned.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/both.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 8995.50, "max": 9004.50}
+export.stl {"path": "${out}/both.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/bow.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 7996.00, "max": 8004.00}
+export.stl {"path": "${out}/bow.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/circle.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 10124.86, "max": 10134.98}
+export.stl {"path": "${out}/circle.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/curves.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 13778.20, "max": 13791.98}
+export.stl {"path": "${out}/curves.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/double.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 15992.00, "max": 16008.00}
+export.stl {"path": "${out}/double.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/hole.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 11994.00, "max": 12006.00}
+export.stl {"path": "${out}/hole.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/hole_nonzero_same.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 15992.00, "max": 16008.00}
+export.stl {"path": "${out}/hole_nonzero_same.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/hole_turned.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 11994.00, "max": 12006.00}
+export.stl {"path": "${out}/hole_turned.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/island.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 10234.88, "max": 10245.12}
+export.stl {"path": "${out}/island.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/island_turned.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 10234.88, "max": 10245.12}
+export.stl {"path": "${out}/island_turned.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/line.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 839.58, "max": 840.42}
+export.stl {"path": "${out}/line.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/open_filled.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 8884.45, "max": 8893.33}
+export.stl {"path": "${out}/open_filled.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/overlap.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 11054.47, "max": 11065.53}
+export.stl {"path": "${out}/overlap.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/overlap_eo.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 9615.19, "max": 9624.81}
+export.stl {"path": "${out}/overlap_eo.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/star.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 4487.97, "max": 4492.47}
+export.stl {"path": "${out}/star.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/star_eo.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 3101.11, "max": 3104.21}
+export.stl {"path": "${out}/star_eo.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/stroke_closed.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 3598.20, "max": 3601.80}
+export.stl {"path": "${out}/stroke_closed.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/stroke_cross.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 3482.37, "max": 3485.85}
+export.stl {"path": "${out}/stroke_cross.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/stroke_open.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 3388.31, "max": 3391.69}
+export.stl {"path": "${out}/stroke_open.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/stroke_two_closed.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 3598.20, "max": 3601.80}
+export.stl {"path": "${out}/stroke_two_closed.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/touch.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 7996.00, "max": 8004.00}
+export.stl {"path": "${out}/touch.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/drawings/gap.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 15992.00, "max": 16008.00}
+export.stl {"path": "${out}/gap.stl"}

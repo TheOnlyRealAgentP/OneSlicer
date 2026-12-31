@@ -1,0 +1,43 @@
+# Arcs for overhangs without supports: where a flat underside hangs at one side, and nowhere else
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @Creality K1-all"]}
+project.load {"paths": ["${models}/good/table.stl"], "ask_multi": false}
+arrange {}
+slice
+gcode "table_off.gcode"
+config.set {"type": "print", "key": "overhang_arcs", "value": "1"}
+slice
+gcode "table_arcs.gcode"
+config.set {"type": "print", "key": "overhang_arc_speed", "value": "3"}
+config.set {"type": "print", "key": "overhang_arc_radius", "value": "6"}
+config.set {"type": "print", "key": "wall_generator", "value": "classic"}
+config.set {"type": "print", "key": "thick_bridges", "value": "1"}
+slice
+gcode "table_small.gcode"
+# supports hold it already
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+config.get {"type": "print"}
+expect {"at": "/enabled/overhang_arcs", "is": false}
+expect {"at": "/visible/overhang_arc_speed", "is": false}
+slice
+gcode "table_supports.gcode"
+# a bridge with two ends stays one
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+project.load {"paths": ["${models}/good/bridge.stl"], "ask_multi": false}
+arrange {}
+slice
+gcode "bridge_off.gcode"
+config.set {"type": "print", "key": "overhang_arcs", "value": "1"}
+slice
+gcode "bridge_on.gcode"
+# a Bambu printer: relative extrusion, arcs as G2 and G3, two parts one after the other
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+printer {"name": "Bambu Lab A1 mini 0.4 nozzle"}
+project.load {"paths": ["${models}/good/table.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/table.stl"], "ask_multi": false}
+config.set {"type": "print", "key": "overhang_arcs", "value": "1"}
+config.set {"type": "print", "key": "print_sequence", "value": "by object"}
+arrange {}
+slice
+gcode "bambu_arcs.gcode"

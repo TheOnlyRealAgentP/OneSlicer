@@ -329,6 +329,12 @@ img.ModelThumbnail {
 	--icon-url: var(--icon-search);
 }
 
+/* The open search lies on the title. With the keyboard up the page is low, and the title looked out above the field. On phones it stands below. */
+@media (min-width: 601px) {
+	#Title {min-height: 58px; flex: none}	/* 12 % of a low page is less than the search field takes: the list lay over it */
+	body:has(.search:focus-within, .search[hasvalue="1"]) #Title div {visibility: hidden}
+}
+
 /* SIDEBAR */
 .SidebarBtn {
 	position: absolute;

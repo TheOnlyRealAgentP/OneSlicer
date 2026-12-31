@@ -141,7 +141,7 @@ private fun Line(r: PrintRow, on: Boolean, wide: Boolean, a: Actions) {
     Row(Modifier.fillMaxWidth().line(c.line, Side.Bottom).press({ a.shelf("open", r.id) }, label = "${r.title}, ${r.day}, ${r.about}, ${r.word}", selected = if (on) true else null, fill = if (on) c.mainSoft else Color.Transparent, shape = RectangleShape).mark(on, c.signal, Side.Start, 3.dp).heightIn(min = 72.dp).padding(horizontal = Gap.l, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         PrintPicture(r, 52.dp); Spacer(Modifier.width(Gap.m))
         Column(Modifier.weight(1f)) {
-            Txt(r.title, style = Bench.type.strong, lines = 2); Txt(r.about, style = Bench.type.note, color = c.ink2, lines = 1)
+            Txt(r.title, style = Bench.type.strong, lines = 2); Txt(r.about, style = Bench.type.note, color = c.ink2, lines = 2)
             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) { for (x in r.colors.take(5)) { Box(Modifier.size(10.dp).background(x, CircleShape).border(1.dp, c.edge, CircleShape)); Spacer(Modifier.width(3.dp)) }; Txt(listOfNotNull(r.grams, r.cost, r.pieces.ifEmpty { null }).joinToString("  ·  "), Modifier.padding(start = 3.dp), Bench.type.note, c.ink3, 1) }
         }
         Spacer(Modifier.width(Gap.s))

@@ -44,6 +44,14 @@ async function fetchEngine(kind, imports, done) {
   const { instance, module } = await WebAssembly.instantiateStreaming(r, imports); done(instance, module);
 }
 
+// "Cancel" without threads: the engine asks now and then, in the middle of its work, for an address that the page takes away when it is pressed.
+let stays = '', asked = 0;
+function wantsOut() {
+  if (!stays || performance.now() - asked < 150) return false;
+  asked = performance.now();
+  try { const r = new XMLHttpRequest(); r.open('GET', stays, false); r.send(); return false; } catch { stays = ''; return true; }
+}
+
 async function start({ kind, threads, vendors, limit = 4096 }) {
   t0 = performance.now();
   const packs = ['base', 'OrcaFilamentLibrary', ...vendors].map(pack);
@@ -53,6 +61,7 @@ async function start({ kind, threads, vendors, limit = 4096 }) {
     instantiateWasm: (imports, done) => { fetchEngine(kind, imports, done).catch(e => postMessage({ event: 'died', data: String(e?.message ?? e) })); return {}; },
     // the questions to the design tool are not in the queue: they are answered beside it
     onEvent: (event, data) => { tellHeap(); if (event === 'result') { if (!BESIDE.some(c => data.startsWith(`{"cmd":"${c}"`))) queue.shift(); } else if (event === 'slice') slicing = true; else if (event === 'slice_finished') slicing = false; if (view && event !== 'slice') view.due = true; postMessage({ event, data }); },
+    wantsOut,
     print: t => postMessage({ event: 'log', data: t }), printErr: t => postMessage({ event: 'log', data: t }),
     onAbort: what => postMessage({ event: 'died', data: String(what) }),
   });
@@ -70,22 +79,27 @@ let view = null;
 // So nothing is drawn while a command writes one. The commands run one after the other, the first of the queue is the one that runs.
 let slicing = false;
 const queue = [], writing = () => queue.length && /export|save/.test(queue[0]);
-function show({ canvas, width, height, phone }) {
-  const gl = engine.GL.createContext(canvas, { alpha: false, depth: true, stencil: true, antialias: true, majorVersion: 2, minorVersion: 0, enableExtensionsByDefault: true, powerPreference: 'low-power' });
+// Without a driver for its graphics chip the browser draws with the processor. Then smooth edges cost more than everything else: they are left to more
+// points while the picture rests, and fewer points while it moves.
+function bySoftware() { try { const g = new OffscreenCanvas(1, 1).getContext('webgl2'), d = g.getExtension('WEBGL_debug_renderer_info'), t = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension('WEBGL_lose_context')?.loseContext(); return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(t); } catch { return false; } }
+function show({ canvas, width, height }) {
+  const soft = bySoftware(), gl = engine.GL.createContext(canvas, { alpha: false, depth: true, stencil: true, antialias: !soft, majorVersion: 2, minorVersion: 0, enableExtensionsByDefault: true, powerPreference: 'low-power' });
   if (!gl) return postMessage({ event: 'log', data: 'no WebGL 2 for the 3D view' });
-  view = { canvas, gl, due: true, wait: 0, frames: 0, ms: 0, full: [width, height], scale: 1, rest: 1, moved: 0, began: 0, last: 0, gap: 16 };
+  // how many points for each one of the page: now, while it rests, and while it moves
+  view = { canvas, gl, due: true, wait: 0, frames: 0, ms: 0, full: [width, height], scale: 1, still: soft ? 1.5 : 1, moving: soft ? .7 : 1, moved: 0, began: 0, last: 0, gap: 16 };
+  engine.GL.getContext(gl).GLctx.getExtension('WEBGL_debug_renderer_info');   // the engine asks whether a graphics chip draws or the processor
   engine.GL.makeContextCurrent(gl); engine._web_view_start(); engine._web_view_resize(width, height); viewDo({ do: 'view', name: 'bench' }); viewDo({ do: 'zoom_to', name: 'plate', now: true });
   const frame = () => {
     requestAnimationFrame(frame);
     const t = performance.now();
-    if (view.scale < 1 && t - view.moved > 220) { points(1); view.due = true; }   // it rests: all points again
+    if (view.scale !== view.still && t - view.moved > 220) { points(view.still); view.due = true; }   // it rests: all points again
     if (!view.due || writing() || t < view.wait) return;
     view.due = false;
     // how long one picture takes after the other while a finger moves the view: a device that is too slow for this many points gets fewer
-    if (phone && view.last > view.began && view.moved > view.last) { view.gap = view.gap * .8 + Math.min(t - view.last, 60) * .2; if (view.gap > 27 && view.rest > .5) { view.rest = view.rest > .7 ? .7 : .5; view.gap = 16; points(view.rest); } }
+    if (view.last > view.began && view.moved > view.last) { view.gap = view.gap * .8 + Math.min(t - view.last, 60) * .2; if (view.gap > 27 && view.moving > .5) { view.moving = view.moving > .7 ? .7 : .5; view.gap = 16; points(view.moving); } }
     view.last = t;
     engine.GL.makeContextCurrent(view.gl); if (engine._web_view_draw()) {   // it waits for something the engine still has in hand: look again now and then, and leave the engine the time
-      const now = performance.now(); view.due = true; view.wait = now + Math.max(queue.length || slicing ? 400 : 60, 4 * (now - t));
+      const now = performance.now(); view.due = true; view.wait = now + Math.max(queue.length || slicing ? 400 : 60, Math.min(4 * (now - t), 300));
     }
     if (view.after) { const m = view.after; view.after = null; viewDo(m); if (m.room) viewDo({ do: 'zoom', factor: m.room, x: view.full[0] / 2, y: view.full[1] / 2 }); }
     if (view.design) camera();
@@ -109,7 +123,7 @@ const inPoints = () => { const [w, h] = view.full.map(v => v * view.scale); if (
 const viewDo = m => {
   if (m.do === 'design') { view.design = m.on; view.ui = m.scale; seen = ''; if (m.on) { inPoints(); view.due = true; return; } }
   if (m.do === 'free') { view.free = m; inPoints(); view.due = true; view.wait = 0; return; }
-  if (/^(orbit|pan|zoom|drag_move)$/.test(m.do)) { const now = performance.now(); if (now - view.moved > 250) view.began = now; view.moved = now; points(view.rest); }
+  if (/^(orbit|pan|zoom|drag_move)$/.test(m.do) || m.do === 'preview_set' && (m.set.layer_range || m.set.view_range)) { const now = performance.now(); if (now - view.moved > 250) view.began = now; view.moved = now; points(view.moving); }
   // places are in points of the whole picture; turning goes by the way of the finger
   if (view.scale !== 1 && m.do !== 'orbit' && m.x !== undefined) m = { ...m, x: m.x * view.scale, y: m.y * view.scale };
  if (m.do === 'zoom_to' && !m.now) view.after = { ...m, now: true }; else if (m.do !== 'redraw') withText(JSON.stringify(m), p => engine._web_view_do(p));
@@ -119,13 +133,15 @@ const viewDo = m => {
 self.peek = () => ({ queue, beside: BESIDE, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
 self.inside = () => ({ engine, view });   // so that a test can press on the engine harder than a page does
 
+// Orders with a place in the picture. The page counts in its own points, the engine in those that are drawn now, which can be more or fewer (points).
+const TAPS = ['brim_ears.tap', 'measure.tap', 'boolean.tap', 'gizmo.cut_part_toggle', 'gizmo.cut_connector_tap'];
 // these have a thread of their own and do not wait in the line (Main_web.cpp)
 const BESIDE = ['cad.call', 'cad.view', 'make.hurry', 'mixed.blend', 'mixed.curve'];
 
 onmessage = async ({ data: m }) => {
   try {
     if (m.type === 'start') await start(m);
-    else if (m.type === 'call') { if (!BESIDE.includes(m.cmd)) queue.push(m.cmd); withText(m.cmd, c => withText(JSON.stringify(m.args ?? {}), a => engine._web_post(m.id, c, a))); }
+    else if (m.type === 'call') { if (TAPS.includes(m.cmd) && view && view.scale !== 1) m.args = { ...m.args, x: m.args.x * view.scale, y: m.args.y * view.scale }; if (!BESIDE.includes(m.cmd)) queue.push(m.cmd); withText(m.cmd, c => withText(JSON.stringify(m.args ?? {}), a => engine._web_post(m.id, c, a))); }
     else if (m.type === 'write') { engine.FS.mkdirTree(m.path.slice(0, m.path.lastIndexOf('/'))); try { engine.FS.unlink(m.path); } catch {} engine.FS.writeFile(m.path, new Uint8Array(m.data));   // it would append to a file that is there
       postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'read') { const d = engine.FS.readFile(m.path); if (m.remove) engine.FS.unlink(m.path); postMessage({ event: 'done', id: m.id, data: d.buffer }, [d.buffer]); }
@@ -136,11 +152,13 @@ onmessage = async ({ data: m }) => {
     else if (m.type === 'pack') { (await pack(m.name))(); postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'remove') { engine.FS.unlink(m.path); postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'rename') { engine.FS.rename(m.path, m.to); postMessage({ event: 'done', id: m.id }); }
+    else if (m.type === 'cancel') withText(m.cmd, c => engine._web_cancel(c));
+    else if (m.type === 'stays') stays = m.url;
     else if (m.type === 'answer') withText(JSON.stringify(m.data), a => engine._web_reply(a));
     else if (m.type === 'canvas') show(m);
-    else if (m.type === 'size' && view) { view.full = [m.width, m.height]; view.scale = 0; points(1); view.due = true; view.wait = 0; }
+    else if (m.type === 'size' && view) { view.full = [m.width, m.height]; view.scale = 0; points(view.still); view.due = true; view.wait = 0; }
     else if (m.type === 'view' && view) viewDo(m.what);
-    else if (m.type === 'viewStats') { postMessage({ event: 'done', id: m.id, data: view && { frames: view.frames, ms: view.ms, scale: view.rest } }); if (view) view.frames = view.ms = 0; }
+    else if (m.type === 'viewStats') { postMessage({ event: 'done', id: m.id, data: view && { frames: view.frames, ms: view.ms, scale: view.moving } }); if (view) view.frames = view.ms = 0; }
     else if (m.type === 'heap') postMessage({ event: 'done', id: m.id, data: engine.wasmMemory.buffer.byteLength });
   } catch (e) {
     postMessage({ event: m.id ? 'done' : 'died', id: m.id, error: String(e && e.message || e) , data: String(e && e.stack || e)});

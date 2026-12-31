@@ -4,11 +4,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { home } from './home.mjs';
 export const o = {}; for (let i = 2; i < process.argv.length; i++) { const k = process.argv[i].slice(2); o[k] = process.argv[i + 1]?.startsWith('--') || i + 1 === process.argv.length ? true : process.argv[++i]; }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 export const PREFIX = '/OneSlicer/app/';
 export async function serve(dir) {
-  const zip = new Map(), s = { sent: 0, asked: [], down: false, rate: 0, dir: path.resolve(dir) };   // rate: bytes in a second, 0 for as fast as it goes
+  const zip = new Map(), s = { sent: 0, asked: [], down: false, rate: 0, latency: 0, lines: 0, dir: path.resolve(dir) };   // rate: bytes in a second, 0 for as fast as it goes; latency: ms until the first of them
   const server = http.createServer((q, r) => {
     const u = decodeURIComponent(new URL(q.url, 'http://x').pathname);
     if (s.down) return q.socket.destroy();
@@ -22,7 +23,9 @@ export async function serve(dir) {
     r.setHeader('Content-Type', types[path.extname(p)] ?? 'application/octet-stream'); r.setHeader('Cache-Control', 'max-age=600');
     if (!plain) r.setHeader('Content-Encoding', 'gzip');
     if (!s.rate) return r.end(body);
-    let at = 0; const part = () => { if (r.destroyed) return; const n = Math.ceil((s.rate || 1e9) / 20); r.write(body.subarray(at, at += n)); if (at < body.length) setTimeout(part, 50); else r.end(); }; part();
+    // all that is on its way at a time shares the line
+    let at = 0, over = false; const end = () => { if (!over) s.lines--; over = true; }; r.on('close', end);
+    const part = () => { if (r.destroyed) return; const n = Math.ceil((s.rate || 1e9) / 20 / s.lines); r.write(body.subarray(at, at += n)); if (at < body.length) setTimeout(part, 50); else { r.end(); end(); } }; s.lines++; setTimeout(part, s.latency);
   }).listen(0, '127.0.0.1');
   await new Promise(r => server.on('listening', r));
   s.url = `http://127.0.0.1:${server.address().port}${PREFIX}`; s.stop = () => { server.closeAllConnections(); server.close(); };
@@ -31,9 +34,7 @@ export async function serve(dir) {
 export async function browser({ width = 1366, height = 768, touch = false, args = [], profile, prefs, language = 'en-GB', ...more } = {}) {   // a place that measures in mm
   const dir = profile ?? fs.mkdtempSync(path.join(o.tmp, 'profile-')), down = fs.mkdtempSync(path.join(o.tmp, 'down-'));
   if (prefs) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify(prefs)); }
-  // Without the session's bus Chrome stays in the group that this test runs in. Otherwise systemd gives it one of its own: then no limit on
-  // memory holds for it, and it goes on when the test is stopped.
-  const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:' }, userDataDir: dir, protocolTimeout: 900e3, defaultViewport: { width, height, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 },
+  const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, env: home(dir), userDataDir: dir, protocolTimeout: 900e3, defaultViewport: { width, height, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 },
     args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', `--accept-lang=${language}`, ...args], ...more });
   // the same for everything that is waited for
   let kind = Object.getPrototypeOf((await b.pages())[0]); while (!Object.hasOwn(kind, 'waitForFunction')) kind = Object.getPrototypeOf(kind); if (!kind.calm) { const w = kind.waitForFunction; kind.calm = true; kind.waitForFunction = function (f, x, ...a) { return w.call(this, f, { polling: 60, ...x }, ...a); }; }
@@ -80,3 +81,6 @@ export async function saved(b, t = Number(o.patience) || 120e3) {
   for (const end = Date.now() + t; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { const f = fs.readdirSync(b.down).filter(x => !x.endsWith('.crdownload')); if (f.length) return path.join(b.down, f[0]); }
   throw new Error('nothing was saved');
 }
+
+/// The pointer held down from one place to another, slowly enough for the page to follow.
+export const drag = async (p, a, b) => { await p.mouse.move(...a); await p.mouse.down(); await new Promise(r => setTimeout(r, 350)); for (let i = 1; i <= 12; i++) { await p.mouse.move(a[0] + (b[0] - a[0]) * i / 12, a[1] + (b[1] - a[1]) * i / 12); await new Promise(r => setTimeout(r, 25)); } await p.mouse.up(); await new Promise(r => setTimeout(r, 350)); await idle(p); };

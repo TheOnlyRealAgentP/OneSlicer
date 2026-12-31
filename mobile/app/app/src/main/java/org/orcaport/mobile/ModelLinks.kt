@@ -33,12 +33,13 @@ object ModelLinks {
     /** a name for a downloaded file that can't leave its folder, or null when it's no kind of file the slicer opens */
     fun safeName(name: String): String? = ask("name", jobj("name" to name)) as? String
 
-    /** the kind of model file by its first bytes, for files that come without a proper name; null when it's none */
-    fun typeOf(file: java.io.File): String? {
+    /** the kind of model file by its first bytes, for files that come without a proper name; null when it's none. [presets]: packed presets are told apart from other ZIP files */
+    fun typeOf(file: java.io.File, presets: Boolean = false): String? {
         val head = ByteArray(1024); val n = file.inputStream().use { it.read(head) }.coerceAtLeast(0)
         val text = String(head, 0, n, Charsets.ISO_8859_1)
         if (text.startsWith("PK\u0003\u0004")) return runCatching { java.util.zip.ZipFile(file).use { z ->
-            if (z.entries().asSequence().take(20000).any { it.name.equals("3D/3dmodel.model", true) }) ".3mf" else ".zip" } }.getOrNull()
+            val names = z.entries().asSequence().take(20000).map { it.name.lowercase() }.toSet()
+            when { "3d/3dmodel.model" in names -> ".3mf"; presets && "bundle_structure.json" in names -> ".orca_printer"; else -> ".zip" } } }.getOrNull()
         if (text.startsWith("ISO-10303-21")) return ".step"
         if (n >= 84) {   // a binary STL says how many triangles follow
             val b = java.nio.ByteBuffer.wrap(head).order(java.nio.ByteOrder.LITTLE_ENDIAN)

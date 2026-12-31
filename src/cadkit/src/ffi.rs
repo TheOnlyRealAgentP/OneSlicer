@@ -10,7 +10,8 @@ use crate::view::Scene;
 use serde::Deserialize;
 use serde_json::Value;
 use solidkit::open::{OpenOptions, Unit};
-use solidkit::{Job, vec3};
+use solidkit::make::FillRule;
+use solidkit::{Job, Vec2, vec2, vec3};
 use std::ffi::{CStr, CString, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -545,6 +546,55 @@ pub unsafe extern "C" fn cad_made(error: *mut *mut c_char) -> *mut CadPlate {
             std::ptr::null_mut()
         }
     }
+}
+/// The plate that is being made from a drawing, so that it can be stopped from beside.
+static OUTLINE: Mutex<Option<Job>> = Mutex::new(None);
+/// # Safety
+/// see `cad_outline`
+unsafe fn rings(points: *const f64, sizes: *const u32, count: u32) -> Vec<Vec<Vec2>> {
+    let sizes = unsafe { slice(sizes, count as u64) };
+    let mut all = unsafe { slice(points, 2 * sizes.iter().map(|n| *n as u64).sum::<u64>()) }.chunks_exact(2).map(|p| vec2(p[0], p[1]));
+    sizes.iter().map(|n| all.by_ref().take(*n as usize).collect()).collect()
+}
+/// A plate from the outlines of a drawing with very many lines (`makers::plate`), as one part. Null with a text (free it) when it can't be made or was
+/// stopped, and null without one when there is nothing inside. `go_on` is asked once, when `cad_outline_stop` works: 0 stops it then already.
+/// # Safety
+/// `sizes` points to `count` numbers, `points` to two for each point of all rings, `error` can be written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_outline(points: *const f64, sizes: *const u32, count: u32, even_odd: i32, height: f64, go_on: extern "C" fn() -> i32, error: *mut *mut c_char) -> *mut CadPlate {
+    few_threads();
+    let rings = unsafe { rings(points, sizes, count) };
+    // (a phone has little memory: what needs more than this is refused)
+    let job = Job::with_limits(solidkit::Limits { triangles: 8_000_000, bytes: 1 << 30, time: None });
+    let mut open = OUTLINE.lock().unwrap_or_else(|e| e.into_inner());
+    *open = Some(job.clone());
+    drop(open);
+    if go_on() == 0 { job.cancel() }
+    let rule = if even_odd != 0 { FillRule::EvenOdd } else { FillRule::NonZero };
+    let r = guarded(Err(Text::new("Something went wrong inside the program.")), || makers::plate::plate(&rings, rule, height, &job).map_err(|s| Text { msg: s.msg, args: s.args }));
+    *OUTLINE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    match r {
+        Ok(m) if m.triangles.is_empty() => std::ptr::null_mut(),
+        Ok(mesh) => plate(vec![ForPlate { body: 1, name: String::new(), mesh, key: 0, same: false, moved: solidkit::Transform::default() }]),
+        Err(t) => {
+            unsafe { error.write(c_text(serde_json::to_string(&t).unwrap_or_default())) };
+            std::ptr::null_mut()
+        }
+    }
+}
+/// The plate that is being made isn't wanted any more. It takes no time and can be called beside everything else.
+#[unsafe(no_mangle)]
+pub extern "C" fn cad_outline_stop() {
+    if let Some(j) = &*OUTLINE.lock().unwrap_or_else(|e| e.into_inner()) { j.cancel() }
+}
+/// How much work these outlines are for a sweep from below to above and one from left to right (`makers::plate::sweep`).
+/// # Safety
+/// see `cad_outline`; `steps` can take two numbers
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_sweep(points: *const f64, sizes: *const u32, count: u32, steps: *mut f64) {
+    let rings = unsafe { rings(points, sizes, count) };
+    let s = guarded([0.0; 2], || makers::plate::sweep(&rings));
+    unsafe { steps.cast::<[f64; 2]>().write(s) }
 }
 /// What is wanted from a maker now is the build with this number: work on an older one stops. It takes no time and no lock, so it can be called
 /// beside everything else.

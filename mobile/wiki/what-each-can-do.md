@@ -2,9 +2,9 @@
 title: What each version can do
 about: OneSlicer for Android, Linux and the browser compared line by line: tools, design, printers, files and plugins, and why some things are not possible.
 ---
-Android, Linux and the browser are one program with one version number. A new feature comes to all three. Where something is missing, the platform mostly doesn't allow it.
+Android and Linux have the full version, the browser has **OneSlicer Lite**. They are one program with one version number, and a new feature comes to all three. Where Lite lacks something, a web page mostly isn't allowed to do it.
 
-| | Android | Linux | Browser |
+| | Android | Linux | Lite, in the browser |
 |---|---|---|---|
 | Easy, Intermediate, Pro, every setting | yes | yes | yes |
 | Presets of all printers and filaments, a printer of your own | yes | yes | yes |
@@ -55,4 +55,4 @@ There is no app. The page may work there, but nobody has tried it. Printing over
 
 ## Windows and Mac {#windows}
 
-There is no program for them. Use the [version for the browser](which-version.md#browser).
+There is no program for them. Use [OneSlicer Lite](which-version.md#browser).

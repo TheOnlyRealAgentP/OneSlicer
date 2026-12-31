@@ -19,6 +19,7 @@
 #include <boost/nowide/convert.hpp>
 #include <boost/log/trivial.hpp>
 #include <ClipperUtils.hpp> // union_ex + for boldness(polygon extend(offset))
+#include "Format/LargeDrawing.hpp" // so that long work can be stopped
 #include "ExPolygon.hpp"
 #include <vector>
 #include "AABBTreeIndirect.hpp"
@@ -508,6 +509,7 @@ HealedExPolygons Emboss::heal_polygons(const Polygons &shape, bool is_non_zero, 
     // When edit this code check that font 'ALIENATE.TTF' and glyph 'i' still work
     // fix of self intersections
     Polygons polygons = union_(shape, fill_type);
+    LargeDrawing::go_on();
     for (Polygon &polygon : polygons)
         clean_polygon(polygon.points, clean_distance);
     polygons.erase(std::remove_if(polygons.begin(), polygons.end(), 
@@ -657,6 +659,7 @@ bool heal_dupl_inter(ExPolygons &shape, unsigned max_iteration)
     // create loop permanent memory
     Polygons holes;
     while (--max_iteration) {        
+        LargeDrawing::go_on();
         Duplicates duplicate_indices = collect_duplicit_indices(shape);
         //Points duplicates = collect_duplicates(to_points(shape));
         IntersectionsLines intersections = get_intersections(shape);
@@ -1344,11 +1347,15 @@ HealedExPolygons union_with_delta(const ExPolygonsWithIds &shapes, float delta, 
     for (const ExPolygonsWithId &shape : shapes) {
         if (shape.expoly.empty())
             continue;
+        LargeDrawing::go_on();
         expolygons_append(expolygons, offset_ex(shape.expoly, delta));
     }
+    LargeDrawing::go_on();
     ExPolygons result = union_ex(expolygons);
+    LargeDrawing::go_on();
     result            = offset_ex(result, -delta);
     bool is_healed    = heal_expolygons(result, max_heal_iteration);
+    LargeDrawing::go_on();
     return {result, is_healed};
 }
 } // namespace

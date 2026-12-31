@@ -1,0 +1,88 @@
+# A material's own speeds, accelerations and number of walls instead of those of the print settings
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @Creality K1-all"]}
+# nothing set: what the print settings say is shown
+config.get {"type": "filament"}
+expect {"at": "/values/filament_print_outer_wall_speed/0", "is": "nil"}
+expect {"at": "/otherwise/filament_print_wall_loops", "is": "2"}
+expect {"at": "/enabled/filament_print_wall_loops", "is": false}
+config.set {"type": "print", "key": "outer_wall_speed", "value": "170"}
+config.get {"type": "filament"}
+expect {"at": "/otherwise/filament_print_outer_wall_speed", "is": "170"}
+look.values {"filament": ["filament_print_outer_wall_speed", "filament_retraction_length"]}
+expect {"at": "/filament_print_outer_wall_speed/v", "is": "170"}
+expect {"at": "/filament_retraction_length/v", "not": "nil"}
+project.load {"paths": ["${models}/good/ledge.stl"], "ask_multi": false}
+arrange {}
+slice
+gcode "one_off.gcode"
+config.set {"type": "filament", "key": "filament_print_outer_wall_speed", "value": "37"}
+config.set {"type": "filament", "key": "filament_print_outer_wall_acceleration", "value": "1234"}
+config.set {"type": "filament", "key": "filament_print_sparse_infill_speed", "value": "61"}
+config.set {"type": "filament", "key": "filament_print_overhang_4_4_speed", "value": "9"}
+config.set {"type": "filament", "key": "filament_print_wall_loops", "value": "4"}
+config.get {"type": "print"}
+expect {"at": "/notes/wall_loops", "has": "Generic PLA"}
+expect {"at": "/notes/outer_wall_speed", "has": "37"}
+look.values {"print": ["wall_loops"]}
+expect {"at": "/wall_loops/own", "has": ": 4."}
+slice
+gcode "one_own.gcode"
+# one part has a number and a speed set for itself: they count more
+objconfig.set {"obj": 0, "key": "wall_loops", "value": "1"}
+objconfig.set {"obj": 0, "key": "outer_wall_speed", "value": "90"}
+slice
+gcode "one_part.gcode"
+project.undo {}
+project.undo {}
+# spiral vase keeps its one wall
+answer {"if": "Spiral mode only works", "button": "Yes"}
+config.set {"type": "print", "key": "spiral_mode", "value": "1"}
+slice
+gcode "one_vase.gcode"
+config.set {"type": "print", "key": "spiral_mode", "value": "0"}
+# two materials: each its own; the second one is the plain preset
+presets.save {"type": "filament", "name": "Slow PLA"}
+presets.filament_count {"count": 2}
+presets.select {"type": "filament", "name": "Generic PLA @Creality K1-all", "slot": 1}
+project.load {"paths": ["${models}/good/ledge.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+config.set {"type": "print", "key": "wall_loops", "value": "2"}
+config.set {"type": "print", "key": "enable_prime_tower", "value": "1"}
+config.set {"type": "print", "key": "skirt_loops", "value": "2"}
+arrange {}
+slice
+gcode "two.gcode"
+# it stays with the preset, the project and the settings files
+project.save {"path": "${out}/own.3mf"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/own.3mf"]}
+slice
+gcode "two_again.gcode"
+presets.select {"type": "filament", "name": "Slow PLA", "slot": 0}
+config.get {"type": "filament"}
+expect {"at": "/values/filament_print_wall_loops/0", "is": "4"}
+# taken back: the print settings hold again
+config.set {"type": "filament", "key": "filament_print_wall_loops", "value": "nil", "index": 0}
+config.get {"type": "filament"}
+expect {"at": "/values/filament_print_wall_loops/0", "is": "nil"}
+# a speed of 0 is no speed: that of the print settings holds
+config.set {"type": "filament", "key": "filament_print_outer_wall_speed", "value": "0", "index": 0}
+slice
+gcode "two_zero.gcode"
+# a Bambu printer, relative extrusion, walls that lean out
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+presets.discard {"type": "filament"}
+printer {"name": "Bambu Lab A1 0.4 nozzle", "filaments": ["Bambu PLA Basic @BBL A1", "Bambu PLA Matte @BBL A1"]}
+project.load {"paths": ["${models}/good/ball_wide.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/ball_wide.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice
+gcode "bambu_off.gcode"
+config.set {"type": "filament", "key": "filament_print_overhang_2_4_speed", "value": "11"}
+config.set {"type": "filament", "key": "filament_print_overhang_3_4_speed", "value": "10"}
+config.set {"type": "filament", "key": "filament_print_overhang_4_4_speed", "value": "9"}
+config.set {"type": "filament", "key": "filament_print_inner_wall_speed", "value": "50"}
+slice
+gcode "bambu_own.gcode"

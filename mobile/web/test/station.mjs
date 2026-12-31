@@ -7,12 +7,15 @@ import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
 import readline from 'node:readline';
+import { home } from './home.mjs';
 
+// the two addresses the page really has; in here they lead to the server below and nowhere else
+const [NEW, OLD] = ['APP_PAGE', 'APP_PAGE_BEFORE'].map(n => new RegExp(`#define ${n} "([^"]+)"`).exec(fs.readFileSync(path.join(import.meta.dirname, '../../core/src/AppName.h'), 'utf8'))[1]);
 const PAGE = 'https://page.example', URL_ = PAGE + '/OneSlicer/app/', HOME = '192.168.77.20', PORT = 47800, wait = ms => new Promise(r => setTimeout(r, ms)), model = n => path.join(path.resolve(o.models), n);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 https.createServer({ key: fs.readFileSync(o.key), cert: fs.readFileSync(o.cert) }, (q, a) => {
-  const u = decodeURIComponent(new URL(q.url, PAGE).pathname), f = path.join(path.resolve(o.page), u.replace('/OneSlicer/app', '').replace(/\/$/, '/index.html')); if (!fs.existsSync(f)) return a.writeHead(404).end();
-  a.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' }).end(fs.readFileSync(f));
+  const u = decodeURIComponent(new URL(q.url, PAGE).pathname), f = path.join(path.resolve(o.page), u.replace(/^(\/OneSlicer)?\/app/, '').replace(/\/$/, '/index.html')); if (!fs.existsSync(f)) return a.writeHead(404).end();
+  a.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream', ...(u.endsWith('/move.html') ? {} : { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' }) }).end(fs.readFileSync(f));
 }).listen(443, '203.0.113.5');
 
 const KEY = '0123456789abcdef0123456789abcdef';   // of the simulated printer
@@ -20,13 +23,13 @@ const house = spawn(o.station, [PAGE, String(PORT), 'bambu-a1', 'creality-k2', '
 const say = async w => { const n = lines.length; house.stdin.write(w + '\n'); await wait(120); return lines.slice(n); }, state = async () => JSON.parse((await say('state')).filter(l => l.startsWith('{')).pop());
 const until = async (what, f, ms = 60e3) => { for (const end = Date.now() + ms; Date.now() < end; await wait(60)) if (await f()) return; assert.fail(`waited in vain for ${what}`); };
 await until('the station', () => code);
-const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:' }, protocolTimeout: 900e3, defaultViewport: { width: 1366, height: 768 }, args: ['--no-sandbox', '--no-first-run', '--ignore-certificate-errors', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--accept-lang=en-GB', '--host-resolver-rules=MAP page.example 203.0.113.5'] });
+const b = await puppeteer.launch({ executablePath: o.chrome, headless: true, env: home(), protocolTimeout: 900e3, defaultViewport: { width: 1366, height: 768 }, args: ['--no-sandbox', '--no-first-run', '--ignore-certificate-errors', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--accept-lang=en-GB', `--host-resolver-rules=${['page.example', new URL(NEW).host, new URL(OLD).host].map(h => `MAP ${h} 203.0.113.5`).join(', ')}`] });
 b.down = fs.mkdtempSync(path.join(o.tmp, 'down-'));
 const box = p => text(p, '#dialog').then(t => (t ?? '').replace(/\s*\n\s*/g, ' | ')), said = (p, re, ms = 60e3) => p.waitForFunction(s => new RegExp(s).test((document.querySelector('#dialog')?.innerText ?? '').replace(/\s*\n\s*/g, ' | ')), { timeout: ms }, re.source).catch(async () => assert.fail(`not said: ${re} but: ${await box(p)}`));
-const visit = async (setting, hash = '') => {
+const visit = async (setting, hash = '', page = URL_) => {
   const c = await b.createBrowserContext(), p = await c.newPage(); p.log = []; p.on('console', m => p.log.push(m.text())); p.on('pageerror', e => p.log.push('page error: ' + e.message)); const s = await b.target().createCDPSession(); await s.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: b.down, browserContextId: c.id });
-  if (setting) for (const name of ['local-network', 'loopback-network']) await s.send('Browser.setPermission', { permission: { name }, setting, origin: PAGE, browserContextId: c.id }); p.allow = async setting => { for (const name of ['local-network', 'loopback-network']) await s.send('Browser.setPermission', { permission: { name }, setting, origin: PAGE, browserContextId: c.id }); };
-  await p.evaluateOnNewDocument(() => { delete window.showSaveFilePicker; window.sockets = []; const W = WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.sockets.push(a[0]); } }; }); await p.goto(URL_ + hash); return p;
+  if (setting) for (const name of ['local-network', 'loopback-network']) await s.send('Browser.setPermission', { permission: { name }, setting, origin: new URL(page).origin, browserContextId: c.id }); p.allow = async setting => { for (const name of ['local-network', 'loopback-network']) await s.send('Browser.setPermission', { permission: { name }, setting, origin: new URL(page).origin, browserContextId: c.id }); };
+  await p.evaluateOnNewDocument(() => { delete window.showSaveFilePicker; window.sockets = []; const W = WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.sockets.push(a[0]); } }; }); await p.goto(page + hash); return p;
 };
 const sliced = async (p, name = 'Bambu Lab A1', word = 'a1') => { await has(p, 'dialog[open] #query'); await printer(p, word, name); await give(p, model('cube20.stl')); await press(p, '#go'); await p.waitForFunction(() => document.body.dataset.tab === 'preview', { timeout: 300e3 }); await idle(p); };
 let failed = 0; const T = {
@@ -115,6 +118,32 @@ let failed = 0; const T = {
   async refused() {   // the browser says no, by the person or by an administrator: a calm word, and the card stays a way
     const p = await visit('denied'); await sliced(p); await press(p, '#print'); await p.type('#net-address', HOME); await p.type('#net-code', '123456'); await press(p, '#net-pair'); await said(p, /may not use devices in your network/); const t = await box(p); assert.match(t, /Local network/); assert.match(t, /administrator has switched it off/); await p.screenshot({ path: `${o.shots}/net-denied.png` }); await press(p, '#net-save'); const f = await saved(b); assert.match(f, /cube20\.gcode\.3mf$/); fs.rmSync(f); await idle(p);
     await p.allow('granted'); code = ''; await say('code'); await until('a new code', () => code); await press(p, '#print'); await press(p, '#net-retry').catch(() => {}); await wait(400); if (await p.$('#net-code')) { await p.$eval('#net-code', e => { e.focus(); e.select(); }); await p.keyboard.type(code); await press(p, '#net-pair'); } await said(p, /Through Workshop/); return p;
+  },
+  async places() {   // the page at its two addresses: a station from before 0.15 only lets in the old one, a new one both, and nobody a third
+    const stations = [], other = async (origins, port) => { const h = spawn(o.station, [origins, String(port), 'creality-k2'], { stdio: ['pipe', 'pipe', 'inherit'] }), x = { code: '', new: async () => { x.code = ''; h.stdin.write('code\n'); await until('a code', () => x.code); return x.code; }, at: `${HOME}:${port}` }; readline.createInterface({ input: h.stdout }).on('line', l => { if (l.startsWith('code ')) x.code = l.slice(5); }); stations.push(h); await until('the other station', () => x.code); return x; };
+    const [new_, old_] = [NEW, OLD].map(a => new URL(a).origin), before = await other(old_, PORT + 10), now = await other(`${new_} ${old_}`, PORT + 11), lost = /No print station answered/;
+    const ask = async (page, s) => { const p = await visit('granted', `#station=${s.at}&code=${await s.new()}`, page); await has(p, 'dialog[open] #query'); await printer(p, 'k2 plus', 'Creality K2 Plus'); await said(p, /Connect the web page/); assert.equal(await p.$('#net-older'), null, 'nothing was tried yet'); await press(p, '#net-pair'); return p; };
+    try {
+      // the new address, and a tablet that was not updated: what it can be, and the way that works
+      let p = await ask(NEW, before); await said(p, lost); assert.match(await box(p), /older than 0\.15 and doesn't know this address.*Update it, or use the page at its old address/); await p.screenshot({ path: `${o.shots}/net-older.png` });
+      for (const [w, h] of [[360, 640], [844, 390]]) { await p.setViewport({ width: w, height: h }); await wait(400); const bad = await p.$$eval('#dialog a, #dialog button, #dialog li', (l, w) => l.filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < 0 || e.id === 'net-older' && r.height < 38); }).map(e => e.id || e.innerText), w); assert.deepEqual(bad, [], `${w}x${h}`); } await p.setViewport({ width: 1366, height: 768 }); await wait(300);
+      const link = await p.$eval('#net-older', e => [e.href, e.target, e.rel]); assert.deepEqual(link, [`${OLD}#station=${before.at}&code=${before.code}`, '_blank', 'noopener']); assert.deepEqual(p.log.filter(l => /page error|panicked|Uncaught/i.test(l)), []);
+      // there the same code still works, with what the link takes along
+      const q = await visit('granted', new URL(link[0]).hash, OLD); await has(q, 'dialog[open] #query'); await printer(q, 'k2 plus', 'Creality K2 Plus'); await said(q, /Connect the web page/); assert.equal(await q.$eval('#net-code', e => e.value), before.code); await press(q, '#net-pair'); await said(q, /Through Workshop/);
+      // a station of today lets in both, each connected by itself
+      for (const page of [NEW, OLD]) { const p = await ask(page, now); await said(p, /Through Workshop/); assert.equal(await p.$('#net-older'), null); assert.deepEqual(p.log.filter(l => /page error|panicked|Uncaught/i.test(l)), []); }
+      // a third page: nobody there, for all it can see, and no way to the old address
+      p = await ask(URL_, now); await said(p, lost); assert.doesNotMatch(await box(p), /older than/); assert.equal(await p.$('#net-older'), null); return p;
+    } finally { for (const h of stations) { h.stdin.write('quit\n'); await wait(200); h.kill(); } }
+  },
+  async moved() {   // from the old address to the new one with the key of the station: there it prints without another code
+    const h = spawn(o.station, [[NEW, OLD].map(a => new URL(a).origin).join(' '), String(PORT + 12), 'creality-k2'], { stdio: ['pipe', 'pipe', 'inherit'] }); let code = ''; readline.createInterface({ input: h.stdout }).on('line', l => { if (l.startsWith('code ')) code = l.slice(5); }); await until('the other station', () => code);
+    try {
+      const p = await visit('granted', `#station=${HOME}:${PORT + 12}&code=${code}`, OLD); await has(p, 'dialog[open] #query'); await printer(p, 'k2 plus', 'Creality K2 Plus'); await said(p, /Connect the web page/); await press(p, '#net-pair'); await said(p, /Through Workshop/); await press(p, '#dialog-close'); assert.match(await text(p, '.address'), /oneslicer3d\.com/);
+      await p.goto(OLD + 'move.html'); await has(p, '#m-keys'); await p.$eval('#m-keys', e => e.click()); await press(p, '#m-go'); const n = await (await b.waitForTarget(t => t.url().startsWith(NEW + 'move.html'), { timeout: 60e3 })).page(); await n.waitForFunction(() => /These are here now/.test(document.querySelector('#moving')?.innerText), { timeout: 40e3, polling: 60 }).catch(async () => assert.fail(`the new address: ${await text(n, '#moving')}; the old one: ${await text(p, '#moving')}`)); await p.waitForFunction(() => /at the new address now/.test(document.querySelector('#moving')?.innerText), { timeout: 60e3, polling: 60 });
+      const s = await b.target().createCDPSession(); for (const name of ['local-network', 'loopback-network']) await s.send('Browser.setPermission', { permission: { name }, setting: 'granted', origin: new URL(NEW).origin, browserContextId: p.browserContext().id });
+      n.log = []; n.on('console', m => n.log.push(m.text())); n.on('pageerror', e => n.log.push('page error: ' + e.message)); await press(n, '#m-start'); await has(n, '#printer'); await idle(n); assert.match(await text(n, '#printer'), /K2 Plus/); await give(n, model('cube20.stl')); await press(n, '#go'); await n.waitForFunction(() => document.body.dataset.tab === 'preview', { timeout: 300e3 }); await idle(n); await press(n, '#print'); await said(n, /Through Workshop/); await said(n, /Print \| Only send the file/, 90e3); return n;
+    } finally { h.stdin.write('quit\n'); await wait(200); h.kill(); }
   },
   async gone() {   // the station is switched off, and gets another address
     const p = await visit('granted', `#station=${HOME}:${PORT}&code=000000`); await has(p, 'dialog[open] #query'); assert.equal(await p.evaluate(() => location.hash), '', 'the code is out of the address at once'); code = ''; await say('code'); await until('a new code', () => code); await printer(p, 'a1', 'Bambu Lab A1'); await said(p, /Connect the web page/); assert.equal(await p.$eval('#net-address', e => e.value), `${HOME}:${PORT}`); assert.equal(await p.$eval('#net-code', e => e.value), '000000'); await wait(400); assert.deepEqual(await p.evaluate(() => window.sockets), [], 'the tap is the person\'s'); await p.$eval('#net-code', e => { e.focus(); e.select(); }); await p.keyboard.type(code); await press(p, '#net-pair'); await said(p, /Slice a plate, then print it from here/);

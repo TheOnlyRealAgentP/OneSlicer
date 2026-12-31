@@ -38,7 +38,9 @@ pub struct Choice {
     pub bed: i64,
     pub slots: Vec<Slot>,
     pub quality: String,
+    /// the strength and the extras as one text, "impact+water" (`easy::Choice`), and the settings that have their value from them
     pub strength: String,
+    pub of_strength: Vec<String>,
     pub supports: bool,
     pub scheme: String,
     /// "dark", "light" or empty for what the device says
@@ -61,6 +63,8 @@ pub struct Choice {
     /// guided examples that were gone through; an example was opened or the line about them closed
     pub learned: Vec<String>,
     pub invited: bool,
+    /// the preview while it moves: 0 lighter when the device needs that, 1 always, 2 never
+    pub lighter: u8,
     /// sizes in inches; nothing until the person chooses, then it is what the country of the browser measures in
     pub inches: Option<bool>,
     /// the printer that was used last through the print station
@@ -78,7 +82,7 @@ impl Choice {
     /// How the page is used now, with printer, materials and settings from another time.
     pub fn with_settings_of(&self, then: &Choice) -> Choice {
         let t = then.clone();
-        Choice { brand: t.brand, model: t.model, nozzle: t.nozzle, nozzle_sure: t.nozzle_sure, bed: t.bed, slots: t.slots, quality: t.quality, strength: t.strength, supports: t.supports, preset: t.preset, own_printer: t.own_printer, edit: t.edit, changed: t.changed, factors: t.factors, amounts: t.amounts, ..self.clone() }
+        Choice { brand: t.brand, model: t.model, nozzle: t.nozzle, nozzle_sure: t.nozzle_sure, bed: t.bed, slots: t.slots, quality: t.quality, strength: t.strength, of_strength: t.of_strength, supports: t.supports, preset: t.preset, own_printer: t.own_printer, edit: t.edit, changed: t.changed, factors: t.factors, amounts: t.amounts, ..self.clone() }
     }
 }
 
@@ -130,6 +134,8 @@ pub enum Dialog {
     Changes(String, String, String),
     /// "Back to the presets" for everything at once
     AllBack,
+    /// what was pressed (as JSON) would replace values set by hand
+    Replace(String),
     /// a long text of a setting, by its row
     Code(String, usize),
     /// another name for a part
@@ -243,6 +249,8 @@ pub struct State {
     pub net: crate::network::Net,
     /// what is done now can be canceled
     pub stoppable: bool,
+    /// what the engine says about a long piece of its work
+    pub work: Option<crate::work::Work>,
     /// test prints
     pub calib: crate::calib::Calib,
     /// what happens at a height of the print
@@ -275,10 +283,14 @@ pub struct State {
     pub shelves: crate::spoolman_box::View,
     /// "Prints": which part, what is open and typed
     pub made: crate::prints_box::View,
+    /// the strengths and extras: what the engine says of them, and what is open
+    pub strengths: crate::strengths::View,
     /// "Compare": the tries and how far they are
     pub tries: crate::compare_box::View,
     /// the version of the program, the same as on Android and Linux, and which build of the page this is
     pub release: String,
+    /// this is the page's old address, and the person has not said that they know
+    pub new_address: bool,
     pub build: String,
     /// the design tool
     pub design: crate::design::Design,
@@ -340,8 +352,8 @@ impl Choice {
     /// The changed settings to put on again, as (kind, key, value), the printer's first.
     pub fn carry(&self, what: Along) -> Vec<(String, String, Value)> {
         let mut out = vec![];
-        // walls and infill of one of the strengths come from the new preset's own numbers
-        let named = |k: &str| !self.strength.is_empty() && self.strength != "own" && ["wall_loops", "sparse_infill_density"].contains(&k);
+        // what the strength and the extras set is worked out from the new preset's own numbers
+        let named = |k: &str| self.of_strength.iter().any(|x| x == k);
         for kind in ["printer", "filament", "print"] {
             for (k, v) in self.changed.get(kind).into_iter().flatten() {
                 let goes = match (what, kind) {
@@ -362,6 +374,8 @@ pub fn asked() -> Value {
     let of = |home: &str| -> Vec<&str> {
         let mut l: Vec<&str> = middle::GROUPS.iter().flat_map(|g| g.defs).filter(|d| d.home == home).flat_map(|d| d.keys.iter().copied()).collect();
         if home == "filament" { for p in middle::PLATES { l.extend(p.1); } }
+        // what a strength sets: a material can have a value of its own for it, and says so with the value
+        if home == "print" { for w in easy::keys() { if !l.contains(&w) { l.push(w); } } }
         l
     };
     json!({"print": of("print"), "filament": of("filament"), "project": of("project")})
@@ -428,9 +442,6 @@ impl State {
     pub fn now(&self, key: &str) -> &str {
         self.values[key]["v"].as_str().unwrap_or("")
     }
-    fn whole(&self, key: &str, which: &str) -> i64 {
-        self.values[key][which].as_str().and_then(|t| t.trim_end_matches('%').parse::<f64>().ok()).map_or(0, |v| v.round() as i64)
-    }
     pub fn qualities(&self) -> Vec<easy::Quality> {
         let list: Vec<easy::Preset> = serde_json::from_value(self.prints["presets"].clone()).unwrap_or_default();
         easy::qualities(&list, self.prints["nozzle"].as_f64().unwrap_or(0.4))
@@ -439,13 +450,6 @@ impl State {
     pub fn quality(&self) -> Option<String> {
         let on = self.prints["selected"].as_str()?;
         self.qualities().into_iter().find(|q| q.preset == on).map(|q| q.id)
-    }
-    pub fn strengths(&self) -> [(&'static str, &'static str, i64, i64); 3] {
-        easy::strengths(self.whole("wall_loops", "p"), self.whole("sparse_infill_density", "p"))
-    }
-    pub fn strength(&self) -> Option<&'static str> {
-        let (w, i) = (self.whole("wall_loops", "v"), self.whole("sparse_infill_density", "v"));
-        self.strengths().iter().find(|s| s.2 == w && s.3 == i).map(|s| s.0)
     }
     pub fn supports(&self) -> bool {
         self.now("enable_support") == "1"
@@ -491,7 +495,12 @@ impl State {
     }
     /// changed settings that another mode shows and Easy does not
     pub fn customized(&self) -> bool {
-        self.changes_in("print").iter().any(|k| !EASY_KEYS.contains(&k.as_str())) || !self.changes_in("filament").is_empty() || !self.changes_in("printer").is_empty()
+        let mine = self.told_keys(); let other = |k: &String| !EASY_KEYS.contains(&k.as_str()) && !mine.contains(k);
+        self.changes_in("print").iter().any(other) || self.changes_in("filament").iter().any(other) || !self.changes_in("printer").is_empty()
+    }
+    /// The settings a strength or an extra stands for, also when one of them was set by hand: Easy tells of them there.
+    pub fn told_keys(&self) -> Vec<String> {
+        self.told()["lines"].as_array().into_iter().flatten().filter(|l| l["state"] != "off").filter_map(|l| l["key"].as_str().map(str::to_string)).collect()
     }
     /// The old slice can still be looked at: its picture was made. That happens a moment after the slice, and only when the preview is shown.
     pub fn old_picture(&self) -> bool {
@@ -622,11 +631,11 @@ pub mod tests {
     fn easy_reads_the_engine() {
         let mut s = sample();
         assert_eq!(s.quality().as_deref(), Some("standard"));
-        assert_eq!(s.strength(), Some("standard"));
+        assert_eq!(s.strength().as_deref(), Some("standard"));
         assert!(s.sliced() && s.can_slice() && !s.supports());
         s.values["wall_loops"]["v"] = json!("4");
         s.values["sparse_infill_density"]["v"] = json!("30%");
-        assert_eq!(s.strength(), Some("strong"));
+        assert_eq!(s.strength().as_deref(), Some("strong"));
         s.values["#"]["v"] = json!("78");
         assert!(!s.sliced(), "a changed setting makes the slice stale");
         // it is said also when nobody has looked at the preview yet; there is just nothing to look at

@@ -14,7 +14,8 @@ typedef struct station station;
 /* Called from the station's own threads; it must not wait for anything. The texts are only valid during the call. */
 typedef void (*station_event)(void *user, const char *kind, const char *json);
 
-/* config: {"page": "https://...", "folder": "...", "largest": bytes}. The hub has to outlive the station.
+/* config: {"pages": ["https://...", ...], "folder": "...", "largest": bytes}. pages: where our web page stands; only these
+ * may use the station, and the first is the one the picture code leads to. The hub has to outlive the station.
  * NULL when the config is of no use. */
 station *station_new(const printers *hub, const char *config, station_event event, void *user);
 

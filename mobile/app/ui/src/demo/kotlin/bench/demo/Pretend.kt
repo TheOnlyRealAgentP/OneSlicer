@@ -79,7 +79,9 @@ class PretendEngine(start: UiState, private val scope: CoroutineScope? = null, p
     override fun set(key: String, value: Float) = store(mapOf(key to value))
     override fun reset(key: String?) = store(s.groups.flatMap { it.settings }.filter { key == null || it.key == key }.associate { it.key to it.preset })
     override fun quality(id: String) { s = s.copy(quality = id); store(mapOf("layer_height" to Data.qualities.first { it.id == id }.layer)) ; s = s.copy(groups = s.groups.map { g -> g.copy(settings = g.settings.map { if (it.key == "layer_height") it.copy(preset = it.value) else it }) }); store(emptyMap()) }
-    override fun strength(id: String) { val x = Data.strengths.first { it.id == id }; store(mapOf("wall_loops" to x.walls.toFloat(), "sparse_infill_density" to x.infill.toFloat())); s = s.copy(strength = id) }
+    override fun strength(id: String) { val x = Data.profile.strengths.first { it.id == id }; store(mapOf("wall_loops" to x.walls.toFloat(), "sparse_infill_density" to x.infill.toFloat())); s = s.copy(profile = s.profile.copy(strengths = s.profile.strengths.map { it.copy(on = it.id == id) }, title = x.name, name = x.name)) }
+    override fun extra(id: String, on: Boolean) { s = s.copy(profile = s.profile.copy(extras = s.profile.extras.map { if (it.id == id) it.copy(on = on) else it })) }
+    override fun profileOpen(open: Boolean) { s = s.copy(profile = s.profile.copy(open = open)) }
     override fun supports(auto: Boolean) { store(mapOf("enable_support" to if (auto) 1f else 0f)); s = s.copy(supportsAuto = auto, notices = if (auto) emptyList() else listOf(Data.overhang), items = s.items.map { if (it.shape == "bracket") it.copy(supports = auto) else it }) }
     override fun setRaw(id: String, value: String): Boolean {
         val r = s.raw.firstOrNull { it.id == id } ?: return false; val key = r.key

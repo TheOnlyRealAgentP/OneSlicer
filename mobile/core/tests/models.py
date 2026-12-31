@@ -133,6 +133,29 @@ AS = '<metadata name="Application">OrcaSlicer-2.4.0</metadata><metadata name="Ba
 # ------------------------------------------------------------------------------------------------------------------- files
 
 
+def painted_prism(side, deep, paint):
+    """An outline seen from the front (x, z), counterclockwise, pulled `deep` to the back. paint: the attribute of the faces after a corner"""
+    n = len(side); corner = [(x, 0, z) for x, z in side] + [(x, deep, z) for x, z in side]; tris = []
+    for k in range(n):
+        a, b = k, (k + 1) % n
+        for tri in ((b, a, a + n), (b, a + n, b + n)): tris.append((tri, paint.get(k, '')))
+    # the ends: cut into triangles by ears
+    left = list(range(n))
+    while len(left) > 2:
+        for i in range(len(left)):
+            p, q, r = (left[(i + d) % len(left)] for d in (-1, 0, 1)); (ax, az), (bx, bz), (cx, cz) = side[p], side[q], side[r]
+            turn = lambda ux, uz, vx, vz, wx, wz: (vx - ux) * (wz - uz) - (vz - uz) * (wx - ux)
+            inside = lambda o: all(turn(*side[s], *side[e], *side[o]) >= 0 for s, e in ((p, q), (q, r), (r, p)))
+            if turn(ax, az, bx, bz, cx, cz) > 0 and not any(inside(o) for o in left if o not in (p, q, r)):
+                tris += [((p, q, r), ''), ((r + n, q + n, p + n), '')]; left.pop(i); break
+        else:
+            raise ValueError('no ear')
+    edges = [(t[i], t[(i + 1) % 3]) for t, _ in tris for i in range(3)]
+    assert len(set(edges)) == len(edges) and all((b, a) in set(edges) for a, b in edges)
+    mesh = '<mesh><vertices>' + ''.join('<vertex x="%g" y="%g" z="%g"/>' % c for c in corner) + '</vertices><triangles>' + ''.join('<triangle v1="%d" v2="%d" v3="%d" %s/>' % (*t, p) for t, p in tris) + '</triangles></mesh>'
+    return model_xml(f'<object id="1" name="Stairs" type="model">{mesh}</object>', '<item objectid="1"/>')
+
+
 def good(w):
     w('cube.stl', stl(CUBE))
     w('cube_text.stl', stl_text(CUBE))
@@ -160,6 +183,13 @@ def good(w):
     w('large.stl', stl(box(0, 0, 0, 200, 180, 6)))
     w('small.stl', stl(prism([(4 * math.cos(i * math.pi / 3), 4 * math.sin(i * math.pi / 3)) for i in range(6)], 0, 4)))
     w('tall.stl', stl(box(0, 0, 0, 12, 12, 150)))
+    w('ledge.stl', stl(box(0, 0, 0, 80, 60, 18) + box(0, 0, 18, 40, 60, 38)))   # room for infill, a top in the middle
+    # stairs, 15 wide and 30 deep each; the first is painted to be ironed, the second never to be, the third not at all, the slope behind them to be ironed
+    side = [(0, 0), (80, 0), (60, 20), (45, 20), (45, 15), (30, 15), (30, 10), (15, 10), (15, 5), (0, 5)]
+    paint = {8: 'paint_ironing="4"', 6: 'paint_ironing="8"', 1: 'paint_ironing="4"'}
+    w('painted_tops.3mf', threemf(painted_prism(side, 30, paint)))
+    w('wheel.stl', stl(ring(30, 6, 0, 30)))
+    w('ball_wide.stl', stl(ball(30, 90, 61)))
     w('colors.obj', obj(CUBE, lambda x, y, z: '1 0 0' if z > 10 else '0 0 1'))
     v, f = indexed(CUBE)
     w('texture.mtl', b'newmtl skin\nKd 1 1 1\nmap_Kd texture.png\n')
@@ -171,6 +201,96 @@ def good(w):
     w('assembly.3mf', threemf(model_xml(two, '<item objectid="3" transform="1 0 0 0 1 0 0 0 1 100 100 0"/><item objectid="1" transform="0.5 0 0 0 0.5 0 0 0 0.5 30 30 0"/>')))
     w('inches.3mf', threemf(model_xml(f'<object id="1" type="model">{mesh_xml(box(0, 0, 0, 1, 1, 1))}</object>', '<item objectid="1"/>', unit='inch')))
     w('models.zip', zipped([('a/cube.stl', stl(CUBE)), ('b/small.stl', stl(CUBE[:0] + box(0, 0, 0, 5, 5, 5))), ('readme.txt', 'hello')]))
+
+
+def lace():
+    """a round lace, 120 mm wide: one shape of cubic curves with thousands of holes that touch neither each other nor the rim"""
+    n = lambda v: f'{v:.4f}'.rstrip('0').rstrip('.')
+    def curve(r, t, points):   # points around a place at this radius and angle: out from the middle, and across
+        c, s = math.cos(t), math.sin(t)
+        q = [(n(60 + (r + a) * c - b * s), n(60 + (r + a) * s + b * c)) for a, b in points]
+        return 'M' + ' '.join(q[0]) + ''.join('C' + ' '.join(' '.join(p) for p in q[i:i + 3]) for i in range(1, len(q), 3)) + 'Z'
+    d, m = [], 144
+    rim = []   # scallops all around
+    for i in range(m):
+        t0, t1 = 2 * math.pi * i / m, 2 * math.pi * (i + 1) / m
+        at = lambda r, t: (n(60 + r * math.cos(t)), n(60 + r * math.sin(t)))
+        if not i: rim.append('M' + ' '.join(at(57, t0)))
+        rim.append('C' + ' '.join(' '.join(p) for p in (at(59.8, t0 + (t1 - t0) * .1), at(59.8, t1 - (t1 - t0) * .1), at(57, t1))))
+    d.append(''.join(rim) + 'Z')
+    for k in range(38):
+        r = 4 + k * 1.4
+        count = max(6, int(2 * math.pi * r / 1.75))
+        wide = 2 * math.pi * r / count / 2 - .28
+        for i in range(count):   # drops, leaves and four-leaved ones in turns
+            t = 2 * math.pi * (i + (k % 2) / 2) / count
+            h = .52
+            kind = (i // 2 + k) % 3
+            if kind == 0: q = [(-h, 0), (-h * .2, wide), (h, wide), (h, 0), (h, -wide), (-h * .2, -wide), (-h, 0)]
+            elif kind == 1: q = [(-h, 0), (-h, wide * .55), (-h * .55, wide), (0, wide), (h * .55, wide), (h, wide * .55), (h, 0), (h, -wide * .55), (h * .55, -wide), (0, -wide), (-h * .55, -wide), (-h, -wide * .55), (-h, 0)]
+            else: q = [(-h, 0), (-h * .3, wide * .3), (-h * .3, wide * .3), (0, wide), (h * .3, wide * .3), (h * .3, wide * .3), (h, 0), (h * .3, -wide * .3), (h * .3, -wide * .3), (0, -wide), (-h * .3, -wide * .3), (-h * .3, -wide * .3), (-h, 0)]
+            d.append(curve(r, t, q))
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="120mm" height="120mm" viewBox="0 0 120 120"><path fill="#222222" fill-rule="evenodd" d="{"".join(d)}"/></svg>'
+
+
+def coast():
+    """a map, 180 x 120 mm: a jagged coast of 24,000 short lines, islands and lakes, and rivers that are drawn as strokes"""
+    r = random.Random(7)
+    def shore(x, y, size, points, rough):   # round about; bays within bays, each half as deep as the one before
+        waves = [(2 ** k * 3 + r.randrange(3), rough * .62 ** k, r.random() * 7) for k in range(12)]
+        out = []
+        for i in range(points):
+            t = 2 * math.pi * i / points
+            q = size * (1 + sum(a * math.sin(f * t + p) for f, a, p in waves if f * 3 < points))
+            out.append(f'{x + 1.4 * q * math.cos(t):.3f} {y + q * math.sin(t):.3f}')
+        return 'M' + 'L'.join(out) + 'Z'
+    land = [shore(84, 60, 38, 24_000, .11)] + [shore(84 + 23 * math.cos(k * math.pi / 4), 60 + 17 * math.sin(k * math.pi / 4), 1.5 + r.random() * 2, 500, .1) for k in range(8)]
+    islands = ''.join(f'<path fill="#557755" d="{shore(165 + r.random() * 6, 8 + k * 8, 1.2 + r.random() * 1.6, 400, .1)}"/>' for k in range(14))
+    rivers = ''
+    for k in range(10):
+        x, y, t = 84 + 14 * math.cos(k), 60 + 8 * math.sin(k), k * 2 * math.pi / 10
+        way = [f'M{x:.2f} {y:.2f}']
+        for _ in range(60):
+            t += (r.random() - .5) * 1.1; x += .45 * math.cos(t); y += .45 * math.sin(t); way.append(f'L{x:.2f} {y:.2f}')
+        rivers += f'<path fill="none" stroke="#3366aa" stroke-width="0.6" d="{"".join(way)}"/>'
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="180mm" height="120mm" viewBox="0 0 180 120"><path fill="#88aa66" fill-rule="evenodd" d="{"".join(land)}"/>{islands}{rivers}</svg>'
+
+
+# Small drawings, one kind each: holes and islands drawn the same way round or the other, shapes that lie apart, touch, overlap or cross themselves, both fill
+# rules, open and closed strokes, and an outline with a step too small to count. scripts/drawings.steps knows the volume of each.
+DRAWINGS = {
+    'apart': '<path fill="#222" d="M2 2h20v20h-20zM28 28h15v15h-15z"/>',
+    'apart_holes': '<path fill="#222" fill-rule="evenodd" d="M2 2h20v20h-20zM6 6h8v8h-8zM26 26h16v16h-16zM30 30h6v6h-6z"/>',
+    'apart_turned': '<path fill="#222" d="M2 2h20v20h-20zM28 28v15h15v-15z"/>',
+    'both': '<path fill="#222" stroke="#c00" stroke-width="3" d="M8 8h30v30h-30z"/>',
+    'bow': '<path fill="#222" d="M5 5L45 45V5L5 45z"/>',
+    'circle': '<circle cx="25" cy="25" r="18" fill="#222"/>',
+    'curves': '<path fill="#222" d="M25 5C40 5 45 10 45 25C45 40 40 45 25 45C10 45 5 40 5 25C5 10 10 5 25 5zM25 15C31 15 35 19 35 25C35 31 31 35 25 35C19 35 15 31 15 25C15 19 19 15 25 15z"/>',
+    'double': '<path fill="#222" d="M5 5h40v40h-40zM5 5h40v40h-40z"/>',
+    'hole': '<path fill="#222" fill-rule="evenodd" d="M5 5h40v40h-40zM15 15h20v20h-20z"/>',
+    'hole_nonzero_same': '<path fill="#222" d="M5 5h40v40h-40zM15 15h20v20h-20z"/>',
+    'hole_turned': '<path fill="#222" d="M5 5h40v40h-40zM15 15v20h20v-20z"/>',
+    'island': '<path fill="#222" fill-rule="evenodd" d="M5 5h40v40h-40zM12 12h26v26h-26zM20 20h10v10h-10z"/>',
+    'island_turned': '<path fill="#222" fill-rule="evenodd" d="M5 5h40v40h-40zM12 12v26h26v-26zM20 20h10v10h-10z"/>',
+    'line': '<path fill="none" stroke="#222" stroke-width="2" d="M5 25H45"/>',
+    'open_filled': '<path fill="#222" d="M5 5h40v30h-20v-10h-10"/>',
+    'overlap': '<path fill="#222" d="M2 2h25v25h-25zM15 15h25v25h-25z"/>',
+    'overlap_eo': '<path fill="#222" fill-rule="evenodd" d="M2 2h25v25h-25zM15 15h25v25h-25z"/>',
+    'star': '<path fill="#222" d="M25.000 5.000L36.756 41.180L5.979 18.820L44.021 18.820L13.244 41.180z"/>',
+    'star_eo': '<path fill="#222" fill-rule="evenodd" d="M25.000 5.000L36.756 41.180L5.979 18.820L44.021 18.820L13.244 41.180z"/>',
+    'stroke_closed': '<path fill="none" stroke="#222" stroke-width="3" d="M8 8h30v30h-30z"/>',
+    'stroke_cross': '<path fill="none" stroke="#222" stroke-width="3" d="M5 5L45 45M45 5L5 45"/>',
+    'stroke_open': '<path fill="none" stroke="#222" stroke-width="3" d="M5 5h40v30h-20v-10h-10"/>',
+    'stroke_two_closed': '<path fill="none" stroke="#222" stroke-width="3" d="M5 5h15v15h-15zM28 28h15v15h-15z"/>',
+    'touch': '<path fill="#222" fill-rule="evenodd" d="M5 5h20v20h-20zM25 25h20v20h-20z"/>',
+    'gap': '<path fill="#222" d="M5 5H45V45H25.0008V44.9995H25V45H5z"/>'}
+def drawings(w):
+    for name, inside in DRAWINGS.items(): w(f'{name}.svg', f'<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50">{inside}</svg>')
+
+
+def large(w):
+    """drawings with very many lines, for scripts/large_drawings.steps (not sliced one by one: thousands of holes in every layer take the slicer minutes)"""
+    w('lace.svg', lace()); w('map.svg', coast())
 
 
 def odd(w):
@@ -301,7 +421,7 @@ def hostile(w):
 def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     root = Path(sys.argv[1])
-    for name, make in (('good', good), ('odd', odd), ('hostile', hostile)):
+    for name, make in (('good', good), ('drawings', drawings), ('large', large), ('odd', odd), ('hostile', hostile)):
         d = root / name; d.mkdir(parents=True, exist_ok=True); n = 0
         def write(file, data, d=d):
             nonlocal n

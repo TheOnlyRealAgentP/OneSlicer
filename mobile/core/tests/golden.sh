@@ -10,7 +10,7 @@ H=$(cd "$(dirname "$(readlink -f "$0")")" && pwd); L=$H/../../linux; S=${SLICERS
 HEAVY=${HEAVY:-$HOME/tablet-ports/slicers/port/scripts/heavy.sh}; MEM=${MEM:-6}
 case ${KIND:-release} in release) N=engine-linux; T=rust-linux ;; san) N=engine-linux-san; T=rust-linux-san ;; *) echo "unknown KIND"; exit 2 ;; esac
 [ $# -ge 2 ] || { sed -n '2,7p' "$0"; exit 2; }
-[ -e "$S/build/models/good/cube.stl" ] || python3 -I "$H/models.py" "$S/build/models" --orca "$S/work/orca"
+[ -e "$S/build/models/drawings/hole.svg" ] || python3 -I "$H/models.py" "$S/build/models" --orca "$S/work/orca"
 export CORE_LIB=${CORE_LIB:-/w/build/$N/mobile-core/liborcacore.so} CORE_RESOURCES=${CORE_RESOURCES:-/w/build/resources-linux}   # another copy of the core can be named CORE_GL=software
 export ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0:exitcode=99} UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1}
 export KEEP="CORE_LIB CORE_RESOURCES CORE_GL ASAN_OPTIONS UBSAN_OPTIONS"

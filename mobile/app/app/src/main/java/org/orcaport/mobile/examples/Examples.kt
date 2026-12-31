@@ -159,6 +159,8 @@ class Examples(private val app: AppState) {
             val a = app.engine.call("examples.ask", jobj("op" to "open", "id" to id, "folder" to folder.absolutePath, "guided" to guided,
                 "plates" to (project.optJSONArray("plates")?.length() ?: 1), "plate" to project.optInt("current_plate"), "objects" to (project.optJSONArray("objects") ?: JSONArray()), "project" to project.optString("project"), "settings" to settings())) as JSONObject
             val keep = a.getJSONObject("keep")
+            // "Choose Strong" sets more than the one setting the step is about: what was chosen and set before it is given back with all of it
+            if (guided) keep.put("strengths", strengths())
             if (guided) prefs?.edit()?.putString("keep", keep.toString())?.apply()
             app.look?.go(bench.model.Step.Model) ?: run { app.tab = MainTab.Prepare }
             run(a.getJSONArray("commands"))
@@ -179,6 +181,13 @@ class Examples(private val app: AppState) {
     /** ends the guide, the part and its settings stay */
     fun keepIt() { running = null; prefs?.edit()?.remove("keep")?.apply() }
 
+    /** strength, extras and how supports come off, with every setting they can change */
+    private suspend fun strengths() = app.engine.obj("strength.values", JSONObject(bench.platform.Lookkit.ask("profile_keys", "{}") ?: """{"print":[],"filament":[]}"""))
+    private suspend fun giveBackStrengths(keep: JSONObject) {
+        val d = JSONObject(bench.platform.Lookkit.ask("profile_back", jobj("then" to (keep.optJSONObject("strengths") ?: return), "now" to strengths()).toString()) ?: return)
+        if (d.length() > 0) app.engine.call("strength.set", d)
+    }
+
     private suspend fun giveBack() {
         val r = running ?: return
         running = null
@@ -186,6 +195,7 @@ class Examples(private val app: AppState) {
         val a = app.engine.call("examples.ask", jobj("op" to "leave", "keep" to r.keep, "plates" to (project.optJSONArray("plates")?.length() ?: 1), "objects" to (project.optJSONArray("objects") ?: JSONArray()), "project" to project.optString("project"), "settings" to settings())) as JSONObject
         app.look?.go(bench.model.Step.Model) ?: run { app.tab = MainTab.Prepare }
         run(a.getJSONArray("commands"))
+        giveBackStrengths(r.keep)   // after them: with the vase still on, the engine asks about its values
         // nothing the example was warned about concerns the person's plate
         app.sliceWarnings.clear()
         // back to the person's plate: the eye was on the example's, which is gone
@@ -201,6 +211,7 @@ class Examples(private val app: AppState) {
             val a = app.engine.call("examples.ask", jobj("op" to "leave", "keep" to keep, "plates" to 0, "settings" to settings())) as JSONObject
             val commands = a.getJSONArray("commands")
             run(JSONArray((0 until commands.length()).map { commands.getJSONArray(it) }.filter { it.getString(0) == "config.set" }))
+            giveBackStrengths(keep)
         }
         prefs?.edit()?.remove("keep")?.apply()
     }

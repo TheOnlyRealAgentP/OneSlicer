@@ -29,6 +29,8 @@ namespace Clipper2Lib_Z {
 namespace Clipper2Lib {
 #endif
 
+  thread_local bool (*keep_going)() = nullptr;
+
   // Orca: tbbmalloc scales far better than the default heap when all slicing threads clip at once.
   static void* NodeAlloc(size_t size)
   {
@@ -1230,6 +1232,7 @@ namespace Clipper2Lib {
 
     while (PopLocalMinima(bot_y, local_minima))
     {
+      if (keep_going && !keep_going()) { succeeded_ = false; return; }
       if ((local_minima->vertex->flags & VertexFlags::OpenStart) != VertexFlags::Empty)
       {
         left_bound = nullptr;
@@ -2163,7 +2166,9 @@ namespace Clipper2Lib {
 
     while (succeeded_)
     {
-      InsertLocalMinimaIntoAEL(y);
+      if (keep_going && !keep_going()) succeeded_ = false;
+      if (succeeded_) InsertLocalMinimaIntoAEL(y);
+      if (!succeeded_) break;
       Active* e;
       while (PopHorz(e)) DoHorizontal(*e);
       if (horz_seg_list_.size() > 0)

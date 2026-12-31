@@ -113,7 +113,7 @@ class ProSettings(private val app: AppState) {
                         when { kind == RawKind.Switch -> if (v == "1" || v == "true") "1" else "0"; kind == RawKind.Choice -> say(v); whole -> (raw as JSONArray).strings().joinToString(", "); gui.startsWith("plugin") -> (raw as? JSONArray)?.length()?.takeIf { it > 0 }?.toString() ?: ""; else -> v },
                         // "mm or %": the unit of what is typed now
                         if (v.endsWith("%")) "" else side.removeSuffix(" or %"), kind,
-                        o.overrides.optString("tooltip").ifEmpty { if (r.options.size > 1) d.optString("tooltip") else r.tooltip }, old,
+                        o.overrides.optString("tooltip").ifEmpty { if (r.options.size > 1) d.optString("tooltip") else r.tooltip } + st.note(o.key), old,
                         st.isEnabled(o.key, at) && !d.optBoolean("readonly"), if ((r.line as? LayoutLine.Single)?.override == true) v == "nil" || !st.values.has(o.key) else null, words.map { it.second }, side.contains(" or "), if (kind == RawKind.Choice) v else "")
                 }
             }
@@ -141,7 +141,7 @@ class ProSettings(private val app: AppState) {
     fun reset(id: String) { built.lines[id]?.let { l -> l.m.reset(l.undo, if (scope != null) "system" else "saved") } }
     fun leave(id: String, on: Boolean) {
         val l = built.lines[id] ?: return; val o = l.o ?: return
-        l.m.set(o.key, l.index, if (on) "nil" else def(app.schema, app.layout ?: return, o)?.optString("default")?.split(",")?.firstOrNull()?.takeIf { it != "nil" && it.isNotEmpty() } ?: "0")
+        l.m.set(o.key, l.index, if (on) "nil" else l.m.state?.otherwise(o.key) ?: def(app.schema, app.layout ?: return, o)?.optString("default")?.split(",")?.firstOrNull()?.takeIf { it != "nil" && it.isNotEmpty() } ?: "0")
     }
     fun edit(id: String) {
         val l = built.lines[id] ?: return

@@ -1,5 +1,5 @@
 // The tests of the tools, the parts, the plates and the preview of Intermediate and Pro, run by page.mjs.
-import { open, has, idle, text, press, printer, give, o } from './drive.mjs';
+import { open, has, idle, text, press, printer, give, o, drag } from './drive.mjs';
 import { mode, type, group, openSet, set, value, row, say } from './settings.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -14,7 +14,6 @@ const xyz = (p, f) => p.$$eval(`[id^=give-${f}-]`, l => l.map(e => Number(e.valu
 const spot = (p, kind) => p.evaluate(kind => { const c = document.querySelector('#view'), d = document.createElement('canvas'); d.width = c.width; d.height = c.height; const g = d.getContext('2d'); g.drawImage(c, 0, 0); const a = g.getImageData(0, 0, d.width, d.height).data, r = c.getBoundingClientRect(); let n = 0, x = 0, y = 0; const l = [];
   const is = { red: (r, g, b) => r > 90 && g < r * 0.55 && b < r * 0.55, blue: (r, g, b) => b > 80 && r < b * 0.6 && g < b * 0.85, changed: null }[kind]; for (let i = 0; i < a.length; i += 4) if (is(a[i], a[i + 1], a[i + 2])) { const k = i / 4; l.push([k % d.width, Math.floor(k / d.width)]); n++; } const end = Math.max(...l.map(q => q[0])); let m = 0; for (const [a, c] of l) if (kind !== 'red' || a > end - 16) { m++; x += a; y += c; } x *= n / m; y *= n / m; return { n, x: r.x + x / n * r.width / d.width, y: r.y + y / n * r.height / d.height }; }, kind);
 const middle = async p => { const r = await (await p.$('#view')).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
-const drag = async (p, a, b) => { await p.mouse.move(...a); await p.mouse.down(); await new Promise(r => setTimeout(r, 350)); for (let i = 1; i <= 12; i++) { await p.mouse.move(a[0] + (b[0] - a[0]) * i / 12, a[1] + (b[1] - a[1]) * i / 12); await new Promise(r => setTimeout(r, 25)); } await p.mouse.up(); await new Promise(r => setTimeout(r, 350)); await idle(p); };
 
 export default ({ take, slice, conf, notes, ready, gcodeOf, model, wait, names, unzip }) => ({
   async numbers(b, s) {   // place, angle and size as numbers; back and forth

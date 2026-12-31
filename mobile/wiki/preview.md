@@ -53,6 +53,14 @@ The list at the top of the table colors the lines by something else:
 - **Fan Speed** and **Temperature**: what the filament's settings make of the layers.
 - **Filament**: which filament prints what.
 
+## Simpler while it moves {#lighter}
+
+A print has hundreds of thousands of lines. On a device that needs long to draw them all, the program draws a simpler picture while you turn the print or pull a ruler: only the lines you can see, a little straightened. When nothing moves for a moment, the full picture comes back. The layer the ruler is on is always complete.
+
+The program measures whether your device needs that. To decide yourself, set **Lighter preview while it moves** to **Always** or **Never**. In the browser it is at the end of the table in Intermediate and Pro, in the app it is in **Preferences**.
+
+A browser that has no driver for the graphics chip draws with the processor. There a large print keeps the simpler picture also when nothing moves.
+
 ## When something changed {#old}
 
 A result belongs to the settings it was made with. When you change a setting or move a part, the program says that the picture is from before, and saving is switched off. Press **Slice again**.

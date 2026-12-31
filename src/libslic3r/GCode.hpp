@@ -25,6 +25,9 @@
 #include "GCode/ThumbnailData.hpp"
 #include "libslic3r/ObjectID.hpp"
 #include "GCode/ExtrusionProcessor.hpp"
+#include "GCode/TallSlowdown.hpp"
+#include "GCode/FilamentOverrides.hpp"
+#include "GCode/OverhangFan.hpp"
 
 #include "GCode/PressureEqualizer.hpp"
 #include "GCode/SmallAreaInfillFlowCompensator.hpp"
@@ -740,6 +743,12 @@ protected:
     std::map<unsigned int, IslandOrderCacheEntry> m_ordering_cache;
 
     ExtrusionQualityEstimator m_extrusion_quality_estimator;
+    TallSlowdown m_tall_slowdown;
+    // Speeds and accelerations a filament sets itself
+    FilamentOverrides m_filament_overrides;
+    OverhangFan m_overhang_fan;
+    // m_config.apply() with them on top
+    void apply_config(const ConfigBase &from, bool ignore_nonexistent = false);
 
 
     /* Origin of print coordinates expressed in unscaled G-code coordinates.

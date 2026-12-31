@@ -18,6 +18,7 @@ import cost from './cost.mjs';
 import spools from './spools.mjs';
 import prints from './prints.mjs';
 import compare from './compare.mjs';
+import strengths from './strengths.mjs';
 import stepfiles from './stepfiles.mjs';
 import keyboard from './keys.mjs';
 import purging from './purging.mjs';
@@ -32,6 +33,10 @@ import bundle from './bundle.mjs';
 import leaflet from './leaflet.mjs';
 import mixing from './mixing.mjs';
 import design from './design.mjs';
+import pace from './pace.mjs';
+import moving from './moving.mjs';
+import paths from './paths.mjs';
+import large from './large.mjs';
 const model = n => path.join(path.resolve(o.models), n), wait = ms => new Promise(r => setTimeout(r, ms));
 const unzip = (f, n) => execFileSync('unzip', ['-p', f, n], { maxBuffer: 1e9 }).toString();
 const names = f => execFileSync('unzip', ['-Z1', f]).toString().trim().split('\n');
@@ -202,9 +207,9 @@ const T = {
   },
   async closing(b, s) {   // the browser closes a dialog (Escape, Back) and tells so a little later: what is clicked in that moment counts, and the dialog stays closed
     const p = await ready(b, s), quick = sel => p.evaluate(sel => { document.querySelector('dialog').close(); document.querySelector(sel).click(); }, sel), title = () => text(p, 'dialog[open] h2');
-    await press(p, '#about'); assert.equal(await title(), 'OneSlicer'); await quick('#tab-prepare'); await wait(300); assert.equal(await title(), null, 'it does not come back');
+    await press(p, '#about'); assert.equal(await title(), 'OneSlicer Lite'); await quick('#tab-prepare'); await wait(300); assert.equal(await title(), null, 'it does not come back');
     await press(p, '#about'); await quick('#side [data-do=printer]'); await wait(300); assert.equal(await title(), 'Choose your printer', 'the one that was opened stays');
-    await p.keyboard.press('Escape'); await wait(300); assert.equal(await title(), null); await press(p, '#about'); assert.equal(await title(), 'OneSlicer'); await press(p, '#dialog-close'); await wait(300); assert.equal(await title(), null);
+    await p.keyboard.press('Escape'); await wait(300); assert.equal(await title(), null); await press(p, '#about'); assert.equal(await title(), 'OneSlicer Lite'); await press(p, '#dialog-close'); await wait(300); assert.equal(await title(), null);
     await press(p, '.card:has(#quality-fine)'); await idle(p); assert.ok(await p.$eval('#quality-fine', e => e.checked)); return p;
   },
   async badfiles(b, s) {
@@ -310,7 +315,7 @@ const T = {
     const p = await ready(b, s), used = new Map(), bad = []; await p.evaluateOnNewDocument(() => { window.open = () => null; }); await p.goto(s.url); await has(p, '#printer'); await idle(p);
     const SKIP = ['open', 'open-download', 'own-open', 'install'];   // they open a window of the system
     // these come only in a certain moment; the test named after them uses them
-    const ELSEWHERE = { answer: 'question', hold: 'placeholders', 'hold-find': 'placeholders', bundle: 'bundles', leaflet: 'leaflet', apart: 'apart', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table', cable: 'cable' };
+    const ELSEWHERE = { 'strengths-turn': 'strengths', 'strengths-line': 'strengths', 'strengths-find': 'strengths', 'strengths-replace': 'strengths', address: 'moves', 'work-cancel': 'manylines', lighter: 'lighter', answer: 'question', hold: 'placeholders', 'hold-find': 'placeholders', bundle: 'bundles', leaflet: 'leaflet', apart: 'apart', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table', cable: 'cable' };
     const kind = d => { const [v, a] = d.split(':'); return ['tool', 'mode', 'tab', 'kind', 'brush', 'for', 'arrive', 'show', 'group', 'fold', 'page', 'heights', 'changes'].includes(v) ? `${v}:${a}` : v; };
     // what was opened last comes first: a box, the tool, an open setting; what leads away from there comes after everything else in it
     const LAST = ['close', 'own-back', 'kind', 'group', 'page', 'fold', 'delete', 'plate-del', 'tab'], next = seen => p.evaluate((seen, skip) => { const kind = eval(skip.kind), box = document.querySelector('dialog[open]'), rank = e => { const [v, a] = e.dataset.do.split(':'); return skip.last.includes(v) || v === 'tool' && !a ? 1 : 0; };
@@ -348,7 +353,7 @@ const T = {
     assert.ok(all.length > 5); for (const [m, u, d] of all) assert.ok(m === 'GET' && !d && (u.startsWith(s.url) || u.startsWith('blob:') || u.startsWith('data:')), `${m} ${u}`); assert.ok(s.asked.every(u => !/testpart/.test(u))); return p;
   },
 };
-const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), placeholders(kit), bundle(kit), leaflet(kit), mixing(kit), design(kit), spools(kit), prints(kit), compare(kit), maker(kit), cable(kit), takeover(kit));
+const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), placeholders(kit), bundle(kit), leaflet(kit), mixing(kit), pace(kit), moving(kit), large(kit), design(kit), spools(kit), prints(kit), compare(kit), strengths(kit), maker(kit), cable(kit), takeover(kit), paths(kit));
 // where every thread of the engine stands (names need a link with --profiling-funcs), and what the page shows
 async function stacks(p) {
   console.log('  page: ' + await Promise.race([wait(3000).then(() => 'does not answer'), p.evaluate(() => JSON.stringify([{ ...document.body.dataset }, document.querySelector('#go').innerText, document.querySelector('dialog').innerText, document.querySelector('.busy')?.innerText, document.querySelector('.notes')?.innerText]))]).catch(e => e.message));

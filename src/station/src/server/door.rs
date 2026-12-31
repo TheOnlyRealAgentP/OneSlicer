@@ -191,12 +191,13 @@ fn answer(mut stream: &TcpStream, status: &str, fields: &str, text: &str) {
     let _ = Timed { stream, until: Instant::now() + Duration::from_millis(500) }.read(&mut [0; 1024]);
 }
 
-const PLAIN: &str = "Content-Type: text/plain; charset=utf-8\r\n";
+/// (Whoever asks from another page may get another answer.)
+const PLAIN: &str = "Content-Type: text/plain; charset=utf-8\r\nVary: Origin\r\n";
 
 fn greet(inner: &Arc<Inner>, stream: TcpStream, place: Counted) {
     let _ = stream.set_nodelay(true);
     let Some(head) = read_head(&stream) else { return };
-    let origin = head.get("origin").and_then(|o| inner.config.origins.iter().find(|a| a.eq_ignore_ascii_case(o)));
+    let origin = head.get("origin").and_then(|o| inner.config.origins.iter().find(|a| *a == o));
     if !head.get("host").is_some_and(is_own) || head.path != "/" {
         return answer(&stream, "404 Not Found", PLAIN, "Nothing here.\n");
     }

@@ -151,6 +151,7 @@ private:
     void push_waiting();
 
     friend class ShownVertices;
+    friend class LightPicture;
 
     std::shared_ptr<toolpaths_store> m_store;
     std::shared_ptr<PrintSummary> m_summary;

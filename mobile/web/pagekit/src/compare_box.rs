@@ -76,9 +76,9 @@ mod on_page {
     fn open() {
         with(|a| a.s.tries = View { kind: std::mem::take(&mut a.s.tries.kind), ..View::default() }); open_box(Some(Dialog::Stock(What::Compare)));
         job("", async {
-            let (p, c) = (call("look.presets", json!({})).await?, call("compare.changed", json!({})).await?); let v = call("look.values", json!({"print": ["wall_loops", "sparse_infill_density"]})).await?;
-            let n = |k: &str, of: &str| v[k][of].as_str().and_then(|t| t.trim_end_matches('%').parse::<f64>().ok()).unwrap_or(0.0) as i64;
-            with(|a| a.s.tries.facts = json!({"presets": p["presets"], "nozzle": p["nozzle"], "selected": c["preset"], "changed": c["changed"], "walls": n("wall_loops", "p"), "infill": n("sparse_infill_density", "p"), "walls_now": n("wall_loops", "v"), "infill_now": n("sparse_infill_density", "v")})); fill(); Ok(())
+            let (p, c) = (call("look.presets", json!({})).await?, call("compare.changed", json!({})).await?); let v = crate::strengths::read().await?;
+            with(|a| a.s.tries.facts = json!({"presets": p["presets"], "nozzle": p["nozzle"], "selected": c["preset"], "changed": c["changed"], "choice": v["choice"], "state": v}));
+            fill(); Ok(())
         });
     }
     /// The next one that waits, until all are done or somebody stops.
@@ -89,6 +89,8 @@ mod on_page {
     }
     /// What the engine tells of the try that is sliced now.
     pub fn event(e: &Value) {
+        // the cards of Easy show what a strength takes
+        if let (Some(id), "done") = (e["id"].as_str().and_then(|i| i.strip_prefix("strength:")), e["state"].as_str().unwrap_or("")) { with(|a| a.s.sliced_with(id, &e["cost_facts"])); }
         let end = with(|a| { let v = &mut a.s.tries; let Some(r) = v.rows.iter_mut().find(|r| r["id"] == e["id"] && r["state"] == "slicing") else {
                 // another kind of tries was chosen meanwhile, and its row is gone: it has ended all the same
                 return v.running && e["state"] != "progress"
@@ -109,7 +111,7 @@ mod on_page {
             "stop" => stop(),
             "use" => {
                 let Some(r) = with(|a| a.s.tries.rows.get(i).cloned()) else { return }; stop(); let sliced = with(|a| a.s.sliced() || a.s.old_picture()); open_box(None); let name = r["name"].as_str().unwrap_or("").to_string();
-                job("Taking it over", async move { call("compare.use", json!({"preset": r["preset"], "values": r["values"]})).await?; refresh().await?; crate::page::remember(); say(&format!("{name} is set")); if sliced { slice_this() } Ok(()) })
+                job("Taking it over", async move { match r["id"].as_str().and_then(|i| i.strip_prefix("strength:")) { Some(id) => crate::strengths::take(id).await?, None => { call("compare.use", json!({"preset": r["preset"], "values": r["values"]})).await?; } } refresh().await?; crate::page::remember(); say(&format!("{name} is set")); if sliced { slice_this() } Ok(()) })
             }
             _ => {}
         }

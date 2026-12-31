@@ -1,6 +1,6 @@
 // The tests of the object tools of the app: text and drawings on a part, measuring, joining parts, fewer triangles, the dovetail cut, the menu
 // of a part, the settings of a plate, arranging with choices, the files that go out, and the print code. Run by page.mjs.
-import { has, idle, text, press, give, saved, o } from './drive.mjs';
+import { has, idle, text, press, give, saved, o, drag } from './drive.mjs';
 import { mode } from './settings.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -196,6 +196,13 @@ return {
     await press(p, '#brim-remove-all'); await idle(p); assert.equal(await count(), 0); await press(p, '#brim-auto'); await idle(p); assert.ok(await count() >= 4, 'an ear for each corner');
     await press(p, '#brim-painted'); await idle(p); assert.equal(await p.$('#brim-painted'), null); await p.screenshot({ path: `${o.shots}/x-brim.png` }); await done(p);
     await slice(p); assert.match(gcodeOf(await take(b, p)), /^; FEATURE: Brim/m); return p;
+  },
+  async ironing(b, s) {   // a stroke of the brush on top of the part is ironed although ironing is off; one with "not here" on it is not
+    const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'pro'); const lines = async () => { await slice(p); const g = gcodeOf(await take(b, p)); await press(p, '#tab-prepare'); await idle(p); return (g.match(/^; FEATURE: Ironing/gm) ?? []).length; };
+    assert.equal(await lines(), 0); const stroke = async () => { const [x, y] = await middle(p); await drag(p, [x - 45, y - 62], [x + 45, y - 62]); await wait(500); await idle(p); };
+    await tool(p, 'ironing'); await stroke(); await p.screenshot({ path: `${o.shots}/x-ironing.png` }); await done(p); assert.match((await list(p)).join(), /ironing painted/i); const painted = await lines(); assert.ok(painted > 0, 'the stroke is ironed');
+    await tool(p, 'ironing'); await press(p, '#tool-undo'); await idle(p); await done(p); assert.equal(await lines(), 0, 'taken back');
+    console.log(`  painted: ${painted} pieces of ironing`); return p;
   },
   async fuzzy(b, s) {   // where fuzzy skin is painted the outer wall is printed in many short moves
     const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'pro'); const moves = async () => { await slice(p); const n = (gcodeOf(await take(b, p)).match(/^G1 /gm) ?? []).length; await press(p, '#tab-prepare'); await idle(p); return n; };

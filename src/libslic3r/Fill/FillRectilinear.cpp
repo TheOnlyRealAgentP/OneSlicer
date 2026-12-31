@@ -3017,6 +3017,10 @@ bool FillRectilinear::fill_surface_by_multilines(const Surface *surface, FillPar
         return true;
 
     Polylines fill_lines;
+    // For infill that is lighter further inside: which lines are parallel, and where their first one is.
+    const bool                        graded = params.grading.steps > 0 && this->graded_infill != nullptr;
+    std::vector<GradedInfill::Family> families;
+    std::vector<unsigned>             families_of;
     coord_t line_width   = coord_t(scale_(this->spacing));
     coord_t line_spacing = coord_t(scale_(this->spacing) * params.multiline / params.density);
     std::pair<float, Point> rotate_vector = this->_infill_direction(surface);
@@ -3026,7 +3030,13 @@ bool FillRectilinear::fill_surface_by_multilines(const Surface *surface, FillPar
 
         make_fill_lines(ExPolygonWithOffset(poly_with_offset_base, -angle), rotate_vector.second.rotated(-angle), angle,
                         line_width + coord_t(SCALED_EPSILON), line_spacing, coord_t(scale_(sweep.pattern_shift)), fill_lines);
+        if (graded) {
+            families_of.resize(fill_lines.size(), unsigned(families.size()));
+            families.push_back({ angle, rotate_vector.second.cast<double>().dot(Vec2d(std::cos(angle), std::sin(angle))) - scale_(sweep.pattern_shift), double(line_spacing) });
+        }
     }
+    if (graded)
+        fill_lines = this->graded_infill->grade(this->z, families, std::move(fill_lines), families_of, params.grading, this->spacing);
         
     // Apply multiline offset if needed
     multiline_fill(fill_lines, params, spacing);
@@ -3497,7 +3507,8 @@ Polylines FillRectilinear::fill_surface(const Surface *surface, const FillParams
 {
     Polylines polylines_out;
     // Orca Todo: fow now don't use fill_surface_by_multilines for zipzag infill
-    if (params.full_infill() || params.multiline == 1 || params.pattern == ipCrossZag || params.pattern == ipZigZag || params.pattern == ipLockedZag) {
+    const bool graded = params.grading.steps > 0 && ! params.full_infill();
+    if (params.full_infill() || (params.multiline == 1 && ! graded) || params.pattern == ipCrossZag || params.pattern == ipZigZag || params.pattern == ipLockedZag) {
         if (!fill_surface_by_lines(surface, params, 0.f, 0.f, polylines_out))
             BOOST_LOG_TRIVIAL(error) << "FillRectilinear::fill_surface() fill_surface_by_lines() failed to fill a region.";
     } else {

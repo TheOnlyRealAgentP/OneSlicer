@@ -9,6 +9,7 @@
 #include "Core.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
+#include "Strength.hpp"
 #include "Slicer.hpp"
 #include "Thumbnails.hpp"
 #include "libslic3r/CSGMesh/CSGMeshCopy.hpp"
@@ -148,6 +149,7 @@ void export_3mf(const std::string &path, SaveStrategy strategy, int export_plate
     Plater &p = Plater::get();
     PresetBundle &bundle = *core.preset_bundle;
     publish(p.model(), strategy);   // take care about private data stored into .3mf
+    strength_to_project(p.model());
     DynamicPrintConfig cfg = bundle.full_config_secure();
     // Plater::export_3mf: no thumbnails for a backup
     PlateThumbs thumbs;

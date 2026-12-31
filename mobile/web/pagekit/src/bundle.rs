@@ -170,7 +170,7 @@ mod on_page {
             set_printer(w.brand, w.model, w.nozzle, None, Along::Nozzle).await?;
             take_in(w.files, Some(w.came)).await?;
             if let Some(name) = w.printer.filter(|n| with(|a| a.s.own.as_array().is_some_and(|l| l.iter().any(|p| p["name"] == n.as_str() && p["kind"] == "printer")))) {
-                call("presets.select", json!({"type": "printer", "name": name, "force": true})).await?;
+                crate::strengths::select(json!({"type": "printer", "name": name, "force": true})).await?;
                 refresh().await?;
                 keep_presets().await?;
                 look(json!({"do": "zoom_to", "name": "plate"}));

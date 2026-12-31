@@ -63,7 +63,7 @@ fun TextureImportAsk(app: AppState, ask: Ask) {
         Column(Modifier.width(960.dp).fillMaxHeight(0.94f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(r.optString("title"), Modifier.weight(1f), style = deskText(15))
-                Text("✕", Modifier.clickable { reply("action" to "cancel") }.padding(8.dp), style = deskText(15, color = c.textDim))
+                org.orcaport.mobile.ui.CloseKey(c.textDim) { reply("action" to "cancel") }
             }
             Row(Modifier.weight(1f).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 // the preview: one frame per state, rendered by the engine; a drag turns the model

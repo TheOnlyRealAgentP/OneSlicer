@@ -43,7 +43,8 @@ static const char* Segments_Vertex_Shader_ES =
 "uniform int drawn_opacity;\n"
 // ORCA: section view
 "uniform vec4 clipping_plane;\n"
-"in float vertex_id_float;\n"
+// ORCA: the segments are not instances but parts of one list of triangles, see SegmentBatch. This is the one the list begins with.
+"uniform int first_segment;\n"
 "out vec3 color;\n"
 "// ORCA: realistic view - the light the shadow map is able to block, kept apart from the\n"
 "// ambient and emissive terms in color, which a shadow does not occlude. Their sum is the\n"
@@ -93,8 +94,9 @@ static const char* Segments_Vertex_Shader_ES =
 "  return (tex_size.y == 1) ? ivec2(id, 0) : ivec2(id % tex_size.x, id / tex_size.x);\n"
 "}\n"
 "void main() {\n"
-"  int vertex_id = int(vertex_id_float);\n"
-"  int instance = first_instance + (reverse_order ? instances_count - 1 - gl_InstanceID : gl_InstanceID);\n"
+"  int vertex_id = gl_VertexID % 8;\n"
+"  int segment = first_segment + gl_VertexID / 8;\n"
+"  int instance = first_instance + (reverse_order ? instances_count - 1 - segment : segment);\n"
 "  int id_a = int(texelFetch(segment_index_tex, tex_coord_u(segment_index_tex, instance), 0).r);\n"
 "  float opacity = texelFetch(color_tex, tex_coord(color_tex, id_a), 0).a;\n"
 "  alpha = opacity;\n"

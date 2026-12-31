@@ -9,8 +9,10 @@
 #include <boost/filesystem.hpp>
 
 #include "Core.hpp"
+#include "Drawings.hpp"
 #include "EmbossCommon.hpp"
 #include "EmbossPlace.hpp"
+#include "Host.hpp"
 #include "Plater.hpp"
 #include "SvgGizmo.hpp"
 #include "Viewport.hpp"
@@ -19,6 +21,7 @@
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/NSVGUtils.hpp"
 #include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/Format/LargeDrawing.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/format.hpp"
 
@@ -156,7 +159,17 @@ void SvgGizmo::set_volume(int obj, int inst, int vol)
     if (svg_file.image == nullptr && init_image(svg_file) == nullptr) { m_obj = -1; return; }
     if (es.shapes_with_ids.empty()) {
         NSVGLineParams params{get_tesselation_tolerance(scale_for_tolerance())};
-        es.shapes_with_ids = create_shape_with_ids(*svg_file.image, params);
+        DrawingWork work;
+        try {
+            es.shapes_with_ids = create_shape_with_ids(*svg_file.image, params);
+        } catch (const LargeDrawing::Stopped &) {
+            m_obj = -1;
+            return;
+        } catch (const LargeDrawing::Refused &e) {
+            m_obj = -1;
+            m_error = e.what();
+            return;
+        }
     }
     m_volume_shape = es;
     m_shape_warnings = create_shape_warnings(es, scale_for_tolerance());
@@ -211,18 +224,30 @@ json SvgGizmo::open(const json &a)
         const ModelVolumeType type = type_of(t);
         std::optional<Vec2d> screen;
         if (a.contains("x")) screen = Vec2d(a["x"].get<double>(), a["y"].get<double>());
+        DrawingWork work;
+        auto failed = [&](const std::string &why) {
+            m_error = why;
+            m_obj = -1;
+            json st = p.state();
+            if (!why.empty()) {
+                st["error"] = why;
+                Host::event("toast", {{"text", why}});   // the panel has nothing to show without a drawing
+            }
+            return st;
+        };
         try {
             DataBasePtr base = create_emboss_data_base(m_cancel, type, a["path"].get<std::string>());
             if (!base) return result(p.state());
+            base->cancel = DrawingWork::flag();
             const Created c = emboss::create(*base, type, screen, std::nullopt, std::nullopt, _u8L("Add Emboss text object"),
                                              _u8L("Add Emboss text Volume"));
             set_volume(c.obj, c.inst, c.vol);
+        } catch (const LargeDrawing::Stopped &) {
+            return failed({});
+        } catch (const LargeDrawing::Refused &e) {
+            return failed(e.what());
         } catch (const JobException &e) {
-            m_error = e.what();
-            m_obj = -1;
-            json st = p.state();
-            st["error"] = m_error;
-            return st;
+            return failed(DrawingWork::stopped() ? std::string() : e.what());
         }
         return result(p.state());
     }
@@ -395,9 +420,16 @@ json SvgGizmo::set(const json &a)
         calculate_scale();
         if (const NSVGimage *img = m_volume_shape.svg_file->image.get()) {
             NSVGLineParams params{get_tesselation_tolerance(scale_for_tolerance())};
-            m_volume_shape.shapes_with_ids = create_shape_with_ids(*img, params);
-            m_volume_shape.final_shape = {};
-            process(false);
+            DrawingWork work;
+            try {
+                m_volume_shape.shapes_with_ids = create_shape_with_ids(*img, params);
+                m_volume_shape.final_shape = {};
+                process(false);
+            } catch (const LargeDrawing::Stopped &) {   // the new size stays, with the curves as fine as they were
+                p.changed();
+            } catch (const LargeDrawing::Refused &) {
+                p.changed();
+            }
         } else
             p.changed();
     }
@@ -489,6 +521,7 @@ json SvgGizmo::file(const json &a)
     if (file_changed) {
         try {
             const float scale = scale_for_tolerance();
+            DrawingWork work;
             EmbossShape es_ = select_shape(m_volume_shape.svg_file->path, get_tesselation_tolerance(scale));
             m_volume_shape.svg_file = std::move(es_.svg_file);
             m_volume_shape.shapes_with_ids = std::move(es_.shapes_with_ids);
@@ -496,6 +529,11 @@ json SvgGizmo::file(const json &a)
             m_shape_warnings = create_shape_warnings(m_volume_shape, scale);
             m_shape_bb = get_extents(m_volume_shape.shapes_with_ids);
             process(true);
+        } catch (const LargeDrawing::Stopped &) {
+            m_volume_shape.svg_file = mv->emboss_shape->svg_file;   // the old drawing stays
+        } catch (const LargeDrawing::Refused &e) {
+            m_volume_shape.svg_file = mv->emboss_shape->svg_file;
+            m_error = e.what();
         } catch (const JobException &e) {
             m_error = e.what();
         }

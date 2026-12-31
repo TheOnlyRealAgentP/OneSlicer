@@ -116,6 +116,7 @@ std::string replace_volume_with_stl(int object_idx, int volume_idx, const fs::pa
         new_volume->seam_facets.assign(old_volume->seam_facets);
         new_volume->mmu_segmentation_facets.assign(old_volume->mmu_segmentation_facets);
         new_volume->fuzzy_skin_facets.assign(old_volume->fuzzy_skin_facets);
+        new_volume->ironing_facets.assign(old_volume->ironing_facets);
     }
     std::swap(old_model_object->volumes[volume_idx], old_model_object->volumes.back());
     old_model_object->delete_volume(old_model_object->volumes.size() - 1);

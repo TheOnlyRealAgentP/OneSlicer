@@ -5,6 +5,7 @@
 #include <cereal/types/base_class.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace Slic3r {
 
@@ -80,6 +81,10 @@ protected:
     // Constructor with ignored int parameter to assign an invalid ID, to be replaced
     // by an existing ID copied from elsewhere.
     ObjectBase(int) : m_id(ObjectID(0)) {}
+    // Takes a unique ID from a range of its own. IDs end up in the G-code and 3MF files of Bambu printers,
+    // so a member added later must not move the IDs of everything created after it.
+    struct SeparateID {};
+    ObjectBase(SeparateID) : m_id(generate_separate_id()) {}
 
     ObjectBase(const ObjectID id) : m_id(id) {}
 	// The class tree will have virtual tables and type information.
@@ -87,6 +92,7 @@ protected:
 
     // Use with caution!
     void        set_new_unique_id() { m_id = generate_new_id(); }
+    void        set_new_separate_id() { m_id = generate_separate_id(); }
     void        set_invalid_id()    { m_id = 0; }
     // Use with caution!
     void        copy_id(const ObjectBase &rhs) { m_id = rhs.id(); }
@@ -99,6 +105,9 @@ private:
 
 	static inline ObjectID  generate_new_id() { return ObjectID(++ s_last_id); }
     static size_t           s_last_id;
+	// The upper half of the numbers, which s_last_id does not reach.
+	static inline ObjectID  generate_separate_id() { return ObjectID(std::numeric_limits<size_t>::max() / 2 + ++ s_last_separate_id); }
+    static size_t           s_last_separate_id;
 	
 	friend ObjectID wipe_tower_object_id();
 	friend ObjectID wipe_tower_instance_id();
@@ -118,6 +127,7 @@ protected:
     // Constructor with ignored int parameter to assign an invalid ID, to be replaced
     // by an existing ID copied from elsewhere.
     ObjectWithTimestamp(int) : ObjectBase(-1) {}
+    ObjectWithTimestamp(SeparateID id) : ObjectBase(id) {}
 	// The class tree will have virtual tables and type information.
 	virtual ~ObjectWithTimestamp() = default;
 

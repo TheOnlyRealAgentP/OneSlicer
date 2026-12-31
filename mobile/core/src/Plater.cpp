@@ -396,6 +396,7 @@ json Plater::state()
                            {"seam_painted", o->is_seam_painted()},
                            {"mm_painted", o->is_mm_painted()},
                            {"fuzzy_painted", o->is_fuzzy_skin_painted()},
+                           {"ironing_painted", o->is_ironing_painted()},
                            {"sinking", !o->instances.empty() && o->get_instance_min_z(0) < SINKING_Z_THRESHOLD},
                            {"cut", o->is_cut()},
                            {"categories", settings_categories(o->config.get())},

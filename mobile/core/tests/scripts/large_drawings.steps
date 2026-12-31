@@ -1,0 +1,45 @@
+# Drawings with very many lines (SVG): a map, a piece of lace and fifty thousand waves. They are closed, quick, and can be stopped within a second.
+printer {"name": "Creality K1C 0.4 nozzle"}
+answer {"if": "too large", "button": "No"}
+# as a model: every shape is a closed part of its own
+project.load {"paths": ["${models}/large/map.svg"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volumes", "count": 25}
+expect {"at": "/objects/0/volume", "min": 66000, "max": 66250}
+slice {"expect": "done"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/large/lace.svg"]}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volume", "min": 80100, "max": 80220}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/hostile/long_path.svg"]}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/facets", "min": 1800000, "max": 1800100}
+# stopped at different moments: nothing is left behind, and nothing is said
+project.new {"skip_confirm": true}
+cancel {"do": "project.load", "with": {"paths": ["${models}/hostile/long_path.svg"]}, "after_ms": 0}
+cancel {"do": "project.load", "with": {"paths": ["${models}/hostile/long_path.svg"]}, "after_ms": 150}
+cancel {"do": "project.load", "with": {"paths": ["${models}/hostile/long_path.svg"]}, "after_ms": 500}
+project.state
+expect {"at": "/objects", "count": 0}
+# as an embossed shape: the map and the lace work, the waves are refused with a sentence
+svg.open {"path": "${models}/large/map.svg", "type": "invalid"}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+project.new {"skip_confirm": true}
+cancel {"do": "svg.open", "with": {"path": "${models}/large/lace.svg", "type": "invalid"}, "after_ms": 100}
+expect {"at": "/result/error", "exists": false}
+project.state
+expect {"at": "/objects", "count": 0}
+# (after it was stopped it can be done again)
+svg.open {"path": "${models}/large/lace.svg", "type": "invalid"}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+project.new {"skip_confirm": true}
+svg.open {"path": "${models}/hostile/long_path.svg", "type": "invalid"}
+expect {"at": "/error", "has": "too many fine lines close together"}
+wait {"event": "toast", "limit": 5}
+expect {"at": "/text", "has": "too many fine lines close together"}
+project.state
+expect {"at": "/objects", "count": 0}

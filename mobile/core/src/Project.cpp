@@ -6,12 +6,14 @@
 #include <regex>
 
 #include "Core.hpp"
+#include "Drawings.hpp"
 #include "Edit.hpp"
 #include "Host.hpp"
 #include "I18n.hpp"
 #include "CadView.hpp"
 #include "Place.hpp"
 #include "Plater.hpp"
+#include "Strength.hpp"
 #include "Settings.hpp"
 #include "Slicer.hpp"
 #include "Preview.hpp"
@@ -27,6 +29,7 @@
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/miniz_extension.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
+#include "libslic3r/Format/LargeDrawing.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r_version.h"
 #include "slic3r/GUI/MsgDialog.hpp"
@@ -407,6 +410,7 @@ static json load_files(const json &a)
                     p.model().plates_custom_gcodes = model.plates_custom_gcodes;
                     p.model().design_info = model.design_info;
                     p.model().model_info = model.model_info;
+                    strength_from_project(p.model());
                 }
                 // the published metadata is consumed here and stripped, so a later save is a normal unpublished 3MF
                 loaded_published = published_config.published;
@@ -501,8 +505,11 @@ static json load_files(const json &a)
                             return 1;
                         },
                         linear, angle, split_compound);
-                } else
+                } else {
+                    std::optional<DrawingWork> work;
+                    if (boost::iends_with(path.string(), ".svg")) work.emplace();
                     model = Model::read_from_file(path.string(), nullptr, nullptr, strategy, &plate_data, &project_presets, &is_xxx, &file_version);
+                }
                 if (type_any_amf && is_xxx) imperial_units = true;
                 const double preferred_orientation = core.full_config().opt_float("preferred_orientation");
                 for (auto *obj : model.objects) {
@@ -518,6 +525,8 @@ static json load_files(const json &a)
         } catch (const ConfigurationError &e) {
             MessageDialog(nullptr, GUI::format(_u8L("Failed loading file \"%1%\". An invalid configuration was found."), filename) + "\n\n" + e.what(),
                           _u8L("Error"), wxICON_ERROR | wxOK).ShowModal();
+            continue;
+        } catch (const LargeDrawing::Stopped &) {
             continue;
         } catch (const std::exception &e) {
             MessageDialog(nullptr, e.what(), _u8L("Error"), wxICON_ERROR | wxOK).ShowModal();

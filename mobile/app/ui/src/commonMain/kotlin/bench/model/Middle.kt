@@ -37,7 +37,7 @@ fun middleGroups(now: (String) -> String?, preset: (String) -> String?): List<Se
         val options = d.options.map { it.first } + listOfNotNull(odd)
         val on = d.draw == Draw.Brim && d.kind == Setting.Kind.Number
         Setting(d.keys, d.name, d.note, d.draw, d.kind, if (odd != null) options.lastIndex.toFloat() else read(now(d.keys[0])), read(preset(d.keys[0])), d.unit, d.decimals, d.from, d.to, d.step, d.label, options,
-            enabled = d.keys[0] == "enable_support" || !(g.id == "supports" && now("enable_support") == "0"),
+            enabled = d.keys[0] == "enable_support" || !(g.id == "supports" && now("enable_support") == "0") && !(d.keys[0] == "support_thin_tips" && now("support_type")?.startsWith("tree") != true),
             second = when { on -> 1f; d.draw == Draw.InfillAmount -> g.defs[1].options.indexOfFirst { it.second.equals(now("sparse_infill_pattern"), true) || it.first.equals(now("sparse_infill_pattern"), true) }.coerceAtLeast(0).toFloat(); else -> 0f }, home = d.home)
     })
 }

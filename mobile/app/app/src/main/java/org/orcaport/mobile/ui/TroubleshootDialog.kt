@@ -69,11 +69,12 @@ fun TroubleshootDialog(app: AppState, onClose: () -> Unit) {
         Column(Modifier.widthIn(max = 900.dp).fillMaxWidth(0.95f).background(desk().panel, RoundedCornerShape(6.dp))) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(t.optString("title"), Modifier.weight(1f), style = deskText(15))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(8.dp), style = deskText(15, color = desk().textDim))
+                org.orcaport.mobile.ui.CloseKey(desk().textDim, onClose)
             }
-            Row(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(15.dp)) {
+            val narrow = isCompact()   // a phone: the right half stands below the left one
+            val left: @Composable (Modifier) -> Unit = { m ->
                 // LEFT: header, system info, buttons
-                Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("OneSlicer", style = deskText(26))
                     Spacer(Modifier.height(12.dp))
                     Box(Modifier.fillMaxWidth().height(2.dp).background(OrcaColors.accent))
@@ -104,9 +105,10 @@ fun TroubleshootDialog(app: AppState, onClose: () -> Unit) {
                             }
                     }
                 }
-                Spacer(Modifier.width(20.dp))
+            }
+            val right: @Composable (Modifier) -> Unit = { m ->
                 // RIGHT: information, profiles, more
-                Column(Modifier.weight(1f)) {
+                Column(m) {
                     @Composable fun Title(text: String, top: Int) {
                         Row(Modifier.padding(top = top.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(text, style = deskText(16, color = dim))
@@ -116,7 +118,7 @@ fun TroubleshootDialog(app: AppState, onClose: () -> Unit) {
                     }
                     @Composable fun Line(label: String, top: Int, content: @Composable () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(top = top.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, Modifier.width(275.dp).padding(end = 15.dp), style = deskText(14, color = dim))
+                            Text(label, (if (narrow) Modifier.weight(1f) else Modifier.width(275.dp)).padding(end = 15.dp), style = deskText(14, color = dim))
                             content()
                         }
                     }
@@ -157,6 +159,9 @@ fun TroubleshootDialog(app: AppState, onClose: () -> Unit) {
                     Line(t.optString("logs_storage"), 5) { PanelButton(t.optString("clear")) { act("clear_logs") } }
                 }
             }
+            val all = Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(15.dp)
+            if (narrow) Column(all) { left(Modifier.fillMaxWidth()); Spacer(Modifier.height(20.dp)); right(Modifier.fillMaxWidth()) }
+            else Row(all) { left(Modifier.width(300.dp)); Spacer(Modifier.width(20.dp)); right(Modifier.weight(1f)) }
         }
     }
 }

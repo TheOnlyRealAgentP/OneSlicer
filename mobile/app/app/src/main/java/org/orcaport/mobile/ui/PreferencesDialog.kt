@@ -40,7 +40,7 @@ fun PreferencesDialog(app: AppState, onClose: () -> Unit) {
         Column((if (compact) Modifier.fillMaxSize().systemBarsPadding() else Modifier.fillMaxWidth(0.9f).fillMaxHeight(0.9f)).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(st.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = FrameColors.text))
+                org.orcaport.mobile.ui.CloseKey(FrameColors.text, onClose)
             }
             @Composable fun TabLabel(i: Int, t: JSONObject, m: Modifier) {
                 val sel = i == tab

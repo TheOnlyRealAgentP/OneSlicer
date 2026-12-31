@@ -36,7 +36,7 @@ fun UpdateVersionDialog(app: AppState, u: JSONObject, onClose: () -> Unit) {
         Column(Modifier.width(700.dp).background(desk().panel, RoundedCornerShape(6.dp))) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(u.optString("title"), Modifier.weight(1f), style = deskText(15))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(8.dp), style = deskText(15, color = desk().textDim))
+                org.orcaport.mobile.ui.CloseKey(desk().textDim, onClose)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(desk().border))
             Row(Modifier.padding(start = 15.dp, top = 15.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) {

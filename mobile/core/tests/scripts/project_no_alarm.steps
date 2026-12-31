@@ -1,0 +1,17 @@
+# Every opened project said "Invalid values found in the 3MF: filament_print_wall_loops: nil not in range": a whole number that a material leaves
+# empty was taken for a number (PrintConfig.cpp, validate). One saved now, one of 0.14.0 and one of another program come in without a word.
+printer {"name": "Bambu Lab A1 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.save {"path": "${out}/now.3mf"}
+project.load {"paths": ["${out}/now.3mf"], "new_project": true}
+! wait {"event": "toast", "limit": 2}
+project.state
+expect {"at": "/objects", "count": 1}
+project.load {"paths": ["${here}/projects/saved-by-0.14.0.3mf"], "new_project": true}
+! wait {"event": "toast", "limit": 2}
+project.state
+expect {"at": "/objects", "count": 1}
+project.load {"paths": ["${models}/orca/OrcaBadge.3mf"], "new_project": true}
+! wait {"event": "toast", "limit": 2}
+project.state
+expect {"at": "/objects", "count": 4}

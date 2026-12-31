@@ -1,6 +1,6 @@
 ---
 title: For schools
-about: Facts about OneSlicer for teachers and school IT: what the page is, the one address it needs, what it stores, which Chrome settings matter, and a letter to copy.
+about: Facts about OneSlicer for teachers and school IT: what the page is, the address it needs, what it stores, which Chrome settings matter, and a letter to copy.
 ---
 This page is for a student who wants to prepare 3D prints on a school Chromebook, and for the teacher or the IT department who decides about it. You can hand it over as it is, or print it.
 
@@ -11,7 +11,7 @@ This page is for a student who wants to prepare 3D prints on a school Chromebook
 
 - OneSlicer turns a 3D model into a print file for a 3D printer. That is called slicing.
 - It runs as a web page, without installing anything.
-- It needs one address: `https://theonlyrealagentp.github.io`, path `/OneSlicer/`.
+- It needs one address: `https://oneslicer3d.com`. The same page also stands at `https://theonlyrealagentp.github.io`, path `/OneSlicer/`. Either one is enough.
 - No account, no ads, no tracking, no chat.
 - Models are not uploaded. All the work is done on the Chromebook.
 - It is free, and its source is open.
@@ -20,13 +20,13 @@ This page is for a student who wants to prepare 3D prints on a school Chromebook
 
 ### What it is {#what}
 
-A 3D printing slicer that runs in the browser as WebAssembly. It is a changed version of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer), under the GNU AGPL, version 3. The [complete source](https://github.com/TheOnlyRealAgentP/OneSlicer) is public. The files come from GitHub Pages.
+OneSlicer Lite is a 3D printing slicer that runs in the browser as WebAssembly. It is a changed version of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer), under the GNU AGPL, version 3. The [complete source](https://github.com/TheOnlyRealAgentP/OneSlicer) is public. The files come from GitHub Pages.
 
 ### What it loads and sends {#network}
 
 | | |
 |---|---|
-| Address needed | `https://theonlyrealagentp.github.io/OneSlicer/`. The program is under `app/`, this wiki under `wiki/` |
+| Address needed | `https://oneslicer3d.com/`, or `https://theonlyrealagentp.github.io/OneSlicer/`. Either one is enough: each has everything and loads nothing from the other. The program is under `app/`, this wiki under `wiki/` |
 | Other hosts | none. The page loads no scripts, fonts or pictures from elsewhere |
 | First visit | about 9 MB. After that it also starts without a connection, when the page is allowed to store data |
 | Sent out | nothing. Models, projects and print files stay on the device until the user saves them |
@@ -40,7 +40,7 @@ There is a page **Models** with buttons for five sites with 3D models: Printable
 
 ### What it keeps in the browser {#stored}
 
-Settings, presets the user saved, the last plate, recently opened models, and the files of the page itself. All of it is in the browser's storage for this address, and is gone when browsing data is cleared.
+Settings, presets the user saved, the last plate, recently opened models, and the files of the page itself. All of it is in the browser's storage for the address that was used, and is gone when browsing data is cleared.
 
 If somebody connects the page to a print station, the key for that is kept there too.
 
@@ -63,7 +63,7 @@ These are the ones that can matter, with the name in the Admin console and the n
 
 | Setting | Policy | What it means here |
 |---|---|---|
-| URL blocking | [URLBlocklist](https://chromeenterprise.google/policies/url-blocklist/), [URLAllowlist](https://chromeenterprise.google/policies/url-allowlist/) | If the address is blocked, `theonlyrealagentp.github.io/OneSlicer` under "Blocked URL exceptions" opens only this one, not all of github.io |
+| URL blocking | [URLBlocklist](https://chromeenterprise.google/policies/url-blocklist/), [URLAllowlist](https://chromeenterprise.google/policies/url-allowlist/) | If the address is blocked, `oneslicer3d.com` under "Blocked URL exceptions" opens it. The other one is `theonlyrealagentp.github.io/OneSlicer`, which opens only this page, not all of github.io. One of the two is enough |
 | JavaScript JIT | [DefaultJavaScriptJitSetting](https://chromeenterprise.google/policies/default-java-script-jit-setting/), [JavaScriptJitAllowedForSites](https://chromeenterprise.google/policies/java-script-jit-allowed-for-sites/) | Without JIT, Chrome may also switch off WebAssembly. Then the page can't start. Single sites can be allowed. The default is on |
 | External storage devices | [ExternalStorageDisabled](https://chromeenterprise.google/policies/external-storage-disabled/), [ExternalStorageReadOnly](https://chromeenterprise.google/policies/external-storage-read-only/) | Only needed to write the print file to a memory card. The page itself doesn't need it |
 | Local Network Access restrictions | [LocalNetworkAccessBlockedForUrls](https://chromeenterprise.google/policies/local-network-access-blocked-for-urls/) | Only needed to print over the network. Can stay forbidden |
@@ -89,7 +89,7 @@ Questions can be asked in public on [GitHub](https://github.com/TheOnlyRealAgent
 What students can do with it:
 
 - prepare a print from a finished model, step by step: [Your first print](first-print.md),
-- set the size of [82 useful objects](useful-objects.md),
+- set the size of [83 useful objects](useful-objects.md),
 - design parts of their own with sizes in millimeters or inches, and make a [drawing sheet](design-paper.md) of them. There are [16 short lessons](design-lessons.md),
 - see before printing how long a print takes, how much filament it needs, and [what it costs](cost.md).
 
@@ -109,13 +109,15 @@ that prepares 3D models for a 3D printer. It runs in the browser, and nothing
 has to be installed.
 
 The only address it needs is:
+https://oneslicer3d.com/
+The same page is also here, and either address is enough:
 https://theonlyrealagentp.github.io/OneSlicer/
 
 It has no account, no ads, no tracking and no chat, and it does not upload
 my models. The source is open.
 
 Facts for the IT department, with the settings that matter, are here:
-https://theonlyrealagentp.github.io/OneSlicer/wiki/for-schools.html
+https://oneslicer3d.com/wiki/for-schools.html
 
 Could you please check whether I may use it? If you decide against it,
 that is fine.

@@ -1,0 +1,42 @@
+# How supports come off: the row in Easy when supports are on, the same in Intermediate, back to the preset
+# window 1480x1450
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 1450
+sleep 1500
+files /w/tmp/desk/lamp_two_parts.3mf
+key CONTROL+I
+sleep 3500
+wheel 200 1000 30
+sleep 700
+click Supports where needed
+sleep 1500
+wheel 200 1000 30
+sleep 700
+until How supports come off
+until As the preset has it
+shot /w/tmp/desk/ways-easy-0.png
+press Easy to remove. Thin tips that touch the part little
+sleep 1500
+until Thin tips that touch the part little
+engine strength.values {"print":["support_style"],"filament":[]}
+answered comeeasy
+shot /w/tmp/desk/ways-easy.png
+press Intermediate
+sleep 1800
+press Supports
+sleep 1200
+until How supports come off
+shot /w/tmp/desk/ways-middle.png
+press Smooth underside. A closed layer close under the part
+sleep 1500
+engine strength.values {"print":["support_style"],"filament":[]}
+answered comesmooth
+press Balanced. As the preset has it
+sleep 1500
+engine compare.changed
+answered "changed":{"enable_support":"1","support_type":"tree(auto)"}
+close
+sleep 1200
+maybe No
+sleep 1200

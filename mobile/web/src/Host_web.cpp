@@ -54,7 +54,17 @@ void web_answer(const std::string &answer)
 void Host::attach(JavaVM *, jobject) {}
 JNIEnv *Host::env() { return nullptr; }
 void Host::log(const std::string &msg) { fprintf(stderr, "engine: %s\n", msg.c_str()); }
-void Host::event(const std::string &kind, const json &data) { web_emit(kind, data.dump(-1, ' ', false, json::error_handler_t::replace)); }
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+// Without threads no message reaches the engine while it works. But it can look whether an address the page made still exists: "Cancel" takes it away.
+EM_JS(int, web_wants_out, (), { return Module.wantsOut && Module.wantsOut() ? 1 : 0; });
+#endif
+void Host::event(const std::string &kind, const json &data)
+{
+    web_emit(kind, data.dump(-1, ' ', false, json::error_handler_t::replace));
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    if (kind == "progress" && data.value("percent", 0) < 100 && !data.value("cancel", std::string()).empty() && web_wants_out()) Core::get().call(data["cancel"], json::object());
+#endif
+}
 
 // Without threads nothing can wait for an answer. The page is told what was asked, what is taken for the answer meanwhile, and where the
 // command began; when the person says something else it takes the command back and gives it once more, together with the answers.

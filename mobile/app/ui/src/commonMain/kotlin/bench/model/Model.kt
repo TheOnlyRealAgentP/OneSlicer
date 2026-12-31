@@ -54,13 +54,26 @@ enum class PieceKind { Solid, Modifier, Negative, SupportsHere, NoSupports, Text
 // ---- settings --------------------------------------------------------------------------------------------------------
 
 @Immutable data class Quality(val id: String, val name: String, val layer: Float, val preset: String)
-@Immutable data class Strength(val id: String, val name: String, val walls: Int, val infill: Int, val note: String)
+/** What the part has to stand: one of five. [line] says what it is for, [known] time and grams of this plate where they are known. */
+@Immutable data class Strength(val id: String, val name: String, val walls: Int, val infill: Int, val line: String, val on: Boolean = false, val known: String = "", val waves: Boolean = false)
+/** What it has to do beside that; several can be on. [off]: why it can do nothing now. */
+@Immutable data class Extra(val id: String, val name: String, val line: String, val on: Boolean = false, val off: String = "", val note: String = "")
+/** One setting that comes from the strength or an extra. [plain] and [group]: its name and place in Intermediate, if it has one. */
+@Immutable data class ProfileLine(val key: String, val of: String, val name: String, val plain: String, val group: String, val was: String, val to: String, val now: String, val unit: String, val number: Boolean, val by: String, val state: State, val own: String = "") { enum class State { On, Off, Hand } }
+/** One way how supports come off (easy.rs, come_off.rs). */
+@Immutable data class Way(val id: String, val name: String, val line: String, val on: Boolean = false)
+/** The strengths and extras and what they set (lookkit/src/easy.rs says all of it). */
+@Immutable data class Profile(
+    val strengths: List<Strength> = emptyList(), val off: String = "", val extras: List<Extra> = emptyList(), val lines: List<ProfileLine> = emptyList(), val changed: Boolean = false, /** "Strong + Watertight" */ val title: String = "",
+    /** "Strong, changed" */ val name: String = "", /** "9 settings changed" */ val count: String = "", /** where it stands (strength, extras, lines) and the sentence */ val notes: List<Pair<String, String>> = emptyList(), val open: Boolean = false,
+    /** how supports come off, only when there are some */ val ways: List<Way> = emptyList(), val waysChanged: Boolean = false,
+) { val strength get() = strengths.firstOrNull { it.on } }
 
 /** A setting in plain words. [keys] are the engine's names; the first one is shown and compared, the others follow it. */
 @Immutable
 data class Setting(
     val keys: List<String>, val name: String, val note: String, val draw: Draw, val kind: Kind, val value: Float, val preset: Float, val unit: String = "", val decimals: Int = 0,
-    val from: Float = 0f, val to: Float = 100f, val step: Float = 1f, val label: Int = 5, val options: List<String> = emptyList(), val enabled: Boolean = true, val second: Float = 0f, val home: String = "print",
+    val from: Float = 0f, val to: Float = 100f, val step: Float = 1f, val label: Int = 5, val options: List<String> = emptyList(), val enabled: Boolean = true, val second: Float = 0f, val home: String = "print", /** the strength or extra its value comes from */ val by: String = "",
 ) {
     enum class Kind { Number, Switch, Choice }
     val key get() = keys.first()
@@ -149,6 +162,10 @@ sealed interface Ask {
     @Immutable data class PickPrinter(val current: String) : Ask
     @Immutable data class PickMaterial(val current: String, val slot: Int = 0) : Ask
     @Immutable data class Customized(val changes: List<Change>) : Ask
+    /** every setting that the strength and the extras changed: the state has them */
+    data object WhatChanges : Ask
+    /** a strength would replace values that were set by hand; [act] is done when the person says so */
+    @Immutable data class Replace(val say: String, val values: List<Change>, val act: String) : Ask
     /** which spool of "My spools" hangs in a filament slot, counted from 1 */
     @Immutable data class PickSpool(val slot: Int, val filament: String, val now: String?, val list: List<SpoolChoice>, /** which spool a print in the list was made with */ val print: String? = null) : Ask
 }
@@ -194,8 +211,7 @@ data class UiState(
     val materials: List<Material> = emptyList(),
     val qualities: List<Quality> = emptyList(),
     val quality: String = "",
-    val strengths: List<Strength> = emptyList(),
-    val strength: String = "",
+    val profile: Profile = Profile(),
     val supportsAuto: Boolean = true,
     val supportsNote: String = "",
     val groups: List<SettingGroup> = emptyList(),
@@ -306,6 +322,16 @@ interface Actions {
     fun chooseMaterial(id: String, slot: Int = 0) {}
     fun quality(id: String) {}
     fun strength(id: String) {}
+    fun extra(id: String, on: Boolean) {}
+    /** how supports come off */
+    fun way(id: String) {}
+    /** [to]: "on", "off" (as the preset has it) or a number. Says what is wrong with it. */
+    fun profileLine(key: String, of: String, to: String): String? = null
+    fun profileOpen(open: Boolean) {}
+    /** what [Ask.Replace] asked for is done */
+    fun replace(act: String) {}
+    /** to the place of a setting: in its group, or in Pro when only Pro has it */
+    fun findSetting(key: String, group: String, material: Boolean) {}
     fun supports(auto: Boolean) {}
     fun ask(ask: Ask?) {}
     fun answer(what: String) {}

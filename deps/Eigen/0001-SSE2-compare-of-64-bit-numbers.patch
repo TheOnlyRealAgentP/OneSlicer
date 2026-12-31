@@ -1,0 +1,17 @@
+Without SSE4.2 two 64 bit numbers are compared in halves. The lower halves were compared as signed numbers, so the minimum and
+the maximum were wrong where the upper halves are the same and the lower ones differ in their highest bit: for lengths of the
+slicer beyond 2.1 m. Boxes of search trees did not contain what is in them then.
+--- a/Eigen/src/Core/arch/SSE/PacketMath.h
++++ b/Eigen/src/Core/arch/SSE/PacketMath.h
+@@ -949,7 +949,10 @@
+   Packet2l hi_eq = Packet2l(_mm_shuffle_epi32(eq, (shuffle_mask<1, 1, 3, 3>::mask)));
+   Packet4i lt = pcmp_lt<Packet4i>(Packet4i(a), Packet4i(b));
+   Packet2l hi_lt = Packet2l(_mm_shuffle_epi32(lt, (shuffle_mask<1, 1, 3, 3>::mask)));
+-  Packet2l lo_lt = Packet2l(_mm_shuffle_epi32(lt, (shuffle_mask<0, 0, 2, 2>::mask)));
++  // the low halves have no sign of their own: compare them as unsigned numbers
++  const __m128i sign = _mm_set1_epi32(int(0x80000000u));
++  __m128i lo = _mm_cmplt_epi32(_mm_xor_si128(a, sign), _mm_xor_si128(b, sign));
++  Packet2l lo_lt = Packet2l(_mm_shuffle_epi32(lo, (shuffle_mask<0, 0, 2, 2>::mask)));
+   // return hi(a) < hi(b) || (hi(a) == hi(b) && lo(a) < lo(b))
+   return por(hi_lt, pand(hi_eq, lo_lt));
+ #endif

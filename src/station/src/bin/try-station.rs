@@ -1,6 +1,7 @@
 //! A print station with simulated printers, for trying the page. No real printer is ever contacted.
 //!
-//! usage: try-station PAGE [PORT] [NAME of a simulated printer...]     PAGE: the origin of the page, https://localhost:8443
+//! usage: try-station PAGE [PORT] [NAME of a simulated printer...]     PAGE: the origin of the page, https://localhost:8443; several
+//! in one word, with spaces between them
 //! Reads lines: `code` (a new code), `yes`, `no` (the tap on the station), `off`, `on`, `state`, `slow` (prints take ten
 //! minutes from now on), `times` (starts at a set time are allowed), `anyone` (what waits is for any printer that takes it),
 //! `spoolman` (a simulated one with a few spools), `away` (it does not answer any more), `spools` (what is in it), `quit`
@@ -14,20 +15,15 @@ use std::sync::Arc;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let page = args.first().expect("which page?").clone();
+    let origins: Vec<String> = args.first().expect("which page?").split_whitespace().map(str::to_owned).collect();
+    let page = origins.first().expect("which page?").clone();
     let port: u16 = args.get(1).map_or(station::wire::PORT, |p| p.parse().expect("a port"));
     let names: Vec<_> = if args.len() > 2 { args[2..].to_vec() } else { vec!["bambu-a1".into(), "creality-k2".into(), "moonraker".into()] };
     let printers: Vec<_> = names.iter().map(|n| Standin::start(n, 0).expect("a simulated printer")).collect();
     let folder = std::env::temp_dir().join(format!("try-station-{}", std::process::id()));
     let hub_config = HubConfig { folder: Some(folder.with_extension("prints")), ..HubConfig::default() };
     let hub = Arc::new(Hub::new(hub_config, Box::new(|_, _| {}), Box::new(|_, _| {})));
-    let config = Config {
-        origins: vec![page.clone()],
-        page: Some(format!("{page}/")),
-        folder: folder.clone(),
-        browsers: Vec::new(),
-        largest: 1 << 30,
-    };
+    let config = Config { origins, page: Some(format!("{page}/")), folder: folder.clone(), browsers: Vec::new(), largest: 1 << 30 };
     let tell = |kind: &str, data: &Value| {
         // the keys stay here
         if kind == "station" {

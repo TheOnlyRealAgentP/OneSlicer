@@ -60,11 +60,20 @@ fun ObjectTableDialog(app: AppState, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize(0.95f).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(st.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = FrameColors.text))
+                org.orcaport.mobile.ui.CloseKey(FrameColors.text, onClose)
+            }
+            val narrow = org.orcaport.mobile.ui.isCompact()
+            // on a phone the kinds of settings stand in a row above the table, which then has all of the width
+            if (narrow) Row(Modifier.fillMaxWidth().background(c.field).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (cat in cats) {
+                    val sel = cat.optString("key") == category
+                    Text(cat.optString("label"), Modifier.background(if (sel) c.selection else Color.Transparent).clickable { category = cat.optString("key") }
+                        .padding(horizontal = 12.dp, vertical = 13.dp), style = deskText(14, if (sel) FontWeight.Bold else FontWeight.Normal))
+                }
             }
             Row(Modifier.weight(1f)) {
                 // the category list (m_side_window) with Reset All
-                Column(Modifier.width(140.dp).fillMaxHeight().background(c.field).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!narrow) Column(Modifier.width(140.dp).fillMaxHeight().background(c.field).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (cat in cats) {
                         val sel = cat.optString("key") == category
                         Text(cat.optString("label"), Modifier.fillMaxWidth().background(if (sel) c.selection else Color.Transparent).clickable { category = cat.optString("key") }
@@ -132,6 +141,7 @@ fun ObjectTableDialog(app: AppState, onClose: () -> Unit) {
                     }
                 }
             }
+            if (narrow) Row(Modifier.fillMaxWidth().background(c.field).padding(8.dp)) { PanelButton(st.optString("reset_all")) { app.call("table.reset", jobj("category" to category)) { apply(it) } } }
         }
     }
 }

@@ -63,6 +63,26 @@ pub fn place_or(address: &str, usual: u16) -> Result<(String, u16), Trouble> {
 
 pub use crate::spoolman::is_home;
 
+/// What a browser calls a page: `https://example.org/app/` is `https://example.org`, written exactly as browsers write it, so
+/// that the door only has to compare. `None`: not the address of a page, or one without encryption that is not on this
+/// computer itself.
+pub fn origin(page: &str) -> Option<String> {
+    let (scheme, rest) = page.trim().split_once("://")?;
+    let (scheme, host) = (scheme.to_ascii_lowercase(), rest.split(['/', '?', '#']).next()?.to_ascii_lowercase());
+    let (name, port) = match host.split_once(':') {
+        Some((name, port)) => (name, Some(port.parse::<u16>().ok().filter(|_| port.bytes().all(|b| b.is_ascii_digit()))?)),
+        None => (host.as_str(), None),
+    };
+    let fine = name.split('.').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+    let usual = match scheme.as_str() {
+        "https" => 443,
+        "http" if name == "localhost" => 80,
+        _ => return None,
+    };
+    let port = port.filter(|p| *p != usual).map(|p| format!(":{p}")).unwrap_or_default();
+    fine.then(|| format!("{scheme}://{name}{port}"))
+}
+
 /// What the picture code on the station says: the page, and behind the `#`, which no server ever gets to see, where the
 /// station is and the code.
 pub fn invitation(page: &str, address: &str, code: &str) -> String {
@@ -766,6 +786,37 @@ mod tests {
             "https://192.168.1.20",
         ] {
             assert_eq!(good(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn origins() {
+        for (page, want) in [
+            ("https://example.org/app/", "https://example.org"),
+            ("https://example.org", "https://example.org"),
+            (" HTTPS://Example.ORG:443/App#x ", "https://example.org"),
+            ("https://some-one.example.org:8443/?a", "https://some-one.example.org:8443"),
+            ("http://localhost:8080/app/", "http://localhost:8080"),
+        ] {
+            assert_eq!(origin(page).as_deref(), Some(want), "{page}");
+        }
+        for bad in [
+            "",
+            "example.org",
+            "http://example.org/app/",
+            "http://localhost.example.org",
+            "https://",
+            "https:///app",
+            "https://a@example.org",
+            "https://*.example.org",
+            "https://example..org",
+            "https://example.org:x",
+            "https://example.org:+443",
+            "https://example.org https://other.example",
+            "file:///app",
+            "null",
+        ] {
+            assert_eq!(origin(bad), None, "{bad}");
         }
     }
 

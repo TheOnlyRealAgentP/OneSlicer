@@ -50,7 +50,11 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -102,9 +106,11 @@ fun NumberField(
     val into = remember { androidx.compose.ui.focus.FocusRequester() }
     val whole = if (enabled) Modifier.pointerInput(Unit) { detectTapGestures { into.requestFocus() } } else Modifier
     Row(modifier.room(0.dp).then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()).then(whole).well(edge, focused || wrong).mark(changed && !focused, c.signal, Side.Start, 3.dp).heightIn(min = height), verticalAlignment = Alignment.CenterVertically) {
+        // the first click takes the whole number, so that typing replaces it; the field itself would set its cursor there and end that. The next click sets it.
+        val first = if (enabled && !focused) Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(pass = PointerEventPass.Initial).consume(); waitForUpOrCancellation(PointerEventPass.Initial)?.let { it.consume(); into.requestFocus() } } } else Modifier
         BasicTextField(
             text, { text = it; wrong = false },
-            Modifier.weight(1f).padding(start = 8.dp).focusRequester(into).semantics { contentDescription = if (unit.isEmpty()) name else "$name, $unit" }.onPreviewKeyEvent {
+            Modifier.weight(1f).then(first).padding(start = 8.dp).focusRequester(into).semantics { contentDescription = if (unit.isEmpty()) name else "$name, $unit" }.onPreviewKeyEvent {
                 when {
                     it.type != KeyEventType.KeyDown -> false
                     it.key == Key.DirectionUp && step != null -> { step(true); true }

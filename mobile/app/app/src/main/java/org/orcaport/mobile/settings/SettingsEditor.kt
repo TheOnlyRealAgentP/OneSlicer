@@ -59,6 +59,12 @@ class ConfigState(val j: JSONObject) {
     private val reasons: JSONObject = j.optJSONObject("why") ?: JSONObject()
     /** why a setting is off or hidden, in the slicer's words */
     fun why(key: String, idx: Int): String? = reasons.optString("$key#$idx").ifEmpty { reasons.optString(key) }.ifEmpty { null }
+    private val notes: JSONObject = j.optJSONObject("notes") ?: JSONObject()
+    /** one more sentence for the hint, on a line of its own; empty for most */
+    fun note(key: String): String = notes.optString(key).let { if (it.isEmpty()) "" else "\n$it" }
+    private val otherwise: JSONObject = j.optJSONObject("otherwise") ?: JSONObject()
+    /** the value in effect while a material has none of its own: that of the printer or of the print settings */
+    fun otherwise(key: String): String? = otherwise.optString(key).ifEmpty { null }
     fun isDirty(key: String, idx: Int) = key in dirty || "$key#$idx" in dirty
     fun isSysDiff(key: String, idx: Int) = key in sysDiff || "$key#$idx" in sysDiff
 }
@@ -516,10 +522,10 @@ private fun RowView(
                 }
             }
             if (drawn) Box(Modifier.padding(end = 4.dp).size(30.dp).clickable { help = !help }) { bench.screens.SettingDrawing(first.key, now, Modifier.size(30.dp)) }
-            if (single?.override == true) {   // filament override: checked = own value, unchecked = nil (printer value)
+            if (single?.override == true) {   // filament override: checked = own value, unchecked = nil (value of the printer or the print settings)
                 val v = st.value(first.key, idxOf(first, extruder))
                 DeskCheck(v != null && v != "nil") { on ->
-                    set(first.key, idxOf(first, extruder), if (on) (firstDef.optString("default").split(",").firstOrNull()?.takeIf { it != "nil" } ?: "0") else "nil")
+                    set(first.key, idxOf(first, extruder), if (on) (st.otherwise(first.key) ?: firstDef.optString("default").split(",").firstOrNull()?.takeIf { it != "nil" } ?: "0") else "nil")
                 }
             }
             if (skin) Column(Modifier.weight(1f).clickable { help = !help }.padding(vertical = 5.dp, horizontal = 4.dp)) {
@@ -558,8 +564,9 @@ fun Editor(
     val raw = st.values.opt(o.key)
     val isVector = raw is JSONArray
     val setIdx = if (isVector) idx else -1
-    val v = st.value(o.key, idx) ?: d.optString("default")
-    val nil = v == "nil"
+    val own = st.value(o.key, idx) ?: d.optString("default")
+    val nil = own == "nil"
+    val v = if (nil) st.otherwise(o.key) ?: "N/A" else own
     val enabled = st.isEnabled(o.key, idx) && !d.optBoolean("readonly") && !nil
     val type = d.optString("type")
     val side = o.overrides.optString("sidetext").ifEmpty { d.optString("sidetext") }.let { if (Skin.on && v.endsWith("%")) "" else it }
@@ -606,8 +613,8 @@ fun Editor(
                 DeskInput(if (isVector && o.idx == null) (raw as JSONArray).strings().joinToString(", ") else v, enabled, false, Modifier.fillMaxWidth(), side) { t ->
                     if (isVector && o.idx == null) set(o.key, -1, JSONArray(t.split(",").map { it.trim() }.filter { it.isNotEmpty() })) else set(o.key, setIdx, t)
                 }
-            type == "int" || type == "ints" -> SpinField(if (nil) "N/A" else v, enabled, if (side == "°C" || side == "℃") v.toDoubleOrNull()?.let { bench.model.Units.fahrenheit(it) }?.let { "$side, $it" } ?: side else side, d) { set(o.key, setIdx, it) }
-            else -> DeskInput(if (nil) "N/A" else v, enabled, true, Modifier.fillMaxWidth(), side) { set(o.key, setIdx, it) }
+            type == "int" || type == "ints" -> SpinField(v, enabled, if (side == "°C" || side == "℃") v.toDoubleOrNull()?.let { bench.model.Units.fahrenheit(it) }?.let { "$side, $it" } ?: side else side, d) { set(o.key, setIdx, it) }
+            else -> DeskInput(v, enabled, true, Modifier.fillMaxWidth(), side) { set(o.key, setIdx, it) }
         }
     }
 }

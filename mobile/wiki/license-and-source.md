@@ -24,7 +24,7 @@ Everything is on [GitHub](https://github.com/TheOnlyRealAgentP/OneSlicer). Each 
 | `src/toolpaths`, `src/platekit`, `src/modelsites`, `src/pluginkit`, `src/examples` | preview, plates, model sites, plugins, examples (Rust) |
 | `mobile/app` | the screens for Android and Linux (Kotlin) |
 | `mobile/core` | what connects screens and engine (C++) |
-| `mobile/web` | the version for the browser (Rust, a little JavaScript) |
+| `mobile/web` | OneSlicer Lite, the version for the browser (Rust, a little JavaScript) |
 | `mobile/wiki` | this wiki |
 
 ## Build it {#build}

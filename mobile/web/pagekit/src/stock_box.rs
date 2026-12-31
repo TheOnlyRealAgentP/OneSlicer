@@ -239,7 +239,7 @@ pub fn dialog(s: &State, w: &What) -> (String, String) {
 // ---- what it does; only in a browser ---------------------------------------------------------------------------------------------------------
 
 #[cfg(target_arch = "wasm32")]
-pub use on_page::{BOX, act, change, held, keep, kept, load, newest, open_file, shut, spare};
+pub use on_page::{BOX, STAMP, act, change, held, keep, kept, load, newest, open_file, shut, spare};
 #[cfg(target_arch = "wasm32")]
 mod on_page {
     use super::*;
@@ -256,7 +256,7 @@ mod on_page {
     /// not "oneslicer-web-...": those are the versions of the page, and an update clears them (sw.js)
     pub const BOX: &str = "oneslicer-stock"; const FILES: [&str; 2] = ["./stock/spools.json", "./stock/prints.json"];
     /// goes up with every writing, so that another window of the page hears of it
-    const STAMP: &str = "oneslicer-web.stock";
+    pub const STAMP: &str = "oneslicer-web.stock";
     thread_local! { static SEEN: RefCell<String> = RefCell::default(); static BUSY: Cell<bool> = const { Cell::new(false) }; static AGAIN: Cell<bool> = const { Cell::new(false) }; static PASS: Cell<bool> = const { Cell::new(false) }; }
 
     fn storage() -> Option<web_sys::Storage> { web_sys::window()?.local_storage().ok().flatten() }
@@ -332,7 +332,7 @@ mod on_page {
         let preset = (follow && !preset.is_empty() && now["name"] != preset.as_str()).then_some(preset); let color = (!color.is_empty() && !now["color"].as_str().is_some_and(|c| c.get(..7).is_some_and(|c| c.eq_ignore_ascii_case(&color)))).then_some(color); if preset.is_none() && color.is_none() { return }
         job("", async move {
             // a preset of another printer stays where it is: only the color goes along
-            if let Some(p) = preset { let fits = call("presets.list", json!({"type": "filament", "all": false})).await?.as_array().is_some_and(|l| l.iter().any(|x| x["name"] == p.as_str() && x["compatible"] != false)); if fits { call("presets.select", json!({"type": "filament", "name": p, "slot": i})).await?; } }
+            if let Some(p) = preset { let fits = call("presets.list", json!({"type": "filament", "all": false})).await?.as_array().is_some_and(|l| l.iter().any(|x| x["name"] == p.as_str() && x["compatible"] != false)); if fits { crate::strengths::select(json!({"type": "filament", "name": p, "slot": i})).await?; } }
             if let Some(c) = color { call("presets.filament_color", json!({"slot": i, "color": c})).await?; } refresh().await
         });
     }

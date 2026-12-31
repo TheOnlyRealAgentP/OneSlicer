@@ -14,7 +14,7 @@ Is Fine worth an hour more? Does Strong need much more filament? **Compare** sli
 | Choice | What is tried |
 |---|---|
 | **Quality** | Fine, Standard and Fast |
-| **Strength** | Light, Standard and Strong: other walls and infill |
+| **Strength** | the [five strengths](strength-and-time.md#profiles), each with the extras that are on |
 | **My choice** | up to six [presets](presets.md) that you pick |
 
 The line marked "now" is your plate as it is. The small numbers show the difference to it. The least time, filament and cost have a tick.

@@ -209,6 +209,7 @@ pub(crate) fn paint(s: &State, tool: &str) -> String {
             if !s.supports() { let _ = write!(o, r#"<p class="why">{} Supports are off, so nothing painted is printed.</p>{}"#, icon("info"), wide("paint-supports", "supports:on", "supports", "Turn on supports")); }
         }
         "Fuzzy skin painting" => o += &seg("paint-mode", "What is painted", &[("0", "Add fuzzy skin"), ("1", "Remove fuzzy skin")], &mode, "paint-mode"),
+        "Ironing painting" => o += &seg("paint-mode", "What is painted", &[("0", "Iron here"), ("1", "Not here"), ("2", "Erase")], &mode, "paint-mode"),
         "Seam painting" => o += &seg("paint-mode", "What is painted", &[("0", "Seam here"), ("1", "Not here"), ("2", "Erase")], &mode, "paint-mode"),
         _ => {
             o += r#"<div class="swatches" role="radiogroup" aria-label="Color">"#;
@@ -218,7 +219,7 @@ pub(crate) fn paint(s: &State, tool: &str) -> String {
             let _ = write!(o, r#"<label class="none"><input type="radio" name="paint-color" id="paint-color-none" data-do="paint-mode:2"{} aria-label="Erase"><span>{}</span></label></div>"#, if mode == "2" { " checked" } else { "" }, icon("close"));
         }
     }
-    let kinds: &[(&str, &str)] = if tool == "Color painting" { &[("circle", "Brush"), ("smart_fill", "Fill"), ("height_range", "Band"), ("gap_fill", "Gaps")] } else if tool == "Fuzzy skin painting" { &[("circle", "Brush"), ("sphere", "Ball"), ("smart_fill", "Fill")] } else if tool == "Seam painting" { &[("circle", "Brush"), ("sphere", "Ball")] } else { &[("circle", "Brush"), ("sphere", "Ball"), ("smart_fill", "Fill")] };
+    let kinds: &[(&str, &str)] = if tool == "Color painting" { &[("circle", "Brush"), ("smart_fill", "Fill"), ("height_range", "Band"), ("gap_fill", "Gaps")] } else if tool == "Fuzzy skin painting" || tool == "Ironing painting" { &[("circle", "Brush"), ("sphere", "Ball"), ("smart_fill", "Fill")] } else if tool == "Seam painting" { &[("circle", "Brush"), ("sphere", "Ball")] } else { &[("circle", "Brush"), ("sphere", "Ball"), ("smart_fill", "Fill")] };
     o += &seg("brush", "Brush", kinds, brush, "brush");
     match brush {
         "gap_fill" => o += &crate::groove::gaps(s),
@@ -255,7 +256,7 @@ pub fn list(s: &State) -> String {
             if at != k { continue }
             let name = part_name(p);
             let copies = p["instances"].as_array().map_or(1, Vec::len);
-            let tags: Vec<&str> = [("supports_painted", "supports painted"), ("seam_painted", "seam painted"), ("mm_painted", "colors painted")].iter().filter(|t| p[t.0] == true).map(|t| t.1).collect();
+            let tags: Vec<&str> = [("supports_painted", "supports painted"), ("seam_painted", "seam painted"), ("mm_painted", "colors painted"), ("ironing_painted", "ironing painted")].iter().filter(|t| p[t.0] == true).map(|t| t.1).collect();
             let _ = write!(rows, r#"<li{}><button class="name" id="part-{i}" data-do="pick:{i}" aria-pressed="{}"><b>{name}</b><small>{}{}{}</small></button>{}{}<button class="quiet square" id="part-del-{i}" data-do="remove:{i}" aria-label="Remove {name}">{}</button></li>"#,
                 if s.chosen(i) { r#" class="on""# } else { "" }, s.chosen(i), s.size(&p["size"], 1.), if copies > 1 { format!(", {copies} times") } else { String::new() }, if tags.is_empty() { String::new() } else { format!(", {}", tags.join(", ")) },
                 slot(i, -1, p["extruder"].as_u64().unwrap_or(0), &name), own(i, -1, p, &name) + &crate::part_menu::row(s, i, p, &name), icon("trash"));

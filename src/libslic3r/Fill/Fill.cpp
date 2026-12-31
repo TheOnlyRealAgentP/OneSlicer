@@ -30,6 +30,7 @@
 #include "libslic3r/BoundingBox.hpp"
 #include "ExtrusionEntity.hpp"
 #include "Fill.hpp"
+#include "OverhangArcs.hpp"
 #include "libslic3r/Fill/FillBase.hpp"
 #include "FillAdaptive.hpp"
 #include "FillRectilinear.hpp"
@@ -48,6 +49,7 @@
 #include "libslic3r/MultiMaterialSegmentation.hpp"
 #include "libslic3r/Slicing.hpp"
 #include "libslic3r/SurfaceCollection.hpp"
+#include "../../toolpaths/include/toolpaths.h"
 
 namespace Slic3r::FillAdaptive { struct Octree; }
 namespace Slic3r::FillLightning { class Generator; }
@@ -320,6 +322,9 @@ struct SurfaceFillParams
     float                adaptive_infill_interior_density  = 0.f;
     AdaptiveInfillGradient adaptive_infill_gradient = AdaptiveInfillGradient::Linear;
 
+    // For straight patterns: lighter further inside.
+    Grading     grading;
+
     // Orca: corner smoothing factor in the range [0, 1].
     double      smooth_factor { 0. };
 
@@ -366,6 +371,7 @@ struct SurfaceFillParams
 		RETURN_COMPARE_NON_EQUAL(adaptive_infill_mode);
 		RETURN_COMPARE_NON_EQUAL(adaptive_infill_interior_density);
 		RETURN_COMPARE_NON_EQUAL(adaptive_infill_gradient);
+		if (this->grading < rhs.grading) return true; if (rhs.grading < this->grading) return false;
         RETURN_COMPARE_NON_EQUAL(smooth_factor);
         RETURN_COMPARE_NON_EQUAL(center_of_surface_pattern);
         RETURN_COMPARE_NON_EQUAL(separated_infills);
@@ -403,6 +409,7 @@ struct SurfaceFillParams
                 this->adaptive_infill_mode           == rhs.adaptive_infill_mode           &&
                 this->adaptive_infill_interior_density   == rhs.adaptive_infill_interior_density   &&
                 this->adaptive_infill_gradient  == rhs.adaptive_infill_gradient  &&
+                this->grading                 == rhs.grading                 &&
                 this->smooth_factor           == rhs.smooth_factor           &&
                 this->fill_order              == rhs.fill_order;
 	}
@@ -1031,6 +1038,19 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
                 params.adaptive_infill_interior_density  = adaptive_infill_mode ? std::max(1.f, float(region_config.adaptive_infill_interior_density)) : 0.f;
                 params.adaptive_infill_gradient = adaptive_infill_mode ? region_config.adaptive_infill_gradient.value : AdaptiveInfillGradient::Linear;
 
+                // Straight patterns that are lighter further inside.
+                params.grading = Grading();
+                if (region_config.graded_infill != GradedInfillMode::Off && params.extrusion_role == erInternalInfill &&
+                    is_graded_infill_pattern(params.pattern) && params.multiline == 1 && params.density < 100.f) {
+                    const Flow outer = layerm.flow(frExternalPerimeter), inner = layerm.flow(frPerimeter);
+                    const int  walls = region_config.wall_loops.value;
+                    params.grading.steps      = int(graded_steps(params.density, region_config.graded_infill_inside.value));
+                    params.grading.depth      = float(region_config.graded_infill_depth.value);
+                    params.grading.walls      = walls < 1 ? 0.f : outer.width() + (walls - 1) * inner.spacing();
+                    params.grading.top        = float(std::max(region_config.top_shell_layers.value * layer.height, region_config.top_shell_thickness.value));
+                    params.grading.near_walls = region_config.graded_infill == GradedInfillMode::WallsAndTop;
+                }
+
                 // Pass through gyroid_optimized only when the effective pattern is Gyroid,
                 // so non-Gyroid fills do not differ in SurfaceFillParams by an irrelevant flag
                 // (which would unnecessarily split fill batching). Adaptive density replaces it.
@@ -1393,6 +1413,7 @@ void Layer::make_fills(const FillAdaptive::RegionOctrees* fill_octrees, FillLigh
         f->fixed_angle = surface_fill.params.fixed_angle;
         const FillAdaptive::Octrees *octrees = fill_octrees ? fill_octrees->region(surface_fill.region_id) : nullptr;
         f->adaptive_infill_field   = this->object()->adaptive_infill_field(surface_fill.params.adaptive_infill_mode);
+        f->graded_infill           = this->object()->graded_infill();
         f->print_config        = &this->object()->print()->config();
         f->print_object_config = &this->object()->config();
 		if (surface_fill.params.pattern == ipConcentricInternal) {
@@ -1445,6 +1466,7 @@ void Layer::make_fills(const FillAdaptive::RegionOctrees* fill_octrees, FillLigh
         params.adaptive_infill_mode             = surface_fill.params.adaptive_infill_mode;
         params.adaptive_infill_interior_density     = float(0.01 * surface_fill.params.adaptive_infill_interior_density);
         params.adaptive_infill_gradient    = surface_fill.params.adaptive_infill_gradient;
+        params.grading                     = surface_fill.params.grading;
         params.smooth_factor             = surface_fill.params.smooth_factor;
 
 		// BBS
@@ -1525,6 +1547,8 @@ void Layer::make_fills(const FillAdaptive::RegionOctrees* fill_octrees, FillLigh
                 if (f->layer_id > 0 && f->layer_id <= elefant_layers)
                     params.density = 1.0f - (1.0f - elefant_density) * (elefant_layers - (f->layer_id - 1)) / elefant_layers; // Reverse calculation - The higher layer number means the higher density. Counting starts from the second layer.
             }
+            if (OverhangArcs::fill(*f, *this, *layerm, surface_fill.surface, params))
+                continue;
             // make fill
 			f->fill_surface_extrusion(&surface_fill.surface,
 				params,
@@ -1626,6 +1650,7 @@ Polylines Layer::generate_sparse_infill_polylines_for_anchoring(const FillAdapti
         f->fixed_angle = surface_fill.params.fixed_angle;
         const FillAdaptive::Octrees *octrees = fill_octrees ? fill_octrees->region(surface_fill.region_id) : nullptr;
         f->adaptive_infill_field   = this->object()->adaptive_infill_field(surface_fill.params.adaptive_infill_mode);
+        f->graded_infill           = this->object()->graded_infill();
         f->print_config        = &this->object()->print()->config();
         f->print_object_config = &this->object()->config();
 
@@ -1668,6 +1693,7 @@ Polylines Layer::generate_sparse_infill_polylines_for_anchoring(const FillAdapti
         params.adaptive_infill_mode             = surface_fill.params.adaptive_infill_mode;
         params.adaptive_infill_interior_density     = float(0.01 * surface_fill.params.adaptive_infill_interior_density);
         params.adaptive_infill_gradient    = surface_fill.params.adaptive_infill_gradient;
+        params.grading                     = surface_fill.params.grading;
         params.smooth_factor             = surface_fill.params.smooth_factor;
         // Orca: Match make_fills() when choosing the origin of plane-path patterns.
         // Without the sparse extrusion role, the filler uses each surface's bounds
@@ -1712,7 +1738,7 @@ int Layer::choose_ironing_extruder(const PrintRegionConfig &cfg,
 }
 
 // Create ironing extrusions over top surfaces.
-void Layer::make_ironing()
+void Layer::make_ironing(const PaintedIroning::Layer *painted)
 {
 	// LayerRegion::slices contains surfaces marked with SurfaceType.
 	// Here we want to collect top surfaces extruded with the same extruder.
@@ -1731,8 +1757,11 @@ void Layer::make_ironing()
 		double 		angle;
         bool        fixed_angle;
         double 		inset;
+        // Smaller surfaces are left alone, in mm2.
+        double 		min_area 	= 0.;
 
 		bool operator<(const IroningParams &rhs) const {
+            RETURN_COMPARE_NON_EQUAL(min_area);
             RETURN_COMPARE_NON_EQUAL(extruder);
             RETURN_COMPARE_NON_EQUAL(just_infill);
             RETURN_COMPARE_NON_EQUAL(line_spacing);
@@ -1753,7 +1782,8 @@ void Layer::make_ironing()
                     this->angle == rhs.angle && 
                     this->fixed_angle == rhs.fixed_angle && 
                     this->pattern == rhs.pattern && 
-                    this->inset == rhs.inset;
+                    this->inset == rhs.inset &&
+                    this->min_area == rhs.min_area;
 		}
 
 		LayerRegion *layerm		= nullptr;
@@ -1784,7 +1814,11 @@ void Layer::make_ironing()
 				config,
 				/*spiral_mode=*/this->object()->print()->config().spiral_mode,
 				/*is_topmost_layer=*/layerm->layer()->upper_layer == nullptr);
+			// What is painted is ironed even when the settings say no.
+			if (ironing_params.extruder == -1 && painted != nullptr && ! painted->wanted.empty())
+				ironing_params.extruder = config.top_surface_filament_id;
 			if (ironing_params.extruder != -1) {
+				ironing_params.min_area     = config.ironing_min_area;
 				//TODO just_infill is currently not used.
 				ironing_params.just_infill 	= false;
 				// ORCA: Get filament-specific overrides if configured, otherwise use process values
@@ -1860,7 +1894,13 @@ void Layer::make_ironing()
 			for (size_t k = i; k < j; ++ k) {
 				const IroningParams		 &ironing_params  = by_extruder[k];
 				const PrintRegionConfig  &region_config   = ironing_params.layerm->region().config();
-				bool					  iron_everything = region_config.ironing_type == IroningType::AllSolid;
+				// With all solid layers only every n-th one, counted from the first of the object; on the others real top surfaces.
+				const int				  every           = std::max(1, region_config.ironing_every_layers.value);
+				const int				  number          = int(this->id()) - int(this->object()->slicing_parameters().raft_layers()) + 1;
+				bool					  iron_everything = region_config.ironing_type == IroningType::AllSolid && number % every == 0;
+				// Only here because something on this layer is painted.
+				if (Layer::choose_ironing_extruder(region_config, this->object()->print()->config().spiral_mode, this->upper_layer == nullptr) == -1)
+					continue;
 				bool					  iron_completely = iron_everything;
 				if (iron_everything) {
 					// Check whether there is any non-solid hole in the regions.
@@ -1898,6 +1938,26 @@ void Layer::make_ironing()
 					// Add solid infill areas for layers, that contain some non-ironable infil (sparse infill, bridge infill).
 					append(polys, std::move(infills));
 				polys = union_safety_offset(polys);
+			}
+			if (ironing_params.min_area > 0.) {
+				ExPolygons islands = union_ex(polys);
+				islands.erase(std::remove_if(islands.begin(), islands.end(), [least = ironing_params.min_area / Slic3r::sqr(SCALING_FACTOR)](const ExPolygon &island) {
+					return island.area() < least; }), islands.end());
+				polys = to_polygons(std::move(islands));
+			}
+			if (painted != nullptr) {
+				// Painted for ironing: as far as it is a top surface.  Painted against it: not at all.
+				if (! painted->wanted.empty()) {
+					Polygons tops;
+					for (size_t k = i; k < j; ++ k)
+						for (const Surface &surface : by_extruder[k].layerm->slices.surfaces)
+							if (surface.surface_type == stTop)
+								polygons_append(tops, surface.expolygon);
+					append(polys, intersection(tops, painted->wanted));
+					polys = union_safety_offset(polys);
+				}
+				if (! painted->refused.empty())
+					polys = diff(polys, painted->refused);
 			}
 			// Trim the top surfaces with half the nozzle diameter.
             // BBS: ironing inset

@@ -25,6 +25,8 @@
 #include "PrintSummary.hpp"
 #include "ViewRange.hpp"
 #include "Layers.hpp"
+#include "LightPicture.hpp"
+#include "SegmentBatch.hpp"
 #include "ExtrusionRoles.hpp"
 
 #include <string>
@@ -703,6 +705,8 @@ private:
     void render_cog_marker(const Mat4x4& view_matrix, const Mat4x4& projection_matrix);
     void render_tool_marker(const Mat4x4& view_matrix, const Mat4x4& projection_matrix);
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
+
+#include "LightMembers.inc"
 };
 
 } // namespace libvgcode

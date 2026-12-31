@@ -5,6 +5,7 @@
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Circle.hpp"
 #include "CoolingBuffer.hpp"
+#include "OverhangFan.hpp"
 #include <algorithm>
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/replace.hpp>
@@ -95,6 +96,7 @@ struct CoolingLine
         // Belt printers: extrusions within the first-layer band above the belt.
         TYPE_BELT_BAND_START           = 1 << 21,
         TYPE_BELT_BAND_END             = 1 << 22,
+        TYPE_OVERHANG_FAN_STEP         = 1 << 23, // OverhangFan
     };
 
     CoolingLine(unsigned int type, size_t  line_start, size_t  line_end) :
@@ -539,6 +541,8 @@ std::vector<PerExtruderAdjustments> CoolingBuffer::parse_layer_gcode(const std::
                         BOOST_LOG_TRIVIAL(error) << "CoolingBuffer encountered an invalid toolchange, maybe from a custom gcode: " << sline;
                 }
             }
+        } else if (boost::starts_with(sline, OverhangFan::tag)) {
+            line.type = CoolingLine::TYPE_OVERHANG_FAN_STEP;
         } else if (boost::starts_with(sline, ";_OVERHANG_FAN_START")) {
             line.type = CoolingLine::TYPE_OVERHANG_FAN_START;
         } else if (boost::starts_with(sline, ";_OVERHANG_FAN_END")) {
@@ -751,6 +755,7 @@ std::string CoolingBuffer::apply_layer_cooldown(
     const unsigned int part_cooling_fan_min_pwm = static_cast<unsigned int>(std::max(0, m_config.part_cooling_fan_min_pwm.value));
     bool overhang_fan_control= false;
     int  overhang_fan_speed   = 0;
+    int  overhang_fan_step    = -1; // OverhangFan
     bool internal_bridge_fan_control= false; // ORCA: Add support for separate internal bridge fan speed control
     int  internal_bridge_fan_speed   = 0; // ORCA: Add support for separate internal bridge fan speed control
     bool supp_interface_fan_control= false;
@@ -922,6 +927,9 @@ std::string CoolingBuffer::apply_layer_cooldown(
                 }
             }
             new_gcode.append(line_start, line_end - line_start);
+        } else if (line->type & CoolingLine::TYPE_OVERHANG_FAN_STEP) {
+            overhang_fan_step = OverhangFan::read(line_start, line_end);
+            need_set_fan      = need_set_fan || fan_speed_change_requests[CoolingLine::TYPE_OVERHANG_FAN_START];
         } else if (line->type & CoolingLine::TYPE_OVERHANG_FAN_START) {
             if (overhang_fan_control && !fan_speed_change_requests[CoolingLine::TYPE_OVERHANG_FAN_START]) {
                 need_set_fan = true;
@@ -1079,7 +1087,7 @@ std::string CoolingBuffer::apply_layer_cooldown(
                 set_fan(0);
                 fan_speed_change_requests[CoolingLine::TYPE_FORCE_RESUME_FAN] = false;
             } else if (fan_speed_change_requests[CoolingLine::TYPE_OVERHANG_FAN_START]){
-                set_fan(overhang_fan_speed);
+                set_fan(OverhangFan::speed(m_config, m_current_extruder, overhang_fan_step, overhang_fan_speed, m_fan_speed));
             } else if (fan_speed_change_requests[CoolingLine::TYPE_INTERNAL_BRIDGE_FAN_START]){ // ORCA: Add support for separate internal bridge fan speed control
                 set_fan(internal_bridge_fan_speed);
             }

@@ -1,0 +1,39 @@
+# The ways supports come off (lookkit, come_off.rs), with the values they have for this printer: and what is told about the shape for them
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @Creality K1-all"]}
+project.load {"paths": ["${models}/good/table.stl"], "ask_multi": false}
+arrange {}
+look.check {}
+expect {"at": "/parts/0/plate_below", "is": true}
+expect {"at": "/parts/0/flat", "not": "0"}
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+slice
+gcode "balanced.gcode"
+config.set {"type": "print", "key": "support_type", "value": "tree(auto)"}
+config.set {"type": "print", "key": "support_style", "value": "tree_slim"}
+config.set {"type": "print", "key": "support_thin_tips", "value": "1"}
+config.set {"type": "print", "key": "support_top_z_distance", "value": "0.25"}
+config.set {"type": "print", "key": "support_object_xy_distance", "value": "0.49"}
+config.set {"type": "print", "key": "support_on_build_plate_only", "value": "1"}
+slice
+gcode "easy.gcode"
+presets.discard {"type": "print"}
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+config.set {"type": "print", "key": "support_interface_top_layers", "value": "3"}
+config.set {"type": "print", "key": "support_interface_spacing", "value": "0"}
+config.set {"type": "print", "key": "support_top_z_distance", "value": "0.1"}
+slice
+gcode "smooth.gcode"
+# the closed layers from another filament, without a gap
+presets.filament_count {"count": 2}
+config.set {"type": "print", "key": "support_interface_filament", "value": "2"}
+config.set {"type": "print", "key": "support_top_z_distance", "value": "0"}
+config.set {"type": "print", "key": "support_bottom_z_distance", "value": "0"}
+config.set {"type": "print", "key": "support_interface_pattern", "value": "rectilinear_interlaced"}
+config.set {"type": "print", "key": "independent_support_layer_height", "value": "0"}
+slice
+gcode "other.gcode"
+# nothing hangs in the air under a cube
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+look.check {}
+expect {"at": "/parts/0/plate_below", "is": null}

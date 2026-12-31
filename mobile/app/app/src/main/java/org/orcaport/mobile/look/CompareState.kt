@@ -35,9 +35,9 @@ class CompareState(private val app: AppState) {
         val old = rows.toList(); val was = made; rows.clear(); facts = JSONObject(); made = null
         try {
             val p = app.engine.obj("look.presets"); val c = app.engine.obj("compare.changed")
-            val v = app.engine.obj("look.values", jobj("print" to JSONArray(listOf("wall_loops", "sparse_infill_density"))))
-            fun n(k: String, of: String) = v.optJSONObject(k)?.optString(of).orEmpty().trimEnd('%').toDoubleOrNull()?.toInt() ?: 0
-            facts = jobj("presets" to p.optJSONArray("presets"), "nozzle" to p.optDouble("nozzle", 0.4), "selected" to c.optString("preset"), "changed" to c.optJSONObject("changed"), "walls" to n("wall_loops", "p"), "infill" to n("sparse_infill_density", "p"), "walls_now" to n("wall_loops", "v"), "infill_now" to n("sparse_infill_density", "v"))
+            val v = app.engine.obj("look.values", jobj("print" to JSONArray()))
+            val state = app.engine.obj("strength.values", JSONObject(Lookkit.ask("profile_keys", "{}") ?: """{"print":[],"filament":[]}"""))
+            facts = jobj("presets" to p.optJSONArray("presets"), "nozzle" to p.optDouble("nozzle", 0.4), "selected" to c.optString("preset"), "changed" to c.optJSONObject("changed"), "state" to state, "choice" to state.optString("choice"))
             made = sliced()?.let { "$plate ${v.optJSONObject("#")?.optString("v")} $it" }; if (made != null && made == was) rows += old
         } catch (e: Exception) { error = e.message }
         fill()
@@ -68,7 +68,9 @@ class CompareState(private val app: AppState) {
                     if (rows[i].optString("state") == "done") continue
                     val r = rows[i]; val wait = CompletableDeferred<JSONObject>(); answer = wait; set(i, "state" to "slicing", "percent" to 0, "text" to "")
                     if (app.engine.call("compare.slice", jobj("plate" to plate, "id" to r.optString("id"), "preset" to r.optString("preset"), "values" to r.optJSONObject("values"))) != true) { set(i, "state" to "waiting"); break }
-                    val e = wait.await(); set(i, "state" to e.optString("state"), "text" to e.optString("text"), "facts" to e.optJSONObject("cost_facts")); if (e.optString("state") == "canceled") break
+                    val e = wait.await(); set(i, "state" to e.optString("state"), "text" to e.optString("text"), "facts" to e.optJSONObject("cost_facts"))
+                    // the cards of Easy show it too
+                    if (r.optString("id").startsWith("strength:") && e.optString("state") == "done") e.optJSONObject("cost_facts")?.let { app.look?.sliced(r.optString("id").substringAfter(':'), it) }; if (e.optString("state") == "canceled") break
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message } finally { running = false; answer = null; for (i in rows.indices) if (rows[i].optString("state") == "slicing") set(i, "state" to "waiting") }
         }
@@ -78,7 +80,8 @@ class CompareState(private val app: AppState) {
     fun stop() { if (!running) return; app.scope.launch { runCatching { app.engine.call("slice.cancel") } } }
     private fun use(id: String) = app.scope.launch {
         val r = rows.firstOrNull { it.optString("id") == id } ?: return@launch; stop(); run?.join()
-        try { app.presets = app.engine.obj("compare.use", jobj("preset" to r.optString("preset"), "values" to r.optJSONObject("values"))) } catch (e: Exception) { error = e.message; return@launch }
+        // a strength is chosen as on its card, with everything that belongs to it
+        try { if (id.startsWith("strength:")) app.look?.take(id.substringAfter(':')) else app.presets = app.engine.obj("compare.use", jobj("preset" to r.optString("preset"), "values" to r.optJSONObject("values"))) } catch (e: Exception) { error = e.message; return@launch }
         val was = app.sliceResults[plate] != null; app.look?.let { it.refreshValues(); it.back() }; app.toast = "${r.optString("name")} is set."
         // it was looked at sliced: so it is again, with what was taken
         if (was) app.look?.slice() ?: app.slice(plate)

@@ -27,6 +27,8 @@ enum class MainTab(val label: String) { Home("Home"), Prepare("Prepare"), Previe
 /** files that hold plain models; a 3MF can be a whole project */
 private val MODELS = listOf(".stl", ".obj", ".amf", ".step", ".stp")
 private val PRESETS = listOf(".orca_printer", ".orca_filament", ".orca_bundle", ".json")
+/** everything that can be opened here; Android offers this app for every file it doesn't know the kind of */
+private val KNOWN = MODELS + PRESETS + listOf(".3mf", ".zip", ".svg", ".dxf", ".drc", ".gcode", ".gco", ".g")
 
 val TIP_GIZMOS = mapOf("Move" to "Move", "Rotate" to "Rotate", "Scale" to "Scale", "Flatten" to "Lay on face", "Cut" to "Cut",
     "FdmSupports" to "Support painting", "Seam" to "Seam painting", "MmuSegmentation" to "Color painting", "Text" to "Text shape",
@@ -653,7 +655,7 @@ class AppState(ctx: Context) {
             "progress" -> {
                 progress = data.optString("text").takeIf { it.isNotEmpty() && data.optInt("percent") < 100 }
                 progressCancel = data.optString("cancel").takeIf { it.isNotEmpty() && progress != null }
-                progressPercent = if (data.has("cancel")) data.optInt("percent") else -1
+                progressPercent = if (data.has("cancel")) data.optInt("percent", -1) else -1
             }
             "slice" -> {
                 sliceEvent = data
@@ -763,6 +765,8 @@ class AppState(ctx: Context) {
         }
         if (intent.action == android.content.Intent.ACTION_SEND)
             (intent.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM))?.let { uris += it }
+        if (intent.action == android.content.Intent.ACTION_SEND_MULTIPLE)
+            intent.getParcelableArrayListExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris += it }
         if (uris.isEmpty()) return
         // for the tests: a file from the app's own folder, as if it had been downloaded in the Models tab
         if (BuildConfig.DEBUG && intent.getBooleanExtra("downloaded", false)) { val f = java.io.File(uris[0].path!!); scope.launch { arrive(ctx, f.copyTo(java.io.File(java.io.File(ctx.cacheDir, "models").apply { mkdirs() }, f.name), true), false) }; return }
@@ -858,8 +862,24 @@ class AppState(ctx: Context) {
         else if (now > before) toast = tr("This file has several parts. Pick one, then tap \"Edit the shape\".")
     }
     /** Files another app sent. One plain model gets the same question as a download; a project or several files are opened as they are. */
-    fun openArrived(ctx: Context, uris: List<android.net.Uri>) = scope.launch {
+    fun openArrived(ctx: Context, all: List<android.net.Uri>) = scope.launch {
         lastPage = ""
+        fun known(n: String) = KNOWN.any { n.endsWith(it, true) }
+        // a file that comes without its name, or with a wrong one, is known by what is in it
+        val seen = all.map { u -> if (known(displayName(ctx, u))) u else kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching {
+            val f = java.io.File(copyToCache(ctx, u)); val kind = ModelLinks.typeOf(f, presets = true)
+            if (kind == null) { f.delete(); null } else android.net.Uri.fromFile(java.io.File(java.io.File(ctx.cacheDir, "arrived").apply { mkdirs() }, f.name + kind).also { f.copyTo(it, true); f.delete() })   // (not in "import": what is opened is copied to there)
+        }.getOrNull() } }
+        val uris = seen.filterNotNull()
+        if (uris.size < all.size) {
+            val left = all.filterIndexed { i, _ -> seen[i] == null }
+            // the other app's permission ends when this one was left in between: then there is not even a name
+            val (may, not) = left.partition { u -> runCatching { ctx.contentResolver.openInputStream(u)!!.close() }.isSuccess }
+            menuDialog = JSONObject().put("ui", "message").put("title", "Not opened").put("text", listOfNotNull(
+                may.takeIf { it.isNotEmpty() }?.joinToString(", ") { displayName(ctx, it) }?.let { "$it: this kind of file can't be opened here. STL, 3MF, STEP, OBJ, AMF, SVG, DXF, ZIP, G-code and files with presets can." },
+                if (not.isEmpty()) null else "The other app doesn't let the file be read any more. Open it from there again.").joinToString("\n\n"))
+            if (uris.isEmpty()) return@launch
+        }
         val name = uris.singleOrNull()?.let { displayName(ctx, it) }.orEmpty()
         if (MODELS.any { name.endsWith(it, true) }) return@launch arrive(ctx, Arrived(name, uris[0], null), print = false)
         tab = MainTab.Prepare
@@ -908,7 +928,17 @@ class AppState(ctx: Context) {
     }
 
     fun call(cmd: String, args: JSONObject = JSONObject(), then: (Any?) -> Unit = {}) = scope.launch {
-        try { then(engine.call(cmd, args)) } catch (e: Exception) { toast = e.message }
+        try {
+            var r: Any? = null; val l = look
+            when {
+                l == null -> r = engine.call(cmd, args)
+                // the strengths and extras belong to the preset they were worked out from
+                cmd == "presets.select" -> l.withProfile { r = engine.call(cmd, args) }
+                cmd == "presets.discard" && args.optString("type") == "print" -> { l.forgetProfile(); r = engine.call(cmd, args) }
+                else -> r = engine.call(cmd, args)
+            }
+            then(r)
+        } catch (e: Exception) { toast = e.message }
     }
 
     /** copy content:// documents to the cache (the engine reads files) and import them */
@@ -925,7 +955,11 @@ class AppState(ctx: Context) {
         // a ZIP: its model files are offered (Plater::preview_zip_archive / FileArchiveDialog)
         if (uris.size == 1 && displayName(ctx, uris[0]).endsWith(".zip", true)) {
             val path = copyToCache(ctx, uris[0])
-            try { menuDialog = engine.obj("zip.list", jobj("path" to path)).put("ui", "zip").put("path", path) } catch (e: Exception) { toast = e.message }
+            try {
+                val l = engine.obj("zip.list", jobj("path" to path))
+                // no model in it: several presets in one file, as the export writes them
+                if ((l.optJSONArray("entries")?.length() ?: 0) == 0) presetFiles.open(ctx, uris) else menuDialog = l.put("ui", "zip").put("path", path)
+            } catch (e: Exception) { toast = e.message }
             return@launch
         }
         // a .dxf is a flat drawing: the plate can't do anything with it, the design tool can. So can it with an .svg while it is open

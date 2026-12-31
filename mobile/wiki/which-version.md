@@ -3,28 +3,32 @@ title: Which version is for me?
 short: Which version, and installing it
 about: OneSlicer for Android, Chromebook, Linux or the browser: which version fits your device, how to install it, and what your device needs.
 ---
-There are three versions of OneSlicer: for Android, for Linux, and for the browser. They have the same engine, the same printers and the same settings. Pick by the device you want to use.
+The full version of OneSlicer is an app for Android and Linux. **OneSlicer Lite** runs in the browser, with nothing to install. All of them have the same engine, the same printers and the same settings. Pick by the device you want to use.
 
 | Your device | Best choice | Also possible |
 |---|---|---|
-| Android tablet or phone | Android app (arm64) | Browser |
-| Chromebook that runs Android apps | Android app (x86_64 for Intel and AMD, arm64 for ARM) | Browser |
-| Chromebook without Android apps, for example from a school | Browser | |
-| Linux PC | AppImage or deb package | Browser |
-| Windows PC or Mac | Browser | |
-| iPhone or iPad | Browser, not tried yet | |
+| Android tablet or phone | Android app (arm64) | Lite, in the browser |
+| Chromebook that runs Android apps | Android app (x86_64 for Intel and AMD, arm64 for ARM) | Lite, in the browser |
+| Chromebook without Android apps, for example from a school | Lite, in the browser | |
+| Linux PC | AppImage or deb package | Lite, in the browser |
+| Windows PC or Mac | Lite, in the browser | |
+| iPhone or iPad | Lite, not tried yet | |
 
-To try OneSlicer without installing anything, [open it in the browser](../app/).
+To try OneSlicer without installing anything, [open OneSlicer Lite](../app/).
 
-## In the browser {#browser}
+## OneSlicer Lite in the browser {#browser}
 
-1. Open <https://theonlyrealagentp.github.io/OneSlicer/app/>. The first visit fetches about 9 MB. Later visits start from your device, also without a network.
+1. Open <https://oneslicer3d.com/app/>. The first visit fetches about 9 MB. Later visits start from your device, also without a network.
 2. Choose your printer. The page asks this once.
 3. Open a model.
 
 Your models stay on your device. The page does the slicing itself and uploads nothing.
 
 You need Chrome or Edge 105, Firefox 121, Safari 17, or a newer one. Printing over the network from the page needs Chrome or Edge 147 or newer; see [printing from the web page](print-station.md).
+
+### The first address {#first-address}
+
+The page began at <https://theonlyrealagentp.github.io/OneSlicer/app/>. It stays there with the same content, so nothing you saved is lost. A browser keeps your presets, spools and recent models for each address on its own. To take them along, press **Take my things along** in the page at the first address. It opens the new one and moves them. Where the browser opens no window, it makes a file that you open at the new address. Nothing is deleted at the first address. The connection to a printer has a key in it, so it only comes along when you tick it.
 
 > [!TIP]
 > Chrome and Edge can install the page as an app: open the menu of the browser and choose to install the page. It then has a window and an icon of its own.
@@ -45,7 +49,7 @@ A newer version installs over the old one. Your settings and presets stay.
 
 ## On a Chromebook {#chromebook}
 
-The version for the browser needs no installation, so begin with that. If your Chromebook can run Android apps, you can install the Android app instead. Both were tried with simulated Chromebook screens, not on a real Chromebook yet.
+OneSlicer Lite needs no installation, so begin with that. If your Chromebook can run Android apps, you can install the Android app instead. Both were tried with simulated Chromebook screens, not on a real Chromebook yet.
 
 On a Chromebook that belongs to a school or a company, the people who look after it decide what is allowed. If a page or an app is blocked there, ask them. For schools there is a [page with the facts](for-schools.md), which you can hand to a teacher or the IT department.
 

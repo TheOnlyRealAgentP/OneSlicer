@@ -129,7 +129,8 @@ pub fn make(q: &Value) -> Value {
             return json!({"error": format!("{}: 1 to {most} letters", t["label"].as_str().unwrap_or("Text"))});
         }
         changed |= given != value;
-        texts.insert(step.to_string(), json!(given));
+        // (the same words can stand in several places)
+        for step in t["also"].as_array().into_iter().flatten().filter_map(Value::as_u64).chain([step]) { texts.insert(step.to_string(), json!(given)); }
     }
     json!({"about": {"path": design, "sizes": sizes, "texts": texts}, "changed": changed})
 }
@@ -218,6 +219,9 @@ mod tests {
         assert_eq!(ask(json!({}), json!({}))["changed"], false);
         let r = ask(json!({"width": 80}), json!({"3": "HOME"}));
         assert_eq!((r["changed"].clone(), r["about"]["sizes"]["width"].clone(), r["about"]["texts"]["3"].clone()), (json!(true), json!(80.0), json!("HOME")));
+        sized["texts"][0]["also"] = json!([5, 9]);
+        put("tag", &sized.to_string(), true);
+        assert_eq!(ask(json!({}), json!({"3": "HOME"}))["about"]["texts"], json!({"3": "HOME", "5": "HOME", "9": "HOME"}));
         for (s, t) in [(json!({"width": 101}), json!({})), (json!({"width": 19.9}), json!({})), (json!({}), json!({"3": ""})), (json!({}), json!({"3": "much too long"}))] {
             assert!(ask(s, t)["error"].is_string());
         }

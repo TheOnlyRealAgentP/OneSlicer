@@ -37,6 +37,8 @@ slice.export_gcode, project.save ...); core/src has them all. The other steps:
   presets  {\"files\": [...], \"first\"}               opens files with presets as the app does; gives what is told
   slice    {\"plate\", \"expect\", \"cancel_after_ms\"}      slices and waits; expect: done, error, empty, canceled
   gcode    {\"file\", \"plate\"}                            saves the print file
+  print_file {\"file\"}                                  its settings, the heats and fans of each tool, a number for its moves
+  strength {\"strength\"} or {\"extra\", \"on\"} ...        chooses a strength or an extra as the app does; without: how it is
   preview  {\"plate\", \"view_type\", \"layer_range\" ...}  shows the layers; gives the legend and slider values
   layers   {\"from\", \"to\"}                               moves the layer slider
   picture  {\"file\", \"width\", \"height\", \"view\", \"zoom_to\", \"camera\", \"preview\"}   the 3D view as PNG
@@ -44,6 +46,7 @@ slice.export_gcode, project.save ...); core/src has them all. The other steps:
   try      {\"file\"}                                     opens a file nobody vouches for, slices and draws what came of it
   answer   {\"if\": TEXT, \"button\": LABEL, \"reply\": {...}, \"times\"}   answers a dialog that contains the text
   wait     {\"event\", \"with\": {...}, \"limit\"}           waits for an event
+  cancel   {\"do\": COMMAND, \"with\": {...}, \"after_ms\", \"within_ms\"}   runs a command, presses its Cancel button; it has to end in time (1000)
   expect   {\"at\": \"/json/pointer\", \"is\"|\"not\"|\"min\"|\"max\"|\"count\"|\"count_min\"|\"has\"|\"exists\": ...}   checks the last result
   keep     {\"name\", \"at\"}    puts a part of the last result into ${name}
   copy {\"file\", \"to\"}, same {\"file\", \"as\"}, show, write {\"file\", \"at\"}, idle {\"ms\"}, sleep {\"ms\"}

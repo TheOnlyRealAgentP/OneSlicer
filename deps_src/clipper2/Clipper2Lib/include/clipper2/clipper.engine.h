@@ -205,6 +205,10 @@ namespace Clipper2Lib {
 
 	// ClipperBase -------------------------------------------------------------
 
+// OneSlicer: when this is set, it is asked at every height the sweep comes to and for every outline that begins there. False stops the work of this
+	// thread: Execute returns false then, as for an outline that can't be done.
+	extern thread_local bool (*keep_going)();
+
 	class ClipperBase {
 	private:
 		ClipType cliptype_ = ClipType::NoClip;

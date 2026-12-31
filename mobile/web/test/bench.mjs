@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn, execFileSync } from 'node:child_process';
+import { home } from './home.mjs';
 const o = {}; for (let i = 2; i < process.argv.length; i++) { const k = process.argv[i].slice(2); o[k] = process.argv[i + 1]?.startsWith('--') || i + 1 === process.argv.length ? true : process.argv[++i]; }
 const here = path.dirname(new URL(import.meta.url).pathname), types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.pack': 'application/octet-stream' };
 const zip = new Map(); let sent = 0;
@@ -26,7 +27,7 @@ let exe = o.chrome, pre = [];
 if (o.cpus) pre = ['taskset', '-c', o.cpus];
 if (o.memory) pre = ['systemd-run', '--user', '--scope', '-q', '-p', `MemoryMax=${o.memory}M`, '-p', `MemorySwapMax=${o.swap ?? 0}M`, ...pre];
 if (pre.length) { exe = path.join(profile, 'chrome.sh'); fs.writeFileSync(exe, `#!/bin/sh\nexec ${pre.join(' ')} '${o.chrome}' "$@"\n`, { mode: 0o755 }); }
-const browser = await puppeteer.launch({ executablePath: exe, headless: !o.show, userDataDir: profile, protocolTimeout: 3600e3,
+const browser = await puppeteer.launch({ executablePath: exe, headless: !o.show, env: { ...home(profile), ...(process.env.DBUS_SESSION_BUS_ADDRESS && o.memory ? { DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS } : {}) }, userDataDir: profile, protocolTimeout: 3600e3,
   args: ['--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', ...(o.args ? o.args.split(' ') : [])] });
 const page = await browser.newPage();
 const text = []; page.on('console', m => text.push(m.text())); page.on('pageerror', e => text.push('page error: ' + e.message)); page.on('dialog', d => d.accept());

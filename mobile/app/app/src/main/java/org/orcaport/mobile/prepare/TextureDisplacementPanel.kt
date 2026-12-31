@@ -441,7 +441,7 @@ private fun TexturePicker(st: JSONObject, layers: JSONArray, slot: Int, onDismis
         Column(Modifier.width(560.dp).fillMaxHeight(0.85f).clip(RoundedCornerShape(8.dp)).background(c.panel).padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Choose a texture"), Modifier.weight(1f), style = deskText(15, FontWeight.Bold))
-                Text("✕", Modifier.clickable(onClick = onDismiss).padding(6.dp), style = deskText(15, color = c.textDim))
+                org.orcaport.mobile.ui.CloseKey(c.textDim, onDismiss)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 @Composable fun section(title: String, items: List<JSONObject>, user: Boolean) {

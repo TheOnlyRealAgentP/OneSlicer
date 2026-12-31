@@ -64,6 +64,11 @@ impl House {
     }
 
     fn with(names: &[&str], largest: u64, browsers: Vec<Browser>) -> Self {
+        Self::at(&[PAGE], names, largest, browsers)
+    }
+
+    /// `origins`: where the page stands.
+    fn at(origins: &[&str], names: &[&str], largest: u64, browsers: Vec<Browser>) -> Self {
         let printers: Vec<_> = names.iter().map(|n| Standin::start(n, 0).unwrap()).collect();
         let log: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
         let heard = log.clone();
@@ -73,7 +78,8 @@ impl House {
         // the queue lies beside the station's own folder, never in it
         let hub_config = HubConfig { limits: limits(), folder: Some(folder.with_extension("prints")), ..HubConfig::default() };
         let hub = Arc::new(Hub::new(hub_config, Box::new(|_, _| {}), Box::new(|_, _| {})));
-        let config = Config { origins: vec![PAGE.into()], page: None, folder: folder.clone(), browsers, largest };
+        let config =
+            Config { origins: origins.iter().map(|o| (*o).into()).collect(), page: None, folder: folder.clone(), browsers, largest };
         let station = Station::new(config, Box::new(hub.clone()), Box::new(move |k, d| heard.lock().unwrap().push((k.into(), d.clone()))));
         hub.listen(Arc::new(station.ear()));
         for p in &printers {
@@ -308,7 +314,9 @@ fn a_part_is_left_out_by_the_one_who_printed_it() {
         house.printers[at].machine().pause();
         let named = printer.to_owned();
         let shown = news(&mut page, "that it can", |n| match n {
-            News::Printers(all) => all.into_iter().find(|p| p.id == named && p.state == "paused" && p.can.iter().any(|c| c == "skip" || c == "may_skip")),
+            News::Printers(all) => {
+                all.into_iter().find(|p| p.id == named && p.state == "paused" && p.can.iter().any(|c| c == "skip" || c == "may_skip"))
+            }
             _ => None,
         });
         // a Creality printer without the newest software only says it when it is asked
@@ -612,6 +620,80 @@ fn a_try_that_is_broken_off_costs_one_too() {
         socket.next(Duration::from_secs(5)).unwrap().unwrap();
     }
     assert_eq!(pair(&house.address, PAGE, &code, "x").unwrap_err().kind, "too_many_tries");
+}
+
+/// The page stands at two addresses. Both come in, each is answered by its own name, and nobody else.
+#[test]
+fn the_page_at_two_addresses() {
+    let both = ["https://oneslicer3d.com", "https://theonlyrealagentp.github.io"];
+    let house = House::at(&both, &["creality-k2"], 64 << 20, Vec::new());
+    let look = |method: &str, origin: &str| {
+        raw(
+            &house,
+            &format!(
+                "{method} / HTTP/1.1\r\nHost: {}\r\nOrigin: {origin}\r\nAccess-Control-Request-Private-Network: true\r\n\r\n",
+                house.address
+            ),
+        )
+    };
+    let knock = |origin: &str| {
+        raw(
+            &house,
+            &format!(
+                "GET / HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: {origin}\r\nSec-WebSocket-Protocol: other\r\n\r\n",
+                house.address
+            ),
+        )
+    };
+    for (i, ours) in both.iter().enumerate() {
+        for (method, status) in [("GET", "200"), ("OPTIONS", "204")] {
+            let answer = look(method, ours);
+            assert!(answer.starts_with(&format!("HTTP/1.1 {status}")), "{answer}");
+            let named: Vec<_> = answer.lines().filter(|l| l.to_lowercase().starts_with("access-control-allow-origin")).collect();
+            assert_eq!(named, [format!("Access-Control-Allow-Origin: {ours}")], "only the one that asked");
+            assert!(answer.contains("\r\nVary: Origin\r\n") && !answer.contains(both[1 - i]), "{answer}");
+        }
+        // (past the door: only the protocol is another one)
+        assert!(knock(ours).starts_with("HTTP/1.1 400"));
+    }
+    let others = [
+        "https://evil.example",
+        "https://oneslicer3d.com.example",
+        "https://oneslicer3d.com.evil.example",
+        "https://theonlyrealagentp.github.io.example",
+        "https://somebody.github.io",
+        "https://www.oneslicer3d.com",
+        "https://noneslicer3d.com",
+        "https://oneslicer3d.co",
+        "http://oneslicer3d.com",
+        "http://theonlyrealagentp.github.io",
+        "https://oneslicer3d.com:8443",
+        "https://oneslicer3d.com/",
+        "https://oneslicer3d.com/app/",
+        "https://oneslicer3d.com.",
+        "https://a@oneslicer3d.com",
+        "HTTPS://ONESLICER3D.COM",
+        "https://oneslicer3d.com, https://evil.example",
+        "https://oneslicer3d.com https://theonlyrealagentp.github.io",
+        "null",
+        "*",
+        "",
+    ];
+    for other in others {
+        for answer in [look("GET", other), look("OPTIONS", other), knock(other)] {
+            assert!(answer.starts_with("HTTP/1.1 403") && !answer.contains("Access-Control"), "{other}: {answer}");
+            assert!(answer.contains("\r\nVary: Origin\r\n"), "{answer}");
+        }
+    }
+    // each address is a browser of its own for the station, and the pairing of one says nothing about the other
+    let [new, old] = both.map(|page| pair(&house.address, page, &house.code(), page).unwrap());
+    assert_ne!(new.id, old.id);
+    for (pass, page) in [(&new, both[0]), (&old, both[1])] {
+        assert_eq!(Client::open(pass, page).unwrap().1.printers.len(), 1);
+        assert!(Client::open(pass, "https://evil.example").is_err());
+    }
+    house.station.call("station.remove", &json!({"id": old.id})).unwrap();
+    assert!(Client::open(&old, both[1]).is_err() && Client::open(&new, both[0]).is_ok());
 }
 
 /// Sends plain text and returns what comes back.

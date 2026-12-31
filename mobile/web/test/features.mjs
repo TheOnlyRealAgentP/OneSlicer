@@ -1,9 +1,10 @@
 // What the browser can do that matters here. usage: node features.mjs CHROME
 import puppeteer from 'puppeteer-core';
 import http from 'node:http';
+import { home } from './home.mjs';
 const srv = http.createServer((q, s) => { s.setHeader('Content-Type', 'text/html'); if (q.url.includes('iso')) { s.setHeader('Cross-Origin-Opener-Policy', 'same-origin'); s.setHeader('Cross-Origin-Embedder-Policy', 'require-corp'); } s.end('<title>x</title>'); }).listen(0, '127.0.0.1');
 await new Promise(r => srv.on('listening', r));
-const b = await puppeteer.launch({ executablePath: process.argv[2], headless: true, args: ['--no-first-run', '--disable-extensions'] });
+const b = await puppeteer.launch({ executablePath: process.argv[2], headless: true, env: home(), args: ['--no-first-run', '--disable-extensions'] });
 for (const path of ['plain', 'iso']) {
   const p = await b.newPage(); await p.goto(`http://127.0.0.1:${srv.address().port}/${path}`);
   console.log(path, JSON.stringify(await p.evaluate(async () => {

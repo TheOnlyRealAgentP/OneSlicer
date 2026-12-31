@@ -55,19 +55,21 @@ json answer(char *text)
     cad_text_free(text);
     return j;
 }
+// the words are filled in here, so that every caller shows a whole sentence
+std::string sentence(const json &error)
+{
+    std::string m = error.value("msg", "");
+    int         n = 1;
+    for (const json &a : error.value("args", json::array())) {
+        const std::string gap = "%" + std::to_string(n++) + "%";
+        for (size_t p; (p = m.find(gap)) != std::string::npos;) m.replace(p, gap.size(), a.get<std::string>());
+    }
+    return m;
+}
 json say(const json &command)
 {
     json j = answer(cad_call(command.dump(-1, ' ', false, json::error_handler_t::replace).c_str()));
-    if (j.contains("error")) {
-        // the words are filled in here, so that every caller shows a whole sentence
-        std::string m = j["error"].value("msg", "");
-        int         n = 1;
-        for (const json &a : j["error"].value("args", json::array())) {
-            const std::string gap = "%" + std::to_string(n++) + "%";
-            for (size_t p; (p = m.find(gap)) != std::string::npos;) m.replace(p, gap.size(), a.get<std::string>());
-        }
-        throw CommandError(m);
-    }
+    if (j.contains("error")) throw CommandError(sentence(j["error"]));
     json &r = j["ok"];
     if (r.is_object() && r.contains("scene")) r["drawn"] = s_drawn.load();
     return r;
@@ -305,14 +307,15 @@ std::vector<size_t> solid_parts(const ModelObject &o)
 // How much is painted, in square millimeters, by kind.
 struct Painted
 {
-    double area[4]{};
-    static constexpr const char *NAMES[4] = {"supports", "seam", "color", "fuzzy"};
+    static constexpr int         KINDS        = 5;
+    static constexpr const char *NAMES[KINDS] = {"supports", "seam", "color", "fuzzy", "ironing"};
+    double area[KINDS]{};
     // `larger`: the part was scaled since then, so that its volume is this many times what it was
     void add(const ModelVolume &v, double larger)
     {
-        const FacetsAnnotation *facets[4] = {&v.supported_facets, &v.seam_facets, &v.mmu_segmentation_facets, &v.fuzzy_skin_facets};
+        const FacetsAnnotation *facets[KINDS] = {&v.supported_facets, &v.seam_facets, &v.mmu_segmentation_facets, &v.fuzzy_skin_facets, &v.ironing_facets};
         const double            by        = std::pow(std::abs(larger), 2. / 3.);
-        for (int k = 0; k < 4; ++k) {
+        for (int k = 0; k < KINDS; ++k) {
             if (facets[k]->empty()) continue;
             const auto &used = facets[k]->get_data().used_states;
             for (size_t state = 1; state < used.size(); ++state) if (used[state]) area[k] += by * its_area(facets[k]->get_facets(v, EnforcerBlockerType(state)));
@@ -480,7 +483,7 @@ json print(const json &a)
     json r = Core::get().call("selection.set", {{"items", json::array({{{"obj", first}, {"inst", -1}, {"vol", -1}}})}, {"add", false}});
     // what went with the surface it was painted on, as a part of all of it
     json lost = json::object();
-    for (int k = 0; k < 4; ++k) if (was.area[k] > 0 && is.area[k] < 0.98 * was.area[k]) lost[Painted::NAMES[k]] = 1 - is.area[k] / was.area[k];
+    for (int k = 0; k < Painted::KINDS; ++k) if (was.area[k] > 0 && is.area[k] < 0.98 * was.area[k]) lost[Painted::NAMES[k]] = 1 - is.area[k] / was.area[k];
     r["paint_lost"] = lost;
     r["heights_lost"] = heights;
     return r;
@@ -664,6 +667,8 @@ PureCommands pure({
 } // namespace
 
 namespace cad_view {
+
+std::string error_sentence(char *error) { return sentence(answer(error)); }
 
 bool on() { return s_on; }
 

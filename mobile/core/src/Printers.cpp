@@ -154,7 +154,7 @@ static json print_file(const json &a)
 static json station_pass(const char *cmd, const json &a)
 {
     static station *const own = [] {
-        const json config = {{"page", APP_PAGE}, {"folder", (fs::path(data_dir()) / "station").string()}};
+        const json config = {{"pages", json::array({APP_PAGE, APP_PAGE_BEFORE})}, {"folder", (fs::path(data_dir()) / "station").string()}};
         return station_new(hub(), config.dump().c_str(), [](void *, const char *kind, const char *data) {
             const json d = json::parse(data, nullptr, false);
             if (!d.is_discarded()) Host::event(kind, d);

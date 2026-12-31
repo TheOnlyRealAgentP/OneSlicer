@@ -44,15 +44,17 @@ What works here is sending the file, and starting it if the host allows that. St
 
 ## From the browser, without a station {#from-the-page}
 
-The version for the browser can reach Klipper and OctoPrint directly, when their owner allows this page once.
+OneSlicer Lite, the version for the browser, can reach Klipper and OctoPrint directly, when their owner allows this page once.
 
 *Klipper.* Add the page to the file `moonraker.conf`, then restart Moonraker:
 
 ```ini
 [authorization]
 cors_domains:
-    https://theonlyrealagentp.github.io
+    https://oneslicer3d.com
 ```
+
+If you use the page at its first address, write `https://theonlyrealagentp.github.io` there instead. The page names the right one when a printer doesn't answer.
 
 If there is an `[authorization]` part already, add only the line with the address. More is in the [documentation of Moonraker](https://moonraker.readthedocs.io/en/latest/configuration/).
 

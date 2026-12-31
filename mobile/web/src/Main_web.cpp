@@ -128,6 +128,9 @@ EMSCRIPTEN_KEEPALIVE void web_post(int id, const char *cmd, const char *args)
     answer(id, cmd, run(cmd, args));
 #endif
 }
+// The command that the event "progress" named under "cancel": it can't wait in the line, because it stops what the line works on. Such a command has
+// to be one of PureCommands and only sets a flag. Without threads this is never reached while something runs, see Host::event in Host_web.cpp.
+EMSCRIPTEN_KEEPALIVE void web_cancel(const char *cmd) { run(cmd, "{}"); }
 EMSCRIPTEN_KEEPALIVE void web_reply(const char *a) { orca::web_answer(a); }
 // the app's 3D view and print preview, drawn by the worker that loaded the module into the page's canvas (its WebGL 2 context is current)
 EMSCRIPTEN_KEEPALIVE void web_view_start() { orca::Viewport::get().gl_created(); }
@@ -156,6 +159,8 @@ EMSCRIPTEN_KEEPALIVE void web_view_do(const char *text)
     if (what == "orbit") v.orbit(x, y);
     else if (what == "pan") v.pan(x, y);
     else if (what == "zoom") v.zoom(a.value("factor", 1.), x, y);
+    // a finger or the mouse button is down on the view or on a slider of the preview
+    else if (what == "hold") orca::Preview::get().pace().hold(a.value("on", false));
     else if (what == "view") v.set_view(a.value("name", "iso"));
     else if (what == "zoom_to") v.zoom_to(a.value("name", "plate"));
     else if (what == "preview") { v.set_preview(a.value("on", false)); if (a.value("on", false)) orca::Preview::get().show_plate(a.value("plate", 0)); }

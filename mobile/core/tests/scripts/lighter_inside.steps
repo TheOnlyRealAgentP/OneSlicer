@@ -1,0 +1,57 @@
+# Infill that is dense near the walls and under the top and lighter inside: every pattern it works with, and what it leaves alone
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/ledge.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/wheel.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/ball_wide.stl"], "ask_multi": false}
+arrange {}
+config.set {"type": "print", "key": "sparse_infill_density", "value": "20%"}
+config.set {"type": "print", "key": "sparse_infill_pattern", "value": "grid"}
+config.set {"type": "print", "key": "graded_infill", "value": "off"}
+slice
+gcode "grid_off.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "walls_and_top"}
+slice
+gcode "grid_walls.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "top"}
+slice
+gcode "grid_top.gcode"
+config.set {"type": "print", "key": "sparse_infill_pattern", "value": "triangles"}
+config.set {"type": "print", "key": "graded_infill", "value": "off"}
+slice
+gcode "triangles_off.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "walls_and_top"}
+slice
+gcode "triangles_walls.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "top"}
+slice
+gcode "triangles_top.gcode"
+config.set {"type": "print", "key": "sparse_infill_pattern", "value": "cubic"}
+config.set {"type": "print", "key": "graded_infill", "value": "off"}
+slice
+gcode "cubic_off.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "walls_and_top"}
+slice
+gcode "cubic_walls.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "top"}
+slice
+gcode "cubic_top.gcode"
+config.set {"type": "print", "key": "sparse_infill_pattern", "value": "rectilinear"}
+config.set {"type": "print", "key": "graded_infill", "value": "off"}
+slice
+gcode "lines_off.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "walls_and_top"}
+slice
+gcode "lines_walls.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "top"}
+slice
+gcode "lines_top.gcode"
+config.set {"type": "print", "key": "sparse_infill_pattern", "value": "alignedrectilinear"}
+config.set {"type": "print", "key": "graded_infill", "value": "off"}
+slice
+gcode "alignedrectilinear_off.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "walls_and_top"}
+slice
+gcode "alignedrectilinear_walls.gcode"
+config.set {"type": "print", "key": "graded_infill", "value": "top"}
+slice
+gcode "alignedrectilinear_top.gcode"

@@ -33,3 +33,14 @@ slice
 examples.ask {"op": "make", "id": "name_sign", "texts": {"6": "HELLO"}}
 keep {"name": "sign", "at": "/about/path"}
 examples.build {"about": {"path": "${sign}", "sizes": {}, "texts": {"6": "HELLO"}}, "stl": "${out}/sign.stl"}
+# the pieces to break: one mark for all three of them
+project.new {"skip_confirm": true}
+examples.ask {"op": "make", "id": "break_test", "sizes": {"stem": 6}, "texts": {"21": "B2"}}
+expect {"at": "/about/texts/21", "is": "B2"}
+expect {"at": "/about/texts/22", "is": "B2"}
+expect {"at": "/about/texts/23", "is": "B2"}
+keep {"name": "pieces", "at": "/about"}
+examples.build {"about": "${pieces}", "stl": "${out}/pieces.stl"}
+project.load {"paths": ["${out}/pieces.stl"], "ask_multi": false}
+expect {"at": "/objects/0/open_edges", "is": 0}
+slice {"expect": "done"}

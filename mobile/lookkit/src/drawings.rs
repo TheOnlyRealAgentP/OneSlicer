@@ -10,6 +10,9 @@ pub enum Draw {
     SupportPlace, SupportGap, SupportFace, Brim, Skirt, Raft, Foot, Plate, SpeedOuter, SpeedInner, SpeedInfill, SpeedFirst, SpeedTravel, HeatNozzle, HeatBed, Fan, Flow, MaxFlow,
     Pullback, Fuzzy, Vase, Order, Tower, HoleSize, Dome, Strength,
     LineWidth, Bridge, Overhang, WallOrder, Arcs, Anchor, Detour, OneWallTop, ThinWall, ExtraWall,
+    Tall, Lighter, Tips,
+    /// the extras of Easy, in their order: `easy::EXTRAS`
+    Extra,
 }
 
 /// A color role of the scheme (`scheme.rs`) and how much of it.
@@ -50,7 +53,7 @@ pub fn draw(what: Draw, s: Shown, w: f64, h: f64, big: bool) -> Vec<Mark> {
         Draw::Layer => p.layer(v, t),
         Draw::FirstLayer => p.first_layer(v, t),
         Draw::Dome => p.dome(v),
-        Draw::Strength => p.strength(n, second),
+        Draw::Strength => p.strength(n, second, c == 1),
         Draw::Walls => p.walls(n, t),
         Draw::WallKind => p.wall_kind(c),
         Draw::Seam => p.seam(c),
@@ -97,6 +100,10 @@ pub fn draw(what: Draw, s: Shown, w: f64, h: f64, big: bool) -> Vec<Mark> {
         Draw::OneWallTop => p.one_wall_top(c),
         Draw::ThinWall => p.thin_wall(c),
         Draw::ExtraWall => p.extra_wall(c),
+        Draw::Tall => p.tall(c),
+        Draw::Lighter => p.lighter(c),
+        Draw::Tips => p.tips(c),
+        Draw::Extra => p.extra(c),
     }
     p.out
 }
@@ -147,6 +154,13 @@ fn round(l: f64, t: f64, w: f64, h: f64, r: f64) -> String {
     format!("M{} {}H{}{}V{}{}H{}{}V{}{}Z", n(l + r), n(t), n(l + w - r), a(l + w, t + r), n(t + h - r), a(l + w - r, t + h), n(l + r), a(l, t + h - r), n(t + r), a(l + r, t))
 }
 fn circle(x: f64, y: f64, r: f64) -> String { let r = r.max(0.); format!("M{} {}A{r2} {r2} 0 1 1 {} {}A{r2} {r2} 0 1 1 {} {}Z", n(x - r), n(y), n(x + r), n(y), n(x - r), n(y), r2 = n(r)) }
+
+/// a line that goes up and down by `a` every `l`
+fn wave(x0: f64, x1: f64, y: f64, a: f64, l: f64, shift: f64) -> String {
+    let mut p = Path::default();
+    for x in every(x0, x1 + l / 8., l / 8.) { p.add(x.min(x1), y + a * ((x.min(x1) - x0) / l * 2. * PI + shift).sin()); }
+    p.0
+}
 
 /// The places from `from` on, `step` apart, as long as they lie before `to` (after it, when `step` goes down). There are never more than MOST of
 /// them, and none when the step is no number or nearly nothing: a value from outside must not be able to make a drawing without an end.
@@ -508,14 +522,78 @@ impl Pen {
     }
 
     /// Easy mode's picture of strength: a cut through the part with its walls and its infill
-    fn strength(&mut self, count: i64, amount: f64) {
-        let (x0, x1, y0, y1, lw) = (10., self.w - 10., 9., self.h - 9., 2.6);
+    /// `waves`: an infill that is as strong from every side, for Impact
+    fn strength(&mut self, count: i64, amount: f64, waves: bool) {
+        let (dx, dy, lw) = ((self.w * 0.12).min(10.), (self.h * 0.14).min(9.), (self.h * 0.046).min(2.6));
+        let (x0, x1, y0, y1) = (dx, self.w - dx, dy, self.h - dy);
         let deep = count as f64 * lw;
+        // the amount is a percentage: more than 100 would only be black
+        let gap = 100. * lw / amount.clamp(4., 100.);
         self.inside(rect(x0 + deep, y0 + deep, (x1 - deep).max(x0 + deep), (y1 - deep).max(y0 + deep)), |d| {
-            // the amount is a percentage: more than 100 would only be black
-            for x in every(x0 - d.h, x1 + d.h, 260. / amount.clamp(4., 100.)) { d.line(x, y1, x + (y1 - y0), y0, RIM, FINE); d.line(x, y0, x + (y1 - y0), y1, RIM, FINE); }
+            if waves {
+                for (i, y) in every(y0, y1 + gap, gap * 0.9).enumerate() { d.path(wave(x0, x1, y, gap * 0.42, gap * 3.4, if i % 2 == 0 { 0. } else { PI }), RIM, FINE); }
+            } else {
+                for x in every(x0 - d.h, x1 + d.h, gap) { d.line(x, y1, x + (y1 - y0), y0, RIM, FINE); d.line(x, y0, x + (y1 - y0), y1, RIM, FINE); }
+            }
         });
-        for i in 0..count { let o = (i as f64 + 0.5) * lw; self.frame(x0 + o, y0 + o, x1 - o, y1 - o, INK, lw - HAIR); }
+        for i in 0..count { let o = (i as f64 + 0.5) * lw; self.frame(x0 + o, y0 + o, x1 - o, y1 - o, INK, lw - (lw * 0.4).min(HAIR)); }
+    }
+
+    /// What the extras are for, each in a field of 52 x 40: a smooth side, a peg in its hole, water in a vessel, little noise, a slim column.
+    fn extra(&mut self, choice: i64) {
+        let k = (self.w / 52.).min(self.h / 40.);
+        let (ox, oy) = ((self.w - 52. * k) / 2., (self.h - 40. * k) / 2.);
+        let at = |l: &[f64]| -> Vec<f64> { l.iter().enumerate().map(|(i, v)| if i % 2 == 0 { ox + v * k } else { oy + v * k }).collect() };
+        let shape = |l: &[f64]| outline(&at(l));
+        let open = |l: &[f64]| { let mut p = Path::default(); for q in at(l).chunks(2) { p.add(q[0], q[1]); } p.0 };
+        match choice {
+            1 => {
+                let block = [7., 16., 20., 16., 20., 30., 32., 30., 32., 16., 45., 16., 45., 36., 7., 36.];
+                let (l, b) = (at(&[7., 16.]), at(&[45., 36.]));
+                self.fill(shape(&block), GRAY);
+                self.inside(shape(&block), |d| d.hatch(l[0], l[1], b[0], b[1]));
+                self.path(shape(&block), INK2, FINE);
+                let peg = shape(&[21.6, 4., 30.4, 4., 30.4, 28.4, 21.6, 28.4]);
+                self.fill(peg.clone(), WARM);
+                self.path(peg, HOT, FINE);
+            }
+            2 => {
+                self.fill(shape(&[12., 15., 40., 15., 40., 32., 12., 32.]), WARM);
+                let l = at(&[12., 15., 40., 15.]);
+                self.path(wave(l[0], l[2], l[1], 1.3 * k, 9.4 * k, 0.), HOT, BOLD);
+                let cup = shape(&[8.5, 6., 12., 6., 12., 31.5, 40., 31.5, 40., 6., 43.5, 6., 43.5, 35., 8.5, 35.]);
+                self.fill(cup.clone(), GRAY);
+                self.path(cup, INK2, FINE);
+            }
+            3 => {
+                let c = at(&[15., 28., 19., 21.]);
+                self.nozzle(c[0], c[1], 6.4 * k, false);
+                for (i, r) in [9., 15.5, 22.].into_iter().enumerate() {
+                    let mut p = Path::default();
+                    for j in 0..=12 { let a = (f64::from(j) - 6.) / 6. * 0.8; p.add(c[2] + r * k * a.cos(), c[3] + r * k * a.sin()); }
+                    if i == 0 { self.path(p.0, HOT, BOLD) } else { self.dashed(p.0, EDGE, FINE) }
+                }
+            }
+            4 => {
+                self.dashed(open(&[24., 35., 32., 5., 39., 7., 31., 35.]), EDGE, FINE);
+                self.fill(shape(&[22., 4., 30., 4., 30., 35., 22., 35.]), GRAY);
+                self.fill(shape(&[22., 4., 30., 4., 30., 17., 22., 17.]), WARM);
+                self.path(open(&[22., 17., 22., 35., 30., 35., 30., 17.]), INK2, FINE);
+                self.path(open(&[22., 17., 22., 4., 30., 4., 30., 17.]), HOT, FINE);
+                let l = at(&[7., 35.5, 45., 35.5]);
+                self.line(l[0], l[1], l[2], l[3], INK2, BOLD);
+            }
+            _ => {
+                let mut side = vec![40., 5., 40., 35.];
+                let rough: Vec<f64> = (0..=10).flat_map(|i| [if i % 2 == 0 { 12.5 } else { 8.5 }, 35. - 3. * f64::from(i)]).collect();
+                side.extend(&rough);
+                self.fill(shape(&side), GRAY);
+                for i in 1..5 { let y = 5. + 6. * f64::from(i); let l = at(&[13., y, 40., y]); self.line(l[0], l[1], l[2], l[3], EDGE, HAIR); }
+                self.path(open(&rough), INK3, FINE);
+                let l = at(&[40., 3., 40., 37.]);
+                self.line(l[0], l[1], l[2], l[3], HOT, BOLD * 1.3);
+            }
+        }
     }
 
     fn wall_kind(&mut self, choice: i64) {
@@ -552,7 +630,7 @@ impl Pen {
             self.fill(circle(cx, cy, r), GRAY);
             self.path(circle(cx, cy, r), RIM, BOLD);
             self.path(circle(cx, cy, r * 0.72), EDGE, HAIR);
-            let angles: Vec<f64> = match choice { 0 => vec![-50. + k * 160.], 1 | 2 => vec![-90.], _ => (0..9).map(|i| (i as f64 * 137.5 + k * 40.) % 360.).collect() };
+            let angles: Vec<f64> = match choice { 0 => vec![-50. + k * 160.], 1 | 2 | 4 => vec![-90.], _ => (0..9).map(|i| (i as f64 * 137.5 + k * 40.) % 360.).collect() };
             for a in angles { let (s, c) = a.to_radians().sin_cos(); let (x, y) = (cx + r * c, cy + r * s); self.rect(x - 3., y - 3., x + 3., y + 3., HOT); }
         }
     }
@@ -699,6 +777,25 @@ impl Pen {
         self.fill(p.clone(), GRAY);
         self.path(p, INK2, FINE);
         if on == 0 { for k in [30., 42., 54.] { self.line(x(k), y(30.), x(k), y(20.), WARN, FINE); self.head(x(k), y(17.), 0., 1., WARN, 5.); } }
+    }
+
+    /// Two branches under a flat part: with a wide, closed top, or with a thin point.
+    fn tips(&mut self, thin: i64) {
+        let (w, h) = (self.w, self.h);
+        let base = h - 9.;
+        self.plate(base);
+        let (under, r) = (h * 0.3, h * 0.075);
+        let half = (w * 0.36).min(h * 0.9);
+        for cx in [w / 2. - half * 0.5, w / 2. + half * 0.5] {
+            if thin > 0 {
+                self.fill(outline(&[cx - r, base, cx - r, h * 0.56, cx - r * 0.25, under, cx + r * 0.25, under, cx + r, h * 0.56, cx + r, base]), HOT);
+            } else {
+                self.fill(outline(&[cx - r, base, cx - r, h * 0.5, cx - r * 2.6, h * 0.42, cx - r * 2.6, under + 1.5, cx + r * 2.6, under + 1.5, cx + r * 2.6, h * 0.42, cx + r, h * 0.5, cx + r, base]), HOT);
+            }
+        }
+        let p = outline(&[w / 2. - half, h * 0.12, w / 2. + half, h * 0.12, w / 2. + half, under, w / 2. - half, under]);
+        self.fill(p.clone(), GRAY);
+        self.path(p, INK2, FINE);
     }
 
     fn angle(&mut self, v: f64, text: &str) {
@@ -1011,6 +1108,39 @@ impl Pen {
         }
     }
 
+    /// A part cut open from the side: walls, a closed top, and the infill. 1: dense near walls and top, 2: only under the top.
+    fn lighter(&mut self, choice: i64) {
+        let (w, h) = (self.w, self.h);
+        let (l, t, r, b) = (6., 6., w - 6., h - 6.);
+        let (wall, zone, g) = (4., h * 0.24, h * 0.085);
+        let (x0, y0, x1) = (l + wall, t + wall, r - wall);
+        let lines = |d: &mut Pen, from: f64| for x in every(x0 - h + from * g, x1, 2. * g) { d.line(x, b, x + h, b - h, HOT, FINE) };
+        self.inside(rect(x0, y0, x1, b), |d| lines(d, 0.));
+        let dense = match choice { 1 => [rect(x0, y0, x1, y0 + zone), rect(x0, y0 + zone, x0 + zone, b), rect(x1 - zone, y0 + zone, x1, b)].concat(), 2 => rect(x0, y0, x1, y0 + zone), _ => rect(x0, y0, x1, b) };
+        self.inside(dense, |d| lines(d, 1.));
+        for (a, c, e, f) in [(l, t, r, t + wall), (l, t, l + wall, b), (r - wall, t, r, b)] { self.rect(a, c, e, f, GRAY); }
+        self.frame(l, t, r, b, INK2, FINE);
+    }
+
+    /// A wide part and a thin one of the same height: the warmer a layer, the slower it is printed. 1: from a height on, 2: where a part is
+    /// thin for its height.
+    fn tall(&mut self, choice: i64) {
+        let (w, h) = (self.w, self.h);
+        let (base, top) = (h - 9., 7.);
+        self.plate(base);
+        let (count, lh) = (12, (base - top) / 12.);
+        let mid = w / 2.;
+        for (l, r, thin) in [(mid - h * 0.72, mid + h * 0.08, false), (mid + h * 0.42, mid + h * 0.6, true)] {
+            self.rect(l, top, r, base, GRAY);
+            for i in 0..count {
+                let slow = match choice { 1 => (i as f64 - 4.) / 7., 2 if thin => (i as f64 - 3.) / 8., _ => 0. };
+                if slow > 0. { self.rect(l, base - (i + 1) as f64 * lh, r, base - i as f64 * lh, Tint("signal", 0.15 + 0.85 * slow.min(1.))); }
+            }
+            self.frame(l, top, r, base, INK2, FINE);
+        }
+        if choice == 1 { self.dashed(format!("M{} {}H{}", n(mid - h * 0.9), n(base - 5. * lh), n(mid + h * 0.8)), INK2, HAIR); }
+    }
+
     fn tower(&mut self, choice: i64) {
         let (w, h) = (self.w, self.h);
         let base = h - 9.;
@@ -1037,7 +1167,8 @@ impl Pen {
 #[cfg(test)]
 mod tests {
     use super::*;
-    pub const ALL: [Draw; 50] = [
+    pub const ALL: [Draw; 54] = [
+        Draw::Extra, Draw::Tall, Draw::Lighter, Draw::Tips,
         Draw::Layer, Draw::FirstLayer, Draw::Walls, Draw::WallKind, Draw::Seam, Draw::TopLayers, Draw::BottomLayers, Draw::TopPattern, Draw::Ironing, Draw::InfillAmount, Draw::InfillPattern, Draw::Supports,
         Draw::SupportKind, Draw::SupportAngle, Draw::SupportPlace, Draw::SupportGap, Draw::SupportFace, Draw::Brim, Draw::Skirt, Draw::Raft, Draw::Foot, Draw::Plate, Draw::SpeedOuter, Draw::SpeedInner,
         Draw::SpeedInfill, Draw::SpeedFirst, Draw::SpeedTravel, Draw::HeatNozzle, Draw::HeatBed, Draw::Fan, Draw::Flow, Draw::MaxFlow, Draw::Pullback, Draw::Fuzzy, Draw::Vase, Draw::Order, Draw::Tower,

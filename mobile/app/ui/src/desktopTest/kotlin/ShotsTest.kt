@@ -43,13 +43,11 @@ class ShotsTest {
             if (names.isNotEmpty() && names.none { x.id.startsWith(it) || x.id.contains(it) && it.toIntOrNull() == null }) continue
             // wide windows show these steps in the arrangement of the present screens, which is not drawn here
             if (!d.id.startsWith("phone") && x.id.take(2).toInt() in 4..21) continue
-            // upright: the pages of the design tool, where the tools, the picture and the panel share a narrow window
-            if (d == UPRIGHT && "-cad-" !in x.id) continue
             bench.model.Units.inches = x.inches
             val p = picture(d, x.on(d.id.startsWith("phone"))(SCHEMES[0].dark))
             out?.let { p.image.save(File(it, "${x.id}-${d.id}.png")) }
             problems += p.problems.map { "${x.id} on ${d.id}: $it" }
-            compare(p.image, File(ref, "${x.id}-${d.id}.png"))?.let { problems += "${x.id} on ${d.id}: $it" }
+            if (d.stored) compare(p.image, File(ref, "${x.id}-${d.id}.png"))?.let { problems += "${x.id} on ${d.id}: $it" }
             // pictures live outside the Java heap, which does not know how much they weigh
             p.image.asSkiaBitmap().close(); System.gc()
         }
@@ -123,6 +121,7 @@ class ShotsTest {
     @Test fun tablet() = run(TABLET)
     @Test fun tabletUpright() = run(UPRIGHT)
     @Test fun phone() = run(PHONE)
+    @Test fun phoneNarrow() = run(NARROW)
     @Test fun phoneSideways() = run(SIDEWAYS)
     @Test fun chromebook() = run(CHROMEBOOK)
     @Test fun desktop() = run(DESKTOP)

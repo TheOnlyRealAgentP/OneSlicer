@@ -703,6 +703,7 @@ void ViewerImpl::init(const std::string& opengl_context_version)
     glcheck();
 
     m_segment_template.init();
+    init_light();
 
     // options shader
 #ifdef ENABLE_OPENGL_ES
@@ -787,6 +788,7 @@ void ViewerImpl::shutdown()
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
     m_option_template.shutdown();
     m_segment_template.shutdown();
+    shutdown_light();
     if (m_options_shader_id != 0) {
         glsafe(glDeleteProgram(m_options_shader_id));
         m_options_shader_id = 0;
@@ -838,6 +840,7 @@ void ViewerImpl::reset()
     // bitset anyway and it is never read while m_vertices is empty
     m_valid_lines_bitset = BitSet<>();
     m_shown = ShownVertices();
+    reset_light();
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
     m_cog_marker.reset();
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
@@ -1150,6 +1153,7 @@ void ViewerImpl::update_enabled_entities()
             --range[0];
     }
 
+    m_drawn_range = range;
     // a step of the sliders only changes which part of the shown segments and options is drawn
     if (m_shown.empty() || m_shown_options_visibility != m_settings.options_visibility || m_shown_roles_visibility != m_settings.extrusion_roles_visibility)
         update_shown_vertices();
@@ -1188,6 +1192,7 @@ void ViewerImpl::update_shown_vertices()
     m_shown = ShownVertices(m_vertices, rules, m_valid_lines_bitset.blocks);
     m_shown_options_visibility = m_settings.options_visibility;
     m_shown_roles_visibility = m_settings.extrusion_roles_visibility;
+    m_light_outdated = true;
 
     using EKind = ShownVertices::EKind;
     for (EKind kind : { EKind::Segment, EKind::Option }) {
@@ -1210,7 +1215,7 @@ void ViewerImpl::update_shown_vertices()
 }
 
 // The columns get_vertex_color() looks at
-static uint32_t color_columns(EViewType view_type)
+uint32_t color_columns(EViewType view_type)
 {
     using V = PathVertices;
     static constexpr const uint32_t ALWAYS = 1u << V::Look | 1u << V::LayerId;
@@ -1325,6 +1330,7 @@ void ViewerImpl::update_colors()
     }
 
     m_settings.update_colors = false;
+    m_light_outdated = true;
 }
 
 void ViewerImpl::apply_pending_updates()
@@ -1345,8 +1351,8 @@ void ViewerImpl::render(const Mat4x4& view_matrix, const Mat4x4& projection_matr
 
     const Mat4x4 inv_view_matrix = inverse(view_matrix);
     const Vec3 camera_position = { inv_view_matrix[12], inv_view_matrix[13], inv_view_matrix[14] };
-    render_segments(view_matrix, projection_matrix, camera_position);
-    render_options(view_matrix, projection_matrix);
+    render_light_or_segments(view_matrix, projection_matrix, camera_position);
+    render_options(options_view(view_matrix), projection_matrix);
 
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
     if (m_settings.options_visibility[size_t(EOptionType::ToolMarker)])
@@ -2137,7 +2143,11 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
         glsafe(glUniform1i(uni.instances_count, static_cast<int>(count)));
         glsafe(glUniform1i(uni.first_instance, static_cast<int>(part.visible_first)));
         if (!m_rendering_shadow_casters) {
+#ifdef ENABLE_OPENGL_ES
+            m_segment_batch.render(count, m_uni_segments_first_segment_id);
+#else
             m_segment_template.render(count);
+#endif // ENABLE_OPENGL_ES
             return;
         }
         // ORCA: realistic view. 6 vertices per caster ribbon.
@@ -2155,7 +2165,7 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
     const size_t tex_count = m_texture_data.get_count();
     for (size_t n = 0; n < tex_count; ++n) {
         const size_t i = reverse_order ? tex_count - 1 - n : n;
-        const ShownPart& part = m_texture_data.get_shown_part(ShownVertices::EKind::Segment, i);
+        const ShownPart& part = segments_part(i);
         if (part.visible_count == 0)
             continue;
         glsafe(glActiveTexture(GL_TEXTURE0));
@@ -2166,7 +2176,7 @@ void ViewerImpl::render_segments(const Mat4x4& view_matrix, const Mat4x4& projec
         glsafe(glBindTexture(GL_TEXTURE_2D, m_texture_data.get_colors_tex_id(i).first));
         glsafe(glActiveTexture(GL_TEXTURE3));
         glsafe(glBindTexture(GL_TEXTURE_2D, part.tex_id));
-        draw(part);
+        for_each_seen_piece(part, reverse_order, draw);
     }
 #else
     std::array<int, 4> curr_bound_texture = { 0, 0, 0, 0 };

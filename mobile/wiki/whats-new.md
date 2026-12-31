@@ -1,8 +1,35 @@
 ---
 title: What is new
-about: The changes in each version of OneSlicer: 0.14.0 brings spools, a print history, comparing settings, makers, a queue and printing over USB.
+about: The changes in each version of OneSlicer: 0.15.0 brings five strengths, supports that come off more easily, and a faster preview.
 ---
 All versions with their files are on the [download page](https://github.com/TheOnlyRealAgentP/OneSlicer/releases).
+
+## 0.15.0 {#v0-15-0}
+
+How strong, how fast, how it comes off the supports. The print files were checked line by line; whether the prints get better, only real prints can tell. See [Not tested yet](not-tested.md#paths).
+
+### New everywhere {#everywhere-0-15}
+
+- [Five strengths](strength-and-time.md#profiles) in Easy and Intermediate: Light, Standard, Strong, Extra strong and Impact, each with its time and weight. The extras Smooth look, Exact fit, Watertight, Quiet, and Tall and thin can be added
+- [How supports come off](supports.md#come-off): easy to remove, balanced, a smooth underside, or from a second filament. Tree supports can end in [thin tips](supports.md#tips), and [two kinds of support](supports.md#mixed) can stand in one part
+- [Tall prints](print-problems.md#tall) slow down where they get thin and shaky
+- [Lighter inside](infill.md#lighter): dense near the walls and under the top, light in the middle
+- [Ironing](painting.md#ironing) only where you paint it, from a smallest area on, or every so many layers
+- [A material's own speeds and walls](filaments.md#speeds), and [more fan where it is steep](temperature-and-drying.md#fan-steps)
+- [Arcs in the air](supports.md#arcs) instead of supports, as a trial in Pro
+- A [break test](strength-and-time.md#break-test) to find out which settings hold more on your printer
+- [A simpler picture while the preview moves](preview.md#lighter), for Chromebooks and older computers
+- [SVG drawings](text-and-svg.md) with tens of thousands of lines open in seconds, and long work can be stopped
+- A tap on a number selects all of it
+- Fixed: [Compare](compare.md) could close the program when two or more parts were on the plate
+- Fixed: after a [guided example](guided-examples.md) about strength, some settings of the example stayed
+- Fixed on Android and Linux: **Back to ...** on a filament's setting lets the printer or the print decide again
+
+### New in the browser {#browser-0-15}
+
+- The version for the browser is now called [OneSlicer Lite](which-version.md#browser). It still gets every new feature that a web page is able to have
+- OneSlicer has its own address: [oneslicer3d.com](https://oneslicer3d.com/). The old one keeps working, and it can [hand your settings, presets and prints over](which-version.md#first-address) to the new one
+- The [print station](print-station.md) lets in the pages at both addresses
 
 ## 0.14.0 {#v0-14-0}
 

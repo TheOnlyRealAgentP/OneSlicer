@@ -1,0 +1,46 @@
+# A guided example says "Choose Strong". When it is left, everything is as it was before: the own choice, a value set by hand, both filaments
+# window 1480x1450
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 1450
+sleep 1500
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+engine filaments.add {}
+engine presets.select {"type":"filament","slot":1,"name":"Generic PETG @K1C-all"}
+engine presets.select {"type":"filament","slot":0,"name":"Generic PLA @K1C-all"}
+sleep 1500
+press Impact. Takes knocks and drops
+sleep 1500
+click Quiet
+sleep 1500
+engine config.set {"type":"print","key":"sparse_infill_density","value":"22%"}
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed"],"filament":["nozzle_temperature","fan_min_speed"]}
+answered "choice":"impact+quiet"
+answered "v":["20"]
+example strength
+sleep 5000
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed"],"filament":["nozzle_temperature","fan_min_speed"]}
+other
+press Strong. Hooks and brackets
+sleep 1500
+maybe Replace it
+maybe Replace them
+sleep 1500
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed"],"filament":["nozzle_temperature","fan_min_speed"]}
+answered "choice":"strong+quiet"
+answered "v":"30%"
+leave
+sleep 4000
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed"],"filament":["nozzle_temperature","fan_min_speed"]}
+answered "choice":"impact+quiet"
+answered "sparse_infill_density":{"p":"15%","v":"22%"}
+answered "wall_loops":{"p":"2","v":"4"}
+answered "v":["230"]
+answered "v":["20"]
+until Impact, changed
+close
+sleep 1200
+maybe No
+sleep 1200

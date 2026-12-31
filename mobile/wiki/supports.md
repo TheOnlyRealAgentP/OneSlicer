@@ -42,11 +42,40 @@ If the supports can't be removed, make the gap one step larger, for example 0.25
 
 A gap that is a multiple of the layer height is a good choice.
 
+## How supports come off {#come-off}
+
+When supports are on, Easy and Intermediate ask **How supports come off**. Each way is a list of settings, worked out from your preset, the layer height, the material and the shape. You find them under **What changes**, and **Balanced** puts them back.
+
+| Way | What it does |
+|---|---|
+| **Easy to remove** | slim trees with [thin tips](#tips), a wider gap, more room beside the walls. The underside gets a little rougher |
+| **Balanced** | what the preset says |
+| **Smooth underside** | three closed layers close under the part. They hold on more |
+| **From the other filament** | the layers that touch the part are made of [a second filament](#second), without a gap |
+
+Under a large flat area, thin tips would let it sag. From 600 mm² on, **Easy to remove** takes straight supports with an open top instead.
+
+**From the other filament** is only there when a second filament is loaded that doesn't weld to the first, for example PETG beside PLA. Every layer with both needs a change of filament, which costs time and material.
+
+Slim trees touch the part in the fewest places: 90 instead of 340 for a plate of 40 × 40 mm, counted in our print files. The width of the gap and the 600 mm² are our own guess.
+
 ## Only where you want them {#own}
 
 - [Paint them](painting.md#supports): enforce here, block there.
 - A [support blocker](own-settings.md#types) is a shape in which no supports are made.
 - [Ignore small overhangs](settings.md#support_remove_small_overhang) leaves out what will most likely print without.
+
+## Thin tips {#tips}
+
+Tree supports normally end in a wide top with a closed layer. With **Thin tips** they end in a slim cone instead, like the supports of resin printers. They break off easily and leave only dots. In return the underside gets less even, because less holds it. Use them for figures and curved undersides, and keep the wide tops for flat ones.
+
+In Pro you also set how thick the cone is where it touches the part (0.8 mm at first, never less than one line of the supports) and over which height it grows to the full branch (3 mm). For thin branches as well, lower the branch diameter there. The cones end below the part with the usual gap; they never reach into it.
+
+## Two kinds in one part {#mixed}
+
+A flat area is held best by normal supports, a figure beside it by trees. Give the area a modifier: a shape that encloses it, see [settings for one place](own-settings.md). In the settings of that modifier, under Support, choose **Kind of support here**: normal or tree. Supports have to be on for the part itself, and everything outside of the modifier keeps the kind of the part.
+
+A part with both kinds gets hybrid trees, even where organic, slim or strong ones were chosen before.
 
 ## With a second filament {#second}
 
@@ -60,6 +89,21 @@ PVA and BVOH dissolve in water. Use them for places you can't reach with a tool.
 2. *[Cut it](cut.md)* and lay both halves on their flat side.
 3. *Change the shape.* A slope of 45 degrees under a shelf holds it up. The [design tool](design-tools.md) adds one with a wedge.
 4. *Let it be.* Holes up to about 8 mm across in an upright wall usually print well enough.
+
+### Arcs in the air (a trial) {#arcs}
+
+> A trial. The paths were checked by computer, but nobody has printed them with OneSlicer yet. Try it on a small part first and stay beside the printer.
+
+A flat underside that hangs in the air at one side can't be bridged: straight lines would have nothing to end on. With **Arc overhangs (trial)** the area is filled with arcs that grow out of the edge. Each arc lies against the one before, so every line has something to hold on to. The walls of that layer are printed after the arcs.
+
+You find it in Pro under Quality, in the group for overhangs. It is off at first. Next to it are the speed of the arcs (5 mm/s) and the largest radius (25 mm). What to expect:
+
+- It is slow: a shelf of 20 × 30 mm takes several minutes for that one layer.
+- It needs strong cooling. PLA is the best choice.
+- The underside gets rough, and large areas curl up at the edge.
+- Places between two firm sides are still bridged with straight lines, and with supports on it does nothing.
+
+The idea comes from the open [arc-overhang](https://github.com/stmcculloch/arc-overhang) scripts by stmcculloch on GitHub. The code here is our own.
 
 ## Taking them off {#remove}
 

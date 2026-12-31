@@ -113,7 +113,7 @@ fun toolsFor(s: UiState): List<List<Tool>> {
         Mode.Intermediate -> listOf(add, listOf(move) + place + mirror, change + text + split, listOf(arrange))
         Mode.Pro -> listOf(
             add, listOf(move) + place + mirror, change + listOf(t("paintcolor", "Color", Icons.Brush), t("heights", "Layers", Icons.Layers), t("measure", "Measure", Icons.Measure)),
-            listOf(t("modifier", "Modifier", Icons.Modifier), t("combine", "Combine", Icons.Combine), t("split", "Split", Icons.Split), text, t("fuzzy", "Fuzzy", Icons.Fuzzy), t("assemble", "Assemble", Icons.Package), arrange))
+            listOf(t("modifier", "Modifier", Icons.Modifier), t("combine", "Combine", Icons.Combine), t("split", "Split", Icons.Split), text, t("fuzzy", "Fuzzy", Icons.Fuzzy), t("paintironing", "Ironing", Icons.Surface), t("assemble", "Assemble", Icons.Package), arrange))
     }
 }
 

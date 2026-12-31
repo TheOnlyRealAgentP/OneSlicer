@@ -83,10 +83,12 @@ fn process(s: &State, what: &str) -> String {
     if !part { body += &format!(r#"<div class="preset">{}{}{}</div>"#, presets(s, kind), tool("save-preset", &format!("save-preset:{kind}"), "save", "Save as a preset of my own"), tool("own-presets", "own-presets", "folder", "My presets")); }
     // in Intermediate what differs from the maker's preset counts, as it is marked in the list
     let n = if pro && part { s.changes("print").len() } else if pro { TABS.iter().map(|t| s.changes(t.0).len()).sum() } else { middle::GROUPS.iter().flat_map(|g| defs(s, g)).filter(|d| now(s, d).changed).count() };
+    // Intermediate: the strengths and extras stand between the preset they are worked out from and the settings
+    let above = if pro || part { String::new() } else { format!(r#"<section class="box" aria-label="Preset">{}</section>{}"#, std::mem::take(&mut body), crate::strengths::bar(s)) };
     let _ = write!(body, r#"<div class="seek"><label class="find">{}<input type="search" id="search" data-do="search" value="{}" placeholder="{}" aria-label="Find a setting" autocomplete="off" spellcheck="false" aria-controls="settings"></label>{}</div>"#, icon("search"), esc(&s.search), if pro { "Find any setting" } else { "Find a setting" },
         if n > 0 || s.only_changed { format!(r#"<button class="chip" id="only-changed" data-do="only-changed" aria-pressed="{}">Changed <b>{n}</b></button>"#, on(s.only_changed)) } else { String::new() });
     // what stands between the two marks is replaced alone while something is typed into the search (page.rs)
-    format!(r#"<section class="box process" aria-label="Settings">{body}</section><div id="settings" class="{}">{LIST}{}{LIST}</div>"#, if pro { "raws" } else { "sets" }, list(s))
+    format!(r#"{above}<section class="box process" aria-label="Settings">{body}</section><div id="settings" class="{}">{LIST}{}{LIST}</div>"#, if pro { "raws" } else { "sets" }, list(s))
 }
 pub const LIST: &str = "<!--list-->";
 
@@ -145,9 +147,11 @@ pub fn now(s: &State, d: &Def) -> Now {
     }
     let differs = keys.iter().any(|k| !settings::same(s.values[*k]["v"].as_str().unwrap_or(""), s.values[*k]["p"].as_str().unwrap_or("")));
     let off = if d.home == "project" { (s.presets["printer"]["bed_type"]["enabled"] != true).then(|| "This printer has one kind of plate.".to_string()) } else { s.off(d.home, keys[0]) };
-    // a material that leaves it to the printer: what the printer has
-    let printers = |t: String| if t != "nil" { t } else { let v = &s.conf["printer"]["values"][keys[0].trim_start_matches("filament_")]; v.as_str().or(v[0].as_str()).unwrap_or("").to_string() };
-    let off = if text == "nil" && d.home == "filament" { None } else { off };
+    // a material that leaves it to the printer or to the print settings: what they have
+    let printers = |t: String| if t != "nil" { t } else { let v = keys[0].strip_prefix("filament_print_").map_or_else(|| &s.conf["printer"]["values"][keys[0].trim_start_matches("filament_")], |k| &s.conf["print"]["values"][k]); v.as_str().or(v[0].as_str()).unwrap_or("").to_string() };
+    // the engine calls that off, because there is no value of its own yet; here one gives it one by changing it
+    let left = d.home == "filament" && { let v = &s.conf["filament"]["values"][keys[0]]; text == "nil" || v == "nil" || v[0] == "nil" };
+    let off = if left { None } else { off };
     (text, preset) = (printers(text), printers(preset));
     Now { changed: differs && d.home != "project" && !preset.is_empty(), text, preset, off }
 }
@@ -215,6 +219,7 @@ fn middle_list(s: &State) -> String {
             let _ = write!(o, r#"<p class="q">For {}.</p>"#, esc(short_preset(s.conf["filament"]["preset"].as_str().unwrap_or("the first material"))));
             if s.slots().len() > 1 { o += &format!(r#"<label class="line">Material {}</label>"#, presets(s, "filament").replace("id=\"preset\"", "id=\"edit\"")); }
         }
+        if group.id == "supports" && s.scope.is_none() { o += &crate::strengths::ways(s); }
         for d in defs(s, group) { o += &setting(s, d); }
     }
     o + "</div>"
@@ -241,6 +246,7 @@ fn setting(s: &State, d: &Def) -> String {
     if is_open {
         let text = format!("{} {}", d.say(&n.text), d.unit);
         let _ = write!(o, r#"<div class="body"><div id="big-{key}">{}</div><p>{} {}</p>"#, large(d.draw, shown(s, d, &n.text, text.trim())), d.note, crate::wiki::of_setting(key));
+        if let Some(own) = s.values[key]["own"].as_str() { let _ = write!(o, r#"<p class="why">{} {}</p>"#, icon("info"), esc(&own.replace(" (modified)", "")).replace('\n', "<br>")); }
         if let Some(w) = &n.off { let _ = write!(o, r#"<p class="why">{} {}</p>"#, icon("info"), esc(w)); }
         else if d.kind == What::Number { o += &scale(d, &n); }
         else {
@@ -361,7 +367,7 @@ fn row(s: &State, tab: &str, i: usize, r: &Row) -> String {
         Kind::Color => format!(r#"<input type="color" {does} value="{}">"#, if r.value.len() == 7 && r.value.starts_with('#') { v.as_str() } else { "#888888" }),
         Kind::Code => format!(r#"<button class="edit" id="raw-now-{id}" data-do="code:{tab}:{i}" aria-label="{name}: edit"{dis}>{} <span>{}</span></button>"#, icon("pencil"), if r.value.trim().is_empty() { "empty".to_string() } else { format!("{} lines", r.value.lines().count()) }),
         Kind::Own => format!(r#"<span class="fix">{}</span>"#, if r.value.is_empty() { "all".into() } else { esc(&say(r, &r.value)) }),
-        Kind::Number => format!(r#"<span class="num"><input {does} inputmode="{}" value="{v}"{} autocomplete="off"><small>{}</small></span>"#, if r.free { "text" } else { "decimal" }, if r.none == Some(true) { r#" placeholder="–""# } else { "" }, if r.unit.is_empty() && r.free { "% or mm".into() } else { warmth(s, &r.unit, &r.value) }),
+        Kind::Number => format!(r#"<span class="num"><input {does} inputmode="{}" value="{v}"{} autocomplete="off"><small>{}</small></span>"#, if r.free { "text" } else { "decimal" }, if r.none == Some(true) { format!(r#" placeholder="{}""#, crate::settings::first(&esc(&r.instead), "–")) } else { String::new() }, if r.unit.is_empty() && r.free { "% or mm".into() } else { warmth(s, &r.unit, &r.value) }),
         Kind::Text => format!(r#"<span class="num text"><input {does} value="{v}" autocomplete="off" spellcheck="false"><small>{}</small></span>"#, esc(&r.unit)),
     };
     o += &if r.changed { format!(r#"<button class="square" id="raw-back-{id}" data-do="raw-back:{tab}:{i}" aria-label="{name}: back to the preset" title="Back to the preset">{}</button>"#, icon("reset")) } else { String::new() };
@@ -369,7 +375,7 @@ fn row(s: &State, tab: &str, i: usize, r: &Row) -> String {
     if is_open {
         let said = format!("{} {}", say(r, &r.value), r.unit).trim().to_string();
         o += r#"<div class="body">"#;
-        if r.none == Some(true) { o += r#"<p class="q">The printer decides. Tick it to give this material a value of its own.</p>"#; }
+        if r.none == Some(true) { let _ = write!(o, r#"<p class="q">{}{}. Tick it to give this material a value of its own.</p>"#, if r.by_print { "The print settings decide" } else { "The printer decides" }, if r.instead.is_empty() { String::new() } else { format!(": {}", esc(format!("{} {}", say(r, &r.instead), r.unit).trim())) }); }
         if let Some(d) = row_drawing(r, if r.none == Some(true) { "" } else { &said }, true) { let _ = write!(o, "<div>{d}</div>"); }
         if !r.help.is_empty() { let _ = write!(o, "<p>{}</p>", esc(&r.help).replace('\n', "<br>")); }
         if r.changed { let one = format!("{}#{}", r.key, r.at); let all = &s.conf["print"]["values"][r.key.as_str()]; let old = if s.scope.is_some() { all.as_str().or(all[r.at].as_str()) } else { s.before[tab][one.as_str()].as_str().or(s.before[tab][r.key.as_str()].as_str()) }; if let Some(old) = old { let _ = write!(o, r#"<p class="q">{} {}{}.</p>"#, if s.scope.is_some() { "All others have" } else { "The preset has" }, esc(&say(r, old)), if r.unit.is_empty() { String::new() } else { format!(" {}", esc(&r.unit)) }); } }
@@ -382,8 +388,9 @@ fn row(s: &State, tab: &str, i: usize, r: &Row) -> String {
 /// Easy does not show what was changed in the other modes: it says that there is something.
 pub fn customized(s: &State) -> String {
     if !s.customized() { return String::new() }
-    let more: Vec<String> = s.changes("print").into_iter().filter(|k| !crate::state::EASY_KEYS.contains(&k.as_str())).collect();
-    let n = more.len() + s.changes("filament").len() + s.changes("printer").len();
+    let mine = s.told_keys();
+    let more: Vec<String> = s.changes("print").into_iter().filter(|k| !crate::state::EASY_KEYS.contains(&k.as_str()) && !mine.contains(k)).collect();
+    let n = more.len() + s.changes("filament").iter().filter(|k| !mine.contains(k)).count() + s.changes("printer").len();
     let names: Vec<&str> = more.iter().filter_map(|k| middle::GROUPS.iter().flat_map(|g| g.defs).find(|d| d.keys.contains(&k.as_str())).map(|d| d.name)).take(3).collect();
     format!(r#"<section class="custom"><h2>Customized</h2><p class="q">{} more {} the presets{}.</p><div class="two"><button class="wide" id="show-changed" data-do="show-changed"><span>Show</span></button><button class="wide" id="all-back" data-do="all-back">{}<span>Back to the presets</span></button></div></section>"#,
         number(n as f64, 0), if n == 1 { "setting differs from" } else { "settings differ from" }, if names.is_empty() { String::new() } else { format!(": {}{}", names.join(", "), if n > names.len() { " and others" } else { "" }) }, icon("reset"))
@@ -456,8 +463,36 @@ mod tests {
         let d = middle::def("filament_retraction_length").unwrap();
         let n = now(&s, d);
         assert_eq!((n.text.as_str(), n.changed, n.off), ("0.8", false, None));
+        // the engine says what holds instead, and that the setting has no value of its own
+        s.values["filament_retraction_length"] = json!({"v": "0.8", "p": "0.8", "home": "filament"});
+        s.conf["filament"]["values"]["filament_retraction_length"] = json!(["nil"]);
+        s.conf["filament"]["enabled"]["filament_retraction_length"] = json!(false);
+        let n = now(&s, d);
+        assert_eq!((n.text.as_str(), n.changed, n.off), ("0.8", false, None));
         s.values["filament_retraction_length"]["v"] = "1.6".into();
         assert!(now(&s, d).changed && panel(&s).contains("Back to 0.8 mm"));
+    }
+
+    /// a material's own number of walls: what holds without it, and the print setting says that it does not decide
+    #[test]
+    fn a_material_with_print_settings_of_its_own() {
+        let mut s = with("middle");
+        s.choice.group = "heat".into();
+        let d = middle::def("filament_print_wall_loops").unwrap();
+        assert_eq!(now(&s, d).text, s.conf["print"]["values"]["wall_loops"].as_str().unwrap());
+        s.values["filament_print_wall_loops"]["v"] = "4".into();
+        assert!(now(&s, d).changed && panel(&s).contains("id=\"back-filament_print_wall_loops\""));
+        s.choice.group = "walls".into();
+        s.open = "wall_loops".into();
+        assert!(!panel(&s).contains("class=\"why\""));
+        s.values["wall_loops"]["own"] = "Soft <one> has a value of its own: 4.".into();
+        assert!(panel(&s).contains("Soft &lt;one> has a value of its own: 4.") || panel(&s).contains("Soft &lt;one&gt; has a value of its own: 4."));
+        // Pro: the line of the material shows what holds until it is ticked
+        let r = |by_print, instead: &str| Row { key: "filament_print_wall_loops".into(), at: 0, index: 0, page: String::new(), group: String::new(), name: "Wall loops".into(), help: String::new(), unit: String::new(), kind: Kind::Number, value: "nil".into(), options: vec![], changed: false, enabled: false, hidden: None, why: None, none: Some(true), instead: instead.into(), by_print, free: false };
+        s.open = "filament-3".into();
+        let h = row(&s, "filament", 3, &r(true, "2"));
+        assert!(h.contains("placeholder=\"2\"") && h.contains("The print settings decide: 2.") && !h.contains("nil"), "{h}");
+        assert!(row(&s, "filament", 3, &r(false, "")).contains("The printer decides. Tick it"));
     }
 
     #[test]

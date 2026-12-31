@@ -1,0 +1,104 @@
+# Tall, thin parts slower toward the top: from a height, by how thin they are, with a moving bed, one part after the other, as a vase
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/tall.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+arrange {}
+slice
+gcode "klipper_off.gcode"
+config.set {"type": "print", "key": "tall_slowdown", "value": "thin"}
+slice
+gcode "klipper_thin.gcode"
+config.set {"type": "print", "key": "tall_slowdown", "value": "height"}
+config.set {"type": "print", "key": "tall_slowdown_end_height", "value": "140"}
+slice
+gcode "klipper_height.gcode"
+config.set {"type": "print", "key": "tall_slowdown_speed", "value": "10%"}
+config.set {"type": "print", "key": "tall_slowdown_acceleration", "value": "5%"}
+slice
+gcode "klipper_least.gcode"
+config.set {"type": "print", "key": "tall_slowdown", "value": "off"}
+slice
+gcode "klipper_off_again.gcode"
+# only one of the two parts
+objconfig.set {"obj": 0, "key": "tall_slowdown", "value": "thin"}
+slice
+gcode "klipper_one.gcode"
+# the bed moves: the cube is slowed as well, as far up as it goes
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+printer {"name": "Bambu Lab A1 0.4 nozzle"}
+project.load {"paths": ["${models}/good/tall.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/pipe.stl"], "ask_multi": false}
+arrange {}
+slice
+gcode "a1_off.gcode"
+config.set {"type": "print", "key": "tall_slowdown", "value": "thin"}
+config.set {"type": "print", "key": "tall_slowdown_start_ratio", "value": "1"}
+slice
+gcode "a1_thin.gcode"
+# Marlin, the filament counted from the start of the print
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+printer {"name": "MyMarlin 0.4 nozzle"}
+project.load {"paths": ["${models}/good/tall.stl"], "ask_multi": false}
+config.set {"type": "printer", "key": "use_relative_e_distances", "value": "0"}
+config.set {"type": "printer", "key": "before_layer_change_gcode", "value": ""}
+slice
+gcode "marlin_off.gcode"
+config.set {"type": "print", "key": "tall_slowdown", "value": "thin"}
+slice
+gcode "marlin_thin.gcode"
+# as a vase, with arcs
+answer {"if": "vase", "button": "Yes"}
+answer {"if": "piral", "button": "Yes"}
+config.set {"type": "print", "key": "spiral_mode", "value": "1"}
+config.set {"type": "print", "key": "enable_arc_fitting", "value": "1"}
+slice
+gcode "vase_thin.gcode"
+config.set {"type": "print", "key": "tall_slowdown", "value": "off"}
+slice
+gcode "vase_off.gcode"
+# one part after the other: each has its own height
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+presets.discard {"type": "printer"}
+printer {"name": "Bambu Lab A1 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/tall.stl"], "ask_multi": false}
+plate.set {"plate": 0, "config": {"print_sequence": "by object"}}
+arrange {"plate": 0}
+slice
+gcode "by_object_off.gcode"
+config.set {"type": "print", "key": "tall_slowdown", "value": "thin"}
+config.set {"type": "print", "key": "tall_slowdown_start_ratio", "value": "0.5"}
+slice
+gcode "by_object_thin.gcode"
+# two colors and a purge tower on a moving plate
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+printer {"name": "Bambu Lab A1 0.4 nozzle", "filaments": ["Bambu PLA Basic @BBL A1", "Bambu PLA Basic @BBL A1"]}
+project.load {"paths": ["${models}/good/tall.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/tall.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+config.set {"type": "print", "key": "enable_prime_tower", "value": "1"}
+arrange {}
+slice
+gcode "colors_off.gcode"
+config.set {"type": "print", "key": "tall_slowdown", "value": "thin"}
+config.set {"type": "print", "key": "tall_slowdown_start_ratio", "value": "1"}
+slice
+gcode "colors_thin.gcode"
+# a printer whose maker slows it down as well: said in the hint, and the first values are the maker's
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+printer {"name": "Bambu Lab A2L 0.4 nozzle", "process": "0.20mm Standard @BBL A2L"}
+config.get {"type": "print"}
+expect {"at": "/notes/tall_slowdown", "has": "from about 64 mm"}
+expect {"at": "/visible/tall_slowdown_end_height", "is": false}
+config.set {"type": "print", "key": "tall_slowdown", "value": "height"}
+expect {"at": "/values/tall_slowdown_start_height", "is": "64"}
+expect {"at": "/values/tall_slowdown_end_height", "is": "225"}
+expect {"at": "/values/tall_slowdown_speed", "is": "100%"}
+expect {"at": "/values/tall_slowdown_acceleration", "is": "17%"}
+expect {"at": "/visible/tall_slowdown_end_height", "is": true}
+expect {"at": "/visible/tall_slowdown_end_ratio", "is": false}

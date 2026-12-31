@@ -87,9 +87,9 @@ pub struct Browser {
 }
 
 pub struct Config {
-    /// The web pages that may talk to the station: `https://example.org`, without a path.
+    /// The web pages that may talk to the station, each as [`crate::wire::origin`] writes it. Nobody else, and no patterns.
     pub origins: Vec<String>,
-    /// The page itself, for the link in the picture code.
+    /// The page itself, for the link in the picture code. When the same page stands at several addresses: the main one.
     pub page: Option<String>,
     /// A folder of our own for files that are on their way. Emptied at the start.
     pub folder: PathBuf,

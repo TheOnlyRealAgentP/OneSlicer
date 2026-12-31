@@ -105,6 +105,8 @@ fun AskLayer(ask: Ask, s: UiState, a: Actions) = Window(open = true) { lanes, ba
                 is Ask.PickPrinter -> PickPrinter(s, a)
                 is Ask.PickMaterial -> PickMaterial(ask, s, a)
                 is Ask.Customized -> Customized(ask, s, a)
+                Ask.WhatChanges -> WhatChanges(s, a)
+                is Ask.Replace -> Replace(ask, a)
                 is Ask.PickSpool -> PickSpool(ask, a)
             }
         }
@@ -184,7 +186,7 @@ private fun ColumnScope.PrepareSteps(x: Ask.PrepareSteps, a: Actions) {
 }
 
 @Composable
-private fun Foot(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().line(Bench.colors.line, Side.Top).padding(Gap.m), Arrangement.spacedBy(Gap.s, Alignment.End), Alignment.CenterVertically, content)
+internal fun Foot(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().line(Bench.colors.line, Side.Top).padding(Gap.m), Arrangement.spacedBy(Gap.s, Alignment.End), Alignment.CenterVertically, content)
 
 fun grouped(n: Int): String = n.toString().reversed().chunked(3).joinToString(",").reversed()
 
@@ -255,7 +257,7 @@ private fun ColumnScope.Customized(x: Ask.Customized, s: UiState, a: Actions) {
             IconBtn(Icons.Reset, "Put back ${v.name}", { a.reset(v.key) }, color = c.ink2)
         }
     }
-    Foot { Btn("Put all back", { a.reset(null); a.ask(null) }, icon = Icons.Reset); Btn("Keep them", { a.ask(null) }) }
+    Foot { Btn("Put all back", { for (v in x.changes) a.reset(v.key); a.ask(null) }, icon = Icons.Reset); Btn("Keep them", { a.ask(null) }) }
 }
 
 /** One field for everything: settings, tools, pages, lessons. The keyboard's way through the app. */

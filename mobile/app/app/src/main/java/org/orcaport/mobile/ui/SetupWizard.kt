@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.Close
 import kotlinx.coroutines.launch
@@ -21,6 +22,9 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
     var open by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val handle = remember { WebPageHandle() }
+    // the last page only waits: the profiles of the printers are read then, which takes a while on a slow device
+    var working by remember { mutableIntStateOf(0) }; var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(working > 0) { slow = false; if (working > 0) { kotlinx.coroutines.delay(400); slow = true } }
     LaunchedEffect(page) {
         try { open = app.engine.obj("guide.open", jobj("page" to page)) } catch (e: Exception) { error = e.message }
     }
@@ -51,16 +55,22 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
                     CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text(app.progress ?: tr("Loading printer & filament profiles"))
                 }
             }
-            else -> OrcaWebPage(o.getString("url"), o.optString("script"), Modifier.fillMaxSize(), handle) { msg ->
+            else -> Box { OrcaWebPage(o.getString("url"), o.optString("script"), Modifier.fillMaxSize(), handle) { msg ->
                 scope.launch {
+                    working++
                     try {
                         val r = app.engine.obj("guide.message", jobj("message" to msg))
                         val scripts = r.optJSONArray("scripts")
                         if (scripts != null) for (i in 0 until scripts.length()) handle.run(scripts.getString(i))
                         if (!r.isNull("close")) finish(r.getString("close"))
-                    } catch (e: Exception) { app.toast = e.message }
+                    } catch (e: Exception) { app.toast = e.message } finally { working-- }
                 }
             }
+            if (slow) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
+                Column(Modifier.background(desk().panel, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = OrcaColors.accent); Text(tr("Loading printer & filament profiles"), Modifier.padding(top = 12.dp), style = deskText(14))
+                }
+            } }
         }
     }
        }

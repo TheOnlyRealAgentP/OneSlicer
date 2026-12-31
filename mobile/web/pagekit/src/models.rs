@@ -175,7 +175,7 @@ pub fn page(s: &State) -> String {
     o += &crate::learn::section(s);
     o += &format!(r#"<section aria-labelledby="h-find"><h2 class="first" id="h-find">Find a model</h2>
 <label class="find">{}<input type="search" id="words" data-do="words" value="{}" placeholder="What are you looking for?" aria-label="What are you looking for?" autocomplete="off" enterkeyhint="search"></label>
-<div class="sites">{cards}</div><p class="q">The sites open beside OneSlicer. Signing in there stays between you and the site.</p></section>"#, icon("search"), esc(words));
+<div class="sites">{cards}</div><p class="q">The sites open beside this page. Signing in there stays between you and the site.</p></section>"#, icon("search"), esc(words));
     let ways = if s.browser.drags() { r#"<b>Drop the file here</b>"# } else { "" };
     // beside each other where there is room: the way in, and what came in before
     if !s.recent.is_empty() { o += r#"<div class="both">"#; }
@@ -192,8 +192,8 @@ pub fn page(s: &State) -> String {
     }
     if s.can_install && s.choice.install.is_empty() {
         o += &format!(r#"<section class="offer" aria-label="Install"><div><b>{}</b><p class="q">{} It stays this page, nothing else is loaded.</p></div><button class="wide" id="install" data-do="install">{}<span>Install</span></button><button class="quiet" id="install-no" data-do="install-no">Not now</button></section>"#,
-            if s.browser == Browser::Android { "OneSlicer on your home screen" } else { "Open downloads with a double click" },
-            if s.browser == Browser::Android { "It starts from there like an app, also without a network. The button above opens your downloads." } else { "Installed as an app, OneSlicer opens model files from your computer directly." }, icon("download"));
+            if s.browser == Browser::Android { "OneSlicer Lite on your home screen" } else { "Open downloads with a double click" },
+            if s.browser == Browser::Android { "It starts from there like an app, also without a network. The button above opens your downloads." } else { "Installed as an app, OneSlicer Lite opens model files from your computer directly." }, icon("download"));
     }
     let now = s.choice.arrive.as_str();
     let one = |id: &str, name: &str| format!(r#"<label><input type="radio" name="arrive" id="arrive-{}" data-do="arrive:{id}"{}><span>{name}</span></label>"#, if id.is_empty() { "ask" } else { id }, if now == id { " checked" } else { "" });

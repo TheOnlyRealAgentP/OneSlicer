@@ -271,9 +271,15 @@ def app_name():
     return re.search(r'"([^"]+)"', (W / '../core/src/AppName.h').read_text()).group(1)
 
 
+def address():
+    """The page's main address: search engines take that one, wherever the page stands."""
+    return re.search(r'#define APP_PAGE "([^"]+)"', (W / '../core/src/AppName.h').read_text()).group(1)
+
+
 if not o.trial:
     name = app_name()
     shutil.copy(W / 'page/start.js', out / 'start.js')
+    shutil.copy(W / 'page/move.js', out / 'move.js')
     (out / 'app.css').write_text(flat((W / 'page/app.css').read_text()))
     for f in ('page.js', 'page_bg.wasm'):
         shutil.copy(Path(o.kit) / f, out / f)
@@ -309,8 +315,8 @@ if not o.trial:
     for old, p in (('icon.svg', 'icon.svg'), ('icon-192.png', 'icon-maskable-192.png'), ('icon-512.png', 'icon-maskable-512.png')):
         shutil.copy(W / 'page/icons' / p, top / old)
     source = f'The complete source, with everything needed to build it: <a href="{o.source}">{o.source}</a>' if o.source else '<strong>This is a test copy that is not public.</strong> Before it becomes public, the address of the source has to stand here.'
-    for f in ('index.html', 'sw.js', 'manifest.webmanifest', 'source.html'):
-        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source).replace('@OBJECTS@', str(things)).replace('@RELEASE@', release())
+    for f in ('index.html', 'move.html', 'sw.js', 'manifest.webmanifest', 'source.html'):
+        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@ADDRESS@', address()).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source).replace('@OBJECTS@', str(things)).replace('@RELEASE@', release())
         assert not re.search('@[A-Z]+@', t), f
         (top / f).write_text(t)
     shutil.copy(ORCA / 'LICENSE.txt', top / 'LICENSE.txt')

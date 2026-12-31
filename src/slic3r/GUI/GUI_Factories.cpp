@@ -130,6 +130,8 @@ std::map<std::string, std::vector<SimpleSettingData>>  SettingsFactory::OBJECT_C
 std::map<std::string, std::vector<SimpleSettingData>> SettingsFactory::PART_CATEGORY_SETTINGS =
     {{L("Quality"),
       {{"ironing_type", "", 8},
+       {"ironing_min_area", "", 8},
+       {"ironing_every_layers", "", 8},
        {"ironing_flow", "", 9},
        {"ironing_spacing", "", 10},
        {"ironing_inset", "", 11},
@@ -157,6 +159,9 @@ std::map<std::string, std::vector<SimpleSettingData>> SettingsFactory::PART_CATE
        {"adaptive_infill_mode", "", 1},
        {"adaptive_infill_interior_density", "", 1},
        {"adaptive_infill_gradient", "", 1},
+       {"graded_infill", "", 1},
+       {"graded_infill_depth", "", 1},
+       {"graded_infill_inside", "", 1},
        {"sparse_infill_smooth_factor", "", 1},
        {"lateral_lattice_angle_1", "", 1},
        {"lateral_lattice_angle_2", "", 1},

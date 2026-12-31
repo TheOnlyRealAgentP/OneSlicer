@@ -13,7 +13,7 @@ val MIDDLE: List<DefGroup> by lazy(LazyThreadSafetyMode.NONE) {
         DefGroup("walls", "Walls", Icons.Wall, listOf(
             num("wall_loops", "Number of walls", "Walls carry most of the load. One more wall helps more than more infill.", Draw.Walls, "", 1, 8, 1, 1, 0, "print"),
             choice("wall_generator", "Thin places", "Lines of one width leave gaps where they do not fit. Lines that change their width fill them.", Draw.WallKind, "One width" to "classic", "Width that fits" to "arachne", home = "print"),
-            choice("seam_position", "Seam", "Each layer starts and ends somewhere and leaves a small mark. This says where.", Draw.Seam, "Nearest point" to "nearest", "In one line" to "aligned", "At the back" to "back", "Spread out" to "random", home = "print"),
+            choice("seam_position", "Seam", "Each layer starts and ends somewhere and leaves a small mark. This says where.", Draw.Seam, "Nearest point" to "nearest", "In one line" to "aligned", "At the back" to "back", "Spread out" to "random", "At the back, in line" to "aligned_back", home = "print"),
             num("xy_hole_compensation", "Size of holes", "Makes round holes wider or tighter when a screw or a pin does not fit.", Draw.HoleSize, "mm", -0.3, 0.3, 0.05, 3, 2, "print"),
             num("elefant_foot_compensation", "Edge of the first layer", "The first layer is pressed wide. Its edge is drawn in by this much.", Draw.Foot, "mm", 0, 0.4, 0.05, 2, 2, "print"),
         )),
@@ -26,10 +26,12 @@ val MIDDLE: List<DefGroup> by lazy(LazyThreadSafetyMode.NONE) {
         DefGroup("infill", "Infill", Icons.Infill, listOf(
             num("sparse_infill_density", "Amount of infill", "How much of the inside is filled. 15 % is enough for most parts, 40 % for loaded ones.", Draw.InfillAmount, "%", 0, 100, 5, 4, 0, "print"),
             choice("sparse_infill_pattern", "Pattern of the infill", "Gyroid is equally strong in all directions. Lightning only holds up the top and saves material.", Draw.InfillPattern, "Grid" to "grid", "Gyroid" to "gyroid", "Lines" to "line", "Triangles" to "tri-hexagon", "Honeycomb" to "honeycomb", "Cubic" to "cubic", "Lightning" to "lightning", home = "print"),
+            choice("graded_infill", "Lighter inside", "Infill is needed near the walls and under the top. Further inside less will do. For Grid and Cubic.", Draw.Lighter, "Same everywhere" to "off", "Dense near walls and top" to "walls_and_top", "Dense only under the top" to "top", home = "print"),
         )),
         DefGroup("supports", "Supports", Icons.Supports, listOf(
             switch("enable_support", "Supports", "Holds up what would start in the air. Broken off after the print.", Draw.Supports),
             choice("support_type", "Kind of supports", "Straight ones carry wide, flat undersides. Trees touch the part less and use less material.", Draw.SupportKind, "Straight" to "normal(auto)", "Tree" to "tree(auto)", home = "print"),
+            switch("support_thin_tips", "Thin tips", "Trees touch the part with small points instead of a flat top. They break off easily; the underside gets less even.", Draw.Tips),
             num("support_threshold_angle", "From which angle", "Surfaces flatter than this get supports. Most printers manage 45° without.", Draw.SupportAngle, "°", 0, 80, 5, 4, 0, "print"),
             switch("support_on_build_plate_only", "Only from the plate", "No supports that stand on the part itself.", Draw.SupportPlace),
             num("support_top_z_distance", "Gap to the part", "A larger gap comes off more easily, a smaller one leaves a cleaner underside.", Draw.SupportGap, "mm", 0, 0.4, 0.05, 2, 2, "print"),
@@ -48,6 +50,7 @@ val MIDDLE: List<DefGroup> by lazy(LazyThreadSafetyMode.NONE) {
             num("sparse_infill_speed", "Infill", "Usually the fastest part of the print.", Draw.SpeedInfill, "mm/s", 0, 500, 20, 5, 0, "print"),
             num("initial_layer_speed", "First layer", "Slow, so that it sticks.", Draw.SpeedFirst, "mm/s", 0, 200, 10, 5, 0, "print", "initial_layer_infill_speed"),
             num("travel_speed", "Moves without printing", "From one place to the next.", Draw.SpeedTravel, "mm/s", 0, 1000, 50, 5, 0, "print"),
+            choice("tall_slowdown", "Tall prints", "Tall, thin parts swing near the top, and the walls get uneven. Slower up there helps.", Draw.Tall, "Same speed" to "off", "Slower from a height" to "height", "Slower where thin" to "thin", home = "print"),
         )),
         DefGroup("heat", "Material", Icons.Thermo, listOf(
             num("nozzle_temperature", "Nozzle temperature", "Too cold: layers come apart. Too hot: strings and drops.", Draw.HeatNozzle, "°C", 180, 300, 5, 6, 0, "filament", "nozzle_temperature_initial_layer"),
@@ -55,6 +58,8 @@ val MIDDLE: List<DefGroup> by lazy(LazyThreadSafetyMode.NONE) {
             num("fan_max_speed", "Cooling fan", "Air on the fresh line. PLA likes much of it, ABS hardly any.", Draw.Fan, "%", 0, 100, 5, 5, 0, "filament"),
             num("filament_flow_ratio", "Amount of material", "Less when surfaces swell, more when there are gaps between lines.", Draw.Flow, "", 0.85, 1.15, 0.01, 5, 2, "filament"),
             num("filament_max_volumetric_speed", "Most the nozzle melts", "Limits every speed. More than the nozzle can melt leaves gaps.", Draw.MaxFlow, "mm³/s", 2, 32, 1, 5, 0, "filament"),
+            num("filament_print_wall_loops", "Walls of this material", "A number of its own, for example more walls for a soft material. Without one, the number under Walls holds.", Draw.Walls, "", 1, 8, 1, 1, 0, "filament"),
+            num("filament_print_outer_wall_speed", "Outer wall of this material", "Slows one material down and leaves the others alone. Without a value of its own, the one under Speed holds.", Draw.SpeedOuter, "mm/s", 0, 500, 20, 5, 0, "filament"),
             num("filament_retraction_length", "Pull back before a move", "Pulls the material back a little, so that no strings form.", Draw.Pullback, "mm", 0, 2, 0.1, 5, 1, "filament"),
         )),
         DefGroup("special", "Special", Icons.Star, listOf(
@@ -94,7 +99,11 @@ val ALSO: Map<String, Also> by lazy(LazyThreadSafetyMode.NONE) {
         for (k in "internal_solid_infill_speed gap_infill_speed sparse_infill_acceleration internal_solid_infill_acceleration infill_jerk sparse_infill_flow_ratio internal_solid_infill_flow_ratio".split(' ')) put(k, Also(Draw.SpeedInfill, 100f))
         for (k in "initial_layer_infill_speed initial_layer_travel_speed initial_layer_acceleration initial_layer_travel_acceleration initial_layer_jerk slow_down_layers first_layer_flow_ratio".split(' ')) put(k, Also(Draw.SpeedFirst, 100f))
         for (k in "travel_acceleration travel_jerk".split(' ')) put(k, Also(Draw.SpeedTravel, 100f))
-        for (k in "ironing_flow ironing_spacing ironing_inset ironing_angle ironing_speed".split(' ')) put(k, Also(Draw.Ironing, 0f, choice = 1))
+        for (k in "ironing_flow ironing_spacing ironing_inset ironing_angle ironing_speed ironing_min_area ironing_every_layers".split(' ')) put(k, Also(Draw.Ironing, 0f, choice = 1))
+        for (k in "support_thin_tip_diameter support_thin_tip_length".split(' ')) put(k, Also(Draw.Tips, 0f, choice = 1))
+        for (k in "overhang_arcs overhang_arc_speed overhang_arc_radius".split(' ')) put(k, Also(Draw.Overhang, 0f, choice = 0))
+        for (k in "support_kind".split(' ')) put(k, Also(Draw.SupportKind, words = listOf("normal", "tree")))
+        for (k in "overhang_fan_steps overhang_fan_speed_25 overhang_fan_speed_50 overhang_fan_speed_75 overhang_fan_speed_100".split(' ')) put(k, Also(Draw.Overhang, 0f, choice = 0))
         for (k in "support_bottom_z_distance raft_contact_distance".split(' ')) put(k, Also(Draw.SupportGap))
         for (k in "support_interface_bottom_layers".split(' ')) put(k, Also(Draw.SupportFace))
         for (k in "support_speed support_base_pattern support_base_pattern_spacing support_object_xy_distance support_expansion support_flow_ratio".split(' ')) put(k, Also(Draw.Supports, 1f, choice = 1))
@@ -111,6 +120,9 @@ val ALSO: Map<String, Also> by lazy(LazyThreadSafetyMode.NONE) {
         for (k in "pressure_advance enable_pressure_advance".split(' ')) put(k, Also(Draw.Flow, 1f))
         for (k in "spiral_mode_smooth".split(' ')) put(k, Also(Draw.Vase, 0f, choice = 1))
         for (k in "prime_tower_width prime_tower_brim_width prime_volume wipe_tower_wall_type".split(' ')) put(k, Also(Draw.Tower, 0f, choice = 1))
+        for (k in "graded_infill_depth graded_infill_inside".split(' ')) put(k, Also(Draw.Lighter, 0f, choice = 1))
+        for (k in "tall_slowdown_start_height tall_slowdown_end_height".split(' ')) put(k, Also(Draw.Tall, 0f, choice = 1))
+        for (k in "tall_slowdown_start_ratio tall_slowdown_end_ratio tall_slowdown_speed tall_slowdown_acceleration".split(' ')) put(k, Also(Draw.Tall, 0f, choice = 2))
         for (k in "seam_gap staggered_inner_seams seam_slope_type wipe_on_loops".split(' ')) put(k, Also(Draw.Seam, 0f, choice = 0))
     }
 }

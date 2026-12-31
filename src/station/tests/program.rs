@@ -62,6 +62,39 @@ fn say(folder: &Path, words: &[&str]) -> (bool, String) {
 }
 
 #[test]
+fn more_than_one_page() {
+    let folder = folder();
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("printers.json"), "[]").unwrap();
+    // what is no address of a page is said, and nothing starts
+    for bad in ["http://page.example/app/", "page.example", "https://*.example"] {
+        let (fine, said) = say(&folder, &["--page", "https://page.example/app/", "--page", bad]);
+        assert!(!fine && said.contains(bad) && said.contains("begins with https://"), "{said}");
+    }
+    let mut child = command(&folder)
+        .args(["--page", "https://new.example/app/", "--page", "https://old.example/Slicer/app/", "--port", "0"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = String::new();
+    let mut lines = BufReader::new(child.stdout.take().unwrap());
+    while !said.contains("is on") {
+        assert!(lines.read_line(&mut said).unwrap() > 0, "{said}");
+    }
+    let program = Program(child, Arc::default());
+    let (_, code) = say(&folder, &["code"]);
+    assert!(code.contains("\nWeb page https://new.example/app/\n") && !code.contains("old.example"), "the main one: {code}");
+    let (address, digits) = code.split_once("Address ").and_then(|(_, t)| t.split_once(", code ")).unwrap_or_else(|| panic!("{code}"));
+    let digits: String = digits.chars().take(7).filter(char::is_ascii_digit).collect();
+    let address = format!("127.0.0.1:{}", address.rsplit(':').next().unwrap());
+    pair(&address, "https://old.example", &digits, "Old").unwrap();
+    assert!(pair(&address, "https://other.example", "123456", "Other").is_err());
+    drop(program);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn where_spoolman_is() {
     let shelf = printers::standin::spoolman::Spoolman::start(0).unwrap();
     let folder = folder();

@@ -1,0 +1,56 @@
+# Ironing: by the smallest area, every so many layers, and where it is painted
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/ledge.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/small.stl"], "ask_multi": false}
+arrange {}
+config.set {"type": "print", "key": "ironing_type", "value": "top"}
+slice
+gcode "top.gcode"
+config.set {"type": "print", "key": "ironing_min_area", "value": "100"}
+slice
+gcode "area.gcode"
+config.set {"type": "print", "key": "ironing_min_area", "value": "100000"}
+slice
+gcode "area_none.gcode"
+config.set {"type": "print", "key": "ironing_min_area", "value": "0"}
+config.set {"type": "print", "key": "ironing_type", "value": "solid"}
+config.set {"type": "print", "key": "sparse_infill_density", "value": "100%"}
+config.set {"type": "print", "key": "sparse_infill_pattern", "value": "rectilinear"}
+slice
+gcode "solid.gcode"
+config.set {"type": "print", "key": "ironing_every_layers", "value": "4"}
+slice
+gcode "solid_4.gcode"
+config.set {"type": "print", "key": "raft_layers", "value": "3"}
+slice
+gcode "solid_4_raft.gcode"
+# painted
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+project.load {"paths": ["${models}/good/painted_tops.3mf"], "ask_multi": false}
+project.state
+expect {"at": "/objects/0/ironing_painted", "is": true}
+slice
+gcode "painted_off.gcode"
+config.set {"type": "print", "key": "ironing_type", "value": "top"}
+slice
+gcode "painted_top.gcode"
+config.set {"type": "print", "key": "ironing_min_area", "value": "100000"}
+slice
+gcode "painted_area.gcode"
+# the paint is in the project, and a turned part takes it along
+project.save {"path": "${out}/painted.3mf"}
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+project.load {"paths": ["${out}/painted.3mf"], "ask_multi": false}
+expect {"at": "/objects/0/ironing_painted", "is": true}
+object.transform {"obj": 0, "inst": 0, "rotation": [0, 0, 90]}
+slice
+gcode "painted_turned.gcode"
+# painted by hand: a stroke over the third step, and taken back
+gizmo.set {"name": "Ironing painting"}
+paint.state
+expect {"at": "/kind", "is": "ironing"}
+paint.erase_all
+project.state
+expect {"at": "/objects/0/ironing_painted", "is": false}

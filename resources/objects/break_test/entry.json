@@ -1,0 +1,55 @@
+{
+  "colors": 1,
+  "group": "printer",
+  "id": "break_test",
+  "line": "Fill a bucket on it until it breaks: what holds more?",
+  "name": "Break test",
+  "order": 17,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Thickness",
+      "max": 10.0,
+      "min": 5.0,
+      "name": "stem",
+      "step": 0.5,
+      "value": 7.0
+    },
+    {
+      "label": "How far out it hangs",
+      "max": 65.0,
+      "min": 35.0,
+      "name": "reach",
+      "step": 1.0,
+      "value": 50.0
+    }
+  ],
+  "texts": [
+    {
+      "also": [
+        22,
+        23
+      ],
+      "label": "Letter or number",
+      "max": 3,
+      "step": 21,
+      "value": "A"
+    }
+  ],
+  "words": [
+    "strength",
+    "strong",
+    "impact",
+    "layers",
+    "infill",
+    "walls",
+    "compare",
+    "settings",
+    "hook",
+    "bucket",
+    "notch",
+    "tough"
+  ]
+}

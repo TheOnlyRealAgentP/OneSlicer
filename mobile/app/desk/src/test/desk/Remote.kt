@@ -37,6 +37,31 @@ object Remote {
     }
 
     @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
+    private fun flaws(): List<String> = ui {
+        val w = window(); val out = LinkedHashSet<String>(); val scale = w.graphicsConfiguration.defaultTransform.scaleX.toFloat(); val wide = w.contentPane.width * scale; val high = w.contentPane.height * scale
+        fun name(n: SemanticsNode): String = (n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ") ?: n.children.joinToString(" ") { name(it) }).take(50).replace("\n", " ")
+        fun walk(n: SemanticsNode, scrolls: Boolean) {
+            val s = scrolls || n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null || n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
+            val b = n.boundsInWindow; val p = n.positionInWindow; val full = Rect(p, androidx.compose.ui.geometry.Size(n.size.width.toFloat(), n.size.height.toFloat()))
+            if (b.width > 0 && b.height > 0) {
+                val l = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l)
+                for (r in l) {
+                    if (r.lineCount == 1 && r.multiParagraph.maxIntrinsicWidth > r.size.width + 1 || r.multiParagraph.didExceedMaxLines || r.multiParagraph.height > r.size.height + 3 || (0 until r.lineCount).any { r.isLineEllipsized(it) }) out += "cut off: ${name(n)}"
+                    // a word broken in the middle: the column is too narrow for it
+                    else if ((0 until r.lineCount - 1).any { val e = r.getLineEnd(it); val t = r.layoutInput.text.text; e in 1 until t.length && t[e - 1].isLetterOrDigit() && t[e].isLetterOrDigit() }) out += "broken: ${name(n)}"
+                }
+                if (!s && (full.left < -1 || full.right > wide + 1 || full.top < -1 || full.bottom > high + 1)) out += "outside: ${name(n)}"
+                else if (l.isNotEmpty() && b.width < full.width - 2 && !s) out += "covered: ${name(n)}"
+                val press = n.config.getOrNull(SemanticsActions.OnClick) != null && n.config.getOrNull(SemanticsProperties.Disabled) == null
+                if (press && !s && minOf(n.size.width, n.size.height) < 30 * scale) out += "small, ${(n.size.width / scale).toInt()} x ${(n.size.height / scale).toInt()}: ${name(n)}"
+                if (press && name(n).isBlank()) out += "no name: a button at ${(b.left / scale).toInt()}, ${(b.top / scale).toInt()}"
+            }
+            n.children.forEach { walk(it, s) }
+        }
+        w.semanticsOwners.forEach { walk(it.rootSemanticsNode, false) }; out.toList()
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
     private fun nodes(): List<Pair<String, Rect>> = ui {
         val out = mutableListOf<Pair<String, Rect>>()
         fun walk(n: SemanticsNode) {
@@ -62,6 +87,16 @@ object Remote {
     }
     /** a field one can type in, by its name ("Width" is also "Width, mm") */
     @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
+    /** all of the text in that field is selected */
+    private fun allChosen(name: String): Boolean = ui {
+        fun walk(n: SemanticsNode): Boolean? {
+            val d = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty(); val t = n.config.getOrNull(SemanticsProperties.EditableText); val r = n.config.getOrNull(SemanticsProperties.TextSelectionRange)
+            if (t != null && r != null && (d == name || d.startsWith("$name, ")) && n.boundsInWindow.width > 0) return r.min == 0 && r.max == t.length
+            return n.children.firstNotNullOfOrNull(::walk)
+        }
+        window().semanticsOwners.firstNotNullOfOrNull { walk(it.unmergedRootSemanticsNode) } ?: true
+    }
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
     private fun field(name: String): Pair<Rect, String>? = ui {
         fun walk(n: SemanticsNode): Pair<Rect, String>? {
             val d = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
@@ -80,6 +115,7 @@ object Remote {
     private fun screen(): java.awt.image.BufferedImage { robot.waitForIdle(); val r = ui { val p = window().contentPane; java.awt.Rectangle(p.locationOnScreen, p.size) }; return robot.createScreenCapture(r) }
     private fun button(b: String) = when (b) { "right" -> InputEvent.BUTTON3_DOWN_MASK; "middle" -> InputEvent.BUTTON2_DOWN_MASK; else -> InputEvent.BUTTON1_DOWN_MASK }
 
+    private val known = HashSet<String>()
     private val heard = ArrayList<String>()   // what the engine answered
 
     /** What lies behind a page: settings, parts and what is chosen, tool, tab, the camera, and every word there is, so an open menu too. */
@@ -116,7 +152,8 @@ object Remote {
                 return if (part >= n[0]) "ok" else "not seen: only $part %" }
             // "fill Width = 60": clicks into the field, types over what is there, Enter
             "fill" -> { val name = rest.substringBefore(" = "); val new = rest.substringAfter(" = "); val r = field(name)?.first ?: return "not there: $name"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")); robot.waitForIdle(); Thread.sleep(150)
-                run(app, desk, "key CONTROL+A"); run(app, desk, "type $new"); robot.waitForIdle()
+                run(app, desk, "key CONTROL+A"); val end = System.currentTimeMillis() + 5000; while (!allChosen(name) && System.currentTimeMillis() < end) Thread.sleep(50)   // a busy computer shows it later; no person types that fast
+                run(app, desk, "type $new"); robot.waitForIdle()
                 field(name)?.second.let { if (it != new) return "never came: \"$new\" into $name, there is \"$it\"" }; run(app, desk, "key ENTER"); Thread.sleep(300) }
             // a click at a place of the design, in millimeters: "touch 0 0 10"; "pull 0 0 10 0 0 25" drags from one to the other
             "touch" -> { val p = place(app, w) ?: return "not there: outside the view"; at(p.x, p.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
@@ -134,11 +171,27 @@ object Remote {
             "idle" -> { val end = System.currentTimeMillis() + (rest.toLongOrNull() ?: 60) * 1000; Thread.sleep(300); while (app.progress != null && System.currentTimeMillis() < end) Thread.sleep(100); Thread.sleep(300); return app.progress?.let { "busy: $it" } ?: "ok" }
             // that word stands there whole, in one line and inside the window (a button that is too narrow breaks it or cuts it off)
             "whole" -> { val end = System.currentTimeMillis() + 10_000; var why = whole(rest); while (why != null && System.currentTimeMillis() < end) { Thread.sleep(200); why = whole(rest) }; return why?.let { "not seen: $rest, $it" } ?: "ok" }
+            // what a person would stumble over on this page: words that are cut off, things outside the window, small targets
+            "flaws" -> { val new = flaws().filter { known.add(it) }; return new.ifEmpty { listOf("none") }.joinToString(" | ") }   // each of them once
+            // opens what is far down in the menus: "set about true", "set calibration temp", "do openPrinterHost", "page Spools"
+            "set" -> { val m = app.javaClass.declaredMethods.firstOrNull { it.name.startsWith("set" + w[0].replaceFirstChar(Char::uppercase)) && it.parameterCount == 1 } ?: return "unknown: ${w[0]}"; m.isAccessible = true
+                val t = rest.substringAfter(' ', ""); val v: Any? = when (m.parameterTypes[0]) { Boolean::class.java -> t == "true"; Int::class.java, Integer::class.java -> if (t == "null") null else t.toInt(); JSONObject::class.java -> if (t == "null") null else JSONObject(t); org.orcaport.mobile.MainTab::class.java -> org.orcaport.mobile.MainTab.valueOf(t); else -> t.takeIf { it != "null" } }; ui { m.invoke(app, v) } }
+            "do" -> { val m = app.javaClass.declaredMethods.firstOrNull { it.name == rest && it.parameterCount == 0 } ?: return "unknown: $rest"; m.isAccessible = true; ui { m.invoke(app) } }
+            // "Back to 0.5 mm", whatever the number is
+            "backto" -> { val r = nodes().firstOrNull { it.first.startsWith("Back to ") }?.second ?: return "not there: Back to"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
+            // the engine's last answer: this setting is as in the preset ("v" and "p" are the same)
+            "own" -> { val v = Regex("\"p\":(\\[[^\\]]*\\]),\"v\":(\\[[^\\]]*\\])").find(heard.lastOrNull().orEmpty()); return if (v != null && v.groupValues[1] == v.groupValues[2]) "ok" else "not seen: the preset's value in ${heard.lastOrNull()?.take(200)}" }
+            // a guided example by its name in the engine, and out of it again
+            "example" -> ui { app.examples.open(rest, true) }
+            "leave" -> ui { app.examples.leave() }
+            "page" -> { val p = bench.model.Page.entries.firstOrNull { it.name == rest } ?: return "unknown: $rest"; ui { app.look?.page(p) } }
             "gone" -> { val end = System.currentTimeMillis() + 10_000; while (find(rest) != null && System.currentTimeMillis() < end) Thread.sleep(200); return if (find(rest) == null) "ok" else "not seen: that it is gone: $rest" }
             "until" -> { val end = System.currentTimeMillis() + 90_000; while (find(rest) == null) { if (System.currentTimeMillis() > end) return "never came: $rest"; Thread.sleep(200) }; return "ok" }   // (one look decides: a list that closes between two looks was a failure)
-            "engine" -> { val c = w[0]; heard += JSONObject(org.orcaport.mobile.engine.Native.call(c, rest.substringAfter(' ', "{}"))).toString().take(4000); return heard.last() }
+            "engine" -> { val c = w[0]; // on the engine's own thread, as the program does it
+                val r = kotlinx.coroutines.runBlocking { runCatching { app.engine.call(c, JSONObject(rest.substringAfter(' ', "{}"))) } }; heard += JSONObject().put(if (r.isSuccess) "ok" else "error", r.getOrElse { it.message } ?: JSONObject.NULL).toString().take(9000); return heard.last() }
             // the engine's last answer is another one than the answer before / the same
             "other" -> return if (heard.size > 1 && heard.last() != heard[heard.size - 2]) "ok" else "not seen: another answer"
+            "answered" -> return if (rest in heard.lastOrNull().orEmpty()) "ok" else "not seen: $rest in the engine's answer"
             "same" -> return if (heard.size > 1 && heard.last() == heard[heard.size - 2]) "ok" else "not seen: the same answer"
             // "before" remembers what lies behind a page, "untouched" tells what is different now
             "before" -> kept = behind(app)

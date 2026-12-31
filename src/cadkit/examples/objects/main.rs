@@ -7,6 +7,7 @@ mod fourth;
 mod guide;
 mod make;
 mod second;
+mod sixth;
 mod third;
 
 use cadkit::letters::Font;
@@ -44,7 +45,7 @@ fn main() {
     }
     let mut size = 0;
     let (mut count, mut failed) = (0, 0);
-    for o in first::all(&font).into_iter().chain(second::all(&font)).chain(third::all(&font)).chain(fourth::all(&font)).chain(fifth::all(&font)).filter(|o| a.len() < 2 || a[1..].iter().any(|n| n == o.id)) {
+    for o in first::all(&font).into_iter().chain(second::all(&font)).chain(third::all(&font)).chain(fourth::all(&font)).chain(fifth::all(&font)).chain(sixth::all(&font)).filter(|o| a.len() < 2 || a[1..].iter().any(|n| n == o.id)) {
         let mut o = o;
         let dir = Path::new(&a[0]).join(o.id);
         let parts = match objects::build(&o.design, Some(font.clone()), &Job::new()) { Ok(p) => p, Err(e) => { println!("{}: {e}", o.id); failed += 1; continue } };

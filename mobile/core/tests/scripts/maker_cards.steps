@@ -99,3 +99,12 @@ cad.call {"do": "make_set", "key": "angle", "value": "50"}
 cad.call {"do": "make_build", "number": 200}
 expect {"at": "/ready", "is": true}
 picture {"file": "lithophane.png", "width": 640, "height": 480, "view": "bench", "zoom_to": "all"}
+
+# a useful object that is newer than the others
+project.new {"skip_confirm": true}
+examples.ask {"op": "place", "id": "break_test", "folder": "${out}", "objects": 0}
+project.load {"paths": ["${out}/Break test.stl"], "ask_multi": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "break_test.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}

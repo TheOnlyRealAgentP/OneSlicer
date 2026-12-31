@@ -251,12 +251,12 @@ pub struct Mesh<'a> {
 }
 
 impl<'a> Mesh<'a> {
-    fn at(&self, i: usize) -> Option<[f64; 3]> {
+    pub(crate) fn at(&self, i: usize) -> Option<[f64; 3]> {
         let v = self.corners.get(i.checked_mul(3)?..)?.get(..3)?;
         let (x, y, z) = (v[0] as f64, v[1] as f64, v[2] as f64);
         Some([0, 4, 8].map(|r| self.matrix[r] * x + self.matrix[r + 1] * y + self.matrix[r + 2] * z + self.matrix[r + 3]))
     }
-    fn triangles(&self) -> impl Iterator<Item = [usize; 3]> + Clone + 'a {
+    pub(crate) fn triangles(&self) -> impl Iterator<Item = [usize; 3]> + Clone + 'a {
         self.triangles.chunks_exact(3).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize])
     }
 }
@@ -304,10 +304,27 @@ pub unsafe extern "C" fn stands_add(sum: *mut Stands, parts: *const Part, n: usi
     if sum.is_null() || parts.is_null() {
         return;
     }
-    let l: Vec<Mesh> = unsafe { std::slice::from_raw_parts(parts, n) }
+    add_object(unsafe { &mut *sum }, &unsafe { meshes(parts, n) }, angle);
+}
+
+/// # Safety
+/// As for `stands_add`.
+unsafe fn meshes<'a>(parts: *const Part, n: usize) -> Vec<Mesh<'a>> {
+    // SAFETY: the caller promises it
+    unsafe { std::slice::from_raw_parts(parts, n) }
         .iter()
         .filter(|p| !p.corners.is_null() && !p.triangles.is_null())
         .map(|p| unsafe { Mesh { corners: std::slice::from_raw_parts(p.corners, p.n_corners * 3), triangles: std::slice::from_raw_parts(p.triangles, p.n_triangles * 3), matrix: &p.matrix } })
-        .collect();
-    add_object(unsafe { &mut *sum }, &l, angle);
+        .collect()
+}
+
+/// What supports would have to hold (undersides.rs).
+///
+/// # Safety
+/// As for `stands_add`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn undersides_of(parts: *const Part, n: usize, angle: f64) -> crate::undersides::Undersides {
+    if parts.is_null() { return crate::undersides::Undersides { flat: 0., plate_below: -1 } }
+    // SAFETY: the caller promises it
+    crate::undersides::undersides(&unsafe { meshes(parts, n) }, angle)
 }

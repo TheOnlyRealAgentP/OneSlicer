@@ -53,6 +53,14 @@ CadPlate *cad_object(const char *about, char **error);
 CadPlate *cad_made(char **error);
 /* The build with this number is wanted from the maker now: work on an older one stops. Takes no time, from any thread. */
 void cad_hurry(uint64_t number);
+/* A plate from 0 up to `height` from the outlines of a drawing with very many lines: `count` rings with `sizes[i]` points of two numbers each, every ring
+ * closed by itself. NULL and an error when it can't be made or was stopped, NULL without one when nothing is inside. `go_on` is asked once, as soon as
+ * cad_outline_stop works; 0 stops it then already. */
+CadPlate *cad_outline(const double *points, const uint32_t *sizes, uint32_t count, int32_t even_odd, double height, int32_t (*go_on)(void), char **error);
+/* Stops cad_outline. Takes no time, from any thread. */
+void cad_outline_stop(void);
+/* How many steps a sweep over these outlines takes, [0] from below to above, [1] from left to right: what a program like Clipper has to do. */
+void cad_sweep(const double *points, const uint32_t *sizes, uint32_t count, double steps[2]);
 uint32_t cad_plate_parts(const CadPlate *plate);
 void cad_plate_part(const CadPlate *plate, uint32_t index, uint32_t *body, const char **name, const float **corners, uint64_t *corner_count, const uint32_t **triangles, uint64_t *triangle_count,
                     uint32_t *key, int32_t *same);   /* key: which part of the opened object it was (0: none); same: nothing was done to it */

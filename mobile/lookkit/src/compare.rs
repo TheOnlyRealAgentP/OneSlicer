@@ -13,18 +13,17 @@ fn of_quality(k: &str) -> bool { k.contains("layer_height") || k == "initial_lay
 
 fn short(name: &str) -> &str { name.split(" @").next().unwrap_or(name).trim() }
 
-/// `kind`: "quality", "strength" or "own"; `presets`, `nozzle`, `selected` as for Easy; `walls`, `infill` (of the preset) and `walls_now`,
-/// `infill_now`; `changed`: what differs from the preset now, {key: text}; `own`: names of presets.
+/// `kind`: "quality", "strength" or "own"; `presets`, `nozzle`, `selected` as for Easy; `state` and `choice` as for `easy::profile`; `changed`: what differs from the preset now, {key: text}; `own`: names of presets.
 pub fn tries(q: &Value) -> Value {
-    let selected = q["selected"].as_str().unwrap_or(""); let changed = q["changed"].as_object().cloned().unwrap_or_default(); let n = |k: &str| q[k].as_i64().unwrap_or(0);
+    let selected = q["selected"].as_str().unwrap_or(""); let changed = q["changed"].as_object().cloned().unwrap_or_default();
     let presets: Vec<easy::Preset> = serde_json::from_value(q["presets"].clone()).unwrap_or_default(); let layer = |name: &str| presets.iter().find(|p| p.name == name).map(|p| p.layer); let mm = |v: f64| format!("{v:.2} mm");
     let one = |id: String, name: &str, about: String, preset: &str, values: Map<String, Value>| {
         // the same as it is now: nothing has to be sliced for it when the plate is
-        let now = (preset.is_empty() || preset == selected) && if preset.is_empty() { values.iter().all(|(k, v)| match k.as_str() { "wall_loops" => v == &json!(n("walls_now").to_string()), "sparse_infill_density" => v == &json!(format!("{}%", n("infill_now"))), _ => changed.get(k) == Some(v) }) } else { values == changed };
+        let now = preset == selected && values == changed;
         json!({"id": id, "name": name, "about": about, "preset": preset, "values": values, "now": now})
     };
     let mut l: Vec<Value> = match q["kind"].as_str().unwrap_or("") {
-        "strength" => easy::strengths(n("walls"), n("infill")).iter().map(|(id, name, w, i)| one(format!("strength:{id}"), name, format!("{w} walls, {i} % infill"), "", Map::from_iter([("wall_loops".into(), json!(w.to_string())), ("sparse_infill_density".into(), json!(format!("{i}%")))]))).collect(),
+        "strength" => easy::tries(&q["state"], &q["choice"]).into_iter().map(|(id, name, about, values, now)| json!({"id": id, "name": name, "about": about, "preset": "", "values": values, "now": now})).collect(),
         "own" => q["own"].as_array().into_iter().flatten().filter_map(Value::as_str).take(MOST).map(|p| one(format!("preset:{p}"), short(p), layer(p).map(mm).unwrap_or_default(), p, Map::new())).collect(),
         _ => { let keep: Map<String, Value> = changed.iter().filter(|(k, _)| !of_quality(k)).map(|(k, v)| (k.clone(), v.clone())).collect(); easy::qualities(&presets, q["nozzle"].as_f64().unwrap_or(0.4)).iter().map(|x| one(format!("quality:{}", x.id), x.name, mm(x.layer), &x.preset, keep.clone())).collect() }
     };
@@ -71,7 +70,7 @@ pub fn ask(q: &Value) -> Value { if q["rows"].is_array() { table(q) } else { tri
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn q(kind: &str) -> Value { json!({"kind": kind, "presets": [{"name": "0.12mm Fine @K1C", "layer": 0.12, "system": true}, {"name": "0.20mm Standard @K1C", "layer": 0.2, "system": true}, {"name": "0.28mm Fast @K1C", "layer": 0.28, "system": true}, {"name": "mine", "layer": 0.2}], "nozzle": 0.4, "selected": "0.20mm Standard @K1C", "walls": 2, "infill": 15, "walls_now": 2, "infill_now": 15, "changed": {}}) }
+    fn q(kind: &str) -> Value { json!({"kind": kind, "presets": [{"name": "0.12mm Fine @K1C", "layer": 0.12, "system": true}, {"name": "0.20mm Standard @K1C", "layer": 0.2, "system": true}, {"name": "0.28mm Fast @K1C", "layer": 0.28, "system": true}, {"name": "mine", "layer": 0.2}], "nozzle": 0.4, "selected": "0.20mm Standard @K1C", "changed": {}, "state": {"print": {"wall_loops": {"v": "2", "p": "2"}, "sparse_infill_density": {"v": "15%", "p": "15%"}}}}) }
     fn is(v: &Value) -> Vec<(String, bool)> { v["list"].as_array().unwrap().iter().map(|x| (x["id"].as_str().unwrap().into(), x["now"] == true)).collect() }
 
     #[test]
@@ -81,9 +80,9 @@ mod tests {
         let mut x = q("quality"); x["changed"] = json!({"wall_loops": "4"}); let r = tries(&x); assert_eq!(is(&r)[1], ("quality:standard".into(), true)); assert_eq!(r["list"][0]["values"], json!({"wall_loops": "4"}));
         x["changed"] = json!({"wall_loops": "4", "layer_height": "0.16"}); let r = tries(&x); assert_eq!(is(&r)[0], ("now".into(), true)); assert_eq!(r["list"].as_array().unwrap().len(), 4); assert_eq!(r["list"][1]["values"], json!({"wall_loops": "4"})); assert_eq!(r["list"][0]["values"], json!({}));
         x["selected"] = json!("mine"); x["changed"] = json!({}); assert_eq!(is(&tries(&x))[0], ("now".into(), true));
-        let r = tries(&q("strength")); assert_eq!(is(&r), [("strength:light".into(), false), ("strength:standard".into(), true), ("strength:strong".into(), false)]); assert_eq!(r["list"][2]["values"], json!({"wall_loops": "4", "sparse_infill_density": "30%"})); assert_eq!(r["list"][2]["about"], "4 walls, 30 % infill");
-        let mut x = q("strength"); x["walls_now"] = json!(3); assert_eq!(is(&tries(&x))[0], ("now".into(), true)); // light and standard are the same for a preset that is light already
-        let mut x = q("strength"); (x["walls"], x["infill"], x["walls_now"], x["infill_now"]) = (json!(2), json!(10), json!(2), json!(10)); assert_eq!(tries(&x)["list"].as_array().unwrap().len(), 2);
+        let r = tries(&q("strength")); assert_eq!(is(&r), [("strength:light".into(), false), ("strength:standard".into(), true), ("strength:strong".into(), false), ("strength:extra".into(), false), ("strength:impact".into(), false)]); assert_eq!(r["list"][2]["values"], json!({"wall_loops": "4", "sparse_infill_density": "30%"})); assert_eq!(r["list"][2]["about"], "4 walls, 30 % infill");
+        let mut x = q("strength"); x["state"]["print"]["wall_loops"]["v"] = json!("3"); assert_eq!(is(&tries(&x))[0], ("now".into(), true)); // light and standard are the same for a preset that is light already
+        let mut x = q("strength"); x["state"]["print"]["sparse_infill_density"] = json!({"v": "10%", "p": "10%"}); assert_eq!(tries(&x)["list"].as_array().unwrap().len(), 4);
         let mut x = q("own"); x["own"] = json!(["mine", "0.20mm Standard @K1C", 7]); let r = tries(&x); assert_eq!(is(&r), [("preset:mine".into(), false), ("preset:0.20mm Standard @K1C".into(), true)]); assert_eq!((r["list"][0]["name"].as_str(), r["list"][1]["name"].as_str(), r["list"][0]["about"].as_str()), (Some("mine"), Some("0.20mm Standard"), Some("0.20 mm")));
         assert_eq!(is(&tries(&json!({}))), [("now".into(), true)]); assert!(is(&tries(&json!({"kind": "own", "own": (0..50).map(|i| i.to_string()).collect::<Vec<_>>()}))).len() <= MOST + 1);
     }

@@ -19,7 +19,7 @@ A connected printer tells by itself when it is done. Your own word always stands
 
 For each print: a small picture, the printer and nozzle, day, time, filament, and what it cost then. A later change of your prices doesn't change old prints. You can add a note.
 
-**Print again** opens the project, if it was saved and is still there. The browser version keeps no projects: save yours as a file and open it from there.
+**Print again** opens the project, if it was saved and is still there. OneSlicer Lite in the browser keeps no projects: save yours as a file and open it from there.
 
 ## Totals {#totals}
 

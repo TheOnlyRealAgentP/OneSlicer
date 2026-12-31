@@ -4,7 +4,9 @@
 #include <boost/algorithm/string.hpp>
 #include <boost/log/trivial.hpp>
 #include <cfloat>
+#include <cstring>
 #include <limits>
+#include <set>
 #include <boost/format.hpp>
 
 #include "Core.hpp"
@@ -14,12 +16,15 @@
 #include "Plater.hpp"
 #include "Settings.hpp"
 #include "slic3r/plugin/PluginConfig.hpp"
+#include "toolpaths.h"
 #include "libslic3r/BeltTransform.hpp"
+#include "libslic3r/GCode/FilamentOverrides.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/ParameterUtils.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/PublishSettings.hpp"
+#include "libslic3r/format.hpp"
 #include "slic3r/GUI/ConfigManipulation.hpp"
 #include "slic3r/GUI/DeviceCore/DevConfigUtil.h"
 #include "slic3r/GUI/MsgDialog.hpp"
@@ -143,6 +148,48 @@ int show_spiral_mode_settings_dialog(bool is_object_config)
     return make_manipulation(t, nullptr).show_spiral_mode_settings_dialog(is_object_config);
 }
 
+// Where a material's setting takes its value from while it has none of its own, and under which name: from the printer
+// ("filament_retraction_length") or from the print settings ("filament_ironing_speed", "filament_print_outer_wall_speed").
+static Preset::Type value_without_override(const std::string &key, std::string *from = nullptr)
+{
+    if (!is_filament_extruder_override_key(key)) return Preset::TYPE_INVALID;
+    const bool of_print = boost::starts_with(key, FilamentOverrides::prefix);
+    if (from) *from = key.substr(strlen(of_print ? FilamentOverrides::prefix : "filament_"));
+    return of_print || boost::starts_with(key, "filament_ironing_") ? Preset::TYPE_PRINT : Preset::TYPE_PRINTER;
+}
+
+std::string value_instead(const std::string &key, bool *by_print)
+{
+    std::string from;
+    const auto  where = value_without_override(key, &from);
+    if (by_print) *by_print = where == Preset::TYPE_PRINT;
+    if (where == Preset::TYPE_INVALID) return {};
+    PresetBundle &b = *Core::get().preset_bundle;
+    const ConfigOption *o = (where == Preset::TYPE_PRINT ? b.prints : static_cast<PresetCollection &>(b.printers)).get_edited_preset().config.option(from);
+    if (!o || o->is_nil()) return {};
+    const auto *v = dynamic_cast<const ConfigOptionVectorBase *>(o);
+    return !v ? o->serialize() : v->empty() ? std::string() : v->vserialize().front();
+}
+
+std::string own_values_of_materials(const std::string &key)
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    std::string out;
+    std::set<std::string> seen;
+    for (const std::string &name : b.filament_presets) {
+        if (!seen.insert(name).second) continue;
+        const bool    edited = name == b.filaments.get_edited_preset().name;
+        const Preset *p      = edited ? &b.filaments.get_edited_preset() : b.filaments.find_preset(name);
+        if (!p) continue;
+        for (const std::string &own : {FilamentOverrides::prefix + key, "filament_" + key}) {
+            const auto *o = value_without_override(own) == Preset::TYPE_PRINT ? dynamic_cast<const ConfigOptionVectorBase *>(p->config.option(own)) : nullptr;
+            if (o && !o->empty() && !o->is_nil(0))
+                out += (out.empty() ? "" : "\n") + Slic3r::format(translate(L("%1% has a value of its own: %2%. It is in the settings of the material, under Setting Overrides.")), p->label(false), o->vserialize().front());
+        }
+    }
+    return out;
+}
+
 // TabFilament::toggle_options (all pages)
 static void toggle_filament(Toggles &t, DynamicPrintConfig *m_config)
 {
@@ -157,6 +204,14 @@ static void toggle_filament(Toggles &t, DynamicPrintConfig *m_config)
     bool has_enable_overhang_bridge_fan = m_config->opt_bool("enable_overhang_bridge_fan", 0);
     for (auto el : {"overhang_fan_speed", "overhang_fan_threshold", "internal_bridge_fan_speed"})
         toggle_option(el, has_enable_overhang_bridge_fan);
+    const bool overhang_fan_steps = has_enable_overhang_bridge_fan && m_config->opt_bool("overhang_fan_steps", 0);
+    toggle_line("overhang_fan_steps", has_enable_overhang_bridge_fan);
+    for (auto el : {"overhang_fan_speed_25", "overhang_fan_speed_50", "overhang_fan_speed_75", "overhang_fan_speed_100"})
+        toggle_line(el, overhang_fan_steps);
+    if (overhang_fan_steps) {
+        toggle_option("overhang_fan_threshold", false);
+        t.why["overhang_fan_threshold"] = translate(L("The fan by steepness of the overhang has its own thresholds."));
+    }
     toggle_option("dont_slow_down_outer_wall", m_config->opt_bool("slow_down_for_layer_cooling", 0));
     const bool initial_layer_fan_speed_enabled = m_config->opt_int("close_fan_the_first_x_layers", 0) <= 0;
     toggle_line("initial_layer_fan_speed", initial_layer_fan_speed_enabled);
@@ -220,6 +275,9 @@ static void toggle_filament(Toggles &t, DynamicPrintConfig *m_config)
             (void)extruder_idx;
             toggle_option(opt_key, enable && is_checked(opt_key));
         }
+        // the ones that take their value from the print settings otherwise
+        for (const std::string &opt_key : m_config->keys())
+            if (value_without_override(opt_key) == Preset::TYPE_PRINT) toggle_option(opt_key, is_checked(opt_key));
     }
 
     // Multimaterial
@@ -439,6 +497,17 @@ static int current_mode()
     return m == "simple" ? comSimple : m == "advanced" ? comAdvanced : m == "develop" ? comDevelop : comExpert;
 }
 
+// What the printer's maker does about tall prints, for the acceleration of this preset (toolpaths, tall.rs)
+static bool tall_print_advice(const Preset &print, tall_advice_t &out)
+{
+    const DynamicPrintConfig &printer = Core::get().preset_bundle->printers.get_edited_preset().config;
+    const auto *model = printer.option<ConfigOptionString>("printer_model");
+    double most = 0;
+    for (const char *k : {"default_acceleration", "outer_wall_acceleration", "inner_wall_acceleration"})
+        if (const auto *o = dynamic_cast<const ConfigOptionFloatsNullable *>(print.config.option(k)); o && !o->values.empty() && !o->is_nil(0)) most = std::max(most, o->values.front());
+    return model && tall_advice(model->value.c_str(), print.name.c_str(), most, &out);
+}
+
 static json config_state(Preset::Type type)
 {
     Core &core = Core::get();
@@ -451,6 +520,8 @@ static json config_state(Preset::Type type)
         auto cm = make_manipulation(t, config);
         cm.set_is_BBL_Printer(core.preset_bundle->is_bbl_vendor());
         cm.toggle_print_fff_options(config, 0, true);
+        t.line("support_kind", false);
+        t.why["support_kind"] = translate(L("It is set for a single part or a modifier, in the settings of that part."));
     } else if (type == Preset::TYPE_FILAMENT)
         toggle_filament(t, config);
     else
@@ -487,7 +558,30 @@ static json config_state(Preset::Type type)
                {"values", values},
                {"mode", current_mode()},
                {"extruders", core.preset_bundle->printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter")->size()}};
-    if (type == Preset::TYPE_PRINT) st["enums"] = enum_restrictions(config);
+    // What holds while a material has no value of its own: that of the printer or of the print settings
+    if (type == Preset::TYPE_FILAMENT) {
+        json otherwise = json::object(), by_print = json::array();
+        for (const std::string &key : config->keys()) {
+            bool print = false;
+            const std::string v = config->option(key)->is_nil() ? value_instead(key, &print) : std::string();
+            if (v.empty()) continue;
+            otherwise[key] = v;
+            if (print) by_print.push_back(key);
+        }
+        st["otherwise"] = otherwise;
+        st["otherwise_print"] = by_print;
+    }
+    if (type == Preset::TYPE_PRINT) {
+        st["enums"] = enum_restrictions(config);
+        // one more sentence for the hint of a setting
+        for (const std::string &key : config->keys())
+            if (std::string own = own_values_of_materials(key); !own.empty()) st["notes"][key] = own;
+        if (config->has("adaptive_infill_mode") && config->opt_enum<AdaptiveInfillMode>("adaptive_infill_mode") == AdaptiveInfillMode::SteppedShells)
+            st["notes"]["adaptive_infill_mode"] = translate(L("With Stepped shells about a third of the lines end up to 1 mm before the next one. The other ways have no such ends."));
+        if (tall_advice_t a; tall_print_advice(edited, a))
+            st["notes"]["tall_slowdown"] = Slic3r::format(translate(L("Bambu Studio slows this printer down as well: from about %1% mm on the acceleration falls, to %2% mm/s\u00B2 at %3% mm, "
+                                                                      "and the speeds stay. When you switch this on, these values are taken.")), int(a.start), int(a.least), int(a.end));
+    }
     return st;
 }
 
@@ -571,7 +665,15 @@ static json config_set(const json &a)
         }
         return config_state(type);
     }
+    const bool tall_was_off = type == Preset::TYPE_PRINT && key == "tall_slowdown" && m_config->opt_enum<TallSlowdownMode>(key) == TallSlowdownMode::Off;
     set_value(*m_config, key, a["value"], idx);
+    // slower toward the top: begins with what the printer's maker does, unless the person has values already
+    if (tall_advice_t advice; tall_was_off && m_config->opt_enum<TallSlowdownMode>(key) != TallSlowdownMode::Off && tall_print_advice(presets.get_edited_preset(), advice)) {
+        const std::vector<std::pair<const char *, double>> values = {{"tall_slowdown_start_height", advice.start}, {"tall_slowdown_end_height", advice.end},
+                                                                     {"tall_slowdown_speed", advice.speed}, {"tall_slowdown_acceleration", advice.acceleration}};
+        if (std::all_of(values.begin(), values.end(), [&](const auto &v) { return *m_config->option(v.first) == *print_config_def.get(v.first)->default_value; }))
+            for (const auto &[k, v] : values) set_value(*m_config, k, std::to_string(int(v)) + (print_config_def.get(k)->type == coPercent ? "%" : ""), -1);
+    }
     // volumes per extruder start as copies of the shared ones
     if (type == Preset::TYPE_PRINTER && key == "bed_exclude_volume_mode" &&
         m_config->opt_enum<BedExcludeVolumeMode>("bed_exclude_volume_mode") == BedExcludeVolumeMode::PerExtruder) {

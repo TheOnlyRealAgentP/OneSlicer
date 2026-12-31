@@ -1,7 +1,7 @@
 //! The state as HTML. Every control says in `data-do` what it does; `page` hands that on. Text from outside goes through `esc`.
 use crate::{
-    APP,
-    draw::{dome, icon, mark, strength},
+    APP, LITE,
+    draw::{dome, icon, mark},
     panel,
     state::{Dialog, LINES, Mode, Phase, State, Tab},
     units::{self, Unit},
@@ -41,7 +41,7 @@ pub fn head(s: &State) -> String {
     };
     if s.phone { return phone_head(s, tab) }
     format!(
-        r#"<div class="brand">{}<b>{APP}</b></div><div class="seg modes" role="radiogroup" aria-label="How much is shown">{}</div><nav role="tablist" aria-label="Workspaces">{}{}{}</nav><span class="gap"></span>{}<button class="quiet square" id="about" data-do="about" aria-label="About this page">{}</button>{}"#,
+        r#"<div class="brand">{}<b>{APP}</b><small>Lite</small></div><div class="seg modes" role="radiogroup" aria-label="How much is shown">{}</div><nav role="tablist" aria-label="Workspaces">{}{}{}</nav><span class="gap"></span>{}<button class="quiet square" id="about" data-do="about" aria-label="About this page">{}</button>{}"#,
         mark(),
         MODES.map(|(id, name, m)| format!(r#"<label><input type="radio" name="mode" id="mode-{id}" data-do="mode:{id}"{}><span>{name}</span></label>"#, if s.mode() == m { " checked" } else { "" })).concat(),
         tab(Tab::Models, "models", "Models", "globe", false) + &tab(Tab::Design, "design", "Design", "sketch", false),
@@ -58,7 +58,7 @@ fn phone_head(s: &State, tab: impl Fn(Tab, &str, &str, &str, bool) -> String) ->
     let mode = MODES.iter().find(|m| m.2 == s.mode()).map_or("", |m| m.1);
     let quick = |id: &str, name: &str, ic: &str, off: bool| format!(r#"<button class="quiet square" id="{id}" data-do="{id}" aria-label="{name}"{}>{}</button>"#, if off { " disabled" } else { "" }, icon(ic));
     let back = if s.tab == Tab::Design { quick("undo", "Undo", "undo", s.design.v["can_undo"] != true) + &quick("redo", "Redo", "redo", s.design.v["can_redo"] != true) } else if s.mode() != Mode::Easy && s.tab == Tab::Prepare && !s.parts().is_empty() { quick("undo", "Undo", "undo", s.project["can_undo"] != true) + &quick("redo", "Redo", "redo", s.project["can_redo"] != true) } else { String::new() };
-    format!(r#"<div class="brand">{}</div><button class="pill" id="mode-now" data-do="modes" aria-haspopup="dialog" aria-label="Mode: {mode}">{mode}{}</button>{}<span class="gap"></span>{back}{}{}{}"#, mark(), icon("down"),
+    format!(r#"<div class="brand">{}<small>Lite</small></div><button class="pill" id="mode-now" data-do="modes" aria-haspopup="dialog" aria-label="Mode: {mode}">{mode}{}</button>{}<span class="gap"></span>{back}{}{}{}"#, mark(), icon("down"),
         if s.lying { format!(r#"<nav role="tablist" aria-label="Workspaces">{}{}{}</nav>"#, tab(Tab::Models, "models", "Models", "globe", false) + &tab(Tab::Design, "design", "Design", "sketch", false), tab(Tab::Prepare, "prepare", "Prepare", "layers", false), tab(Tab::Preview, "preview", "Preview", "preview", !s.sliced() && !s.old_picture())) } else { String::new() },
         quick("shade", "Light or dark", "look", false), quick("about", "About this page", "info", false), if s.lying { main_action(s, "") } else { String::new() })
 }
@@ -144,7 +144,8 @@ pub fn side(s: &State) -> String {
         Phase::Ready => panel::panel(s),
     };
     // while it slices nothing here can be changed: the engine would not take it
-    if s.slicing.is_some() && s.tab == Tab::Prepare { format!(r#"<div inert class="held">{body}</div>{}"#, legal()) } else { body + &legal() }
+    let end = if s.new_address { crate::moving::line() } else { String::new() } + &legal();
+    if s.slicing.is_some() && s.tab == Tab::Prepare { format!(r#"<div inert class="held">{body}</div>{end}"#) } else { body + &end }
 }
 
 /// how much of the engine is here, while it comes for the first time
@@ -155,7 +156,7 @@ fn fetching(s: &State) -> String {
 
 /// at the end of every panel: what it is, what leaves this device, and where the source is
 fn legal() -> String {
-    format!(r#"<footer class="q">{APP}. No account, no tracking: models and settings stay on this device, and so does the print file, unless you print it over your own network. <b>Early test version:</b> no print has been made with it yet. Look at the preview, and stay with the printer for the first prints. Free software (AGPL-3.0): <a href="source.html">source and licenses</a></footer>"#)
+    format!(r#"<footer class="q">{LITE}. No account, no tracking: models and settings stay on this device, and so does the print file, unless you print it over your own network. <b>Early test version:</b> no print has been made with it yet. Look at the preview, and stay with the printer for the first prints. Free software (AGPL-3.0): <a href="source.html">source and licenses</a></footer>"#)
 }
 
 fn group(id: &str, title: &str, sub: &str, body: &str) -> String {
@@ -216,13 +217,11 @@ fn prepare(s: &State) -> String {
     let cards: String = s.qualities().iter().map(|q| card("quality", &q.id, q.name, &format!("{:.2}", q.layer), "mm", quality.as_deref() == Some(&q.id), &dome(q.layer))).collect();
     let own = if quality.is_none() { s.prints["selected"].as_str().filter(|n| !n.is_empty()).map(|n| format!(r#"<p class="q">Now: {}</p>"#, esc(short_preset(n)))).unwrap_or_default() } else { String::new() };
     o += &group("quality", "Quality", "Layer height", &format!(r#"<div class="cards" role="radiogroup" aria-labelledby="h-quality">{cards}</div>{own}"#));
-    let now = s.strength();
-    let cards: String = s.strengths().iter().map(|&(id, name, w, i)| card("strength", id, name, &i.to_string(), "%", now == Some(id), &strength(w, i))).collect();
-    let own = if now.is_none() && !s.now("wall_loops").is_empty() { format!(r#"<p class="q">Now: {} walls, {} infill</p>"#, esc(s.now("wall_loops")), esc(&s.now("sparse_infill_density").replace('%', " %"))) } else { String::new() };
-    o += &group("strength", "Strength", "Walls and infill", &format!(r#"<div class="cards" role="radiogroup" aria-labelledby="h-strength">{cards}</div>{own}"#));
+    o += &crate::strengths::easy(s);
     let hang = s.check["parts"].as_array().into_iter().flatten().filter(|p| p["hangs"].as_f64().unwrap_or(0.) > 100.).map(|p| p["from"].as_f64().unwrap_or(0.)).min_by(|a, b| a.total_cmp(b));
     let sub = if s.parts().is_empty() { "Under what would print in the air".into() } else { hang.map_or("No large overhangs here".into(), |h| format!("Overhangs start at {}", units::said(h, s.unit(), 1))) };
     o += &format!(r#"<section><label class="switch"><span><b>Supports where needed</b><small>{sub}</small></span><input type="checkbox" role="switch" id="supports" data-do="supports"{}><i></i></label></section>"#, if s.supports() { " checked" } else { "" });
+    o += &format!("<section class=\"stand\">{}</section>", crate::strengths::ways(s)).replace("<section class=\"stand\"></section>", "");
     o + &panel::customized(s)
 }
 
@@ -298,6 +297,7 @@ fn preview(s: &State) -> String {
         "save the print file to the card or stick your printer reads, or upload it on the printer's own page."
     };
     if s.mode() == Mode::Pro { o += &crate::code::section(s); }
+    if more { o += &format!("<section>{}</section>", crate::extra::select("lighter", "lighter", "Lighter preview while it moves", &["Automatic", "Always", "Never"].map(String::from), i64::from(s.choice.lighter))); }
     o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2>{}<p class="q">Without the network: {how}</p>{}<button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button><button class="wide" id="leaflet" data-do="leaflet:open"><span>Notes and pictures</span></button></section>"#, crate::network::section(s),
         if several && used.len() > 1 {
             if !s.bambu() { r#"<p class="q">Each plate is a print file of its own: choose the plate above, then save.</p>"#.to_string() }
@@ -344,7 +344,8 @@ pub fn over(s: &State) -> String {
     if !n.is_empty() { o += &format!(r#"<div class="notes">{}</div>"#, n.iter().enumerate().map(|(i, x)| note(i, x, i < s.notices.len())).collect::<String>()); }
     // the layers come a moment after the numbers; a large print takes longer
     if s.phase == Phase::Ready && s.tab == Tab::Preview && s.sliced() && s.layer_heights().is_empty() { o += r#"<p class="busy slowly">Drawing the layers</p>"#; }
-    if let Some(b) = s.busy.as_ref().filter(|b| !b.is_empty() && s.phase == Phase::Ready) { o += &format!(r#"<p class="busy">{}{}</p>"#, esc(b), if s.stoppable { r#"<button id="busy-stop" data-do="step:stop">Cancel</button>"# } else { "" }); }
+    if let Some(w) = s.work.as_ref().filter(|_| s.phase == Phase::Ready) { o += &w.line(); }
+    else if let Some(b) = s.busy.as_ref().filter(|b| !b.is_empty() && s.phase == Phase::Ready) { o += &format!(r#"<p class="busy">{}{}</p>"#, esc(b), if s.stoppable { r#"<button id="busy-stop" data-do="step:stop">Cancel</button>"# } else { "" }); }
     o
 }
 
@@ -412,13 +413,14 @@ pub fn dialog(s: &State) -> String {
                 if does.starts_with("preset") { b("changes-take", "Take along") } else { b("changes-save", "Save first") }, b("changes-drop", "Discard"), b("close", "Cancel")))
         }
         Some(Dialog::Name(_)) => frame("Name of the part", format!(r#"<label class="line">Name<input id="query" data-do="query" value="{}" autocomplete="off" maxlength="200"></label><div id="hits" class="said"><p class="answers"><button id="name-save" data-do="name-save">Take it over</button></p></div>"#, esc(&s.query))),
+        Some(Dialog::Replace(act)) => frame("Values set by hand", crate::strengths::replace(s, act)),
         Some(Dialog::AllBack) => frame("Back to the presets", format!(r#"<p class="ask">Every changed setting gets the value of its preset again. Your own presets stay.</p><p class="answers"><button id="all-back-yes" data-do="all-back-yes">Back to the presets</button><button id="all-back-no" data-do="close">Cancel</button></p>"#)),
         Some(Dialog::Code(kind, i)) => match s.rows(kind).get(*i) {
             Some(r) => frame(&esc(&r.name), format!(r#"<p class="q">{}</p><textarea id="query" spellcheck="false" autocapitalize="off" wrap="off" aria-label="{}">
 {}</textarea>{}<p class="answers"><button id="code-save" data-do="code-save:{kind}:{i}">Take it over</button><button id="code-no" data-do="close">Cancel</button></p>"#, esc(r.help.lines().next().unwrap_or("")), esc(&r.name), esc(&r.value), crate::placeholders::part(s, &r.key))),
             None => String::new(),
         },
-        Some(Dialog::About) => frame(APP, about(s)),
+        Some(Dialog::About) => frame(LITE, about(s)),
         Some(Dialog::Purging) => { let (title, body) = crate::purging::dialog(s); frame(&title, body) }
         Some(Dialog::OwnPlate) => { let (title, body) = crate::own_plate::dialog(s); frame(&title, body) }
         Some(Dialog::Table) => { let (title, body) = crate::table::dialog(s); frame(&title, body) }
@@ -557,13 +559,14 @@ fn about(s: &State) -> String {
 <label class="line">Colors<select id="scheme" data-do="scheme">{schemes}</select></label>
 <div class="line">Sizes in{}</div>
 {}<p class="q">Version {} ({}). {} {} The presets of all {} brands are {}.</p>
-<p class="q">What only the program for tablets and computers does: plug-ins in Python, finding printers by itself, cameras and accounts. </p>
+<p class="q">This is the Lite version, for the browser. The full one runs on tablets and computers. {}</p>
 <p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>
+<p class="q"><a id="things" href="move.html" target="_blank" rel="noopener">What this browser keeps, as a file, or from one</a></p>
 <p class="q">{}</p>"#,
         [("", "Like the device"), ("light", "Light"), ("dark", "Dark")].map(|(id, name)| format!(r#"<label><input type="radio" name="shades" id="shade-{0}" data-do="shaded:{id}"{1}><span>{name}</span></label>"#, if id.is_empty() { "auto" } else { id }, if s.choice.shade == id { " checked" } else { "" })).concat(),
         crate::tools::unit_switch(s, "about-unit"), if s.phone { String::new() } else { crate::tools::wide("keys", "keys", "keyboard", "Keyboard shortcuts") } + &crate::tools::wide("about-stock", "stock", "spool", "My spools") + &crate::tools::wide("about-prints", "prints", "history", "Prints"), esc(&s.release), esc(&s.build),
         if s.threads > 1 { format!("Slices on {} threads.", s.threads) } else { "Slices on one thread, because this browser does not share memory between threads here. It works, but slower.".into() },
-        if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes), crate::wiki::link(&crate::wiki::wiki_page(""), "The wiki: how everything works") + " \u{b7} " + &crate::wiki::report(&s.release)
+        if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes), crate::wiki::link(&crate::wiki::wiki_page("what-each-can-do"), "What each version can do"), crate::wiki::link(&crate::wiki::wiki_page(""), "The wiki: how everything works") + " \u{b7} " + &crate::wiki::report(&s.release)
     )
 }
 

@@ -114,11 +114,35 @@ fun DeskCheck(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> 
     Box(Modifier.size(36.dp).clickable(enabled = enabled) { onChange(!checked) }, Alignment.Center) { OrcaIcon(icon, 20.dp, darkVariant = false) }
 }
 
+/** the cross at the end of a dialog's title */
+@Composable
+fun CloseKey(color: Color, onClose: () -> Unit) = Box(Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).semantics { contentDescription = "Close" }.clickable(onClick = onClose), Alignment.Center) {
+    bench.icons.Ico(bench.icons.Icons.Close, size = 20.dp, color = color)
+}
+
+/** What is typed into a field, for the keyboard: [Words] may be corrected; an address, a name of a printer or a user is taken [AsTyped]; a [Secret] is neither suggested nor learned. */
+enum class Typed(val keys: KeyboardOptions) {
+    Words(KeyboardOptions.Default), Address(KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri)), AsTyped(KeyboardOptions(autoCorrectEnabled = false)),
+    Secret(KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
+}
+
+/** A field for a password: dots, and an eye that shows it. */
+@Composable
+fun DeskPassword(value: String, enabled: Boolean, modifier: Modifier = Modifier, name: String? = null, onCommit: (String) -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        DeskInput(value, enabled, false, Modifier.weight(1f), name = name, typed = Typed.Secret, dots = !shown, onCommit = onCommit)
+        Box(Modifier.padding(start = 4.dp).size(44.dp).clip(RoundedCornerShape(4.dp)).semantics { contentDescription = if (shown) "Hide the password" else "Show the password" }.clickable(enabled = enabled) { shown = !shown }, Alignment.Center) {
+            bench.icons.Ico(if (shown) bench.icons.Icons.Hidden else bench.icons.Icons.Eye, size = 20.dp, color = desk().textDim)
+        }
+    }
+}
+
 /** TextInput: a bordered field with the unit (sidetext) inside on the right; commits on Done / focus loss. */
 @Composable
 fun DeskInput(
     value: String, enabled: Boolean, numeric: Boolean, modifier: Modifier = Modifier, sidetext: String? = null,
-    singleLine: Boolean = true, mono: Boolean = false, placeholder: String? = null, onType: ((String) -> Unit)? = null, name: String? = null, onCommit: (String) -> Unit,
+    singleLine: Boolean = true, mono: Boolean = false, placeholder: String? = null, onType: ((String) -> Unit)? = null, name: String? = null, typed: Typed = Typed.Words, dots: Boolean = false, onCommit: (String) -> Unit,
 ) {
     val c = desk()
     var text by remember(value) { mutableStateOf(value) }
@@ -139,7 +163,8 @@ fun DeskInput(
         }, enabled = enabled, singleLine = singleLine,
             textStyle = if (mono) monoStyle.copy(color = if (enabled) c.text else c.textDisabled) else deskText(14, color = if (enabled) c.text else c.textDisabled),
             cursorBrush = SolidColor(c.accent),
-            keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text, imeAction = if (singleLine) ImeAction.Done else ImeAction.Default),
+            visualTransformation = if (dots) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = (if (numeric) KeyboardOptions(keyboardType = KeyboardType.Decimal) else typed.keys).copy(imeAction = if (singleLine) ImeAction.Done else ImeAction.Default),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             decorationBox = { inner ->   // wxTextCtrl::SetHint
                 Box {

@@ -29,7 +29,7 @@ import org.orcaport.mobile.ui.*
  */
 @Composable
 fun PaintPanel(app: AppState, gizmo: String, modifier: Modifier) {
-    val kind = when (gizmo) { "Support painting" -> "support"; "Seam painting" -> "seam"; "Color painting" -> "mmu"; else -> "fuzzy" }
+    val kind = when (gizmo) { "Support painting" -> "support"; "Seam painting" -> "seam"; "Color painting" -> "mmu"; "Ironing painting" -> "ironing"; else -> "fuzzy" }
     var st by remember(kind) { mutableStateOf(JSONObject()) }
     LaunchedEffect(kind, app.project.optJSONArray("selection")?.toString()) {
         app.call("paint.state") { if (it is JSONObject) st = it }
@@ -52,6 +52,7 @@ fun PaintPanel(app: AppState, gizmo: String, modifier: Modifier) {
             "support" -> listOf("Enforce supports", "Block supports", "Erase")
             "seam" -> listOf("Enforce seam", "Block seam", "Erase")
             "fuzzy" -> listOf("Add fuzzy skin", "Remove fuzzy skin")
+            "ironing" -> listOf("Iron here", "Not here", "Erase")
             else -> listOf("Paint", "Erase")
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

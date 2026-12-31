@@ -117,7 +117,7 @@ private fun inScheme(text: String, page: Boolean = false): String {
         if (!fills) m.value else if (WEB_ON.containsMatchIn(m.value)) WEB_ON.replace(m.value, "color:${hex(p.onMain)}") else m.value.dropLast(1).trimEnd().trimEnd(';') + ";color:${hex(p.onMain)}}"
     }
     var s = WEB_TEAL.replace(if (page) Regex("<style[^>]*>.*?</style>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).replace(text) { rules(it.value) } else rules(text), hex(p.main))
-    val map = mutableMapOf("#00675b" to p.mainPress, "#00897b" to p.mainPress, "#bfe1de" to p.mainSoft, "#e5f0ee" to p.mainSoft, "#223c3c" to p.mainSoft)
+    val map = mutableMapOf("#00675b" to p.mainPress, "#008172" to p.mainPress, "#00897b" to p.mainPress, "#bfe1de" to p.mainSoft, "#e5f0ee" to p.mainSoft, "#223c3c" to p.mainSoft)
     if (Skin.dark == true) map += mapOf("#2d2d31" to p.panel, "#242428" to p.panel, "#161817" to p.ground, "#2d2d30" to p.panel, "#36363b" to p.raised, "#36363c" to p.raised, "#4d4d54" to p.edge, "#4c4c55" to p.edge, "#efeff0" to p.ink, "#b2b3b5" to p.ink2)
     for ((from, to) in map) s = s.replace(from, hex(to), ignoreCase = true)
     return s

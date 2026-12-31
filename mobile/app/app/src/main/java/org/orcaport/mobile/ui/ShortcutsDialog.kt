@@ -52,7 +52,7 @@ fun ShortcutsDialog(app: AppState, context: String, onClose: () -> Unit) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(0.9f).fillMaxHeight(0.88f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = FrameColors.text))
+                org.orcaport.mobile.ui.CloseKey(FrameColors.text, onClose)
             }
             // TabCtrl
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp)) {

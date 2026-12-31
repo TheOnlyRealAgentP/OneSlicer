@@ -85,6 +85,13 @@ val SHOTS: List<Shot> = listOf(
     Shot("65-prints-printers", "Prints: hours of the printers, and what is to be done") { Data.base(it).copy(page = Page.Prints, prints = DemoPrints.printers) },
     Shot("66-compare", "Compare: Fine, Standard and Fast, all done") { Data.base(it).copy(page = Page.Compare, step = Step.Preview, compare = DemoPrints.compared) },
     Shot("67-compare-running", "Compare: one done, one slicing, one that does not work") { Data.base(it).copy(page = Page.Compare, step = Step.Preview, compare = DemoPrints.comparing) },
+    Shot("68-strength-impact", "Easy: Impact and Watertight, with time and grams where they are known") { Data.base(it).copy(step = Step.Settings, sheetLarge = true, profile = Data.impact) },
+    Shot("69-profile-folded", "Intermediate: the choice in one line") { Data.base(it).copy(mode = Mode.Intermediate, step = Step.Settings, sheetLarge = true, profile = Data.impact, groups = Data.groups(Data.changedKeys), changes = Data.changes, group = "walls") },
+    Shot("70-profile-open", "Intermediate: the choice open, every line can be changed") { Data.base(it).copy(mode = Mode.Intermediate, step = Step.Settings, sheetLarge = true, profile = Data.impact.copy(open = true)) },
+    Shot("74-supports-ways", "Intermediate: how supports come off, with a second filament that can do it") { Data.base(it).copy(mode = Mode.Intermediate, step = Step.Settings, sheetLarge = true, group = "supports", profile = Data.impact.copy(ways = Data.ways.map { w -> w.copy(on = false) } + Way("other2", "From the other filament", "PETG, filament 2: it doesn't weld to PLA", on = true), notes = listOf("come" to "Each layer with both filaments needs a change, which takes time and material."))) },
+    Shot("71-profile-vase", "Easy: with the vase on some of it can do nothing") { Data.base(it).copy(step = Step.Settings, sheetLarge = true, profile = Data.vase) },
+    Shot("72-what-changes", "What changes, as a list") { Data.base(it).copy(step = Step.Settings, profile = Data.impact, ask = Ask.WhatChanges) },
+    Shot("73-by-hand", "Strong would replace a value set by hand") { Data.base(it).copy(step = Step.Settings, profile = Data.impact, ask = Ask.Replace("Strong replaces a value that you set by hand:", listOf(Change("Wall loops", "5", "4", "", "wall_loops")), "strong")) },
     Shot("51-inches-find", "The search knows the switch") { Data.base(it).copy(page = Page.Command, mode = Mode.Pro, search = "inch") }.inches(),
 )
 

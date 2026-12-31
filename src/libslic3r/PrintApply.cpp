@@ -120,7 +120,9 @@ static inline void model_volume_list_copy_configs(ModelObject &model_object_dst,
         assert(mv_dst.mmu_segmentation_facets.id() == mv_src.mmu_segmentation_facets.id());
         mv_dst.mmu_segmentation_facets.assign(mv_src.mmu_segmentation_facets);
         assert(mv_dst.fuzzy_skin_facets.id() == mv_src.fuzzy_skin_facets.id());
+        assert(mv_dst.ironing_facets.id() == mv_src.ironing_facets.id());
         mv_dst.fuzzy_skin_facets.assign(mv_src.fuzzy_skin_facets);
+        mv_dst.ironing_facets.assign(mv_src.ironing_facets);
         //FIXME what to do with the materials?
         // mv_dst.m_material_id = mv_src.m_material_id;
         ++ i_src;
@@ -1926,6 +1928,11 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
                 update_apply_status(this->invalidate_step(psGCodeExport));
             } else if (model_custom_seam_data_changed(model_object, model_object_new)) {
                 update_apply_status(this->invalidate_step(psGCodeExport));
+            }
+            if (model_ironing_data_changed(model_object, model_object_new)) {
+                // Ironing lies in the fills, so these are made again as well.
+                for (const PrintObjectStatus &print_object_status : print_objects_range)
+                    update_apply_status(print_object_status.print_object->invalidate_step(posInfill));
             }
             // Synchronize both families once, after cancellation and all affected-step invalidations.
             // This also handles type changes between supports and Precise Seam before copying configs below.

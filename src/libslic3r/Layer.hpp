@@ -1,6 +1,7 @@
 #ifndef slic3r_Layer_hpp_
 #define slic3r_Layer_hpp_
 
+#include "Fill/PaintedIroning.hpp"
 #include "Polyline.hpp"
 #include "Polygon.hpp"
 #include "Line.hpp"
@@ -213,7 +214,8 @@ public:
     void                    make_fills(const FillAdaptive::RegionOctrees* fill_octrees, FillLightning::Generator* lightning_generator = nullptr);
     Polylines               generate_sparse_infill_polylines_for_anchoring(const FillAdaptive::RegionOctrees *fill_octrees,
                                                                            FillLightning::Generator* lightning_generator) const;
-    void 					make_ironing();
+    // `painted`: the top surfaces of this layer that are painted for ironing, if any.
+    void 					make_ironing(const PaintedIroning::Layer *painted = nullptr);
     // Returns the filament id (1-based) the region is ironed with, or -1 when the
     // region is not ironed.
     static int              choose_ironing_extruder(const PrintRegionConfig &cfg,

@@ -29,11 +29,93 @@ const uint32_t *toolpaths_marks_list(const toolpaths_marks *marks, uint32_t kind
 void            toolpaths_marks_drop_lists(toolpaths_marks *marks);
 /* How many rows below row are marked as kind: the place in the list where the rows from row on begin. SIZE_MAX for a wrong call. */
 size_t          toolpaths_marks_before(const toolpaths_marks *marks, const toolpaths_store *store, uint32_t kind, size_t row);
+/* The light picture (light.rs): ribbons along the lines that are seen from outside, two corners a point, in three lists that are strips of
+   triangles: 0 the walls, 1 what else is always seen, 2 what is seen when the print is cut open. */
+typedef struct {
+    uint32_t columns[7];   /* x, y, z, height, width, look, layer */
+    const uint8_t *kinds;  /* for the lower 16 bits of look: 0 not at all, 1 wall, 2 surface, 3 inside, 4 thin (no material) */
+    const uint64_t *seen;  /* from toolpaths_seen: lines of the inside that are seen all the same */
+    size_t   seen_words;
+    float    tolerance;    /* mm a ribbon may be beside its line */
+    float    thin;         /* half the thickness of the thin ones, mm */
+    uint32_t merge;        /* 1; or more: only walls, one for so many layers */
+    uint32_t layers;
+    float    low[3];       /* the lowest place of the print */
+    float    step;         /* mm of one step of a corner's position */
+} toolpaths_light_wanted;
+/* position: steps from low; across: to the right of the line, 1.0 is 8192; half: width and height, 1 mm is 4096, the height negative
+   for the second corner of a point */
+typedef struct { uint16_t position[3]; uint16_t layer; int16_t across[2]; int16_t half[2]; } toolpaths_corner;
+typedef struct toolpaths_ribbons toolpaths_ribbons;
+/* sets a bit for each row where a line of the inside begins which is seen from above or from below; words: one for each 64 rows */
+bool               toolpaths_seen(const toolpaths_store *store, const uint32_t columns[7], const uint8_t *kinds, uint64_t *out, size_t words);
+/* the lines which begin at the rows first <= n < last; may be called by several threads for several parts */
+toolpaths_ribbons *toolpaths_light(const toolpaths_store *store, const toolpaths_light_wanted *wanted, size_t first, size_t last);
+/* takes the parts, in the order of the print */
+toolpaths_ribbons *toolpaths_light_join(toolpaths_ribbons *const *parts, size_t count);
+void               toolpaths_light_free(toolpaths_ribbons *ribbons);
+/* ids: for each corner the vertex it comes from, to be replaced by its color */
+const toolpaths_corner *toolpaths_light_corners(toolpaths_ribbons *ribbons, uint32_t list, uint32_t **ids, size_t *count);
+void               toolpaths_light_drop_corners(toolpaths_ribbons *ribbons);
+/* the first corner of the lines which begin at row id or later */
+size_t             toolpaths_light_before(const toolpaths_ribbons *ribbons, uint32_t list, uint32_t id);
+
 /* does a part stand, and what of it hangs in the air (stands.rs): areas in mm2, heights in mm */
 typedef struct { double foot, hangs, from; } toolpaths_stands;
 typedef struct { const float *corners; size_t n_corners; const int32_t *triangles; size_t n_triangles; double matrix_3x4_rows[12]; } toolpaths_part;
 /* all parts of an object together: one that lies on another or reaches into it is held by it */
 void stands_add(toolpaths_stands *sum, const toolpaths_part *parts, size_t n, double angle);
+/* what supports would have to hold (undersides.rs): the largest level underside in the air in mm2; is only the plate below all that hangs: 1 yes, 0 no,
+   -1 nothing hangs */
+typedef struct { double flat; int32_t plate_below; } toolpaths_undersides;
+toolpaths_undersides undersides_of(const toolpaths_part *parts, size_t n, double angle);
+
+/* Tall, thin parts printed slower (tall.rs). Layers of an object from the bottom up: tops and heights in mm and islands per layer (n each),
+   loops per island (the outline first), corners per loop, all corners one after the other as x, y in mm. */
+typedef struct {
+  const double *tops, *heights; const uint32_t *islands; size_t n;
+  const uint32_t *loops; size_t n_islands; const uint32_t *corners; size_t n_loops; const double *points; size_t n_points;
+} tall_slices;
+/* out[n]: height divided by thickness at each layer. False and zeros if the numbers do not fit together. */
+bool tall_ratios(const tall_slices *slices, double *out);
+/* From start to end speed and acceleration fall evenly to these shares (0 to 1). */
+typedef struct { double start, end, speed, acceleration; } tall_rule;
+typedef struct { double speed, acceleration; } tall_share_t;
+tall_share_t tall_share(tall_rule rule, double at);
+/* The speed of a line in mm/s with this share; least: the filament's lowest speed, outer: the speed of the outer wall. */
+double tall_speed(double now, double share, double least, double outer);
+/* Moves that are written down already, slower: hands the text to take, which copies it. */
+void tall_slower_text(const char *text, size_t length, tall_share_t share, void (*take)(void *user, const char *text, size_t length), void *user);
+/* A printer whose plate moves back and forth, by the name of its model; for profiles that do not say it. */
+bool tall_bed_moves(const char *model);
+/* What the maker of a printer does about it: from start to end the acceleration falls to `acceleration` percent, `least` mm/s2. */
+typedef struct { double start, end, speed, acceleration, least; } tall_advice_t;
+bool tall_advice(const char *model, const char *preset, double acceleration, tall_advice_t *out);
+
+/* Infill of straight lines, lighter further inside (graded.rs). The object once for all layers; NULL if the numbers do not fit together. */
+typedef struct graded_object graded_object;
+graded_object *graded_new(const tall_slices *slices);
+void           graded_free(graded_object *object);
+/* parallel lines: normal * place = first + number * spacing, in mm */
+typedef struct { double normal[2], first, spacing; } graded_family;
+typedef struct { double from[2], to[2]; uint32_t family; } graded_line;
+/* steps halves of the density until depth below the walls and the closed layers on top; an end stops `short_of` before the line it meets */
+typedef struct { uint32_t steps; double depth, walls, top; bool near_walls; double short_of; } grading_t;
+/* Halvings from the density outside that keep the inside at least as dense as wanted. */
+uint32_t graded_steps(double outside, double inside);
+/* Hands each line as it is printed to take: n corners, two numbers each. Any number of threads at a time. */
+void graded_grade(const graded_object *object, size_t layer, const graded_family *families, size_t n_families, const graded_line *lines, size_t n_lines,
+                  const grading_t *grading, void (*take)(void *user, const double *corners, size_t n), void *user);
+
+/* Radius of a tree support `below` mm under the part when its tip is thin: a cone from tip to branch over length, then growth per mm (thin.rs). */
+double thin_tip_radius(double below, double branch, double tip, double length, double growth);
+
+/* Arcs for an overhang without support (arcs.rs). Rings: outlines and holes in mm, counts points each. area: where the middles of the lines go;
+   firm: the layer below. bridge: the way straight lines would go, in radians, or NAN. False: it is a bridge after all, or too large, or the
+   numbers do not fit together. left: the share of the overhang no line reaches. The lines come in the order in which they have to be printed. */
+typedef struct { const double *points; const uint32_t *counts; size_t n; } arc_rings;
+bool overhang_arcs(const arc_rings *area, const arc_rings *firm, double spacing, double widest, double bridge, double *left,
+                   void (*take)(void *user, const double *points, size_t n), void *user);
 
 #ifdef __cplusplus
 }

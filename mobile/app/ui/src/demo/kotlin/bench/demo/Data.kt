@@ -36,7 +36,21 @@ object Data {
         Printer("v400", "V400", 0.4f, P3(300f, 300f, 410f), Load.Delta, via = "FLSun"), Printer("q1", "Q1 Pro", 0.4f, P3(245f, 245f, 240f), Load.Closed, via = "Qidi"), Printer("neptune", "Neptune 4", 0.4f, P3(225f, 225f, 265f), Load.Open, via = "Elegoo"),
     )
     val qualities = listOf(Quality("fine", "Fine", 0.12f, "0.12 mm Fine"), Quality("standard", "Standard", 0.20f, "0.20 mm Standard"), Quality("fast", "Fast", 0.28f, "0.28 mm Extra draft"))
-    val strengths = listOf(Strength("light", "Light", 2, 10, ""), Strength("standard", "Standard", 2, 15, ""), Strength("strong", "Strong", 4, 30, ""))
+    /** as lookkit/src/easy.rs says it for a K1C with PLA */
+    val profile = bench.model.Profile(
+        listOf(Strength("light", "Light", 2, 10, "Display and drafts"), Strength("standard", "Standard", 2, 15, "Everyday things", on = true), Strength("strong", "Strong", 4, 30, "Hooks and brackets"), Strength("extra", "Extra strong", 6, 40, "Heavy loads"), Strength("impact", "Impact", 4, 60, "Takes knocks and drops", waves = true)),
+        extras = listOf(Extra("smooth", "Smooth look", "Even walls, seam at the back"), Extra("fit", "Exact fit", "Holes and pegs that fit"), Extra("water", "Watertight", "Planters and boxes that hold water"), Extra("quiet", "Quiet", "Gentle and slow, for the night"), Extra("tall", "Tall and thin", "Slower where it would swing")),
+        title = "Standard strength, no extras", name = "Standard")
+    private fun line(key: String, name: String, plain: String, group: String, was: String, to: String, unit: String, by: String, now: String = to, of: String = "", number: Boolean = true) = ProfileLine(key, of, name, plain, group, was, to, now, unit, number, by, if (now == to) ProfileLine.State.On else if (now == was) ProfileLine.State.Off else ProfileLine.State.Hand)
+    val ways = listOf(Way("easy", "Easy to remove", "Thin tips that touch the part little", on = true), Way("balanced", "Balanced", "As the preset has it"), Way("smooth", "Smooth underside", "A closed layer close under the part"))
+    /** Impact and Watertight, one line switched off and one set by hand */
+    val impact = profile.copy(ways = ways,
+        strengths = profile.strengths.map { it.copy(on = it.id == "impact", known = mapOf("standard" to "46 min · 14 g", "strong" to "1 h 2 min · 21 g", "impact" to "1 h 38 min · 33 g")[it.id].orEmpty()) }, extras = profile.extras.map { it.copy(on = it.id == "water") }, changed = true,
+        lines = listOf(line("wall_loops", "Wall loops", "Number of walls", "walls", "2", "4", "", "Impact", "5"), line("sparse_infill_density", "Sparse infill density", "Amount of infill", "infill", "15", "60", "%", "Impact"), line("sparse_infill_pattern", "Sparse infill pattern", "Pattern of the infill", "infill", "Grid", "Gyroid", "", "Impact", number = false),
+            line("top_shell_layers", "Top shell layers", "Layers on top", "surface", "5", "6", "", "Impact"), line("bottom_shell_layers", "Bottom shell layers", "Layers at the bottom", "surface", "3", "5", "", "Impact"), line("infill_wall_overlap", "Infill/wall overlap", "", "", "15", "25", "%", "Watertight"), line("staggered_inner_seams", "Staggered inner seams", "", "", "Off", "On", "", "Watertight", number = false),
+            line("outer_wall_speed", "Outer wall speed", "Outer wall", "speed", "200", "100", "mm/s", "Impact", "200"), line("inner_wall_speed", "Inner wall speed", "Inner walls", "speed", "250", "165", "mm/s", "Impact"), line("nozzle_temperature", "Nozzle temperature", "Nozzle temperature", "heat", "220", "230", "°C", "Impact", of = "Generic PLA")),
+        title = "Impact + Watertight, changed", name = "Impact, changed", count = "9 settings changed", notes = listOf("come" to "The underside gets a little rougher than with a closed layer.", "strength" to "PLA breaks without warning. PETG, ASA or TPU takes knocks much better.", "extras" to "Try it with water before you rely on it. Not for food or drink.", "lines" to "3 parts have values of their own and keep them."))
+    val vase = profile.copy(strengths = profile.strengths.map { it.copy(on = false) }, off = "With the vase on there is one wall and no infill.", extras = profile.extras.map { if (it.id == "water") it.copy(off = "With the vase on there is one wall and no infill.") else it.copy(on = it.id == "quiet") }, title = "Vase + Quiet", name = "Vase")
 
     val bracket = Item("bracket", "Bearing bracket", "bracket", 92f, 112f, size = P3(107f, 56f, 66f), lo = P3(-45f, -28f, 0f), selected = true, grams = 38.4f, triangles = 84212, supports = true)
     val many = listOf(
@@ -118,7 +132,7 @@ object Data {
         "s2", "dimension", sketch = true, free = 1, marker = 5, shape = "plate-solid")
 
     fun base(c: Palette = SCHEMES[0].dark) = UiState(
-        project = "Bearing bracket", items = listOf(bracket), printer = printers[0], printers = printers, material = materials[0], materials = materials, qualities = qualities, quality = "standard", strengths = strengths, strength = "standard",
+        project = "Bearing bracket", items = listOf(bracket), printer = printers[0], printers = printers, material = materials[0], materials = materials, qualities = qualities, quality = "standard", profile = profile,
         supportsAuto = true, supportsNote = "Here: under the arm", groups = groups(), group = "layers", raw = raw, rawPage = "Quality", canUndo = true, layer = 330, lessons = lessons, recents = recents, sites = sites, plugins = plugins, plugin = "cool", plates = 2, code = code, calibrations = bench.screens.CALIBRATIONS, has = Has.entries.toSet() - Has.Classic - Has.Station, checks = checks(true), moves = 1486, ramp = Ramp("30", "500", "mm/s"),
         options = mapOf("level" to true, "have:pla" to true, "have:petg" to true, "have:tpu" to true), design = null)
 

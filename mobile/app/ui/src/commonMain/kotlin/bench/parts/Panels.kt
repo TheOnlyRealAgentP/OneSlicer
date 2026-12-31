@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -160,10 +161,10 @@ fun DialogCard(title: String, onClose: (() -> Unit)?, modifier: Modifier = Modif
 /** Nothing here yet: what would be here, and how to get it. */
 @Composable
 fun Empty(icon: ImageVector, title: String, text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) =
-    Column(modifier.fillMaxSize().padding(Gap.xl), Arrangement.Center, Alignment.CenterHorizontally) {
-        Ico(icon, size = 32.dp, color = Bench.colors.ink3)
-        Spacer(Modifier.height(Gap.m))
+    BoxWithConstraints(modifier.fillMaxSize()) { val low = maxHeight < 180.dp && action == null   // a sheet that is half open: the words before the drawing
+    Column(Modifier.fillMaxSize().padding(horizontal = Gap.xl, vertical = if (low) Gap.s else Gap.xl), Arrangement.Center, Alignment.CenterHorizontally) {
+        if (!low) { Ico(icon, size = 32.dp, color = Bench.colors.ink3); Spacer(Modifier.height(Gap.m)) }
         Title(title)
         Txt(text, Modifier.padding(top = Gap.xs), Bench.type.note, Bench.colors.ink2, align = androidx.compose.ui.text.style.TextAlign.Center)
         if (action != null) { Spacer(Modifier.height(Gap.l)); action() }
-    }
+    } }

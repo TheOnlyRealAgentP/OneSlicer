@@ -698,7 +698,7 @@ pub fn to_edit(s: &State) -> Option<(usize, Value)> {
 
 /// What is on an object of the plate besides its shape: said before anything is done to it.
 pub fn goes_along(o: &Value) -> Vec<String> {
-    let painted: Vec<&str> = [("supports_painted", "supports"), ("seam_painted", "seams"), ("mm_painted", "colors"), ("fuzzy_painted", "fuzzy skin")].iter().filter(|x| o[x.0] == true).map(|x| x.1).collect();
+    let painted: Vec<&str> = [("supports_painted", "supports"), ("seam_painted", "seams"), ("mm_painted", "colors"), ("fuzzy_painted", "fuzzy skin"), ("ironing_painted", "ironing")].iter().filter(|x| o[x.0] == true).map(|x| x.1).collect();
     let mut l = Vec::new();
     if let Some((last, first)) = painted.split_last() {
         let names = if first.is_empty() { last.to_string() } else { format!("{} and {last}", first.join(", ")) };
@@ -711,7 +711,7 @@ pub fn goes_along(o: &Value) -> Vec<String> {
 
 /// What was lost when the part went back to the plate: paint on faces that were changed, layer heights that varied. `r` is the answer of "cad.print".
 pub fn lost(r: &Value) -> Option<Notice> {
-    let said: Vec<String> = [("supports", "supports"), ("seam", "seams"), ("color", "colors"), ("fuzzy", "fuzzy skin")].iter().filter_map(|(k, name)| {
+    let said: Vec<String> = [("supports", "supports"), ("seam", "seams"), ("color", "colors"), ("fuzzy", "fuzzy skin"), ("ironing", "ironing")].iter().filter_map(|(k, name)| {
         let x = r["paint_lost"][k].as_f64().filter(|x| *x > 0.)?;
         Some(if x > 0.995 { format!("all {name}") } else { format!("{} % of the {name}", ((x * 100.) as i64).max(1)) })
     }).collect();

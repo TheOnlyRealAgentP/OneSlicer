@@ -73,7 +73,8 @@ pub fn about(e: &Value, t: &Sizes, unit: Unit) -> Result<Option<Value>, String> 
         let given = t.typed.get(&step).map_or(value, |w| w.trim());
         if given.is_empty() || given.chars().count() > most || given.chars().any(char::is_control) { return Err(format!("{}: 1 to {most} letters", text(x, "label"))) }
         changed |= given != value;
-        texts.insert(step, json!(given));
+        // (the same words can stand in several places)
+        for step in list(&x["also"]).iter().map(Value::to_string).chain([step]) { texts.insert(step, json!(given)); }
     }
     Ok(changed.then(|| json!({"path": "/in/object.json", "sizes": sizes, "texts": texts})))
 }
@@ -134,6 +135,9 @@ mod tests {
         assert_eq!(about(&e, &t(&[("width", "160"), ("tilt", "10\u{b0}")]), Unit::Mm), Ok(None));
         let a = about(&e, &t(&[("width", "100,5"), ("6", " Hi ")]), Unit::Mm).unwrap().unwrap();
         assert_eq!((a["sizes"]["width"].as_f64(), a["sizes"]["tilt"].as_f64(), a["texts"]["6"].as_str()), (Some(100.5), Some(10.), Some("Hi")));
+        let mut both = e.clone();
+        both["texts"][0]["also"] = json!([9]);
+        assert_eq!(about(&both, &t(&[("6", "Hi")]), Unit::Mm).unwrap().unwrap()["texts"], json!({"6": "Hi", "9": "Hi"}));
         assert_eq!(about(&e, &t(&[("width", "4")]), Unit::Inch).unwrap().unwrap()["sizes"]["width"].as_f64(), Some(101.6));
         assert_eq!(about(&e, &t(&[("width", "8.268")]), Unit::Inch).unwrap().unwrap()["sizes"]["width"].as_f64(), Some(210.), "the shown limit is a limit");
         assert!(about(&e, &t(&[("width", "8.27")]), Unit::Inch).is_err());

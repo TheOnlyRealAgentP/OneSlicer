@@ -102,6 +102,18 @@ public:
     // view and its glossy toolpaths setting.
     //
     void set_gloss(bool gloss);
+    //
+    // ORCA: while the view or a slider is moved: the lines are drawn as ribbons, without what cannot be seen, in a fraction of
+    // the time. It is made when it is first asked for. Without an effect where there is no such picture: with cut or see-through
+    // toolpaths, and in the realistic view.
+    //
+    void set_light_picture(bool light);
+    bool has_light_picture() const;
+    //
+    // ORCA: how many segments the full picture would draw from here, and how many corners the light picture has as long as the print is not cut open
+    //
+    size_t get_light_corners_count() const;
+    size_t count_seen_segments(const Mat4x4& view_matrix, const Mat4x4& projection_matrix);
 
     //
     // ************************************************************************

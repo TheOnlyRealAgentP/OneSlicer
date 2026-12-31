@@ -5,6 +5,7 @@
 //! - `sheet`: a surface with a thickness for each place, flat or bent, closed all around: lithophanes and reliefs
 //! - `field`: shapes given by a number at each place, their outlines and borders; `stack`: straight pieces on each other as one closed body
 //! - `litho`, `press`, `logo`, `qr`, `grid`: the makers themselves; `sample`: pictures to try them with
+//! - `plate`: a drawing with very many lines as one plate, for the import of SVG files
 pub mod field;
 pub mod flat;
 pub mod form;
@@ -13,6 +14,7 @@ pub mod litho;
 pub mod logo;
 pub mod mesh;
 pub mod picture;
+pub mod plate;
 pub mod press;
 pub mod qr;
 pub mod sample;

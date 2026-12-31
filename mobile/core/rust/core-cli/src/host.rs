@@ -49,6 +49,8 @@ struct State {
     events: VecDeque<Event>,
     rules: Vec<Rule>,
     talks: Vec<Talk>,
+    /// the command behind the Cancel button that is shown now
+    offered: Option<String>,
 }
 
 #[derive(Default)]
@@ -68,7 +70,12 @@ impl Shared {
     }
 
     pub fn push(&self, kind: &str, data: Value) {
-        self.lock().events.push_back(Event { kind: kind.to_owned(), data });
+        let mut s = self.lock();
+        if kind == "progress" {
+            s.offered = data["cancel"].as_str().filter(|_| data["percent"].as_f64().is_none_or(|p| p < 100.)).map(str::to_owned);
+        }
+        s.events.push_back(Event { kind: kind.to_owned(), data });
+        drop(s);
         self.wake.notify_all();
     }
 
@@ -77,6 +84,10 @@ impl Shared {
         let s = self.lock();
         let (mut s, _) = self.wake.wait_timeout_while(s, limit, |s| s.events.is_empty()).unwrap_or_else(|e| e.into_inner());
         s.events.drain(..).collect()
+    }
+
+    pub fn offered(&self) -> Option<String> {
+        self.lock().offered.clone()
     }
 
     /// The texts of the dialogs since the last step.

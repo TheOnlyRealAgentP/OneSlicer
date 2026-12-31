@@ -43,7 +43,10 @@ fn main() {
     let text = fs::read_to_string(&name).expect("AppName.h");
     let app = text.split("APP_NAME").nth(1).and_then(|t| t.split('"').nth(1)).expect("the name in AppName.h");
     println!("cargo:rustc-env=APP_NAME={app}");
-    let wiki = text.lines().find_map(|l| l.strip_prefix("#define APP_WIKI ")?.split('"').nth(1)).expect("the wiki's address in AppName.h");
-    println!("cargo:rustc-env=APP_WIKI={wiki}");
+    // the wiki, and the two addresses of this page
+    for name in ["APP_WIKI", "APP_PAGE", "APP_PAGE_BEFORE"] {
+        let address = text.lines().find_map(|l| l.strip_prefix("#define ")?.strip_prefix(name)?.strip_prefix(' ')?.split('"').nth(1)).unwrap_or_else(|| panic!("{name} in AppName.h"));
+        println!("cargo:rustc-env={name}={address}");
+    }
     println!("cargo:rerun-if-changed={}", name.display());
 }

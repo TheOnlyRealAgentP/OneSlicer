@@ -108,6 +108,7 @@ struct TreeSupportMeshGroupSettings {
         this->support_tree_top_rate       = config.tree_support_top_rate.value; // percent
     //    this->support_tree_tip_diameter = this->support_line_width;
         this->support_tree_tip_diameter = std::clamp(scaled<coord_t>(config.tree_support_tip_diameter.value), (coord_t)0, this->support_tree_branch_diameter);
+        this->support_tree_tip_length   = config.support_thin_tips.value ? scaled<coord_t>(config.support_thin_tip_length.value) : 0;
     }
 
 /*********************************************************************/
@@ -269,6 +270,8 @@ struct TreeSupportMeshGroupSettings {
     // The diameter of the top of the tip of the branches of tree support.
     // minimum: min_wall_line_width, minimum warning: min_wall_line_width+0.05, maximum_value: support_tree_branch_diameter, value: support_line_width
     coord_t                         support_tree_tip_diameter               { scaled<coord_t>(0.4) };
+    // Over this height the tip grows to the diameter of the branch (support_thin_tips), 0: a third of a line on each layer.
+    coord_t                         support_tree_tip_length                 { 0 };
 
     // Support Interface Priority
     // How support interface and support will interact when they overlap. Currently only implemented for support roof.
@@ -291,7 +294,7 @@ public:
           maximum_move_distance_slow((mesh_group_settings.support_tree_angle_slow < M_PI / 2.) ? (coord_t)(tan(mesh_group_settings.support_tree_angle_slow) * layer_height) : std::numeric_limits<coord_t>::max()),
           support_bottom_layers(mesh_group_settings.support_bottom_enable ? (mesh_group_settings.support_bottom_height + layer_height / 2) / layer_height : 0),
           // Ensure lines always stack nicely even if layer height is large.
-          tip_layers(std::max((branch_radius - min_radius) / (support_line_width / 3), branch_radius / layer_height)),
+          tip_layers(mesh_group_settings.support_tree_tip_length > 0 ? std::max<coord_t>(1, mesh_group_settings.support_tree_tip_length / layer_height) : std::max((branch_radius - min_radius) / (support_line_width / 3), branch_radius / layer_height)),
           branch_radius_increase_per_layer(tan(mesh_group_settings.support_tree_branch_diameter_angle) * layer_height),
           max_to_model_radius_increase(mesh_group_settings.support_tree_max_diameter_increase_by_merges_when_support_to_model / 2),
           min_dtt_to_model(round_up_divide(mesh_group_settings.support_tree_min_height_to_model, layer_height)),

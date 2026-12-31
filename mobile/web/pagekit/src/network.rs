@@ -3,8 +3,10 @@
 //! let it in when their owner allows it. Here is what is shown; `page` has the connection. Nothing is contacted before the person presses
 //! something that says so.
 use crate::{
+    APP,
     draw::icon,
     models::Browser,
+    place::Place,
     state::State,
     words::{clock, escape as esc, megabytes, number, short_preset},
 };
@@ -62,6 +64,8 @@ pub struct Net {
     /// the address of a known station is being changed
     pub moving: bool,
     pub trouble: Option<Trouble>,
+    /// which of the page's addresses this is
+    pub place: Place,
     pub printers: Vec<Printer>,
     /// temperatures of a printer on the cable; and whether the browser can use one
     pub heats: Option<Vec<(String, f64, f64)>>,
@@ -199,6 +203,18 @@ pub fn silent(t: Trouble, page: &str) -> Trouble {
     let ways = Sort::ALL.map(|s| format!("{}: {}", if s == Sort::Klipper { "Klipper" } else { "OctoPrint" }, s.how_to_allow(page)));
     Trouble::new(&t.kind, "The printer gave this page no answer.", ["The address may be wrong, or the printer is off or in another network.", "Or it does not let this page in yet. Its owner allows it once:", &ways[0], &ways[1]].join("\n"))
 }
+/// No station answered at the page's main address. One from before 0.15 only lets in the first address, and a browser doesn't tell a page whether nobody
+/// is there or somebody refuses. So both are said.
+pub fn older(t: Trouble, place: Place) -> Trouble {
+    if place != Place::New || t.kind != "unreachable" { return t }
+    Trouble::new(&t.kind, t.text, [t.hint.as_str(), &format!("Or the {APP} there is older than 0.15 and doesn't know this address of the page yet. Update it, or use the page at its old address.")].join("\n"))
+}
+/// The way there, with what is typed already.
+fn elsewhere(n: &Net) -> String {
+    if n.place != Place::New || n.trouble.as_ref().is_none_or(|t| t.kind != "unreachable") { return String::new() }
+    let link = station::wire::invitation(crate::place::OLD, n.address.trim(), &n.code.chars().filter(char::is_ascii_digit).collect::<String>());
+    format!(r#"<p><a class="wide" id="net-older" href="{}" target="_blank" rel="noopener">Open the page at its old address</a></p><p class="q">It opens empty. Save your project here first, and open it there.</p>"#, esc(&link))
+}
 fn card() -> String {
     button("wide", "save", "save", "Save the print file instead")
 }
@@ -235,7 +251,7 @@ fn first(n: &Net) -> String {
     o += &if n.way == Way::Station {
         format!(r#"<p>For Bambu Lab, Creality and Klipper. OneSlicer on another device in your network takes the print file from this page and prints it, because Bambu Lab and Creality printers do not talk to web pages.</p>
 <ol><li>On the tablet, phone or computer beside the printer open OneSlicer, and in its menu <b>Print from the web page</b>.</li><li>Switch on <b>Print station</b> and tap <b>Connect the web page</b>.</li><li>Type here what it shows.</li></ol>{}{}"#,
-            field("address", "Address", &n.address, r#"inputmode="url" placeholder="192.168.1.20""#), field("code", "Code", &n.code, r#"inputmode="numeric" placeholder="6 digits" maxlength="9""#))
+            field("address", "Address", &n.address, r#"inputmode="url" placeholder="192.168.1.20""#), field("code", "Code", &n.code, r#"inputmode="numeric" placeholder="6 digits" maxlength="9""#)) + &elsewhere(n)
     } else {
         format!(r#"<p>For Klipper and OctoPrint. Their owner has to allow this page once; if that is missing, the exact steps are shown.</p>{}{}"#,
             field("address", "Address of the printer", &n.address, r#"inputmode="url" placeholder="192.168.1.30""#), field("key", "API key, for OctoPrint", &n.key, r#"placeholder="Settings, Application Keys""#))
@@ -420,6 +436,26 @@ mod tests {
         assert!(t.hint.contains("Add https://page.example to cors_domains") && t.hint.contains("OctoPrint: Switch on") && t.hint.lines().count() == 4);
         assert!(trouble(Some(&t)).contains("<li>Klipper: Add"));
         assert_eq!(silent(Trouble::new("key", "Key", "x"), "").text, "Key");
+    }
+
+    #[test]
+    fn a_station_that_only_knows_the_old_address() {
+        let nobody = || Trouble::new("unreachable", "No print station answered.", "Is it switched on?");
+        let t = older(nobody(), Place::New);
+        assert!(t.hint.starts_with("Is it switched on?\nOr the ") && t.hint.contains("older than 0.15"), "{}", t.hint);
+        for p in [Place::Old, Place::Other] { assert_eq!(older(nobody(), p), nobody()); }
+        assert_eq!(older(Trouble::new("code", "This is not the code.", "x"), Place::New).hint, "x");
+        // the way there takes along what was typed
+        let mut n = Net { place: Place::New, address: " 192.168.1.20:47801 ".into(), code: "012 345".into(), ..Net::default() };
+        assert!(!first(&n).contains("net-older"), "nothing went wrong yet");
+        n.trouble = Some(t);
+        let h = first(&n);
+        crate::view::tests::sound(&h);
+        assert!(h.contains("<li>Or the ") && h.contains(&format!(r#"href="{}#station=192.168.1.20:47801&amp;code=012345" target="_blank" rel="noopener""#, crate::place::OLD)), "{h}");
+        n.address = "\"><script>".into();
+        crate::view::tests::sound(&first(&n));
+        assert!(!first(&n).contains("<script>"));
+        for (way, place) in [(Way::Direct, Place::New), (Way::Station, Place::Old), (Way::Station, Place::Other)] { (n.way, n.place) = (way, place); assert!(!first(&n).contains("net-older")); }
     }
 
     #[test]

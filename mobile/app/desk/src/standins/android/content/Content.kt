@@ -69,9 +69,10 @@ class Intent(val action: String? = null, var data: Uri? = null) {
     fun putExtra(k: String, v: Any?) = apply { extras[k] = v }
     fun getBooleanExtra(k: String, d: Boolean) = extras[k] as? Boolean ?: d
     @Suppress("UNCHECKED_CAST") fun <T> getParcelableExtra(k: String): T? = extras[k] as? T
+    @Suppress("UNCHECKED_CAST") fun <T> getParcelableArrayListExtra(k: String): ArrayList<T>? = extras[k] as? ArrayList<T>
     var clipData: ClipData? = null
     companion object {
-        const val ACTION_VIEW = "view"; const val ACTION_SEND = "send"; const val EXTRA_STREAM = "stream"; const val EXTRA_ALLOW_MULTIPLE = "multiple"; const val EXTRA_TEXT = "text"
+        const val ACTION_VIEW = "view"; const val ACTION_SEND = "send"; const val ACTION_SEND_MULTIPLE = "send several"; const val EXTRA_STREAM = "stream"; const val EXTRA_ALLOW_MULTIPLE = "multiple"; const val EXTRA_TEXT = "text"
         const val FLAG_ACTIVITY_NEW_TASK = 1; const val FLAG_ACTIVITY_CLEAR_TASK = 2; const val FLAG_GRANT_READ_URI_PERMISSION = 4; const val FLAG_GRANT_WRITE_URI_PERMISSION = 8
         fun createChooser(i: Intent, title: String?) = i
     }

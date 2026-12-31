@@ -2,7 +2,7 @@
 # Built with linux/rust.sh, in the same Debian 12 system as the core.
 [workspace]
 resolver = "3"
-members = ["core-api", "core-cli", "core-golden"]
+members = ["core-api", "core-cli", "core-golden", "core-paths"]
 
 [workspace.package]
 version = "0.1.0"

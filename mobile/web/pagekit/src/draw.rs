@@ -59,11 +59,6 @@ pub fn large(what: Draw, shown: Shown) -> String {
 pub fn dome(layer: f64) -> String {
     picture(Draw::Dome, Shown { value: layer, ..Default::default() }, 96., 56., false, "pic")
 }
-/// Strength: a cut through the part with its walls and its infill.
-pub fn strength(walls: i64, infill: i64) -> String {
-    picture(Draw::Strength, Shown { value: walls as f64, second: infill as f64, ..Default::default() }, 96., 56., false, "pic")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,14 +67,14 @@ mod tests {
         let s = large(Draw::Layer, Shown { value: 0.2, text: "0.20 mm", ..Default::default() });
         assert!(s.contains("0.20 mm</text>") && s.contains("var(--signal)") && s.contains("clip-path"));
         assert_eq!(s.matches("<g ").count(), s.matches("</g>").count());
-        assert!(dome(0.12).len() > dome(0.28).len() && strength(4, 30) != strength(2, 10));
+        assert!(dome(0.12).len() > dome(0.28).len());
         for odd in [0., -1., f64::NAN, 9.] { assert!(dome(odd).len() < 60000 && !dome(odd).contains("NaN"), "{odd}"); }
         assert!(large(Draw::Layer, Shown { value: 0.2, text: "<b>", ..Default::default() }).contains("&lt;b&gt;"));
     }
     #[test]
     fn every_icon_that_is_asked_for_is_there() {
         assert!(ICONS.len() > 120);
-        let src = [include_str!("queueing.rs"), include_str!("skipping.rs"), include_str!("spoolman_box.rs"), include_str!("diary.rs"), include_str!("cable.rs"), include_str!("mesh_box.rs"), include_str!("takeover.rs"), include_str!("network.rs"), include_str!("view.rs"), include_str!("panel.rs"), include_str!("page.rs"), include_str!("tools.rs"), include_str!("extra.rs"), include_str!("part_menu.rs"), include_str!("plate_box.rs"), include_str!("measure.rs"), include_str!("combine.rs"), include_str!("costs.rs"), include_str!("stock_box.rs"), include_str!("prints_box.rs"), include_str!("compare_box.rs")].concat();
+        let src = [include_str!("queueing.rs"), include_str!("strengths.rs"), include_str!("skipping.rs"), include_str!("spoolman_box.rs"), include_str!("diary.rs"), include_str!("cable.rs"), include_str!("mesh_box.rs"), include_str!("takeover.rs"), include_str!("network.rs"), include_str!("view.rs"), include_str!("panel.rs"), include_str!("page.rs"), include_str!("tools.rs"), include_str!("extra.rs"), include_str!("part_menu.rs"), include_str!("plate_box.rs"), include_str!("measure.rs"), include_str!("combine.rs"), include_str!("costs.rs"), include_str!("stock_box.rs"), include_str!("prints_box.rs"), include_str!("compare_box.rs")].concat();
         for name in src.split("icon(\"").skip(1).map(|t| t.split('"').next().unwrap()) { assert!(icon(name).contains("<path"), "{name}"); }
         for g in crate::middle::GROUPS { assert!(icon(g.icon).contains("<path"), "{}", g.icon); }
     }

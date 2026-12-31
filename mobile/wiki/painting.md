@@ -3,7 +3,7 @@ title: Paint on a part
 short: Paint supports, seam, colors
 about: Paint where supports go, where the seam runs, which color a face has, and where the surface gets a rough skin, right on the model.
 ---
-Some things are easier to show than to describe. Choose a part, take one of the four painting tools, and paint on it. Beside the part, dragging still turns the view.
+Some things are easier to show than to describe. Choose a part, take one of the five painting tools, and paint on it. Beside the part, dragging still turns the view.
 
 | Tool | Key | What you paint |
 |---|---|---|
@@ -11,8 +11,9 @@ Some things are easier to show than to describe. Choose a part, take one of the 
 | **Seam painting** | <kbd>P</kbd> | where the seam goes |
 | **Color painting** | <kbd>N</kbd> | which filament a face is printed with |
 | **Fuzzy skin painting** | <kbd>H</kbd> | where the surface gets rough |
+| **Ironing painting** | | which upper surfaces are [ironed](settings.md#ironing_type), and which never |
 
-![The box of Support painting: enforce, block and erase, the kinds of brush, the size of the brush and a mark for overhangs](pictures/paint.webp "All four tools work alike.")
+![The box of Support painting: enforce, block and erase, the kinds of brush, the size of the brush and a mark for overhangs](pictures/paint.webp "All tools work alike.")
 
 ## The brushes {#brushes}
 
@@ -30,6 +31,14 @@ Under **Tool type** you choose how a touch paints. With a keyboard:
 **Color painting** has all six. The other tools have those that make sense there.
 
 **Brush size** changes the brush, <kbd>Ctrl</kbd> with the mouse wheel too. **Erase** takes paint away, **Erase all** takes all of it.
+
+## Ironing {#ironing}
+
+[Ironing](settings.md#ironing_type) lets the hot nozzle go over a finished surface once more, which makes it smooth. It takes long, so it pays to choose where.
+
+- **Iron here** irons a face even when ironing is off in the settings. Only surfaces that look up can be ironed.
+- **Not here** keeps a face as it is, for example one with fine letters.
+- Without painting: [Smallest area](settings.md#ironing_min_area) leaves small surfaces alone, where the nozzle would stay too long in one place. For parts that are ironed on all solid layers, [Only every ... layers](settings.md#ironing_every_layers) saves time.
 
 ## Supports {#supports}
 

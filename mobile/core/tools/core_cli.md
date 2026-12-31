@@ -56,8 +56,11 @@ A name **without a dot** is a step of this program:
 | `picture {"file", "width", "height", "view", "zoom_to", "camera", "preview"}` | the 3D view as PNG. `view`: iso, top, front ...; `zoom_to`: plate, selection, all; `preview`: true or false switches between layers and models |
 | `touch {"do", ...}` | hand and mouse in the 3D view: orbit, pan, zoom, pick, drag_start ... (`core/include/core_api.h`) |
 | `presets {"files": [...], "first"}` | opens files with presets as the app does: taken apart, one preset after the other. Gives what is told (`title`, `text`, `button`, `to`, `printer`) and the names of all own presets (`own`). `first`: false when the same files are opened again after `printer.take`, with `came` of the first time |
+| `strength {"strength"}`, `{"extra", "on"}`, `{"line", "of", "to"}`, `{"take": true}`, `{"put": true}` | the strengths and extras as the app chooses them (`lookkit/src/easy.rs`). Gives the cards, the lines and `lost`: values set by hand that would go. They go only with `"sure": true`. Without anything: how it is now |
+| `print_file {"file"}` | what stands in a print file: its `settings`, the `heats` and `fans` of each tool, and `moves`, a number that is the same when the moves are |
 | `answer {"if", "button", "reply", "times"}` | how to answer dialogs that contain the text `if`: a button by its label, or the fields the app would send |
 | `wait {"event", "with", "limit"}` | waits for an event whose data has at least the fields in `with` |
+| `cancel {"do", "with", "after_ms", "within_ms"}` | runs the command `do` with the arguments `with`, waits until it shows a Cancel button and presses it `after_ms` later, from another thread as the app does. Fails when the command goes on for longer than `within_ms` (1000), shows no button or is done before. Gives `late_ms`, `result`, `error` |
 | `expect {"at", ...}` | checks the last result at a JSON pointer: `is`, `not`, `min`, `max`, `count`, `count_min`, `has`, `exists` |
 | `keep {"name", "at"}` | puts a part of the last result into `${name}` |
 | `show "/pointer"`, `write {"file", "at"}` | prints or saves the last result |

@@ -1,6 +1,7 @@
 // The tests of "Compare" on the page. Run by page.mjs. The table is tested in lookkit/src/compare.rs; here a real plate is sliced with several
 // settings: the project stays as it is, what is taken gives the numbers that were compared, and it can be stopped.
 import { browser, open, has, idle, text, press, printer, give, saved, o } from './drive.mjs';
+import { listen, call } from './work.mjs';
 import assert from 'node:assert/strict';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -23,6 +24,12 @@ export default ({ slice, model, ready }) => {
         assert.deepEqual(p.log.filter(l => /page error|panicked/.test(l)), []);
       } finally { await at.end(); }
       return open(b, s.url);
+    },
+    async comparemany(b, s) {   // nine parts, sliced on several threads at once, eight times: all of them tell how far they are (core/tests/scripts/compare_many.steps)
+      await listen((await b.pages())[0]); const p = await ready(b, s); await p.evaluate(() => { window.states = []; window.engineWorker.addEventListener('message', e => { if (e.data.event === 'compare') window.states.push(JSON.parse(e.data.data)); if (e.data.event === 'died') window.states.push({ died: e.data.data }); }); });
+      await (await p.$('#file')).uploadFile(...['cube20', 'testpart', 'cube20', 'testpart', 'cube20', 'testpart', 'cube20', 'testpart', 'cube20'].map(n => `${o.models}/${n}.stl`)); await p.waitForFunction(() => /9/.test(document.querySelector('#info')?.innerText ?? '') || document.querySelectorAll('#side [data-do^="pick:"], .parts li').length >= 9, { timeout: 60e3 }).catch(() => {}); await idle(p); const n = (await call(p, 'project.state')).objects.length; assert.equal(n, 9); await call(p, 'arrange', {}); await call(p, 'config.set', { type: 'print', key: 'enable_support', value: '1' });
+      for (let i = 0; i < 8; i++) { await call(p, 'compare.slice', { plate: 0, id: String(i), values: { wall_loops: String(2 + i % 3) } }); await p.waitForFunction(i => window.states.some(x => x.died || x.id === String(i) && ['done', 'error', 'canceled'].includes(x.state)), { timeout: 300e3, polling: 60 }, i); const l = await p.evaluate(i => window.states.filter(x => x.died || x.id === String(i)).at(-1), i); assert.equal(l.state, 'done', JSON.stringify(l).slice(0, 300)); }
+      assert.equal((await call(p, 'project.state')).objects.length, 9); return p;
     },
     async comparestop(b, s) {   // stopped in the middle, closed in the middle: the project can be used right after it; presets of one's own choice; a phone
       const at = await browser({ width: 390, height: 844, touch: true, language: 'en-US' });

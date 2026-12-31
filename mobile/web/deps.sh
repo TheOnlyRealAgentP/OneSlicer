@@ -22,7 +22,7 @@ have() { [ -e "$P/.$1" ] && { say "$1 is there"; return 0; }; say "$1"; : > "$LO
 lib() { have "$1" && return; "b_$1"; touch "$P/.$1"; }
 
 b_headers() { mkdir -p "$P/include/eigen3"; rm -f "$P/include/CGAL" "$P/include/cereal"   # headers only, the same for every processor
-  open eigen "$(get eigen-5.0.1.zip 0dbb1f9e3aaad66f352c03227d8c983f6f0b49e0b07e71a7300f4abcc01aee12 https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.zip)"; cp -r "$B"/src/eigen/{Eigen,unsupported} "$P/include/eigen3/"
+  open eigen "$(get eigen-5.0.1.zip 0dbb1f9e3aaad66f352c03227d8c983f6f0b49e0b07e71a7300f4abcc01aee12 https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.zip)"; patch -s -d "$B/src/eigen" -p1 < "$ORCA/deps/Eigen/0001-SSE2-compare-of-64-bit-numbers.patch"; cp -r "$B"/src/eigen/{Eigen,unsupported} "$P/include/eigen3/"
   open cgal "$(get CGAL-6.2.1.zip eebd737d9b7f0199647ba5c1f9f6c7a3d0651aacef9c2fd4dedc52da6c25edbe https://github.com/CGAL/cgal/releases/download/v6.2.1/CGAL-6.2.1.zip)"; cp -r "$B/src/cgal/include/CGAL" "$P/include/"
   open cereal "$(get v1.3.0.zip 71642cb54658e98c8f07a0f0d08bf9766f1c3771496936f6014169d3726d9657 https://github.com/USCiLab/cereal/archive/refs/tags/v1.3.0.zip)"; cp -r "$B/src/cereal/include/cereal" "$P/include/"; }
 b_zlib() { open zlib "$(get v1.2.13.zip c2856951bbf30e30861ace3765595d86ba13f2cf01279d901f6c62258c57f4ff https://github.com/madler/zlib/archive/refs/tags/v1.2.13.zip)"; (cd "$B/src/zlib" && git init -q . && git apply "$ORCA/deps/ZLIB/0001-Respect-BUILD_SHARED_LIBS.patch"); cm zlib "$B/src/zlib" -DSKIP_INSTALL_FILES=ON; }

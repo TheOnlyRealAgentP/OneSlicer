@@ -89,7 +89,7 @@ fun PublishDialog(app: AppState) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth(0.92f).fillMaxHeight(0.9f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
-                Text("✕", Modifier.clickable(onClick = close).padding(6.dp), style = deskText(18, color = FrameColors.text))
+                org.orcaport.mobile.ui.CloseKey(FrameColors.text, close)
             }
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).weight(1f)) {
                 Text(s.optString("message"), style = deskText(14))

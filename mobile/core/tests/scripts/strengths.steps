@@ -1,0 +1,121 @@
+# The five strengths and the extras of Easy, in the print file: walls, infill, heat. Then back to exactly the preset.
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @K1C-all"]}
+project.load {"paths": ["${here}/../files/bracket.stl"]}
+strength
+expect {"at": "/strength", "is": "standard"}
+expect {"at": "/title", "is": "Standard strength, no extras"}
+expect {"at": "/lines", "count": 0}
+slice
+gcode "before.gcode"
+print_file "before.gcode"
+expect {"at": "/settings/wall_loops", "is": "2"}
+expect {"at": "/heats/0", "has": 220}
+keep {"name": "before", "at": "/moves"}
+
+strength {"strength": "light"}
+slice
+gcode "light.gcode"
+print_file "light.gcode"
+expect {"at": "/settings/wall_loops", "is": "2"}
+expect {"at": "/settings/sparse_infill_density", "is": "10%"}
+expect {"at": "/heats/0", "has": 220}
+
+strength {"strength": "strong"}
+slice
+gcode "strong.gcode"
+print_file "strong.gcode"
+expect {"at": "/settings/wall_loops", "is": "4"}
+expect {"at": "/settings/sparse_infill_density", "is": "30%"}
+expect {"at": "/settings/outer_wall_speed", "is": "200"}
+expect {"at": "/heats/0", "has": 220}
+
+strength {"strength": "extra"}
+expect {"at": "/changed", "is": false}
+slice
+gcode "extra.gcode"
+print_file "extra.gcode"
+expect {"at": "/settings/wall_loops", "is": "6"}
+expect {"at": "/settings/sparse_infill_density", "is": "40%"}
+expect {"at": "/settings/outer_wall_speed", "is": "100"}
+expect {"at": "/settings/top_shell_layers", "is": "6"}
+expect {"at": "/settings/sparse_infill_pattern", "is": "grid"}
+
+strength {"strength": "impact"}
+expect {"at": "/notes/0/text", "has": "PLA breaks without warning"}
+slice
+gcode "impact.gcode"
+print_file "impact.gcode"
+expect {"at": "/settings/wall_loops", "is": "4"}
+expect {"at": "/settings/sparse_infill_density", "is": "60%"}
+expect {"at": "/settings/sparse_infill_pattern", "is": "gyroid"}
+expect {"at": "/heats/0", "has": 230}
+expect {"at": "/fans/0", "has": 100}
+
+# the extras, all at once
+strength {"extra": "smooth", "on": true}
+strength {"extra": "fit", "on": true}
+strength {"extra": "water", "on": true}
+strength {"extra": "quiet", "on": true}
+strength {"extra": "tall", "on": true}
+expect {"at": "/kept", "is": "impact+smooth+fit+water+quiet+tall"}
+expect {"at": "/changed", "is": false}
+slice
+gcode "all.gcode"
+print_file "all.gcode"
+expect {"at": "/settings/outer_wall_speed", "is": "60"}
+expect {"at": "/settings/travel_speed", "is": "200"}
+expect {"at": "/settings/precise_outer_wall", "is": "1"}
+expect {"at": "/settings/seam_position", "is": "aligned_back"}
+expect {"at": "/settings/tall_slowdown", "is": "thin"}
+strength {"extra": "tall", "on": false}
+
+# a value set by hand is asked about; without "sure" nothing happens
+config.set {"type": "print", "key": "wall_loops", "value": "5"}
+strength {"strength": "strong"}
+expect {"at": "/lost", "count": 1}
+expect {"at": "/lost/0/from", "is": "5"}
+expect {"at": "/name", "is": "Impact, changed"}
+strength {"strength": "strong", "sure": true}
+expect {"at": "/name", "is": "Strong"}
+! strength {"line": "wall_loops", "to": "many"}
+strength {"line": "wall_loops", "to": "off"}
+expect {"at": "/name", "is": "Strong, changed"}
+
+# another preset: what the choice sets is worked out from it, and nobody is asked about changes that are none
+strength {"line": "wall_loops", "to": "on"}
+strength {"take": true}
+presets.select {"type": "print", "name": "0.12mm Fine @Creality K1C"}
+strength {"put": true}
+expect {"at": "/kept", "is": "strong+smooth+fit+water+quiet"}
+expect {"at": "/changed", "is": false}
+strength {"take": true}
+presets.select {"type": "print", "name": "0.20mm Standard @Creality K1C"}
+strength {"put": true}
+
+# back: everything off, and the print file is the one from the beginning
+strength {"extra": "smooth", "on": false}
+strength {"extra": "fit", "on": false}
+strength {"extra": "water", "on": false}
+strength {"extra": "quiet", "on": false}
+strength {"strength": "standard"}
+expect {"at": "/lines", "count": 0}
+compare.changed
+expect {"at": "/changed", "count": 0}
+presets.state
+expect {"at": "/filament/dirty", "is": false}
+slice
+gcode "after.gcode"
+print_file "after.gcode"
+expect {"at": "/moves", "is": "${before}"}
+
+# saved as an own preset the values belong to it: that is the standard then, and Strong is stronger than it
+strength {"strength": "strong"}
+presets.save {"type": "print", "name": "mine"}
+strength
+expect {"at": "/lines", "count": 0}
+expect {"at": "/strength", "is": "standard"}
+strength {"strength": "strong"}
+expect {"at": "/lines/0/to", "is": "6"}
+strength {"strength": "standard"}
+compare.changed
+expect {"at": "/changed", "count": 0}

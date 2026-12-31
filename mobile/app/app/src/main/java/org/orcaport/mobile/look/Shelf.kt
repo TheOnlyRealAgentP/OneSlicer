@@ -107,7 +107,7 @@ class Shelf(private val app: AppState) {
     /** slots belong to a printer by its model; two of the same model share them */
     val printer: String get() = app.presets.optJSONObject("printer").let { p -> p?.optString("model")?.ifEmpty { null } ?: p?.optString("name").orEmpty() }
     private fun filament(i: Int): JSONObject? = app.presets.optJSONArray("filaments")?.optJSONObject(i)?.let { f -> jobj("slot" to i + 1, "preset" to f.optString("name"), "brand" to f.optString("brand"), "type" to f.optString("type"), "color" to f.optString("color").take(7).let { if (it.equals("#26A69A", true)) "#808080" else it }   /* the engine's teal means that nobody chose a color */, "price" to f.optDouble("price", 0.0), "density" to f.optDouble("density", 0.0).takeIf { it > 0 }, "diameter" to f.optDouble("diameter", 0.0).takeIf { it > 0 }) }
-    private fun label(i: Int): String = app.presets.optJSONArray("filaments")?.optJSONObject(i)?.let { f -> f.optString("label").substringBefore(" @") }.orEmpty()
+    private fun label(i: Int): String = app.presets.optJSONArray("filaments")?.optJSONObject(i)?.let { f -> presetLabel(f.optString("label")).substringBefore(" @") }.orEmpty()
     /** what hangs where, for the slots of the sidebar and the page */
     val hung: List<SpoolSlot> by derivedStateOf {
         version; val n = app.presets.optJSONArray("filaments")?.length() ?: 0
@@ -324,7 +324,7 @@ class Shelf(private val app: AppState) {
         val f = app.presets.optJSONArray("filaments")?.optJSONObject(at - 1) ?: return@launch; val preset = r.optString("preset"); val color = r.optString("color"); var said: String? = null
         if (!ownColor && preset.isNotEmpty() && preset != "null" && preset != f.optString("name")) {
             val fits = runCatching { app.engine.call("presets.list", jobj("type" to "filament", "all" to false)) as? JSONArray }.getOrNull().objects().any { it.optString("name") == preset && it.optBoolean("compatible", true) }
-            if (fits) { (runCatching { app.engine.call("presets.select", jobj("type" to "filament", "name" to preset, "slot" to at - 1)) }.getOrNull() as? JSONObject)?.let { app.presets = it }; said = "Filament $at is now ${preset.substringBefore(" @")}." }
+            if (fits) { runCatching { app.look?.withProfile { (app.engine.call("presets.select", jobj("type" to "filament", "name" to preset, "slot" to at - 1)) as? JSONObject)?.let { app.presets = it } } }; said = "Filament $at is now ${preset.substringBefore(" @")}." }
         }
         val now = app.presets.optJSONArray("filaments")?.optJSONObject(at - 1)?.optString("color").orEmpty()
         if (color.isNotEmpty() && color != "null" && !now.take(7).equals(color, true)) app.call("presets.filament_color", jobj("slot" to at - 1, "color" to color)) { if (it is JSONObject) app.presets = it }

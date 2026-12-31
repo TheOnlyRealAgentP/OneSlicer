@@ -74,6 +74,26 @@ void Viewer::set_light_top_dir(const Vec3& direction)
     m_impl->set_light_top_dir(direction);
 }
 
+void Viewer::set_light_picture(bool light)
+{
+    m_impl->set_light_picture(light);
+}
+
+bool Viewer::has_light_picture() const
+{
+    return m_impl->has_light_picture();
+}
+
+size_t Viewer::get_light_corners_count() const
+{
+    return m_impl->get_light_corners_count();
+}
+
+size_t Viewer::count_seen_segments(const Mat4x4& view_matrix, const Mat4x4& projection_matrix)
+{
+    return m_impl->count_seen_segments(view_matrix, projection_matrix);
+}
+
 void Viewer::set_gloss(bool gloss)
 {
     m_impl->set_gloss(gloss);

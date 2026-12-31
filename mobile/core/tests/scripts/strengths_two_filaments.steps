@@ -1,0 +1,57 @@
+# Impact with PLA and PETG in one print: each gets its own heat and fan, also after the project was saved and opened. Watched on the print file.
+printer {"name": "Creality K2 Plus 0.4 nozzle", "filaments": ["Generic PLA @K2 Plus-all", "Generic PETG @K2 Plus-all"]}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/pipe.stl"], "ask_multi": false}
+arrange {}
+object.extruder {"obj": 0, "extruder": 1}
+object.extruder {"obj": 1, "extruder": 2}
+# their temperatures are far apart: the engine wants that allowed
+app.set {"key": "enable_high_low_temp_mixed_printing", "value": "true"}
+slice
+gcode "plain.gcode"
+print_file "plain.gcode"
+write {"file": "plain.json", "at": "/settings"}
+keep {"name": "plain", "at": "/moves"}
+strength {"strength": "impact"}
+write {"file": "told.json"}
+expect {"at": "/changed", "is": false}
+slice
+gcode "impact.gcode"
+print_file "impact.gcode"
+write {"file": "impact.json"}
+expect {"at": "/settings/nozzle_temperature", "is": "230,250"}
+expect {"at": "/settings/fan_min_speed", "is": "100,20"}
+expect {"at": "/settings/fan_max_speed", "is": "100,80"}
+expect {"at": "/heats/0", "has": 230}
+keep {"name": "impact", "at": "/moves"}
+project.save {"path": "${out}/two.3mf"}
+# opened again: the choice is there, for both materials, and prints the same
+project.new
+project.load {"paths": ["${out}/two.3mf"]}
+strength
+expect {"at": "/kept", "is": "impact"}
+expect {"at": "/changed", "is": false}
+expect {"at": "/lines", "count": 9}
+slice
+gcode "again.gcode"
+print_file "again.gcode"
+expect {"at": "/moves", "is": "${impact}"}
+# (a filament that a project changed comes back as a preset of the project)
+# one line off and on, and the other filament shown: its values stay with it
+strength {"line": "fan_min_speed", "of": "Generic PETG @K2 Plus-all(two.3mf)", "to": "off"}
+expect {"at": "/name", "is": "Impact, changed"}
+strength {"line": "fan_min_speed", "of": "Generic PETG @K2 Plus-all(two.3mf)", "to": "on"}
+strength {"take": true}
+presets.select {"type": "filament", "slot": 1, "name": "Generic PETG @K2 Plus-all(two.3mf)"}
+strength {"put": true}
+expect {"at": "/changed", "is": false}
+slice
+gcode "shown.gcode"
+print_file "shown.gcode"
+expect {"at": "/moves", "is": "${impact}"}
+# back to the presets, both of them
+strength {"strength": "standard"}
+expect {"at": "/lines", "count": 0}
+slice
+gcode "back.gcode"
+print_file "back.gcode"
+expect {"at": "/moves", "is": "${plain}"}

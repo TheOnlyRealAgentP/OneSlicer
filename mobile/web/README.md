@@ -146,13 +146,26 @@ opened, changed and put back, what is kept, paper, inches, phones, all lessons; 
 
 STEP files come in as meshes, through the same program as on the plate (`step.rs`). Not here: STEP files out of a design. Other sizes and words for a useful object are made right on its card (`sizes.rs`, the engine's `examples.build`).
 
+## The preview on slow devices
+The engine draws the lines (`src/libvgcode`), with one program for Android, Linux and the page. The full picture has eight corners a line, whose places the
+graphics chip works out itself from textures. That is too much for the chip of a school's Chromebook, and for a browser without a driver, where the processor draws.
+- While the view or a slider moves there is a *light picture* (`LightPicture`, `ViewerImplLight.cpp`; how it is made: `src/toolpaths/src/light.rs`): ribbons along the
+  lines that are seen from outside, two corners a point, their places computed beforehand. What is seen from outside is found with a grid (`exposure.rs`). The
+  layer the slider is on is drawn as in the full picture.
+- `../core/src/PreviewPace.hpp` decides, by the time a full picture took. The page tells it when a finger is down (`hold`), so that a slow turn is not interrupted.
+- The engine tells the legend ten times a second while a slider is pulled, and the page draws itself once for several steps (`render_soon`).
+- Without a graphics chip `worker.js` uses fewer points while something moves and more while it rests, instead of smooth edges.
+- `test/pace.mjs` compares both pictures. `test/chromebook.mjs` measures as a small Chromebook.
+
 ## Left out
 SVG as a model (OpenCASCADE), FBX/GLB (Assimp), pictures to print colors (OpenCV), hollowing for resin printers (OpenVDB),
 Python plugins, accounts, updates.
 
 ## Traps
 - Chrome started by a test asks systemd for a group of its own: then no limit on memory holds, and it goes on when the test is stopped.
-  `drive.mjs` takes the session's bus away from it.
+  `home.mjs` takes the session's bus away from it.
+- A page that a test installs as an app goes into the menu and onto the desktop of the person at the computer, and stays there. Every browser of a test
+  gets a home of its own from `home.mjs`; a test that starts one without it is wrong. At the end it looks whether something new is in the real menu.
 - `size_t` has 32 bits here: `x = v.size() - 1` into a 64-bit number is 4294967295 for an empty `v`, not -1 (fixed in `SkeletalTrapezoidation.cpp`).
 - WebAssembly cannot change the rounding direction. CGAL needs `CGAL_ALWAYS_ROUND_TO_NEAREST`, or its exact tests can get a wrong sign.
 - TBB gives its threads 64 KB of stack in its WebAssembly settings and adds a second kind of exceptions; `deps.sh` changes both.

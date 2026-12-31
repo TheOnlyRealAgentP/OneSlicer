@@ -3,7 +3,7 @@ title: OneSlicer wiki
 short: Start page
 about: Help for OneSlicer, the free 3D printing slicer for Android, Chromebooks, Linux and the browser: first print, settings, design tool, printers, problems.
 ---
-OneSlicer turns a 3D model into a file your 3D printer can print. It runs on Android tablets and phones, on Chromebooks, on Linux and in the browser, and it is free. This wiki shows how to use it, step by step.
+OneSlicer turns a 3D model into a file your 3D printer can print. It runs on Android tablets and phones, on Chromebooks and on Linux, and as OneSlicer Lite in the browser. It is free. This wiki shows how to use it, step by step.
 
 ## Begin here
 

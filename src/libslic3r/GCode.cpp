@@ -4,6 +4,7 @@
 #include "Circle.hpp"
 #include "Config.hpp"
 #include "GCode/GCodeProcessor.hpp"
+#include "../toolpaths/include/toolpaths.h"
 #include "Flow.hpp"
 #include "GCode/ThumbnailData.hpp"
 #include "GCode/ToolOrdering.hpp"
@@ -1140,7 +1141,7 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         Vec2f wipe_tower_offset   = (tcr.priming ? Vec2f::Zero() : m_wipe_tower_pos) + m_rib_offset;
         float wipe_tower_rotation = tcr.priming ? 0.f : alpha;
 
-        std::string tcr_rotated_gcode = post_process_wipe_tower_moves(tcr, wipe_tower_offset, wipe_tower_rotation);
+        std::string tcr_rotated_gcode = gcodegen.m_tall_slowdown.slower_tower(post_process_wipe_tower_moves(tcr, wipe_tower_offset, wipe_tower_rotation), gcodegen.m_nominal_z);
 
         // BBS: add partplate logic
         Vec2f plate_origin_2d(m_plate_origin(0), m_plate_origin(1));
@@ -1650,6 +1651,8 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         unescape_string_cstyle(tcr_escaped_gcode, tcr_gcode);
         gcode += tower_height_tag(gcodegen, tcr, tcr_gcode);
         gcode += tcr_gcode;
+        if (gcodegen.m_tall_slowdown.active())
+            gcodegen.writer().invalidate_acceleration(); // the tower has set its own
         // Count the toolchange only when the emitted block really changed the tool —
         // tower visits without a filament change must not advance the ordinal.
         if (custom_gcode_changes_tool(tcr_gcode, gcodegen.writer().toolchange_prefix(), new_filament_id))
@@ -1714,7 +1717,7 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         Vec2f plate_origin_2d(m_plate_origin(0), m_plate_origin(1));
 
 
-        std::string tcr_rotated_gcode = post_process_wipe_tower_moves(tcr, wipe_tower_offset, wipe_tower_rotation);
+        std::string tcr_rotated_gcode = gcodegen.m_tall_slowdown.slower_tower(post_process_wipe_tower_moves(tcr, wipe_tower_offset, wipe_tower_rotation), gcodegen.m_nominal_z);
 
         gcode += gcodegen.writer().unlift(); // Make sure there is no z-hop (in most cases, there isn't).
 
@@ -1973,6 +1976,8 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         unescape_string_cstyle(tcr_escaped_gcode, tcr_gcode);
         gcode += tower_height_tag(gcodegen, tcr, tcr_gcode);
         gcode += tcr_gcode;
+        if (gcodegen.m_tall_slowdown.active())
+            gcodegen.writer().invalidate_acceleration(); // the tower has set its own
         check_add_eol(toolchange_gcode_str);
 
         // SoftFever: set new PA for new filament
@@ -3586,6 +3591,9 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
     this->apply_print_config(print.config());
     m_config.apply(print.default_object_config());
     m_config.apply(print.default_region_config());
+    m_tall_slowdown.prepare(print);
+    m_filament_overrides.init(m_config, print.calib_mode() == CalibMode::Calib_None);
+    OverhangFan::prepare(m_config);
 
     //m_volumetric_speed = DoExport::autospeed_volumetric_limit(print);
     print.throw_if_canceled();
@@ -6085,8 +6093,8 @@ std::string GCode::generate_object_brim(
         // perimeters, so it needs this instance's origin.  The caller does not set it
         // until later, and the plate brim path deliberately uses (0, 0) because its
         // geometry is already in plate coordinates.
-        m_config.apply(print.default_region_config());
-        m_config.apply(object.config(), true);
+        this->apply_config(print.default_region_config());
+        this->apply_config(object.config(), true);
         // m_layer is not switched to this object until after brim emission, so name
         // the belt-floor owner explicitly or the classification borrows whichever
         // object was visited last.
@@ -6310,8 +6318,8 @@ std::string GCode::emit_belt_brim_bands(const Print                     &print,
         if (! object.has_belt_brim() || static_cast<unsigned int>(object.belt_brim_filament() - 1) != extruder_id)
             continue;
         // Speeds, flow and retraction all read m_config.
-        m_config.apply(print.default_region_config());
-        m_config.apply(object.config(), true);
+        this->apply_config(print.default_region_config());
+        this->apply_config(object.config(), true);
         // Apron bands have no Layer at all (m_layer is null here), so the belt
         // floor owner has to be named the same way the object brim names it.
         BeltFloorObjectGuard floor_owner{ m_belt_floor_object, &object };
@@ -6695,7 +6703,7 @@ LayerResult GCode::process_layer(
     unsigned int         first_extruder_id = layer_tools.extruders.front();
 
     // Initialize config with the 1st object to be printed at this layer.
-    m_config.apply(layer.object()->config(), true);
+    this->apply_config(layer.object()->config(), true);
 
     // Check whether it is possible to apply the spiral vase logic for this layer.
     // Just a reminder: A spiral vase mode is allowed for a single object, single material print only.
@@ -7668,8 +7676,8 @@ LayerResult GCode::process_layer(
                 // To control print speed of the 1st object layer printed over raft interface.
                 bool object_layer_over_raft = layer_to_print.object_layer && layer_to_print.object_layer->id() > 0 &&
                     instance_to_print.print_object.slicing_parameters().raft_layers() == layer_to_print.object_layer->id();
-                m_config.apply(print.default_region_config());
-                m_config.apply(instance_to_print.print_object.config(), true);
+                this->apply_config(print.default_region_config());
+                this->apply_config(instance_to_print.print_object.config(), true);
                 m_layer = layer_to_print.layer();
                 m_object_layer_over_raft = object_layer_over_raft;
                 if (m_config.reduce_crossing_wall)
@@ -7902,8 +7910,8 @@ LayerResult GCode::process_layer(
 
                 bool object_layer_over_raft = layer_to_print.object_layer && layer_to_print.object_layer->id() > 0 &&
                     instance_to_print.print_object.slicing_parameters().raft_layers() == layer_to_print.object_layer->id();
-                m_config.apply(print.default_region_config());
-                m_config.apply(instance_to_print.print_object.config(), true);
+                this->apply_config(print.default_region_config());
+                this->apply_config(instance_to_print.print_object.config(), true);
                 m_layer = layer_to_print.layer();
                 m_object_layer_over_raft = object_layer_over_raft;
                 if (m_config.reduce_crossing_wall)
@@ -8276,6 +8284,12 @@ LayerResult GCode::process_layer(
     return result;
 }
 
+void GCode::apply_config(const ConfigBase &from, bool ignore_nonexistent)
+{
+    m_filament_overrides.apply(m_config, from, ignore_nonexistent,
+        m_writer.filament() == nullptr ? size_t(-1) : get_filament_config_index(m_writer.filament()->id()));
+}
+
 void GCode::apply_print_config(const PrintConfig &print_config)
 {
     m_writer.apply_print_config(print_config);
@@ -8410,8 +8424,19 @@ void GCode::append_full_config(const Print &print, std::string &str)
     });
     // Orca: firmware that scans this block for "bed_temperature" (Anycubic Kobra) shows the enum name as the bed temperature.
     const bool ban_bed_temperature_formula = !print.is_BBL_printer();
-    auto is_banned = [ban_bed_temperature_formula](const std::string &key) {
+    // Settings of features that OrcaSlicer does not have are left out while the feature is off: such a file stays the same.
+    auto is_own_and_unused = [&cfg](const std::string &key) {
+        for (const auto &[feature, off] : { std::pair("tall_slowdown", "off"), std::pair("graded_infill", "off") })
+            if (boost::starts_with(key, feature))
+                return cfg.option(feature) == nullptr || cfg.opt_serialize(feature) == off;
+        if (key == "ironing_min_area" || key == "ironing_every_layers")
+            return *cfg.option(key) == *print_config_def.get(key)->default_value;
+        return own_setting_unused(cfg, key);
+    };
+    auto is_banned = [ban_bed_temperature_formula, &is_own_and_unused](const std::string &key) {
         if (ban_bed_temperature_formula && key == "bed_temperature_formula")
+            return true;
+        if (is_own_and_unused(key))
             return true;
         return banned_keys.find(key) != banned_keys.end();
     };
@@ -8966,7 +8991,7 @@ std::string GCode::extrude_perimeters(const Print &print, const std::vector<Obje
     std::string gcode;
     for (const ObjectByExtruder::Island::Region &region : by_region)
         if (! region.perimeters.empty()) {
-            m_config.apply(print.get_print_region(&region - &by_region.front()).config());
+            this->apply_config(print.get_print_region(&region - &by_region.front()).config());
             // BBS: for first layer, we always print wall firstly to get better bed adhesive force
             // This behaviour is same with cura
             const bool should_print = is_first_layer ? !is_infill_first
@@ -9034,7 +9059,7 @@ std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectBy
                 if ((ee->role() == erIroning) == ironing)
                     extrusions.emplace_back(ee);
             if (! extrusions.empty()) {
-                m_config.apply(print.get_print_region(&region - &by_region.front()).config());
+                this->apply_config(print.get_print_region(&region - &by_region.front()).config());
                 reversed.clear();
                 chain_and_reorder_extrusion_entities(extrusions, m_last_pos.to_point(), reversed);
                 // The reversed copies are in chain order.
@@ -9454,6 +9479,7 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
 
     // compensate retraction
     gcode += this->unretract();
+    m_filament_overrides.set_filament(m_config, get_filament_config_index(m_writer.filament()->id()));
     m_config.apply(m_calib_config);
 
     // Orca: optimize for Klipper, set acceleration and jerk in one command
@@ -9493,6 +9519,10 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
         }
         acceleration_i = (unsigned int)floor(acceleration + 0.5);
     }
+    // Tall, thin objects get slower toward the top (tall_slowdown), after all other rules for speed and acceleration.
+    const TallSlowdown::Share tall = path_on_first_layer ? TallSlowdown::Share() : m_tall_slowdown.share(m_layer, m_nominal_z);
+    if (acceleration_i > 0 && tall.acceleration < 1.)
+        acceleration_i = std::max(1u, (unsigned int)floor(acceleration_i * tall.acceleration + 0.5));
 
     // adjust X Y jerk
     if (NOZZLE_CONFIG(default_jerk) > 0) {
@@ -9829,6 +9859,26 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
             }
     }
 
+    if (path.role() == erBridgeInfill && path.smooth_speed > 0.) { // OverhangArcs
+        speed = path.smooth_speed;
+        for (ProcessedPoint &point : new_points)
+            point.speed = float(speed);
+    }
+    if (tall.speed < 1. && !is_bridge(path.role()) && path.role() != erIroning) {
+        double outer = NOZZLE_CONFIG(outer_wall_speed);
+        if (outer <= 0. && FILAMENT_CONFIG(filament_max_volumetric_speed) > 0)
+            outer = FILAMENT_CONFIG(filament_max_volumetric_speed) / _mm3_per_mm;
+        const double least = FILAMENT_CONFIG(slow_down_min_speed);
+        const double before = speed;
+        speed = tall_speed(speed, tall.speed, least, outer);
+        // Not into the speeds that make this printer hum.
+        if (path.role() == erExternalPerimeter && m_config.resonance_avoidance.value && speed < before &&
+            speed > m_config.min_resonance_avoidance_speed.value && speed < m_config.max_resonance_avoidance_speed.value)
+            speed = m_config.min_resonance_avoidance_speed.value;
+        for (ProcessedPoint &point : new_points)
+            point.speed = float(tall_speed(point.speed, tall.speed, least, outer));
+    }
+
     double F = speed * 60;  // convert mm/sec to mm/min
     
     // Orca: Dynamic PA
@@ -9960,6 +10010,9 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
     }
 
 
+    const bool fan_in_steps = m_enable_cooling_markers && OverhangFan::in_steps(m_config, m_writer.filament()->id());
+    if (fan_in_steps && OverhangFan::split(new_points))
+        requires_segmented_extrusion = true;
     auto overhang_fan_threshold = FILAMENT_CONFIG(overhang_fan_threshold);
     auto enable_overhang_bridge_fan = FILAMENT_CONFIG(enable_overhang_bridge_fan);
 
@@ -10094,6 +10147,10 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
         {
             if (m_enable_cooling_markers) {
                 if (enable_overhang_bridge_fan) {
+                    if (fan_in_steps && path_overhang_fan_active) {
+                        const float overlap = new_points.empty() ? 1.f : new_points.front().overlap;
+                        gcode += m_overhang_fan.marker(m_config, m_writer.filament()->id(), m_layer_index, path.role(), overlap, overlap);
+                    }
                     append_role_based_fan_marker(erOverhangPerimeter, "_OVERHANG"sv, path_overhang_fan_active);
 
                     // ORCA: Add support for separate internal bridge fan speed control
@@ -10263,6 +10320,8 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
             if (m_enable_cooling_markers) {
                 if (enable_overhang_bridge_fan) {
                     cur_fan_enabled = overhang_fan_active(processed_point.overlap, overhang_fan_threshold, path.role());
+                    if (fan_in_steps)
+                        gcode += m_overhang_fan.marker(m_config, m_writer.filament()->id(), m_layer_index, path.role(), pre_processed_point.overlap, processed_point.overlap);
                     append_role_based_fan_marker(erOverhangPerimeter, "_OVERHANG"sv, pre_fan_enabled && cur_fan_enabled);
                     pre_fan_enabled = cur_fan_enabled;
 
@@ -10605,6 +10664,16 @@ std::string GCode::travel_to(const Point& point, ExtrusionRole role, std::string
         }
     }
     
+    // On the way to and over a tall, thin object as slow as the object itself (tall_slowdown).
+    if (m_tall_slowdown.active()) {
+        const TallSlowdown::Share tall = this->on_first_layer() ? TallSlowdown::Share() : m_tall_slowdown.share(m_layer, m_nominal_z);
+        if (acceleration_to_set > 0)
+            acceleration_to_set = std::max(1u, (unsigned int) floor(acceleration_to_set * tall.acceleration + 0.5));
+        m_writer.config.travel_speed.values = m_config.travel_speed.values;
+        for (double &speed : m_writer.config.travel_speed.values)
+            speed = tall_speed(speed, tall.speed, 0., 0.);
+    }
+
     if (m_writer.get_gcode_flavor() == gcfKlipper) {
         gcode += m_writer.set_accel_and_jerk(acceleration_to_set, jerk_to_set);
     } else {

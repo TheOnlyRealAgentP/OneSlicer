@@ -137,6 +137,12 @@ json prefs_get(const json &)
             } else if (kind == "combobox" && it["options"].empty())
                 continue;   // filled by GUI code (the preview's view types)
             items.push_back(it);
+            // ours (PreviewPace.hpp); stored as the number of the choice, like the other lists
+            if (key == "preview_dim_previous_layers_brightness")
+                items.push_back({{"kind", "combobox"}, {"key", "preview_light"}, {"label", _u8L("Lighter preview while it moves")},
+                                 {"tooltip", _u8L("While you turn the preview or pull a slider, only the lines that can be seen are drawn, and simpler. The full picture comes when nothing moves. "
+                                                  "Automatic does it when this device needs too long for the full one.")},
+                                 {"options", json::array({_u8L("Automatic"), _u8L("Always"), _u8L("Never")})}, {"value", cfg.get("preview_light").empty() ? std::string("0") : cfg.get("preview_light")}});
         }
         // drop titles left without rows
         json kept = json::array();

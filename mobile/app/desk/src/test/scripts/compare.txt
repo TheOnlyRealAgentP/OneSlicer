@@ -54,7 +54,7 @@ sleep 600
 press Compare settings
 until 4 walls, 30 % infill
 until 29 g
-until 1 of 3 done.
+until 1 of 5 done.
 gone All compared
 shot /w/tmp/desk/compare_other.png
 press Compare

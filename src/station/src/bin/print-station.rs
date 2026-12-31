@@ -5,7 +5,7 @@ use printers::hub::{Config as HubConfig, Hub};
 use serde_json::{Value, json};
 use station::server::{Browser, Config, Station};
 use station::wire::Trouble;
-use station::wire::invitation;
+use station::wire::{invitation, origin};
 use std::fs;
 use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
@@ -30,14 +30,14 @@ const HELP: &str = "Prints from the slicer's web page on the printers in this ne
   --folder DIR    where everything is kept (else $STATE_DIRECTORY or ~/.local/state/print-station)
   --name NAME     how the station is called
   --port N        where it listens (47800)
-  --page ADDRESS  the web page that may use it
+  --page ADDRESS  the web page that may use it, instead of the one it was built for; more than once for several addresses
   --ask WHEN      when it asks here before a print: first (print of each web page), always, never
 
 The device with the web page, the station and the printers have to be in the same network.
 Bambu Lab printers need LAN Only Mode and Developer Mode.";
 
-/// Set when the program is built for a certain page.
-const PAGE: Option<&str> = option_env!("PRINT_STATION_PAGE");
+/// Set when the program is built for a certain page: its addresses, the main one first, with spaces between them.
+const PAGES: Option<&str> = option_env!("PRINT_STATION_PAGES");
 
 struct Setup {
     folder: PathBuf,
@@ -183,18 +183,18 @@ fn tell(setup: &Setup, word: &str, about: &str) -> Result<(), String> {
 }
 
 fn serve(setup: &Setup) -> Result<(), String> {
-    let page = setup.option("page").or(PAGE).ok_or("Which web page may use it? --page https://...")?.to_owned();
-    let origin: String = page.split('/').take(3).collect::<Vec<_>>().join("/");
-    if !origin.starts_with("https://") && !origin.starts_with("http://localhost") {
-        return Err("The page has to begin with https://".into());
-    }
+    let given: Vec<String> = setup.options.iter().filter(|(n, _)| n == "page").map(|(_, v)| v.clone()).collect();
+    let pages = if given.is_empty() { PAGES.unwrap_or_default().split_whitespace().map(str::to_owned).collect() } else { given };
+    let page = pages.first().ok_or("Which web page may use it? --page https://...")?.clone();
+    let origins =
+        pages.iter().map(|p| origin(p).ok_or(format!("{p}: the address of a web page begins with https://"))).collect::<Result<_, _>>()?;
     let hub_config =
         HubConfig { trust_file: Some(setup.folder.join("trust.json")), folder: Some(setup.folder.join("prints")), ..HubConfig::default() };
     let hub = Arc::new(Hub::new(hub_config, Box::new(|_, _| {}), Box::new(|_, _| {})));
     let kept = setup.folder.join("browsers.json");
     let browsers: Vec<Browser> =
         serde_json::from_value(read(&kept)?).map_err(|_| "browsers.json is damaged. Delete it and connect the web page again.")?;
-    let config = Config { origins: vec![origin], page: Some(page.clone()), folder: setup.folder.join("files"), browsers, largest: 1 << 30 };
+    let config = Config { origins, page: Some(page.clone()), folder: setup.folder.join("files"), browsers, largest: 1 << 30 };
     let asked = std::sync::Mutex::new(0);
     let hear = move |kind: &str, data: &Value| match kind {
         "station_keep" => {
@@ -279,7 +279,11 @@ fn obey(station: &Station, hub: &Hub, page: &str, line: &str) -> String {
             let picture = qrcode::QrCode::new(link.as_bytes())
                 .map(|c| c.render::<qrcode::render::unicode::Dense1x2>().quiet_zone(true).build())
                 .unwrap_or_default();
-            format!("{picture}\nAddress {address}, code {} {} (for five minutes, for one device)", &digits[..3], &digits[3..])
+            format!(
+                "{picture}\nWeb page {page}\nAddress {address}, code {} {} (for five minutes, for one device)",
+                &digits[..3],
+                &digits[3..]
+            )
         }),
         "yes" | "no" => call("station.state", json!({})).map(|state| {
             let waiting: Vec<_> = state["jobs"]

@@ -190,7 +190,7 @@ class DesignHost(private val app: AppState, private val st: LookState) {
 
     /** What was painted on an object, and texts one can still type: said before anything is done to it. */
     private fun goesAlong(o: JSONObject): List<String> {
-        val painted = listOf("supports_painted" to "supports", "seam_painted" to "seams", "mm_painted" to "colors", "fuzzy_painted" to "fuzzy skin").filter { o.optBoolean(it.first) }.map { it.second }
+        val painted = listOf("supports_painted" to "supports", "seam_painted" to "seams", "mm_painted" to "colors", "fuzzy_painted" to "fuzzy skin", "ironing_painted" to "ironing").filter { o.optBoolean(it.first) }.map { it.second }
         val names = if (painted.size > 1) painted.dropLast(1).joinToString(", ") + " and " + painted.last() else painted.firstOrNull()
         val typed = o.optJSONArray("volumes").objects().any { it.optBoolean("text") || it.optBoolean("svg") }
         return listOfNotNull(
@@ -251,7 +251,7 @@ class DesignHost(private val app: AppState, private val st: LookState) {
                 if (r is JSONObject && r.has("objects")) app.project = r
                 // paint that went with the surface it was on: it is said, and the way back too
                 (r as? JSONObject)?.optJSONObject("paint_lost")?.let { lost ->
-                    val said = listOf("supports" to "supports", "seam" to "seams", "color" to "colors", "fuzzy" to "fuzzy skin").mapNotNull { (k, name) -> lost.optDouble(k, 0.0).takeIf { it > 0 }?.let { if (it > 0.995) "all $name" else "${(it * 100).toInt().coerceAtLeast(1)} % of the $name" } }
+                    val said = listOf("supports" to "supports", "seam" to "seams", "color" to "colors", "fuzzy" to "fuzzy skin", "ironing" to "ironing").mapNotNull { (k, name) -> lost.optDouble(k, 0.0).takeIf { it > 0 }?.let { if (it > 0.995) "all $name" else "${(it * 100).toInt().coerceAtLeast(1)} % of the $name" } }
                     val heights = if (r.optBoolean("heights_lost")) "The part has another height, so its varying layer heights were set back. Undo brings them back." else null
                     if (said.isEmpty()) heights?.let { app.toast = it } else app.toast = "Painting went with the faces that were changed: ${said.joinToString(", ")}. Undo brings it back." + (heights?.let { " $it" } ?: "")
                 }

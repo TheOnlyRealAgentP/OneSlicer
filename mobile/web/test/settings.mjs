@@ -38,11 +38,13 @@ export default ({ take, slice, conf, notes, parts, ready, gcodeOf, model, wait, 
     // the value each gets; a number of a choice is its place
     const plan = [['layers', 'layer_height', '0.28'], ['layers', 'initial_layer_print_height', '0.3'], ['walls', 'wall_loops', '4'], ['walls', 'wall_generator'], ['walls', 'seam_position', 2], ['walls', 'xy_hole_compensation', '0.2'], ['walls', 'elefant_foot_compensation', '0.3'],
       ['surface', 'top_shell_layers', '2'], ['surface', 'bottom_shell_layers', '1'], ['surface', 'top_surface_pattern', 1], ['surface', 'ironing_type', 1], ['infill', 'sparse_infill_density', '40'], ['infill', 'sparse_infill_pattern', 1],
-      ['supports', 'enable_support', true], ['supports', 'support_type', 0], ['supports', 'support_threshold_angle', '70'], ['supports', 'support_on_build_plate_only', true], ['supports', 'support_top_z_distance', '0.35'], ['supports', 'support_interface_top_layers', '4'],
+      ['supports', 'enable_support', true], ['supports', 'support_thin_tips', true], ['supports', 'support_type', 0], ['supports', 'support_threshold_angle', '70'], ['supports', 'support_on_build_plate_only', true], ['supports', 'support_top_z_distance', '0.35'], ['supports', 'support_interface_top_layers', '4'],
       ['plate', 'curr_bed_type', 'smooth'], ['plate', 'brim_type', 2], ['plate', 'brim_width', '9'], ['plate', 'skirt_loops', '3'], ['plate', 'raft_layers', '2'], ['speed', 'outer_wall_speed', '60'], ['speed', 'inner_wall_speed', '80'], ['speed', 'sparse_infill_speed', '70'], ['speed', 'initial_layer_speed', '30'], ['speed', 'travel_speed', '300'],
       ['heat', 'nozzle_temperature', '235'], ['heat', 'hot_plate_temp', '75'], ['heat', 'fan_max_speed', '35'], ['heat', 'filament_flow_ratio', '0.9'], ['heat', 'filament_max_volumetric_speed', '6'], ['heat', 'filament_retraction_length', '1.6'], ['special', 'fuzzy_skin', 1], ['special', 'spiral_mode', true], ['special', 'print_sequence', 1], ['special', 'enable_prime_tower', false]];
+    // these need a shape or a value of their own: paths.mjs
+    const ELSEWHERE = ['tall_slowdown', 'graded_infill', 'filament_print_wall_loops', 'filament_print_outer_wall_speed'];
     const all = []; for (const g of await p.$$eval('.rail button', l => l.map(e => e.id.slice(6)))) { await group(p, g); all.push(...await p.$$eval('.set', l => l.map(e => e.id.slice(4)))); }
-    assert.deepEqual([...all].sort(), plan.map(x => x[1]).sort(), 'the plan has every setting that is shown'); let was = await file(), n = 0; const seen = [];
+    assert.deepEqual([...all].sort(), [...plan.map(x => x[1]), ...ELSEWHERE].sort(), 'the plan has every setting that is shown'); let was = await file(), n = 0; const seen = [];
     const step = async (g, k, v, stay) => {
       await group(p, g); const off = await p.$(`#set-${k}.off`); assert.equal(off, null, `${k} can be changed: ${await text(p, `#set-${k}`)}`);
       if (v === undefined) { await openSet(p, k); v = await p.$$eval(`#set-${k} [type=radio]`, l => l.findIndex(e => !e.checked)); }
@@ -62,7 +64,7 @@ export default ({ take, slice, conf, notes, parts, ready, gcodeOf, model, wait, 
       if (k === 'support_interface_top_layers') { await group(p, 'supports'); await press(p, '#back-enable_support'); await idle(p); was = await file(); }
       if (k === 'brim_width') { await group(p, 'plate'); await press(p, '#back-brim_type'); await idle(p); was = await file(); }
     }
-    console.log('  ' + seen.join('; ')); console.log(`  ${n} settings in ${((Date.now() - at) / 1000).toFixed(0)} s`); assert.equal(n, all.length); return p;
+    console.log('  ' + seen.join('; ')); console.log(`  ${n} settings in ${((Date.now() - at) / 1000).toFixed(0)} s`); assert.equal(n, all.length - ELSEWHERE.length); return p;
   },
   async scale(b, s) {   // the slider: pictures follow the hand, the engine hears of it once; the number, the search, the way back
     const p = await ready(b, s); await mode(p, 'middle'); await group(p, 'infill'); await openSet(p, 'sparse_infill_density'); const pic = () => p.$eval('#big-sparse_infill_density', e => e.innerHTML), done = () => p.evaluate(() => Number(document.body.dataset.done)), a = await pic(), n = await done();

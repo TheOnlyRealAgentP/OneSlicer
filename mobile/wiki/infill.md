@@ -45,6 +45,19 @@ The same bracket with 15 %:
 
 In doubt take **Gyroid** or **Cubic**. For figures and decoration **Lightning** saves filament.
 
+## Lighter inside {#lighter}
+
+The walls carry the load, and the top rests on the infill. In the middle of a large part less will do.
+
+**Lighter inside** in Intermediate, [the same](settings.md#graded_infill) in Pro, works with Grid, Triangles, Cubic, Rectilinear and Aligned Rectilinear:
+
+- **Dense near walls and top**: the amount of infill you chose is used near both. Further in every second line ends, and further in again every second of the rest.
+- **Dense only under the top**: light everywhere, until the top comes near. For decoration and boxes.
+
+A line never ends in the air: it goes on until it meets one that stays. A boat 180 mm long with a grid of 25 % needs 177 g instead of 200 g with it. In Pro you set from which depth the infill is lightest (8 mm) and how light it may get (5 %). The density is only ever halved, so 15 % becomes 7.5 %, and 40 % goes over 20 % and 10 % to 5 %.
+
+For Gyroid the engine has its own [Adaptive density](settings.md#adaptive_infill_mode), and **Adaptive Cubic** is a pattern of its own. Small parts gain nothing: up to about 20 mm everything is near a wall.
+
 ## Only where it is needed {#where}
 
 - [A modifier](own-settings.md#modifier) gives one area more infill, for example around a screw hole.

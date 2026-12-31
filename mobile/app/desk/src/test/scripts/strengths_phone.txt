@@ -1,0 +1,38 @@
+# Strengths and extras in a window as narrow as a phone; Tall and thin; a material that has a value of its own says so in What changes
+# window 360x780
+ready 120
+until Creality K1C 0.4 nozzle
+size 360 780
+sleep 2500
+engine project.load {"paths":["/w/tmp/desk/bracket.stl"]}
+sleep 3000
+engine config.set {"type":"filament","key":"filament_print_wall_loops","value":"3","index":0}
+click Settings
+sleep 1500
+press Make the panel larger or smaller
+sleep 900
+shot /w/tmp/desk/strengths-phone-1.png
+wheel 180 520 5
+sleep 900
+press Extra strong. Heavy loads
+sleep 1500
+shot /w/tmp/desk/strengths-phone-2.png
+wheel 180 520 9
+sleep 900
+click Tall and thin
+sleep 1500
+engine strength.values {"print":["tall_slowdown"],"filament":[]}
+answered "v":"thin"
+answered "choice":"extra+tall"
+shot /w/tmp/desk/strengths-phone-3.png
+wheel 180 520 3
+sleep 900
+click What changes
+sleep 900
+until Generic PLA has a value of its own: 3. It is in the settings of the material, under Setting Overrides.
+shot /w/tmp/desk/strengths-phone-4.png
+texts
+close
+sleep 1200
+maybe No
+sleep 1200

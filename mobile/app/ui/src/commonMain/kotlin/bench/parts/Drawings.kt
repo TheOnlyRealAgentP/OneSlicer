@@ -50,7 +50,9 @@ enum class Draw {
     Layer, FirstLayer, Walls, WallKind, Seam, TopLayers, BottomLayers, TopPattern, Ironing, InfillAmount, InfillPattern, Supports, SupportKind, SupportAngle,
     SupportPlace, SupportGap, SupportFace, Brim, Skirt, Raft, Foot, Plate, SpeedOuter, SpeedInner, SpeedInfill, SpeedFirst, SpeedTravel, HeatNozzle, HeatBed, Fan, Flow, MaxFlow,
     Pullback, Fuzzy, Vase, Order, Tower, HoleSize, Dome, Strength,
-    LineWidth, Bridge, Overhang, WallOrder, Arcs, Anchor, Detour, OneWallTop, ThinWall, ExtraWall, None,
+    LineWidth, Bridge, Overhang, WallOrder, Arcs, Anchor, Detour, OneWallTop, ThinWall, ExtraWall, Tall, Lighter, Tips, None,
+    /** the extras of Easy, in their order */
+    Extra,
 }
 
 /** The drawing of a setting at its present [value]. [big] ones carry their measures as numbers. [choice]: which of several kinds. */
@@ -139,7 +141,8 @@ private class Pen(val d: DrawScope, val c: Palette, val m: TextMeasurer, val sty
             Draw.Layer -> layer(v, text)
             Draw.FirstLayer -> firstLayer(v, text)
             Draw.Dome -> dome(v)
-            Draw.Strength -> strength(v.toInt(), second)
+            Draw.Strength -> strength(v.toInt(), second, choice == 1)
+            Draw.Extra -> extra(choice)
             Draw.Walls -> walls(v.toInt(), text)
             Draw.WallKind -> wallKind(choice)
             Draw.Seam -> seam(choice)
@@ -186,6 +189,9 @@ private class Pen(val d: DrawScope, val c: Palette, val m: TextMeasurer, val sty
             Draw.OneWallTop -> oneWallTop(choice)
             Draw.ThinWall -> thinWall(choice)
             Draw.ExtraWall -> extraWall(choice)
+            Draw.Tall -> tall(choice)
+            Draw.Lighter -> lighter(choice)
+            Draw.Tips -> tips(choice)
             Draw.None -> {}
         }
     }
@@ -372,11 +378,50 @@ private class Pen(val d: DrawScope, val c: Palette, val m: TextMeasurer, val sty
             words(text, x0 + n * lw + dp(14f), y0 - dp(12f), c.ink, 0f); if (y < 0) return }
     }
 
-    /** Easy mode's picture of strength: a cut through the part with its walls and its infill */
-    fun strength(n: Int, amount: Float) {
-        val x0 = dp(10f); val x1 = w - dp(10f); val y0 = dp(9f); val y1 = h - dp(9f); val lw = dp(2.6f)
-        d.clipRect(x0 + n * lw, y0 + n * lw, x1 - n * lw, y1 - n * lw) { val g = dp(260f) / amount.coerceAtLeast(4f); var x = x0 - h; while (x < x1 + h) { line(x, y1, x + (y1 - y0), y0, rim, fine); line(x, y0, x + (y1 - y0), y1, rim, fine); x += g } }
-        for (i in 0 until n) { val o = (i + 0.5f) * lw; frame(x0 + o, y0 + o, x1 - o, y1 - o, c.ink, lw - hair) }
+    /** a line that goes up and down by [a] every [l] */
+    fun wave(x0: Float, x1: Float, y: Float, a: Float, l: Float, shift: Float) = Path().apply { var x = x0; var first = true; while (x < x1 + l / 8) { val at = minOf(x, x1); val up = y + a * sin((at - x0) / l * 2 * PI.toFloat() + shift); if (first) moveTo(at, up) else lineTo(at, up); first = false; x += l / 8 } }
+
+    /** Easy's picture of strength: a cut through the part with its walls and its infill. [waves]: one that is as strong from every side, for Impact */
+    fun strength(n: Int, amount: Float, waves: Boolean) {
+        val dx = minOf(w * 0.12f, dp(10f)); val dy = minOf(h * 0.14f, dp(9f)); val lw = minOf(h * 0.046f, dp(2.6f)); val x0 = dx; val x1 = w - dx; val y0 = dy; val y1 = h - dy; val gap = 100f * lw / amount.coerceIn(4f, 100f)
+        d.clipRect(x0 + n * lw, y0 + n * lw, maxOf(x1 - n * lw, x0 + n * lw), maxOf(y1 - n * lw, y0 + n * lw)) {
+            if (waves) { var y = y0; var i = 0; while (y < y1 + gap) { path(wave(x0, x1, y, gap * 0.42f, gap * 3.4f, if (i % 2 == 0) 0f else PI.toFloat()), rim, fine); y += gap * 0.9f; i++ } }
+            else { var x = x0 - h; while (x < x1 + h) { line(x, y1, x + (y1 - y0), y0, rim, fine); line(x, y0, x + (y1 - y0), y1, rim, fine); x += gap } }
+        }
+        for (i in 0 until n) { val o = (i + 0.5f) * lw; if (x1 - o > x0 + o && y1 - o > y0 + o) frame(x0 + o, y0 + o, x1 - o, y1 - o, c.ink, lw - minOf(lw * 0.4f, hair)) }
+    }
+
+    /** What the extras are for, each in a field of 52 x 40: a smooth side, a peg in its hole, water in a vessel, little noise, a slim column. */
+    fun extra(choice: Int) {
+        val k = minOf(w / 52f, h / 40f); val ox = (w - 52f * k) / 2; val oy = (h - 40f * k) / 2
+        fun x(v: Float) = ox + v * k
+        fun y(v: Float) = oy + v * k
+        fun trail(vararg l: Float) = Path().apply { for (i in l.indices step 2) if (i == 0) moveTo(x(l[0]), y(l[1])) else lineTo(x(l[i]), y(l[i + 1])) }
+        fun shape(vararg l: Float) = trail(*l).apply { close() }
+        when (choice) {
+            1 -> {
+                val block = shape(7f, 16f, 20f, 16f, 20f, 30f, 32f, 30f, 32f, 16f, 45f, 16f, 45f, 36f, 7f, 36f); fill(block, gray); hatch(block); path(block, c.ink2, fine)
+                val peg = shape(21.6f, 4f, 30.4f, 4f, 30.4f, 28.4f, 21.6f, 28.4f); fill(peg, warm); path(peg, hot, fine)
+            }
+            2 -> {
+                fill(shape(12f, 15f, 40f, 15f, 40f, 32f, 12f, 32f), warm); path(wave(x(12f), x(40f), y(15f), 1.3f * k, 9.4f * k, 0f), hot, bold)
+                val cup = shape(8.5f, 6f, 12f, 6f, 12f, 31.5f, 40f, 31.5f, 40f, 6f, 43.5f, 6f, 43.5f, 35f, 8.5f, 35f); fill(cup, gray); path(cup, c.ink2, fine)
+            }
+            3 -> {
+                nozzle(x(15f), y(28f), 6.4f * k)
+                listOf(9f, 15.5f, 22f).forEachIndexed { i, r -> val p = Path().apply { for (j in 0..12) { val a = (j - 6) / 6f * 0.8f; val px = x(19f) + r * k * cos(a); val py = y(21f) + r * k * sin(a); if (j == 0) moveTo(px, py) else lineTo(px, py) } }; if (i == 0) path(p, hot, bold) else path(p, c.edge, fine, true) }
+            }
+            4 -> {
+                path(trail(24f, 35f, 32f, 5f, 39f, 7f, 31f, 35f), c.edge, fine, true)
+                fill(shape(22f, 4f, 30f, 4f, 30f, 35f, 22f, 35f), gray); fill(shape(22f, 4f, 30f, 4f, 30f, 17f, 22f, 17f), warm)
+                path(trail(22f, 17f, 22f, 35f, 30f, 35f, 30f, 17f), c.ink2, fine); path(trail(22f, 17f, 22f, 4f, 30f, 4f, 30f, 17f), hot, fine); line(x(7f), y(35.5f), x(45f), y(35.5f), c.ink2, bold)
+            }
+            else -> {
+                val rough = FloatArray(22) { i -> val n = i / 2; if (i % 2 == 0) (if (n % 2 == 0) 12.5f else 8.5f) else 35f - 3f * n }
+                fill(shape(40f, 5f, 40f, 35f, *rough), gray); for (i in 1..4) line(x(13f), y(5f + 6f * i), x(40f), y(5f + 6f * i), c.edge)
+                path(trail(*rough), rim, fine); line(x(40f), y(3f), x(40f), y(37f), hot, bold * 1.3f)
+            }
+        }
     }
 
     fun wallKind(choice: Int) {
@@ -397,7 +442,7 @@ private class Pen(val d: DrawScope, val c: Palette, val m: TextMeasurer, val sty
         val xs = if (big) listOf(w * 0.32f, w * 0.68f) else listOf(w / 2)
         for ((k, cx) in xs.withIndex()) {
             d.drawCircle(gray, r, Offset(cx, cy)); d.drawCircle(rim, r, Offset(cx, cy), style = Stroke(bold)); d.drawCircle(c.edge, r * 0.72f, Offset(cx, cy), style = Stroke(hair))
-            val angles = when (choice) { 0 -> listOf(-50f + k * 160); 1 -> listOf(-90f); 2 -> listOf(-90f); else -> List(9) { (it * 137.5f + k * 40) % 360 } }
+            val angles = when (choice) { 0 -> listOf(-50f + k * 160); 1, 2, 4 -> listOf(-90f); else -> List(9) { (it * 137.5f + k * 40) % 360 } }
             for (a in angles) { val q = a * PI.toFloat() / 180; val x = cx + r * cos(q); val y = cy + r * sin(q); d.drawRect(hot, Offset(x - dp(3f), y - dp(3f)), Size(dp(6f), dp(6f))) }
         }
     }
@@ -485,6 +530,15 @@ private class Pen(val d: DrawScope, val c: Palette, val m: TextMeasurer, val sty
         }
         fill(p, gray); path(p, c.ink2, fine)
         if (on == 0) for (k in listOf(30f, 42f, 54f)) { line(x(k), y(30f), x(k), y(20f), c.warn, fine); head(x(k), y(17f), 0f, 1f, c.warn) }
+    }
+
+    /** Two branches under a flat part: with a wide, closed top, or with a thin point. */
+    fun tips(thin: Int) {
+        val base = h - dp(9f); plate(base); val under = h * 0.3f; val r = h * 0.075f; val half = minOf(w * 0.36f, h * 0.9f)
+        for (cx in listOf(w / 2 - half * 0.5f, w / 2 + half * 0.5f)) fill(
+            if (thin > 0) outline(cx - r, base, cx - r, h * 0.56f, cx - r * 0.25f, under, cx + r * 0.25f, under, cx + r, h * 0.56f, cx + r, base)
+            else outline(cx - r, base, cx - r, h * 0.5f, cx - r * 2.6f, h * 0.42f, cx - r * 2.6f, under + dp(1.5f), cx + r * 2.6f, under + dp(1.5f), cx + r * 2.6f, h * 0.42f, cx + r, h * 0.5f, cx + r, base), hot)
+        val p = outline(w / 2 - half, h * 0.12f, w / 2 + half, h * 0.12f, w / 2 + half, under, w / 2 - half, under); fill(p, gray); path(p, c.ink2, fine)
     }
 
     fun angle(v: Float, text: String) {
@@ -654,6 +708,32 @@ private class Pen(val d: DrawScope, val c: Palette, val m: TextMeasurer, val sty
         val base = h - dp(9f); plate(base); val bw = w * 0.26f; val n = 6; val lh = (base - dp(10f)) / n; val xs = listOf(w * 0.14f, w * 0.6f)
         for ((k, x) in xs.withIndex()) for (i in 0 until n) { val done = if (choice == 0) i < 3 || (i == 3 && k == 0) else k == 0 || i < 2; val now = if (choice == 0) i == 3 && k == 0 else k == 1 && i == 1
             rect(x, base - (i + 1) * lh + hair, x + bw, base - i * lh - hair, if (now) hot else if (done) gray else c.field); frame(x, base - (i + 1) * lh + hair, x + bw, base - i * lh - hair, if (now) hot else if (done) rim else c.line) }
+    }
+
+    /** a part cut open from the side: walls, a closed top, and the infill. 1: dense near walls and top, 2: only under the top */
+    fun lighter(choice: Int) {
+        val l = dp(6f); val t = dp(6f); val r = w - dp(6f); val b = h - dp(6f); val wall = dp(4f); val zone = h * 0.24f; val g = h * 0.085f
+        val x0 = l + wall; val y0 = t + wall; val x1 = r - wall
+        fun lines(from: Float) { var x = x0 - h + from * g; while (x <= x1) { line(x, b, x + h, b - h, hot, fine); x += 2 * g } }
+        fun within(vararg rects: Rect, draw: () -> Unit) = d.clipPath(Path().apply { rects.forEach { addRect(it) } }) { draw() }
+        within(Rect(x0, y0, x1, b)) { lines(0f) }
+        when (choice) {
+            1 -> within(Rect(x0, y0, x1, y0 + zone), Rect(x0, y0 + zone, x0 + zone, b), Rect(x1 - zone, y0 + zone, x1, b)) { lines(1f) }
+            2 -> within(Rect(x0, y0, x1, y0 + zone)) { lines(1f) }
+            else -> within(Rect(x0, y0, x1, b)) { lines(1f) }
+        }
+        rect(l, t, r, t + wall, gray); rect(l, t, l + wall, b, gray); rect(r - wall, t, r, b, gray); frame(l, t, r, b, c.ink2, fine)
+    }
+
+    /** a wide part and a thin one of the same height: the warmer a layer, the slower it is printed. 1: from a height on, 2: where a part is thin */
+    fun tall(choice: Int) {
+        val base = h - dp(9f); plate(base); val top = dp(7f); val n = 12; val lh = (base - top) / n; val mid = w / 2
+        for ((l, r, thin) in listOf(Triple(mid - h * 0.72f, mid + h * 0.08f, false), Triple(mid + h * 0.42f, mid + h * 0.6f, true))) {
+            rect(l, top, r, base, gray)
+            for (i in 0 until n) { val slow = if (choice == 1) (i - 4) / 7f else if (choice == 2 && thin) (i - 3) / 8f else 0f; if (slow > 0) rect(l, base - (i + 1) * lh, r, base - i * lh, hot.copy(alpha = 0.15f + 0.85f * slow.coerceAtMost(1f))) }
+            frame(l, top, r, base, c.ink2, fine)
+        }
+        if (choice == 1) line(mid - h * 0.9f, base - 5 * lh, mid + h * 0.8f, base - 5 * lh, c.ink2, hair, true)
     }
 
     fun tower(choice: Int) {

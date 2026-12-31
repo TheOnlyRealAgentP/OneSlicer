@@ -13,6 +13,7 @@
 #include <cstring>
 #include <cmath>
 #include "ClipperUtils.hpp"
+#include "Format/LargeDrawing.hpp"
 #include "Emboss.hpp" // heal for shape
 #include "Polygon.hpp"
 #include "Polyline.hpp"
@@ -53,6 +54,8 @@ ExPolygonsWithIds create_shape_with_ids(const NSVGimage &image, const NSVGLinePa
             continue;
 
         const LinesPath lines_path = linearize_path(shape.paths, param);
+        LargeDrawing::go_on();
+        LargeDrawing::check_sweep(lines_path.polygons, lines_path.polylines);
 
         if (is_fill_used) {
             unsigned unique_id = static_cast<unsigned>(2 * shape_id);
@@ -65,6 +68,16 @@ ExPolygonsWithIds create_shape_with_ids(const NSVGimage &image, const NSVGLinePa
             result.push_back({unique_id, expoly.expolygons, expoly.is_healed});
         }
     }
+
+    // what comes next works on all of them together
+    if (result.size() > 1 && LargeDrawing::help().sweep) {
+        LargeDrawing::go_on();
+        Polygons all;
+        for (const ExPolygonsWithId &shape : result)
+            polygons_append(all, to_polygons(shape.expoly));
+        LargeDrawing::check_sweep(all, {});
+    }
+    LargeDrawing::go_on();
 
     // SVG is used as centered
     // Do not disturb user by settings of pivot position

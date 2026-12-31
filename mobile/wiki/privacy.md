@@ -22,7 +22,7 @@ Models, projects, settings, prices, the addresses and codes of your printers, an
 
 Nothing in this list happens by itself.
 
-## The version for the browser {#browser}
+## OneSlicer Lite in the browser {#browser}
 
 The page comes from GitHub Pages. When it loads, GitHub sees the address of your device, as with every website. After that the page works on your device and uploads nothing. Settings and the last plate are kept in the browser.
 

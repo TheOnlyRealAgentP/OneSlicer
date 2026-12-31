@@ -4,14 +4,14 @@ use crate::{draw::icon, state::{Mode, State}, units::{self, Unit}, words::escape
 use serde_json::Value;
 use std::fmt::Write;
 
-/// (the engine's name of the tool, ours, icon, the mode it starts in). The first six have a button over the plate; `Simplify` and `SVG`
+/// (the engine's name of the tool, ours, icon, the mode it starts in). The first seven have a button over the plate; `Simplify` and `SVG`
 /// are reached through the menu of a part.
-pub const TOOLS: [(&str, &str, &str, Mode); 8] = [
+pub const TOOLS: [(&str, &str, &str, Mode); 9] = [
     ("Text shape", "Text", "text", Mode::Middle), ("Measure", "Measure", "measure", Mode::Pro), ("Mesh boolean", "Combine", "combine", Mode::Pro),
-    ("Fuzzy skin painting", "Fuzzy", "fuzzy", Mode::Pro), ("Brim ears", "Brim ears", "brim", Mode::Pro), ("Assemble", "Assemble", "package", Mode::Pro),
+    ("Fuzzy skin painting", "Fuzzy", "fuzzy", Mode::Pro), ("Ironing painting", "Ironing", "surface", Mode::Pro), ("Brim ears", "Brim ears", "brim", Mode::Pro), ("Assemble", "Assemble", "package", Mode::Pro),
     ("Simplify", "Simplify", "layers", Mode::Pro), ("SVG", "SVG", "sketch", Mode::Middle),
 ];
-const IN_BAR: usize = 6;
+const IN_BAR: usize = 7;
 
 pub fn level(m: Mode) -> u8 {
     match m { Mode::Easy => 0, Mode::Middle => 1, Mode::Pro => 2 }
@@ -37,7 +37,7 @@ pub fn body(s: &State, tool: &str) -> String {
         "Text shape" => crate::text::view(s),
         "SVG" => crate::svg::view(s),
         "Measure" | "Assemble" => crate::measure::view(s),
-        "Fuzzy skin painting" => crate::tools::paint(s, tool),
+        "Fuzzy skin painting" | "Ironing painting" => crate::tools::paint(s, tool),
         "Brim ears" => crate::brim::view(s),
         "Mesh boolean" => crate::combine::view(s),
         "Simplify" => crate::simplify::view(s),
@@ -156,7 +156,7 @@ pub mod run {
             "SVG" => call("svg.state", json!({})).await?,
             "Measure" | "Assemble" => crate::measure::run::info().await?,
             "Brim ears" => call("brim_ears.state", json!({})).await?,
-            "Fuzzy skin painting" => json!({"paint": call("paint.state", json!({})).await?}),
+            "Fuzzy skin painting" | "Ironing painting" => json!({"paint": call("paint.state", json!({})).await?}),
             "Mesh boolean" => call("boolean.state", json!({})).await?,
             "Simplify" => crate::simplify::run::info().await?,
             _ => return Ok(None),

@@ -44,6 +44,18 @@ void Preview::gl_created()
     m_loaded_plate = -1;
     m_has_data = false;
     m_pending = true;
+    // a browser tells what draws only when it is asked in its own way
+    std::string by;
+    for (const GLenum name : {GLenum(GL_RENDERER), GLenum(0x9246) /* UNMASKED_RENDERER_WEBGL */}) {
+#ifndef __EMSCRIPTEN__
+        if (name != GL_RENDERER) break;
+#endif
+        if (const char *t = reinterpret_cast<const char *>(glGetString(name))) by += t;
+    }
+    while (glGetError() != GL_NO_ERROR) {}
+    bool software = false;
+    for (const char *name : {"SwiftShader", "llvmpipe", "softpipe", "Software", "Basic Render"}) software |= by.find(name) != std::string::npos;
+    m_pace.renderer(software);
 }
 
 std::map<int, ColorRGBA> look_paths();   // LookView.cpp
@@ -129,6 +141,7 @@ void Preview::load()
     m_loaded_id = ps->result_id;
     m_loaded_plate = plate;
     m_has_data = true;
+    m_pace.moved();   // what can be drawn at once comes first, the full picture a moment later
     // all layers visible, like a fresh preview
     m_viewer->set_layers_view_range(0, std::max<size_t>(1, m_viewer->get_layers_count()) - 1);
     Host::event("preview", info());
@@ -139,7 +152,8 @@ json Preview::preferences()
     const AppConfig &cfg = *Core::get().app_config;
     int brightness = 100;
     try { brightness = std::stoi(cfg.get("preview_dim_previous_layers_brightness")); } catch (...) {}
-    return {{"dim", cfg.get_bool("preview_dim_previous_layers")}, {"dim_brightness", brightness}, {"translucent", cfg.get_bool("preview_translucent_filaments")}};
+    return {{"dim", cfg.get_bool("preview_dim_previous_layers")}, {"dim_brightness", brightness}, {"translucent", cfg.get_bool("preview_translucent_filaments")},
+            {"light", std::atoi(cfg.get("preview_light").c_str())}};
 }
 
 // GCodeViewer::load_as_gcode
@@ -148,6 +162,9 @@ void Preview::apply_preferences(const json &p)
     m_viewer->set_dim_previous_layers(p["dim"].get<bool>());
     m_viewer->set_dim_previous_layers_brightness(0.01f * p["dim_brightness"].get<int>());
     m_viewer->set_translucent_filaments(p["translucent"].get<bool>());
+#ifndef __EMSCRIPTEN__   // a page says it with preview_set
+    m_pace.set_mode(PreviewPace::Mode(std::clamp(p["light"].get<int>(), 0, 2)));
+#endif
 }
 
 bool Preview::update()
@@ -166,7 +183,18 @@ bool Preview::update()
     if (m_pending_set.is_array() && !m_pending_set.empty()) {
         json list = std::move(m_pending_set);
         m_pending_set = json::array();
-        for (auto &a : list) apply(a);
+        bool only_sliders = true;
+        for (auto &a : list) {
+            apply(a);
+            for (auto &[key, value] : a.items()) only_sliders &= key == "layer_range" || key == "view_range";
+        }
+        m_untold = true;
+        if (!only_sliders) m_told = -1e9;
+    }
+    // While a slider is pulled the legend, the times and the place of the nozzle follow ten times a second: to tell them costs more than to draw
+    if (m_untold && PreviewPace::now() - m_told >= 100.) {
+        m_untold = false;
+        m_told   = PreviewPace::now();
         Host::event("preview", info());
     }
     return true;
@@ -265,10 +293,13 @@ bool Preview::render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
     libvgcode::Mat4x4 v, p;
     std::memcpy(v.data(), view.data(), 64);
     std::memcpy(p.data(), proj.data(), 64);
+    const size_t lines = m_viewer->count_seen_segments(v, p);
+    const bool   simple = m_viewer->has_light_picture() && m_pace.light(lines);
+    m_viewer->set_light_picture(simple);
     m_viewer->render(v, p);
     m_show_marker = m_show_marker || m_viewer->get_view_visible_range()[1] != m_viewer->get_view_full_range()[1];
     bind_shadow_map(false);
-    return false;
+    return (simple && m_pace.waits()) || m_untold;   // the full picture is still to come, or the last step of a slider was not told yet
 }
 
 bool Preview::bind_shadow_map(bool bind) const
@@ -330,6 +361,8 @@ json Preview::info()
     json needle = nullptr;
     if (const auto v = m_viewer->get_current_vertex(); v.is_extrusion())
         needle = {{"at", {v.position[0], v.position[1], v.position[2]}}, {"name", role_string(v.role)}, {"speed", v.feedrate}, {"flow", v.volumetric_rate()}, {"heat", v.temperature}};
+    json pace = m_pace.state();
+    pace["corners"] = m_viewer->get_light_corners_count();
     json tools = json::array();
     for (auto &c : m_viewer->get_tool_colors()) tools.push_back({c[0], c[1], c[2]});
     json used = json::array();
@@ -354,6 +387,7 @@ json Preview::info()
             // m_show_marker: once the moves slider leaves the end
             {"position", vr[1] != fr[1] ? position_window(*m_viewer, m_legend.high_precision) : json(nullptr)},
             {"needle", needle},
+            {"pace", pace},
             {"legend", legend()}};
 }
 
@@ -901,6 +935,8 @@ json Preview::gcode_lines(int count)
 
 void Preview::set(const json &a)
 {
+    if (a.contains("layer_range") || a.contains("view_range")) m_pace.moved();
+    if (a.contains("light")) m_pace.set_mode(PreviewPace::Mode(std::clamp(a["light"].get<int>(), 0, 2)));
     std::lock_guard<std::mutex> l(m_mutex);
     if (!m_pending_set.is_array()) m_pending_set = json::array();
     m_pending_set.push_back(a);

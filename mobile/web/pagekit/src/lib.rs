@@ -7,9 +7,12 @@ pub mod cost;
 pub mod costs;
 pub mod curve;
 pub mod diary;
+#[path = "../../../lookkit/src/come_off.rs"]
+pub mod come_off;
 #[path = "../../../lookkit/src/compare.rs"]
 pub mod compare;
 pub mod compare_box;
+pub mod strengths;
 #[path = "../../../lookkit/src/days.rs"]
 pub mod days;
 pub mod design;
@@ -24,6 +27,7 @@ pub mod export;
 pub mod extra;
 pub mod groove;
 pub mod measure;
+pub mod moving;
 pub mod part_menu;
 pub mod placeholders;
 pub mod plate_box;
@@ -63,6 +67,7 @@ pub mod mixing;
 pub mod mesh_box;
 pub mod models;
 pub mod network;
+pub mod place;
 pub mod own_plate;
 pub mod panel;
 pub mod paper;
@@ -103,7 +108,10 @@ pub mod unzip;
 pub mod view;
 pub mod wiki;
 pub mod words;
+pub mod work;
 
 pub const APP: &str = env!("APP_NAME");
+/// What this page is called: the program in the browser. Files, storage and the print station know only the name above.
+pub const LITE: &str = concat!(env!("APP_NAME"), " Lite");
 
 include!(concat!(env!("OUT_DIR"), "/sites.rs"));

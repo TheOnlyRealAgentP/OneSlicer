@@ -107,9 +107,11 @@ fun PrinterDrawing(p: Printer, modifier: Modifier = Modifier, color: Color = Ben
 @Composable
 fun ColumnScope.EasySettings(s: UiState, a: Actions, bare: Boolean = false) {
     val c = Bench.colors
-    if (bare && s.changes.isNotEmpty()) Row(Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(start = Gap.l, end = Gap.xs), verticalAlignment = Alignment.CenterVertically) { Txt("${s.changes.size} ${if (s.changes.size == 1) "value was" else "values were"} changed", Modifier.weight(1f), Bench.type.note, c.ink2, 1); Btn("Show", { a.ask(Ask.Customized(s.changes)) }, kind = BtnKind.Quiet) }
+    // what the strength and the extras set is told there, and what Easy has a switch for is seen there
+    val other = s.changes.filter { x -> x.key !in setOf("enable_support", "support_type", "brim_type") && s.profile.lines.none { it.key == x.key && it.state != bench.model.ProfileLine.State.Off } }
+    if (bare && other.isNotEmpty()) Row(Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(start = Gap.l, end = Gap.xs), verticalAlignment = Alignment.CenterVertically) { Txt("${other.size} ${if (other.size == 1) "value was" else "values were"} changed", Modifier.weight(1f), Bench.type.note, c.ink2, 1); Btn("Show", { a.ask(Ask.Customized(other)) }, kind = BtnKind.Quiet) }
     if (!bare) PanelHead("Settings", Modifier.line(c.line, Side.Bottom)) {
-        if (s.changes.isNotEmpty()) Btn("Customized", { a.ask(Ask.Customized(s.changes)) }, kind = BtnKind.Quiet, icon = Icons.Pencil, modifier = Modifier.semantics { contentDescription = "Customized: ${s.changes.size} values were changed in another mode" })
+        if (other.isNotEmpty()) Btn("Customized", { a.ask(Ask.Customized(other)) }, kind = BtnKind.Quiet, icon = Icons.Pencil, modifier = Modifier.semantics { contentDescription = "Customized: ${other.size} values were changed in another mode" })
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         if (!bare) Notices(s, a)
@@ -117,9 +119,10 @@ fun ColumnScope.EasySettings(s: UiState, a: Actions, bare: Boolean = false) {
         if (!bare) OpenRow(listOf(s.material.type, s.material.colorName).filter { it.isNotBlank() }.joinToString(", "), { a.ask(Ask.PickMaterial(s.material.id)) }, Modifier.lessonTarget("material"), listOf(s.material.maker, "${s.material.nozzle} °C").filter { it.isNotBlank() }.joinToString(" · "), { Swatch(s.material.color, size = 44.dp) }, min = 64.dp, divider = true)
         if (!bare) Hung(s, a)
         Choices("Quality", "Layer height", "quality", s.qualities.map { Choice(it.id, it.name, number(it.layer, 2), "mm") { m -> Drawing(Draw.Dome, it.layer, m, frame = false) } }, s.quality, a::quality, s.changes.any { it.key == "layer_height" })
-        Choices("Strength", "Walls and infill", "strength", s.strengths.map { Choice(it.id, it.name, "${it.infill}", "%") { m -> Drawing(Draw.Strength, it.walls.toFloat(), m, second = it.infill.toFloat(), frame = false) } }, s.strength, a::strength, s.changes.any { it.key == "wall_loops" || it.key == "sparse_infill_density" })
+        Strengths(s, a); Extras(s, a)
         Hair(Modifier.padding(top = Gap.l))
         SwitchRow("Supports where needed", s.supportsAuto, a::supports, Modifier.lessonTarget("supports"), s.supportsNote)
+        Ways(s, a)
         // how the first layer holds on: the maker's "where needed", or by hand
         val hold = remember(s.groups) { s.groups.flatMap { it.settings }.firstOrNull { it.key == "brim_type" } }
         if (hold != null && hold.options.size >= 3) {
@@ -195,6 +198,7 @@ fun ColumnScope.MiddleSettings(s: UiState, a: Actions, bare: Boolean = false) {
     }
     if (!bare && (!lanes.sheet || s.sheetLarge)) PanelHead("Settings", Modifier.line(c.line, Side.Bottom)) { ChangedButton(s, a) }
     if (!bare) Basis(s, a)
+    ProfileBar(s, a); if (s.profile.open) return   // open it has the place to itself: its lines are what is changed
     if (bare) AllGroups(s, a, Modifier.weight(1f))
     else if (lanes.frame == Frame.Wide && lanes.height > 560.dp) Row(Modifier.weight(1f)) {
         GroupColumn(s, a, g, Modifier.fillMaxHeight())
@@ -219,7 +223,7 @@ private fun AllGroups(s: UiState, a: Actions, modifier: Modifier) = Row(modifier
     }
     LazyColumn(Modifier.weight(1f).fillMaxHeight(), at) {
         for (g in s.groups) {
-            item(key = "group ${g.id}") { Section(g.name, Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(start = Gap.m, top = Gap.l, bottom = 6.dp)) }
+            item(key = "group ${g.id}") { Column { Section(g.name, Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(start = Gap.m, top = Gap.l, bottom = 6.dp)) ; if (g.id == "supports") Ways(s, a, true) } }
             items(g.settings, key = { "${g.id} ${it.key}" }) { x -> SettingRow(x, s.open == x.key, a, Has.Learn in s.has) }
         }
         item { Spacer(Modifier.height(Gap.xl)) }
@@ -254,6 +258,7 @@ private fun GroupTile(g: SettingGroup, on: Boolean, onClick: () -> Unit, modifie
 
 @Composable
 private fun GroupSettings(s: UiState, a: Actions, g: SettingGroup, modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState())) {
+    if (g.id == "supports") { Ways(s, a, true); if (s.profile.ways.isNotEmpty()) Hair() }
     for (x in g.settings) SettingRow(x, s.open == x.key, a, Has.Learn in s.has)
     Spacer(Modifier.height(Gap.xl))
 }
@@ -278,6 +283,7 @@ fun SettingRow(x: Setting, open: Boolean, a: Actions, learn: Boolean = false) {
             Spacer(Modifier.width(Gap.m))
             Column(Modifier.weight(1f)) {
                 Txt(x.name, style = Bench.type.strong, color = if (x.enabled) c.ink else c.inkOff, lines = 2)
+                if (x.by.isNotEmpty()) Txt("Set by ${x.by}", style = Bench.type.note, color = c.ink3, lines = 1)
                 if (x.unit == "°C") bench.model.Units.fahrenheit(x.value)?.let { Txt(it, style = Bench.type.note, color = c.ink3, lines = 1) }
             }
             Spacer(Modifier.width(Gap.s))
@@ -480,12 +486,14 @@ private fun drawnValue(d: bench.model.Def, value: String, word: String): Float =
     else -> (value.removeSuffix("%").toFloatOrNull() ?: 0f).coerceIn(d.from, maxOf(d.from, d.to))
 }
 
-fun hasDrawing(key: String) = key in DRAWN || key in bench.model.ALSO
+/** a print setting that a material sets itself has the drawing of that setting */
+private fun drawnAs(key: String) = key.removePrefix("filament_print_")
+fun hasDrawing(key: String) = drawnAs(key).let { it in DRAWN || it in bench.model.ALSO }
 
 /** The drawing of one of the engine's settings, for a row that is not made here. [value]: the engine's own word. */
 @Composable
 fun SettingDrawing(key: String, value: String, modifier: Modifier = Modifier, big: Boolean = false, text: String = "") {
-    val also = bench.model.ALSO[key]
+    val also = bench.model.ALSO[drawnAs(key)]
     if (also != null) {
         val n = value.removeSuffix("%").toFloatOrNull() ?: 0f
         // a width in percent is one of the nozzle's
@@ -493,7 +501,7 @@ fun SettingDrawing(key: String, value: String, modifier: Modifier = Modifier, bi
         Drawing(also.draw, if (also.draw == Draw.LineWidth && v == 0f) 0.42f else v, modifier, big = big, choice = also.choice ?: if (also.words.isNotEmpty()) also.words.indexOf(value).coerceAtLeast(0) else v.toInt(), text = text, second = 15f)
         return
     }
-    val d = DRAWN[key] ?: return
+    val d = DRAWN[drawnAs(key)] ?: return
     val v = drawnValue(d, value, value)
     Drawing(d.draw, v, modifier, big = big, choice = v.toInt(), text = text, second = other(d))
 }

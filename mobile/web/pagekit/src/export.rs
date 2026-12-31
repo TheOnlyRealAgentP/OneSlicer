@@ -2,20 +2,36 @@
 
 /// A ZIP file that only stores: every system can open it.
 pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
-    let (mut out, mut list) = (Vec::new(), Vec::new());
+    let (mut z, mut out) = (Zip::default(), Vec::new());
     for (name, data) in files {
-        let at = out.len() as u32;
+        out.extend(z.head(name, data));
+        out.extend(data);
+    }
+    out.extend(z.end());
+    out
+}
+/// The same piece by piece, for much: what stands before each file, and what stands at the end.
+#[derive(Default)]
+pub struct Zip {
+    list: Vec<u8>,
+    at: u32,
+    n: u16,
+}
+impl Zip {
+    pub fn head(&mut self, name: &str, data: &[u8]) -> Vec<u8> {
         let size = data.len() as u32;
         // version 2.0, names in UTF-8, stored, 1 January 1980
         let head: Vec<u8> = [&20u16.to_le_bytes()[..], &0x800u16.to_le_bytes(), &[0; 2], &[0; 2], &0x21u16.to_le_bytes(), &crc(data).to_le_bytes(), &size.to_le_bytes(), &size.to_le_bytes(), &(name.len() as u16).to_le_bytes(), &[0; 2]].concat();
-        out.extend([&b"PK\x03\x04"[..], &head, name.as_bytes(), data].concat());
-        list.extend([&b"PK\x01\x02"[..], &20u16.to_le_bytes(), &head, &[0; 6], &[0; 4], &at.to_le_bytes(), name.as_bytes()].concat());
+        self.list.extend([&b"PK\x01\x02"[..], &20u16.to_le_bytes(), &head, &[0; 6], &[0; 4], &self.at.to_le_bytes(), name.as_bytes()].concat());
+        let out = [&b"PK\x03\x04"[..], &head, name.as_bytes()].concat();
+        self.at += out.len() as u32 + size;
+        self.n += 1;
+        out
     }
-    let (at, n) = (out.len() as u32, files.len() as u16);
-    let size = list.len() as u32;
-    out.extend(list);
-    out.extend([&b"PK\x05\x06"[..], &[0; 4], &n.to_le_bytes(), &n.to_le_bytes(), &size.to_le_bytes(), &at.to_le_bytes(), &[0; 2]].concat());
-    out
+    pub fn end(self) -> Vec<u8> {
+        let size = self.list.len() as u32;
+        [&self.list[..], b"PK\x05\x06", &[0; 4], &self.n.to_le_bytes(), &self.n.to_le_bytes(), &size.to_le_bytes(), &self.at.to_le_bytes(), &[0; 2]].concat()
+    }
 }
 fn crc(data: &[u8]) -> u32 {
     !data.iter().fold(!0u32, |c, &b| (0..8).fold(c ^ u32::from(b), |c, _| (c >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(c & 1))))

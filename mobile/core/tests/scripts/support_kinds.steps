@@ -1,0 +1,71 @@
+# Supports: thin tips, normal supports and trees in one object, the fan by the steepness of an overhang
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @Creality K1-all"]}
+# what belongs to a single part is not among the settings of the whole print
+config.get {"type": "print"}
+expect {"at": "/visible/support_kind", "is": false}
+expect {"at": "/visible/support_thin_tips", "is": false}
+project.load {"paths": ["${models}/good/table.stl"], "ask_multi": false}
+arrange {}
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+slice
+gcode "normal.gcode"
+config.set {"type": "print", "key": "support_type", "value": "tree(auto)"}
+config.get {"type": "print"}
+expect {"at": "/visible/support_thin_tips", "is": true}
+expect {"at": "/visible/support_thin_tip_length", "is": false}
+slice
+gcode "organic.gcode"
+config.set {"type": "print", "key": "support_thin_tips", "value": "1"}
+config.get {"type": "print"}
+expect {"at": "/visible/support_thin_tip_length", "is": true}
+expect {"at": "/enabled/support_interface_top_layers", "is": false}
+slice
+gcode "organic_thin.gcode"
+config.set {"type": "print", "key": "support_style", "value": "tree_hybrid"}
+slice
+gcode "hybrid_thin.gcode"
+config.set {"type": "print", "key": "support_style", "value": "tree_slim"}
+slice
+gcode "slim_thin.gcode"
+config.set {"type": "print", "key": "support_thin_tips", "value": "0"}
+slice
+gcode "slim.gcode"
+# normal supports for the whole object, trees where the modifier is, and the other way round
+config.set {"type": "print", "key": "support_style", "value": "default"}
+config.set {"type": "print", "key": "support_type", "value": "normal(auto)"}
+selection.set {"items": [{"obj": 0}]}
+answer {"if": "Cube", "reply": {"ok": true, "values": [22.0, 60.0, 60.0]}, "times": 1}
+menu.run {"id": "add:modifier:Cube"}
+selection.set {"items": [{"obj": 0, "vol": 1}]}
+gizmo.input {"field": "position", "axis": 0, "value": 121}
+objconfig.get {"obj": 0, "vol": 1}
+expect {"at": "/values/support_kind", "is": "object"}
+objconfig.set {"obj": 0, "vol": 1, "key": "support_kind", "value": "tree"}
+slice
+gcode "normal_with_trees.gcode"
+config.set {"type": "print", "key": "support_type", "value": "tree(auto)"}
+objconfig.set {"obj": 0, "vol": 1, "key": "support_kind", "value": "normal"}
+slice
+gcode "trees_with_normal.gcode"
+project.save {"path": "${out}/kinds.3mf"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/kinds.3mf"]}
+objconfig.get {"obj": 0, "vol": 1}
+expect {"at": "/values/support_kind", "is": "normal"}
+# the fan: more air the steeper it gets, and never less than the layer has
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+project.load {"paths": ["${models}/good/ball_wide.stl"], "ask_multi": false}
+arrange {}
+config.set {"type": "filament", "key": "fan_min_speed", "value": "20"}
+config.set {"type": "filament", "key": "fan_max_speed", "value": "30"}
+slice
+gcode "fan_off.gcode"
+config.set {"type": "filament", "key": "overhang_fan_steps", "value": "1"}
+config.get {"type": "filament"}
+expect {"at": "/enabled/overhang_fan_threshold", "is": false}
+slice
+gcode "fan_steps.gcode"
+config.set {"type": "filament", "key": "overhang_fan_speed_25", "value": "5"}
+slice
+gcode "fan_steps_low.gcode"

@@ -35,7 +35,7 @@ fun AboutDialog(app: AppState, onClose: () -> Unit) {
         Column(Modifier.widthIn(max = 560.dp).background(desk().panel, RoundedCornerShape(6.dp)).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(a.optString("title"), Modifier.weight(1f), style = deskText(15))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(8.dp), style = deskText(15, color = desk().textDim))
+                org.orcaport.mobile.ui.CloseKey(desk().textDim, onClose)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(64.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B2E33), Color(0xFF121316))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
@@ -73,7 +73,7 @@ private fun CopyrightsDialog(app: AppState, l: JSONObject, onClose: () -> Unit) 
         Column(Modifier.width(560.dp).heightIn(max = 600.dp).background(desk().panel, RoundedCornerShape(6.dp)).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(l.optString("title"), Modifier.weight(1f), style = deskText(18, FontWeight.Bold))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(8.dp), style = deskText(15, color = desk().textDim))
+                org.orcaport.mobile.ui.CloseKey(desk().textDim, onClose)
             }
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(l.optString("licensed"), style = deskText(15))

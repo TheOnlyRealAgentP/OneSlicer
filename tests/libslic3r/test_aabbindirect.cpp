@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <libslic3r/TriangleMesh.hpp>
 #include <libslic3r/AABBTreeIndirect.hpp>
+#include <libslic3r/AABBTreeLines.hpp>
 #include <vector>
 #include "libslic3r/Point.hpp"
 
@@ -62,4 +63,20 @@ TEST_CASE("Building a tree over a box, ray caster and closest query", "[AABBIndi
     REQUIRE(closest_point.x() == Catch::Approx(0.3));
     REQUIRE(closest_point.y() == Catch::Approx(0.5));
     REQUIRE(closest_point.z() == Catch::Approx(1.));
+}
+
+// Boxes of 64 bit numbers are compared in halves on some processors: a lower half has no sign (deps/Eigen, the patch for it).
+TEST_CASE("Lines many meters apart are found in their tree", "[AABBIndirect]")
+{
+    Lines lines;
+    for (coord_t i = 0; i < 4000; ++i) {   // zigzags in a row of 40 m
+        const coord_t x = i * 10'000'000;
+        lines.emplace_back(Point(x, coord_t(0)), Point(x + 9'000'000, coord_t(5'000'000)));
+        lines.emplace_back(Point(x, coord_t(5'000'000)), Point(x + 9'000'000, coord_t(0)));
+    }
+    const auto tree = AABBTreeLines::build_aabb_tree_over_indexed_lines(lines);
+    size_t found = 0;
+    for (const Line &line : lines)
+        found += AABBTreeLines::get_intersections_with_line<false, Point, Line>(lines, tree, line).size();
+    REQUIRE(found == lines.size());
 }

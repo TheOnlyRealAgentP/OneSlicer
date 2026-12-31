@@ -81,6 +81,18 @@ Parts of the wall are printed at different speeds. Short layers are slowed down 
 
 Also called Z-wobble or Z-banding. This comes from the printer: a bent spindle, or a loose wheel. No setting helps. Clean and grease the spindles.
 
+### Tall, thin parts get uneven near the top {#tall}
+
+A tall, thin part bends a little each time the nozzle or the plate changes direction, and springs back. Near the top the walls get rough, or the part breaks loose.
+
+- Choose **Tall prints** in Intermediate, [Slow down tall prints](settings.md#tall_slowdown) in Pro. **Slower where thin** works out for each layer how easily the part bends and slows down only there: a pencil gets slower early, a wide box never does. **Slower from a height** does it between two heights.
+- On printers whose plate moves back and forth, everything on the layer slows down with the part that needs it, because the plate shakes all of them. On other printers only that part gets slower.
+- Give it a wide [brim](adhesion.md#brim), and print several copies next to each other: they give each layer time to cool.
+
+What is lowered: speed and acceleration of all lines, and of the moves to and over the part. Bridges, ironing and the purge tower keep their speed. Nothing goes below the lowest speed of the filament. In Pro you set where it begins, where it ends and how much is left.
+
+The two heights and the 20 % of acceleration that are left come from Bambu Lab's own presets for its A2L, a large printer with a moving plate. The 70 % of speed and the limits for thin parts are our estimates.
+
 ### Undersides droop {#overhangs}
 
 1. [Slow down for overhangs](settings.md#enable_overhang_speed) has to be on.

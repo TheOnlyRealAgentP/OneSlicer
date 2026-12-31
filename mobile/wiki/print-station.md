@@ -1,9 +1,9 @@
 ---
 title: Print from the web page through a print station
 short: Print station for the browser
-about: Print from OneSlicer in the browser on Bambu Lab, Creality and Klipper printers: set up a print station on a tablet, phone or computer, step by step.
+about: Print from OneSlicer Lite in the browser on Bambu Lab, Creality and Klipper printers: set up a print station on a tablet, phone or computer, step by step.
 ---
-A web page can't talk to most printers: browsers don't allow it. So OneSlicer in the browser uses a helper, the print station. That is the OneSlicer app on another device in your network which already knows your printers.
+A web page can't talk to most printers: browsers don't allow it. So OneSlicer Lite uses a helper, the print station. That is the full OneSlicer on another device in your network which already knows your printers.
 
 The way of a print: *web page* → *print station* → *printer*. All of it stays inside your network.
 

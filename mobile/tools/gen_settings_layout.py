@@ -344,8 +344,8 @@ class Interp:
                 line['wiki'] = self.ev(args[1])
             self.add_line(m.group(1), line)
             return
-        m = re.match(r'append_retraction_option\((\w+), (\w+), \w+\)$', s)
-        if m:   # TabFilament::add_filament_overrides_page: a filament override (checkbox + value, nil = printer value)
+        m = re.match(r'append_(?:retraction|process)_option\((\w+), (\w+), \w+\)$', s)
+        if m:   # TabFilament::add_filament_overrides_page: a filament override (checkbox + value, nil = value of the printer or the print settings)
             self.add_line(m.group(1), {'option': self.ev(m.group(2)), 'override': True})
             return
         m = re.match(r'append_option_line\((\w+), (.*)\)$', s)

@@ -188,6 +188,16 @@ set(lisbslic3r_sources
     Fill/FillRectilinear.hpp
     Fill/AdaptiveInfillField.cpp
     Fill/AdaptiveInfillField.hpp
+    Fill/GradedInfill.cpp
+    Fill/GradedInfill.hpp
+    Fill/OverhangArcs.cpp
+    Fill/OverhangArcs.hpp
+    Fill/PaintedIroning.cpp
+    Fill/PaintedIroning.hpp
+    OwnSettings.cpp
+    OwnSettings.hpp
+    RustSlices.cpp
+    RustSlices.hpp
     Fill/FillTpmsD.cpp
     Fill/FillTpmsD.hpp
     Fill/FillTpmsFK.cpp
@@ -240,6 +250,8 @@ set(lisbslic3r_sources
     Format/STEP.hpp
     Format/STL.cpp
     Format/STL.hpp
+    Format/LargeDrawing.cpp
+    Format/LargeDrawing.hpp
     Format/svg.cpp
     Format/svg.hpp
     Format/ZipperArchiveImport.cpp
@@ -271,6 +283,12 @@ set(lisbslic3r_sources
     GCode/TimelapsePosPicker.hpp
     GCode.cpp
     GCode/ExtrusionProcessor.hpp
+    GCode/FilamentOverrides.cpp
+    GCode/FilamentOverrides.hpp
+    GCode/OverhangFan.cpp
+    GCode/OverhangFan.hpp
+    GCode/TallSlowdown.cpp
+    GCode/TallSlowdown.hpp
     GCode/FanMover.cpp
     GCode/FanMover.hpp
     GCode/GCodeProcessor.cpp
@@ -495,6 +513,8 @@ set(lisbslic3r_sources
     Slicing.hpp
     Support/BeltFloorContext.cpp
     Support/BeltFloorContext.hpp
+    Support/SupportChoices.cpp
+    Support/SupportChoices.hpp
     Support/SupportCommon.cpp
     Support/SupportCommon.hpp
     Support/SupportLayer.hpp
@@ -800,6 +820,7 @@ target_link_libraries(libslic3r
         TBB::tbbmalloc
         ZLIB::ZLIB
         OpenSSL::Crypto
+        toolpaths
     )
 
 if (APPLE)

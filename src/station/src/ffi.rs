@@ -50,11 +50,11 @@ pub unsafe extern "C" fn station_new(hub: *const Hub, config: *const c_char, eve
     let user = User(user);
     let made = catch_unwind(AssertUnwindSafe(|| {
         let config: Value = serde_json::from_str(&config).ok()?;
-        let page = config["page"].as_str().filter(|p| p.starts_with("https://"))?.to_owned();
+        let pages = config["pages"].as_array()?.iter().map(|p| p.as_str().map(str::to_owned)).collect::<Option<Vec<_>>>()?;
         let folder = config["folder"].as_str().filter(|f| !f.is_empty())?.into();
-        let origins = vec![page.split('/').take(3).collect::<Vec<_>>().join("/")];
-        let config =
-            Config { origins, page: Some(page), folder, browsers: Vec::new(), largest: config["largest"].as_u64().unwrap_or(1 << 30) };
+        let origins = pages.iter().map(|p| crate::wire::origin(p)).collect::<Option<Vec<_>>>()?;
+        let page = Some(pages.into_iter().next()?);
+        let config = Config { origins, page, folder, browsers: Vec::new(), largest: config["largest"].as_u64().unwrap_or(1 << 30) };
         // SAFETY: null or a hub, as the caller promises
         let listener = unsafe { hub.as_ref() }?;
         let tell = move |kind: &str, data: &Value| {
@@ -133,10 +133,24 @@ mod tests {
         let hub = Hub::new(printers::hub::Config::default(), Box::new(|_, _| {}), Box::new(|_, _| {}));
         let user = (&raw const list).cast_mut().cast();
         let folder = std::env::temp_dir().join("station-ffi");
-        let config = CString::new(json!({"page": "https://page.example/app/", "folder": folder}).to_string()).unwrap();
+        let config = CString::new(
+            json!({"pages": ["https://page.example/app/", "https://first.example/Slicer/app/"], "folder": folder}).to_string(),
+        )
+        .unwrap();
         // SAFETY: all pointers live to the end of the block
         unsafe {
-            for bad in [c"", c"{}", c"{\"page\": \"http://x\", \"folder\": \"/tmp\"}"] {
+            for pages in [
+                json!(null),
+                json!([]),
+                json!("https://x.example"),
+                json!(["http://x.example"]),
+                json!(["https://x.example", "x"]),
+                json!([1]),
+            ] {
+                let bad = CString::new(json!({"pages": pages, "folder": "/tmp"}).to_string()).unwrap();
+                assert!(station_new(&hub, bad.as_ptr(), Some(hear), user).is_null(), "{bad:?}");
+            }
+            for bad in [c"", c"{}", c"{\"pages\": [\"https://x.example\"]}"] {
                 assert!(station_new(&hub, bad.as_ptr(), Some(hear), user).is_null());
             }
             assert!(station_new(std::ptr::null(), config.as_ptr(), Some(hear), user).is_null());

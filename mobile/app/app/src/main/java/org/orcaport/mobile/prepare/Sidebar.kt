@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import bench.parts.mark
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.compose.foundation.rememberScrollState
@@ -240,7 +242,9 @@ private fun FilamentSlot(app: AppState, slot: Int, f: JSONObject, multi: Boolean
     Row(verticalAlignment = Alignment.CenterVertically) {
         FilamentSwatch(f.optString("color"), "${slot + 1}") { color = true }
         Spacer(Modifier.width(6.dp))
-        DeskCombo(f.optString("label"), Modifier.weight(1f), textColor = if (f.optBoolean("compatible", true)) null else OrcaColors.error) {
+        // Easy and Intermediate tell what is changed below: here a small mark is enough
+        val look = app.look?.takeIf { org.orcaport.mobile.ui.Skin.on && it.mode != bench.model.Mode.Pro }; val name = org.orcaport.mobile.look.presetLabel(f.optString("label"))
+        DeskCombo(if (look != null) name else f.optString("label"), Modifier.weight(1f).then(if (look != null && name != f.optString("label")) Modifier.mark(true, org.orcaport.mobile.ui.desk().accent, bench.theme.Side.Start, 3.dp).semantics { stateDescription = "changed" } else Modifier), textColor = if (f.optBoolean("compatible", true)) null else OrcaColors.error) {
             app.presetLists("filament") { a, b -> list = a; more = b; open = true }
         }
         Spacer(Modifier.width(4.dp))

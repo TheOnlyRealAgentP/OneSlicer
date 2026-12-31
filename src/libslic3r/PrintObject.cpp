@@ -34,11 +34,14 @@
 #include "Fill/Fill.hpp"
 #include "Fill/FillLightning.hpp"
 #include "Fill/AdaptiveInfillField.hpp"
+#include "Fill/PaintedIroning.hpp"
+#include "Support/SupportChoices.hpp"
 #include "format.hpp"
 #include "AABBTreeIndirect.hpp"
 #include "AABBTreeLines.hpp"
 #include "libslic3r.h"
 
+#include <boost/algorithm/string/predicate.hpp>
 #include <algorithm>
 #include <cmath>
 #include <chrono>
@@ -858,13 +861,14 @@ void PrintObject::ironing()
 {
     if (this->set_started(posIroning)) {
         BOOST_LOG_TRIVIAL(debug) << "Ironing in parallel - start";
+        const PaintedIroning painted = painted_ironing(*this, [this]() { m_print->throw_if_canceled(); });
         tbb::parallel_for(
             // Ironing starting with layer 0 to support ironing all surfaces.
             tbb::blocked_range<size_t>(0, m_layers.size()),
-            [this](const tbb::blocked_range<size_t>& range) {
+            [this, &painted](const tbb::blocked_range<size_t>& range) {
                 for (size_t layer_idx = range.begin(); layer_idx < range.end(); ++ layer_idx) {
                     m_print->throw_if_canceled();
-                    m_layers[layer_idx]->make_ironing();
+                    m_layers[layer_idx]->make_ironing(painted.layer(layer_idx));
                 }
             }
         );
@@ -1324,6 +1328,16 @@ AdaptiveInfillFields PrintObject::prepare_adaptive_infill_fields() const
     return fields;
 }
 
+// The slices for infill that is lighter further inside, if a region asks for it.
+std::unique_ptr<const GradedInfill> PrintObject::prepare_graded_infill() const
+{
+    for (size_t region_id = 0; region_id < this->num_printing_regions(); ++region_id)
+        if (const PrintRegionConfig &config = this->printing_region(region_id).config();
+            config.graded_infill != GradedInfillMode::Off && is_graded_infill_pattern(config.sparse_infill_pattern))
+            return std::make_unique<const GradedInfill>(*this);
+    return nullptr;
+}
+
 void PrintObject::clear_layers()
 {
     if (!m_shared_object) {
@@ -1516,6 +1530,8 @@ bool PrintObject::invalidate_state_by_config_options(
             }
         } else if (
                opt_key == "wall_loops"
+            || opt_key == "filament_print_wall_loops"
+            || boost::starts_with(opt_key, "overhang_arc")
             || opt_key == "alternate_extra_wall"
             || opt_key == "top_one_wall_type"
             || opt_key == "min_width_top_surface"
@@ -1647,6 +1663,7 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "tree_support_branch_distance"
             || opt_key == "tree_support_branch_distance_organic"
             || opt_key == "tree_support_tip_diameter"
+            || boost::starts_with(opt_key, "support_thin_tip") || opt_key == "support_kind"
             || opt_key == "tree_support_branch_diameter"
             || opt_key == "tree_support_branch_diameter_organic"
             || opt_key == "tree_support_branch_diameter_angle"
@@ -1733,6 +1750,7 @@ bool PrintObject::invalidate_state_by_config_options(
                    || opt_key == "adaptive_infill_mode"
                    || opt_key == "adaptive_infill_interior_density"
                    || opt_key == "adaptive_infill_gradient"
+                   || boost::starts_with(opt_key, "graded_infill")
                    // Orca: Body centering now also determines bridge anchors during preparation.
                    // Invalidating preparation also invalidates infill, including top/bottom surfaces.
                    || opt_key == "center_of_surface_pattern"
@@ -1873,7 +1891,8 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "wipe_inward"
             || opt_key == "wipe_inward_distance"
             || opt_key == "spiral_starting_flow_ratio"
-            || opt_key == "spiral_finishing_flow_ratio") {
+            || opt_key == "spiral_finishing_flow_ratio"
+            || boost::starts_with(opt_key, "tall_slowdown")) {
             invalidated |= m_print->invalidate_step(psGCodeExport);
         } else if (
                opt_key == "flush_into_infill"
@@ -3397,6 +3416,7 @@ void PrintObject::bridge_over_infill()
 
         this->m_adaptive_fill_octrees = this->prepare_adaptive_infill_data(surfaces_w_layer);
         this->m_adaptive_infill_fields    = this->prepare_adaptive_infill_fields();
+        this->m_graded_infill             = this->prepare_graded_infill();
 
         std::vector<size_t> layers_to_generate_infill;
         for (const auto &pair : surfaces_by_layer) {
@@ -4341,6 +4361,7 @@ PrintObjectConfig PrintObject::object_config_from_model_object(const PrintObject
     // Clamp invalid extruders to the default extruder (with index 1).
     clamp_exturder_to_default(config.support_filament,           num_extruders);
     clamp_exturder_to_default(config.support_interface_filament, num_extruders);
+    SupportChoices::apply(config, object);
     return config;
 }
 
@@ -4436,6 +4457,22 @@ static void apply_to_print_region_config(PrintRegionConfig &out, const DynamicPr
     }
 }
 
+// The number of walls the filament of the outer wall asks for (filament_print_wall_loops), unless one is set for the object, the part
+// or the height range. A modifier only asks anew when it brings another filament; otherwise the part around it has decided.
+static void apply_wall_loops_of_filament(PrintRegionConfig &config, const PrintRegionConfig &parent, const DynamicPrintConfig *layer_range_config, const ModelVolume &volume)
+{
+    const ConfigOptionIntsNullable &own      = config.filament_print_wall_loops;
+    const int                       filament = config.outer_wall_filament_id.value - 1;
+    if (filament < 0 || size_t(filament) >= own.size() || own.is_nil(filament))
+        return;
+    auto sets_it = [](const DynamicPrintConfig &by) { return by.has("wall_loops"); };
+    if (sets_it(volume.config.get()) || (layer_range_config != nullptr && sets_it(*layer_range_config)) ||
+        (! volume.material_id().empty() && sets_it(volume.material()->config.get())) ||
+        (volume.is_model_part() ? sets_it(volume.get_object()->config.get()) : config.outer_wall_filament_id == parent.outer_wall_filament_id))
+        return;
+    config.wall_loops.value = own.get_at(filament);
+}
+
 PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &default_or_parent_region_config, const DynamicPrintConfig *layer_range_config, const ModelVolume &volume, size_t num_extruders, std::vector<int>& variant_index)
 {
     PrintRegionConfig config = default_or_parent_region_config;
@@ -4473,6 +4510,7 @@ PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &defau
     clamp_feature_filament_to_valid(config.internal_solid_filament_id, num_extruders);
     clamp_feature_filament_to_valid(config.top_surface_filament_id, num_extruders);
     clamp_feature_filament_to_valid(config.bottom_surface_filament_id, num_extruders);
+    apply_wall_loops_of_filament(config, default_or_parent_region_config, layer_range_config, volume);
     if (config.sparse_infill_density.value < 0.00011f)
         // Switch of infill for very low infill rates, also avoid division by zero in infill generator for these very low rates.
         // See GH issue #5910.

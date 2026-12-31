@@ -12,6 +12,20 @@ Nobody has made a real print with OneSlicer yet. The print files come from the e
 - begin with something small,
 - stay with the printer for the first layers of your first prints.
 
+## New ways to print {#paths}
+
+These change the paths themselves. The print files were checked line by line; whether the prints get better, only a real print can tell.
+
+- [Slower toward the top](print-problems.md#tall) for tall, thin parts: how much slower is right, and from which thinness on.
+- [Lighter inside](infill.md#lighter): how well the first lines hold that begin again under the top. They cross the wider gaps of the light infill, like small bridges.
+- [Ironing](painting.md#ironing) by area, every so many layers and painted on: which smallest area is right for which nozzle.
+- [A material's own speeds and walls](filaments.md#speeds): the files keep to the values; which values suit your material, only a print shows.
+- [How supports come off](supports.md#come-off): none of the ways was tried on a real print. How wide the gap has to be is a guess.
+- [Thin tips](supports.md#tips) of tree supports: how well they hold, how easily they break off, and which diameter suits which nozzle.
+- [Two kinds of support in one part](supports.md#mixed): how the border between them prints.
+- [The fan by steepness](temperature-and-drying.md#fan-steps): which speeds suit which material.
+- [Arcs in the air](supports.md#arcs): whether they hold at all, with which speed, cooling and material, and how much they curl.
+
 ## Printers over the network {#printers}
 
 The connections were built from the documentation and open source of the makers and tested with *simulated* printers: a K2 Plus with CFS, a K1C, Klipper with and without a key, a Bambu Lab A1 and a P2S.
@@ -42,6 +56,7 @@ With a real printer nobody has tried yet:
 ## What else is not sure {#else}
 
 - Times and weights are calculated, not measured.
+- Strength was not measured. The [five strengths and the extras](strength-and-time.md#profiles) come from studies and makers' presets, and partly from our own guess. No printed part was pulled, hit or filled with water.
 - [Settings from a print file](presets.md#print-file) were tried with files of OrcaSlicer, Bambu Studio and PrusaSlicer. For Cura it was built from its source code.
 - The watts on the [cost page](cost.md#watts) are an estimate.
 - Large models: 300,000 triangles were fine on a tablet with 12 GB of memory. With less memory, less is possible.

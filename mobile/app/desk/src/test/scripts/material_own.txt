@@ -1,0 +1,54 @@
+# Intermediate: what a material sets for itself can be changed and taken back; then it has no value of its own again
+# window 1480x1450
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 1450
+sleep 1500
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press Intermediate
+sleep 1800
+engine strength.values {"print":[],"filament":["filament_print_wall_loops","filament_print_outer_wall_speed","filament_retraction_length"]}
+press Material
+sleep 1500
+click Walls of this material
+sleep 900
+fill Walls of this material = 3
+sleep 1200
+engine strength.values {"print":[],"filament":["filament_print_wall_loops"]}
+answered "v":["3"]
+backto
+sleep 1200
+engine strength.values {"print":[],"filament":["filament_print_wall_loops"]}
+own nil
+click Walls of this material
+sleep 600
+click Outer wall of this material
+sleep 900
+fill Outer wall of this material = 60
+sleep 1200
+engine strength.values {"print":[],"filament":["filament_print_outer_wall_speed"]}
+answered "v":["60"]
+backto
+sleep 1200
+engine strength.values {"print":[],"filament":["filament_print_outer_wall_speed"]}
+own nil
+click Outer wall of this material
+sleep 600
+click Pull back before a move
+sleep 900
+fill Pull back before a move = 1.2
+sleep 1200
+engine strength.values {"print":[],"filament":["filament_retraction_length"]}
+answered "v":["1.2"]
+backto
+sleep 1200
+engine strength.values {"print":[],"filament":["filament_retraction_length"]}
+own nil
+click Pull back before a move
+sleep 600
+close
+sleep 1200
+maybe No
+sleep 1200

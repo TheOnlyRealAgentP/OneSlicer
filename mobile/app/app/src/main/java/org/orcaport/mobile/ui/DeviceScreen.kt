@@ -117,6 +117,7 @@ fun PrinterWebView(url: String, apikey: String, reload: Int = 0) {
 }
 
 /** PhysicalPrinterDialog: the printer preset's name and its print host settings, shown as upstream's update() leaves them. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PrinterHostDialog(app: AppState, onClose: () -> Unit) {
     val st = app.printerHost ?: return
@@ -134,7 +135,8 @@ fun PrinterHostDialog(app: AppState, onClose: () -> Unit) {
             if (!ok.optBoolean("enabled", true)) return@DeskDialog
             app.call("printhost.ok") { if (it is JSONObject) { app.presets = it; onClose(); app.call("device.state") { d -> if (d is JSONObject) app.device = d } } }
         }, okLabel = ok.optString("label", "OK"), cancelLabel = null) {
-        Column(Modifier.heightIn(max = 560.dp).widthIn(min = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BoxWithConstraints(Modifier.widthIn(min = 520.dp)) { val narrow = maxWidth < 440.dp   // on a phone the field stands below its name
+        Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(st.optString("name_label"), style = deskText(14))
             DeskInput(st.optString("name"), true, false, Modifier.fillMaxWidth()) { set("name", it) }
             st.optString("valid").takeIf { it.isNotEmpty() }?.let { Text(it, style = deskText(12, color = OrcaColors.warning)) }
@@ -145,17 +147,21 @@ fun PrinterHostDialog(app: AppState, onClose: () -> Unit) {
                 if (!f.optBoolean("shown", true)) continue
                 val key = f.optString("key")
                 val enabled = f.optBoolean("enabled", true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(f.optString("label"), Modifier.width(170.dp), style = deskText(13, color = if (enabled) c.text else c.textDisabled))
+                val wide = if (narrow) Modifier.fillMaxWidth() else Modifier.width(260.dp)
+                val label: @Composable (Modifier) -> Unit = { m -> Text(f.optString("label"), m, style = deskText(13, color = if (enabled) c.text else c.textDisabled)) }
+                val field: @Composable () -> Unit = {
                     when (f.optString("kind")) {
                         "choice" -> {
                             val opts = f.optJSONArray("options") ?: JSONArray()
-                            DeskChoice(List(opts.length()) { opts.optString(it) }, f.optInt("value", -1), Modifier.width(260.dp), enabled) { set(key, it) }
+                            DeskChoice(List(opts.length()) { opts.optString(it) }, f.optInt("value", -1), wide, enabled) { set(key, it) }
                         }
                         "check" -> DeskCheck(f.optBoolean("value"), enabled) { set(key, it) }
-                        else -> DeskInput(f.optString("value"), enabled, false, Modifier.width(260.dp)) { set(key, it) }
+                        "password" -> DeskPassword(f.optString("value"), enabled, wide, f.optString("label")) { set(key, it) }
+                        else -> DeskInput(f.optString("value"), enabled, false, wide, name = f.optString("label"), typed = when { key.endsWith("apikey") -> Typed.Secret; key == "print_host" || key.endsWith("webui") -> Typed.Address; else -> Typed.AsTyped }) { set(key, it) }
                     }
                 }
+                if (narrow && f.optString("kind") != "check") Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { label(Modifier); field() }
+                else Row(verticalAlignment = Alignment.CenterVertically) { label(if (narrow) Modifier.weight(1f) else Modifier.width(170.dp)); field() }
                 // the buttons appended to the host / port / CA file lines, under the field
                 val extra = when (key) {
                     "print_host" -> listOf("browse", "test", "generate_creds", "logout")
@@ -163,7 +169,7 @@ fun PrinterHostDialog(app: AppState, onClose: () -> Unit) {
                     "printhost_cafile" -> listOf("cafile_browse")
                     else -> emptyList()
                 }.filter { btn(it).optBoolean("shown", true) }
-                if (extra.isNotEmpty()) Row(Modifier.padding(start = 170.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (extra.isNotEmpty()) FlowRow(Modifier.padding(start = if (narrow) 0.dp else 170.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (b in extra) {
                         val bj = btn(b)
                         PanelButton(bj.optString("label"), enabled = bj.optBoolean("enabled", true)) {
@@ -180,6 +186,7 @@ fun PrinterHostDialog(app: AppState, onClose: () -> Unit) {
                 }
                 if (key == "printhost_cafile") Text(st.optString("ca_hint"), style = deskText(12, color = c.textDim))
             }
+        }
         }
     }
     app.printHostBrowse?.let { b ->

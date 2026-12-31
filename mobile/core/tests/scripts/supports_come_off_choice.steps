@@ -1,0 +1,57 @@
+# "How supports come off" as Easy chooses it, in the print file: easy to remove, a smooth underside, from the other filament, and back
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @K1C-all", "Generic PETG @K1C-all"]}
+app.set {"key": "enable_high_low_temp_mixed_printing", "value": "true"}
+project.load {"paths": ["${models}/good/table.stl"]}
+strength
+expect {"at": "/come", "count": 0}
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+config.set {"type": "print", "key": "support_type", "value": "tree(auto)"}
+strength
+expect {"at": "/come", "count": 4}
+expect {"at": "/come/1/on", "is": true}
+expect {"at": "/come/3/id", "is": "other2"}
+slice
+gcode "before.gcode"
+print_file "before.gcode"
+keep {"name": "before", "at": "/moves"}
+strength {"strength": "strong"}
+strength {"come": "easy"}
+expect {"at": "/kept", "is": "strong+comeeasy"}
+expect {"at": "/come_changed", "is": false}
+slice
+gcode "easy.gcode"
+print_file "easy.gcode"
+expect {"at": "/settings/support_style", "is": "tree_slim"}
+expect {"at": "/settings/support_thin_tips", "is": "1"}
+expect {"at": "/settings/wall_loops", "is": "4"}
+# saved and opened: the way is there again
+project.save {"path": "${out}/easy.3mf"}
+strength {"come": "smooth"}
+slice
+gcode "smooth.gcode"
+print_file "smooth.gcode"
+expect {"at": "/settings/support_interface_top_layers", "is": "3"}
+expect {"at": "/settings/support_style", "not": "tree_slim"}
+strength {"come": "other2"}
+expect {"at": "/notes/0/text", "has": "both filaments"}
+slice
+gcode "other.gcode"
+print_file "other.gcode"
+expect {"at": "/settings/support_interface_filament", "is": "2"}
+expect {"at": "/heats", "count": 2}
+# a value by hand is asked about, also here
+config.set {"type": "print", "key": "support_top_z_distance", "value": "0.1"}
+strength {"come": "balanced"}
+expect {"at": "/lost", "count": 1}
+strength {"come": "balanced", "sure": true}
+strength {"strength": "standard"}
+slice
+gcode "after.gcode"
+print_file "after.gcode"
+expect {"at": "/moves", "is": "${before}"}
+project.new
+project.load {"paths": ["${out}/easy.3mf"]}
+strength
+expect {"at": "/kept", "is": "strong+comeeasy"}
+expect {"at": "/come/0/on", "is": true}
+expect {"at": "/come_changed", "is": false}

@@ -68,7 +68,7 @@ void Painter::set_kind(const std::string &kind)
         static bool restore_realistic = false;
         if (kind.empty()) {
             if (restore_realistic) { cfg->set_bool(SETTING_OPENGL_REALISTIC_MODE, true); cfg->save(); restore_realistic = false; }
-        } else if (kind == "seam" || kind == "support" || kind == "fuzzy") {
+        } else if (kind == "seam" || kind == "support" || kind == "fuzzy" || kind == "ironing") {
             if (cfg->get_bool(SETTING_OPENGL_REALISTIC_MODE)) {
                 restore_realistic = true;
                 cfg->set_bool(SETTING_OPENGL_REALISTIC_MODE, false);
@@ -158,7 +158,7 @@ FacetsAnnotation &Painter::facets(ModelVolume &mv) const
 {
     return m_kind == "support" ? mv.supported_facets : m_kind == "seam" ? mv.seam_facets : m_kind == "mmu" ? mv.mmu_segmentation_facets
          : m_kind == "texture" ? mv.texture_displacement_facet(std::clamp(m_slot, 0, int(TEXTURE_DISPLACEMENT_MAX_LAYERS) - 1))
-                               : mv.fuzzy_skin_facets;
+         : m_kind == "ironing" ? mv.ironing_facets : mv.fuzzy_skin_facets;
 }
 
 // TriangleSelectorGUI::update_render_data: the facets of each state as their own mesh
@@ -398,7 +398,7 @@ void Painter::stroke_end()
     if (m_obj < 0 || m_obj >= int(m.objects.size())) return;
     ModelObject *mo = m.objects[m_obj];
     const char *name = m_kind == "support" ? "Support painting" : m_kind == "seam" ? "Seam painting" : m_kind == "mmu" ? "MMU segmentation"
-                     : m_kind == "texture" ? "Texture displacement editing" : "Fuzzy skin painting";
+                     : m_kind == "texture" ? "Texture displacement editing" : m_kind == "ironing" ? "Ironing painting" : "Fuzzy skin painting";
     p.take_snapshot(name);
     bool updated = false;
     for (Part &part : m_parts) {

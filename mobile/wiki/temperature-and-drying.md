@@ -32,6 +32,12 @@ Change in steps of 5 °C. The [temperature tower](calibration-tests.md#temperatu
 > [!WARNING]
 > Look up what your nozzle can take before you go above 240 °C. In many older printers a PTFE tube reaches down into the hot part. It breaks down when it gets too hot; [the guide for FIRST robotics teams](https://ftc-docs.firstinspires.org/manufacturing/3d_printing/filament_choice/advanced_filaments/advanced_filaments.html) says not to print at 250 °C or more with such a nozzle. ABS, ASA and nylon also need fresh air in the room.
 
+### More fan where it is steep {#fan-steps}
+
+A wall that leans out a little needs little extra air, one that nearly hangs in the air needs a lot. With **Fan by steepness of the overhang** the fan gets faster in four steps. You find it in Pro, in the material's settings under Cooling, below the fan speed for overhangs. Each step has its own speed; the steps say how much of the line has nothing below it. Bridges keep the fan speed for overhangs and bridges. The steps are used on layers where that speed is higher than the normal fan speed, and the fan never gets slower than the normal speed.
+
+This helps with PETG, ABS and ASA, which should get little air on normal walls. With PLA the fan is at full speed most of the time anyway.
+
 ## Is it damp? {#damp}
 
 Filament takes up water from the air, nylon and TPU quickly, PLA more slowly. In the nozzle the water turns to steam. You notice it by

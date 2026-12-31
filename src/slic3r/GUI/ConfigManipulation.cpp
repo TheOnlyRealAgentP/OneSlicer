@@ -850,6 +850,13 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
     const wxString adaptive_density_reason = _L("Enable adaptive density for Gyroid, TPMS-D or TPMS-FK infill with sparse infill density greater than zero and less than 100%.");
     toggle_line("adaptive_infill_interior_density", have_adaptive_infill, -1, adaptive_density_reason);
     toggle_line("adaptive_infill_gradient", have_adaptive_infill, -1, adaptive_density_reason);
+    // Straight patterns that are lighter further inside
+    const bool     can_grade    = have_infill && is_graded_infill_pattern(pattern) && config->opt_int("fill_multiline") <= 1;
+    const bool     graded       = can_grade && config->opt_enum<GradedInfillMode>("graded_infill") != GradedInfillMode::Off;
+    const wxString grade_reason = _L("Works with Rectilinear, Aligned Rectilinear, Grid, Triangles and Cubic, with one line at a time.");
+    toggle_line("graded_infill", can_grade, -1, grade_reason);
+    toggle_line("graded_infill_depth", graded, -1, grade_reason);
+    toggle_line("graded_infill_inside", graded, -1, grade_reason);
 
     // gyroid_optimized only applies when the sparse infill pattern is gyroid without adaptive density;
     // hide the whole line otherwise.
@@ -962,6 +969,17 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
     for (auto el : {"outer_wall_acceleration", "inner_wall_acceleration", "initial_layer_acceleration", "initial_layer_travel_acceleration",
         "top_surface_acceleration", "travel_acceleration", "bridge_acceleration", "sparse_infill_acceleration", "internal_solid_infill_acceleration"})
         toggle_field(el, have_default_acceleration, variant_index, _L("Set default acceleration above zero to edit acceleration for individual extrusion roles."));
+
+    // Tall prints slower toward the top
+    const auto     tall        = config->opt_enum<TallSlowdownMode>("tall_slowdown");
+    const wxString tall_reason = _L("Choose where tall prints slow down first.");
+    for (auto el : {"tall_slowdown_start_height", "tall_slowdown_end_height"})
+        toggle_line(el, tall == TallSlowdownMode::Height, -1, tall_reason);
+    for (auto el : {"tall_slowdown_start_ratio", "tall_slowdown_end_ratio"})
+        toggle_line(el, tall == TallSlowdownMode::Thin, -1, tall_reason);
+    toggle_line("tall_slowdown_speed", tall != TallSlowdownMode::Off, -1, tall_reason);
+    toggle_line("tall_slowdown_acceleration", tall != TallSlowdownMode::Off, -1, tall_reason);
+    toggle_field("tall_slowdown_acceleration", have_default_acceleration, -1, _L("Set default acceleration above zero to edit this setting."));
 
     bool machine_supports_junction_deviation = false;
     if (gcf_is_marlin_firmware) {
@@ -1086,6 +1104,21 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
     // settings specific to organic trees
     for (auto el : {"tree_support_branch_angle_organic", "tree_support_branch_distance_organic", "tree_support_branch_diameter_organic", "tree_support_angle_slow", "tree_support_tip_diameter", "tree_support_top_rate", "tree_support_branch_diameter_angle"})
         toggle_line(el, support_is_organic, -1, _L("Enable tree supports with the Organic or Default style to show this setting."));
+    // Arcs hold up what has no support
+    const bool arcs = config->opt_bool("overhang_arcs") && !config->opt_bool("enable_support");
+    toggle_field("overhang_arcs", !config->opt_bool("enable_support"), -1, _L("Arcs are for overhangs without supports. Turn supports off to use them."));
+    for (auto el : {"overhang_arc_speed", "overhang_arc_radius"})
+        toggle_line(el, arcs, -1, _L("Turn on arc overhangs, without supports, to show this setting."));
+    // Thin tips replace the tip and the solid layers on top
+    const wxString tree_reason = _L("Enable tree supports to show this setting.");
+    const bool thin_tips = support_is_tree && config->opt_bool("support_thin_tips");
+    toggle_line("support_thin_tips", support_is_tree, -1, tree_reason);
+    for (auto el : {"support_thin_tip_diameter", "support_thin_tip_length"})
+        toggle_line(el, thin_tips, -1, support_is_tree ? _L("Turn on thin tips to show this setting.") : tree_reason);
+    if (thin_tips) {
+        toggle_field("support_interface_top_layers", false, -1, _L("Thin tips have no solid layer on top."));
+        toggle_line("tree_support_tip_diameter", false, -1, _L("Thin tips have a tip diameter of their own."));
+    }
     // ORCA: Independent support layer height is not compatible with organic tree supports,
     // as they rely on the support layers being the same as the object layers to determine where to place branches.
     toggle_line("independent_support_layer_height", have_support_material && !support_is_organic, -1,
@@ -1149,6 +1182,8 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
     bool has_ironing = (config->opt_enum<IroningType>("ironing_type") != IroningType::NoIroning);
     for (auto el : { "ironing_pattern", "ironing_flow", "ironing_spacing", "ironing_angle", "ironing_inset", "ironing_angle_fixed" })
         toggle_line(el, has_ironing, -1, _L("Enable ironing to use this setting."));
+    toggle_line("ironing_min_area", has_ironing, -1, _L("Enable ironing to use this setting."));
+    toggle_line("ironing_every_layers", config->opt_enum<IroningType>("ironing_type") == IroningType::AllSolid, -1, _L("Set the ironing type to All solid layers to use this setting."));
     bool has_rectilinear_ironing = (config->opt_enum<InfillPattern>("ironing_pattern") == InfillPattern::ipRectilinear);
     for (auto el : {"ironing_angle", "ironing_angle_fixed"})
         toggle_field(el, has_ironing && has_rectilinear_ironing, -1, _L("Enable ironing with the Rectilinear pattern to edit ironing angles."));

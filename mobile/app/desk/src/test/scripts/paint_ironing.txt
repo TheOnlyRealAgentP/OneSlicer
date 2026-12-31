@@ -1,0 +1,34 @@
+# A stroke of the brush in the tool "Ironing painting", on top of a part, with ironing off: the paint is there, the print file irons it,
+# and one step back takes it away
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+engine project.state
+press Ironing painting
+until Iron here
+sleep 1200
+drag 830 480 930 450
+sleep 1500
+shot /w/tmp/desk/iron1.png
+engine project.state
+other
+press Ironing painting
+sleep 700
+press Slice plate
+until What it costs: 
+sleep 1500
+engine slice.export_gcode {"path": "/w/tmp/desk/iron.gcode", "plate": 0}
+shot /w/tmp/desk/iron2.png
+press Prepare
+sleep 1500
+key CONTROL+Z
+sleep 1500
+engine project.state
+other
+close
+sleep 1200
+maybe No
+sleep 1500

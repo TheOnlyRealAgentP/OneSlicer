@@ -47,18 +47,20 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 
 /** A screen to draw on: its pixels, how many of them make a dp, and the room its system takes. */
-class Device(val id: String, val name: String, val w: Int, val h: Int, val density: Float, val top: Dp = 0.dp, val bottom: Dp = 0.dp, val side: Dp = 0.dp, val clock: Boolean = false) {
+class Device(val id: String, val name: String, val w: Int, val h: Int, val density: Float, val top: Dp = 0.dp, val bottom: Dp = 0.dp, val side: Dp = 0.dp, val clock: Boolean = false, /** there are pictures to compare with; else it is only looked over */ val stored: Boolean = true) {
     val bars get() = PaddingValues(start = side, top = top, bottom = bottom)
 }
 
 val TABLET = Device("tablet", "Tablet, 2960 x 1848", 2960, 1848, 1.75f, 28.dp, 20.dp, clock = true)
 val PHONE = Device("phone", "Phone, 1080 x 2340", 1080, 2340, 2.625f, 34.dp, 18.dp, clock = true)
+/** the narrowest phones that are still around: nothing may be cut off there either */
+val NARROW = Device("phone-360", "Phone, 360 x 780 dp", 1080, 2340, 3f, 30.dp, 16.dp, clock = true, stored = false)
 val SIDEWAYS = Device("phone-side", "Phone on its side, 2340 x 1080", 2340, 1080, 2.625f, bottom = 12.dp, side = 34.dp)
 val CHROMEBOOK = Device("chromebook", "Chromebook, 1366 x 768", 1366, 768, 1f)
 val DESKTOP = Device("desktop", "Desktop, 1920 x 1080", 1920, 1080, 1f)
 /** the same tablet held upright: the panel stands beside the picture there too, and takes a third of it */
 val UPRIGHT = Device("tablet-upright", "Tablet upright, 1848 x 2960", 1848, 2960, 1.75f, 28.dp, 20.dp, clock = true)
-val DEVICES = listOf(TABLET, UPRIGHT, PHONE, SIDEWAYS, CHROMEBOOK, DESKTOP)
+val DEVICES = listOf(TABLET, UPRIGHT, PHONE, NARROW, SIDEWAYS, CHROMEBOOK, DESKTOP)
 
 private val cache = File(System.getProperty("shots.cache") ?: "build/scene-cache")
 

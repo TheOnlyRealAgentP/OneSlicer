@@ -113,6 +113,11 @@ private fun Code(s: Station) {
         Text(tr("On the other device, open the slicer's web page and type this in where it asks for a print station. Or point a phone's camera at the picture."))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // the page as one types it: "example.org/app"
+                code.optString("link").substringAfter("://", "").substringBefore('#').trimEnd('/').takeIf { it.isNotEmpty() }?.let {
+                    Text(tr("Web page"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SelectionContainer { Text(it, style = MaterialTheme.typography.titleLarge) }
+                }
                 Text(tr("Address"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SelectionContainer { Column { for (a in addresses(s).ifEmpty { listOf(tr("This device is in no network")) }) Text(a, style = MaterialTheme.typography.headlineSmall) } }
                 Text(tr("Code"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

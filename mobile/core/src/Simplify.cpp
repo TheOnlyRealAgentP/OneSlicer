@@ -266,11 +266,12 @@ nlohmann::json Simplify::apply()
     bool painting_removed = false;
     if (!keep_painting)   // Plater::clear_before_change_mesh
         for (ModelVolume *v : mo->volumes) {
-            painting_removed |= !v->supported_facets.empty() || !v->seam_facets.empty() || !v->mmu_segmentation_facets.empty() || !v->fuzzy_skin_facets.empty();
+            painting_removed |= !v->supported_facets.empty() || !v->seam_facets.empty() || !v->mmu_segmentation_facets.empty() || !v->fuzzy_skin_facets.empty() || !v->ironing_facets.empty();
             v->supported_facets.reset();
             v->seam_facets.reset();
             v->mmu_segmentation_facets.reset();
             v->fuzzy_skin_facets.reset();
+            v->ironing_facets.reset();
         }
     l.lock();
     std::optional<TriangleSelector::SavedPainting> saved = keep_painting ? mv->save_painting() : std::optional<TriangleSelector::SavedPainting>{};

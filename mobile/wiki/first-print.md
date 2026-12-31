@@ -20,7 +20,7 @@ You now see the build plate of your printer. If your printer is not in the list,
 
 Press the plus at the left end of the row of tools, or drag the file onto the window. The model lands on a free place of the plate.
 
-No model at hand? The page **Models** has a [guided example](guided-examples.md) for your first print, and [82 useful objects](useful-objects.md).
+No model at hand? The page **Models** has a [guided example](guided-examples.md) for your first print, and [83 useful objects](useful-objects.md).
 
 ## 3. Check printer, plate and filament {#check}
 
@@ -32,7 +32,7 @@ The column at the left has them from top to bottom:
 
 ## 4. Choose quality and strength {#choose}
 
-![OneSlicer in Easy: printer and filament at the left, below them three pictures for quality and three for strength, and the plate at the right](pictures/easy.webp "Easy has only the choices that matter for most prints.")
+![OneSlicer in Easy: printer and filament at the left, below them pictures for quality and strength, and the plate at the right](pictures/easy.webp "Easy has only the choices that matter for most prints.")
 
 | Choice | Take | When |
 |---|---|---|
@@ -42,6 +42,8 @@ The column at the left has them from top to bottom:
 | Strength | **Standard** | almost always |
 | | **Light** | decoration, models to look at |
 | | **Strong** | hooks, brackets, tools |
+| | **Extra strong** | heavy loads |
+| | **Impact** | things that get knocked or dropped, best in PETG, ASA or TPU |
 
 Switch on **Supports where needed** when the program says that something hangs in the air.
 

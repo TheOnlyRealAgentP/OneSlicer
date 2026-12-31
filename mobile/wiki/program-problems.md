@@ -9,7 +9,7 @@ about: What to do when OneSlicer won't install, slice, save, find a printer or o
 
 - *"App not installed":* the file is for the other kind of processor. Tablets and phones need `arm64`, Intel and AMD Chromebooks `x86_64`.
 - *Android asks about unknown apps:* allow it for your browser, for this one installation.
-- *Your device is older than Android 9:* use the [version for the browser](which-version.md#browser), if the browser there is new enough.
+- *Your device is older than Android 9:* use [OneSlicer Lite](which-version.md#browser), if the browser there is new enough.
 
 ### The AppImage doesn't start {#appimage}
 

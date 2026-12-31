@@ -962,7 +962,7 @@ json set_gizmo(const json &a)
     static const std::map<std::string, std::string> names = {{"Move", "move"}, {"Rotate", "rotate"}, {"Scale", "scale"}, {"Lay on face", "flatten"}, {"Cut", "cut"}};
     // the painting gizmos are the Painter's (GLGizmoFdmSupports, GLGizmoSeam, GLGizmoMmuSegmentation, GLGizmoFuzzySkin)
     static const std::map<std::string, std::string> paints = {{"Support painting", "support"}, {"Seam painting", "seam"},
-                                                              {"Color painting", "mmu"}, {"Fuzzy skin painting", "fuzzy"},
+                                                              {"Color painting", "mmu"}, {"Fuzzy skin painting", "fuzzy"}, {"Ironing painting", "ironing"},
                                                               {"Texture displacement", "texture"}};
     std::string n = a.value("name", std::string());
     auto it = names.find(n);

@@ -454,7 +454,7 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
             steps.emplace_back(psSkirtBrim);
             osteps.emplace_back(posSupportMaterial);
             osteps.emplace_back(posSimplifySupportPath);
-        } else if (steps_gcode.find(opt_key) != steps_gcode.end()) {
+        } else if (steps_gcode.find(opt_key) != steps_gcode.end() || boost::starts_with(opt_key, "filament_print_") || boost::starts_with(opt_key, "overhang_fan_s")) {
             // These options only affect G-code export or they are just notes without influence on the generated G-code,
             // so there is nothing to invalidate.
             steps.emplace_back(psGCodeExport);
@@ -3417,6 +3417,8 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
             if (!model_volume1.mmu_segmentation_facets.equals(model_volume2.mmu_segmentation_facets))
                 return false;
             if (!model_volume1.fuzzy_skin_facets.equals(model_volume2.fuzzy_skin_facets))
+                return false;
+            if (!model_volume1.ironing_facets.equals(model_volume2.ironing_facets))
                 return false;
             if (model_volume1.config.get() != model_volume2.config.get())
                 return false;

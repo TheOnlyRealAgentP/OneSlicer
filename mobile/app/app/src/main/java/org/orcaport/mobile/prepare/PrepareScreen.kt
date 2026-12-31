@@ -17,6 +17,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -214,6 +216,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
                 }
             })
 
+        var tools by remember { mutableStateOf(48.dp) }   // how high the row of tools is; the panel of a tool hangs below it
         PlateLabels(app, true) { plateSettings = it }
         if (!preview) ObjectLabels(app)
         if (!preview && (app.gizmo == "Measure" || app.gizmo == "Assemble")) MeasureLabels(app)
@@ -222,12 +225,12 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
             OrcaIcon(if (collapsed) "expand_btn" else "collapse_btn", 20.dp, tint = desk().text)   // white on a light bed otherwise
         }
         if (!preview && app.assembleView) AssembleToolbar(app, Modifier.fillMaxWidth().padding(top = 4.dp))
-        else if (!preview) MainToolbar(app, Modifier.align(Alignment.TopCenter).padding(start = 44.dp, top = 4.dp))
+        else if (!preview) MainToolbar(app, Modifier.align(Alignment.TopCenter).padding(start = 44.dp, top = 4.dp)) { tools = it }
         else PreviewOverlay(app)
         ViewControls(app, preview, Modifier.align(Alignment.BottomStart).padding(12.dp))
         if (!preview && !app.assembleView) ObjectInfo(app, Modifier.align(Alignment.BottomEnd).padding(start = 12.dp, end = 12.dp, top = 12.dp,
             bottom = if (isCompact()) 196.dp else 12.dp))   // a phone: above the navigator and the canvas toolbar   // the Assembly view shows its Assembly Info
-        if (!preview && !app.assembleView && Skin.on) app.look?.let { org.orcaport.mobile.look.LookNotices(app, it, Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 12.dp)) }
+        if (!preview && !app.assembleView && Skin.on) app.look?.let { org.orcaport.mobile.look.LookNotices(app, it, Modifier.align(Alignment.BottomStart).padding(start = 64.dp, end = 12.dp, bottom = 12.dp)) }
         SliceNotification(app, preview, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (preview) 60.dp else 120.dp))
         app.progress?.let { p ->
             Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(6.dp), color = desk().panel, shadowElevation = 6.dp) {
@@ -241,7 +244,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
                 }
             }
         }
-        if (!preview) app.gizmo?.let { CollapsibleGizmoPanel(app, it, Modifier.align(Alignment.TopStart).padding(top = 60.dp, start = 8.dp, bottom = 8.dp)) }
+        if (!preview) app.gizmo?.let { CollapsibleGizmoPanel(app, it, Modifier.align(Alignment.TopStart).padding(top = tools + 12.dp, start = 8.dp, bottom = 8.dp)) }
         menu?.let { hit ->
             val d = LocalDensity.current
             val off = with(d) { DpOffset(hit.optDouble("x").toFloat().toDp(), (hit.optDouble("y").toFloat() - 40f).toDp()) }
@@ -251,7 +254,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
     }
 }
 
-val PAINT_GIZMOS = setOf("Support painting", "Seam painting", "Color painting", "Fuzzy skin painting", "Texture displacement")
+val PAINT_GIZMOS = setOf("Support painting", "Seam painting", "Color painting", "Fuzzy skin painting", "Ironing painting", "Texture displacement")
 
 /** PartPlate icon clicks (Plater::priv::on_plate_selected / plate toolbar) */
 private fun plateIcon(app: AppState, plate: Int, icon: String, openSettings: (Int) -> Unit) {
@@ -283,7 +286,7 @@ private fun PlateLabels(app: AppState, menus: Boolean, openSettings: (Int) -> Un
         val fs = with(d) { (px * 0.7f).toSp() }
         val col = if (Skin.on) (if (i == cur) OrcaColors.accent else desk().textDim) else if (i == cur) Color(0xFFF1754E) else Color(0xFF9DA6A8)
         // the new look has no icons beside the plate: its number is the key to what they do
-        if (Skin.on && menus) { p.optJSONArray("number")?.let { a -> PlateKey(app, i, i == cur, plates.length(), Modifier.offset { IntOffset(a.getDouble(0).toInt(), (a.getDouble(1) - px).toInt()) }, openSettings) } }
+        if (Skin.on && menus) { p.optJSONArray("number")?.let { a -> PlateKey(app, i, i == cur, plates.length(), Modifier.inside(a.getDouble(0).toInt(), (a.getDouble(1) - px).toInt()), openSettings) } }
         else p.optJSONArray("number")?.let { a ->
             Text("%02d".format(i + 1), Modifier.offset { IntOffset(a.getDouble(0).toInt(), (a.getDouble(1) - px).toInt()) },
                 color = col, fontSize = fs, fontWeight = FontWeight.Bold, fontFamily = OrcaAssets.font)
@@ -294,6 +297,9 @@ private fun PlateLabels(app: AppState, menus: Boolean, openSettings: (Int) -> Un
         }
     }
 }
+
+/** at this place of the picture, and whole: where the picture ends beside the plate, on a tablet held upright, it moves in from the edge */
+private fun Modifier.inside(x: Int, y: Int) = layout { m, c -> val p = m.measure(c.copy(minWidth = 0, minHeight = 0)); layout(p.width, p.height) { p.place(if (x in 0 until c.maxWidth) x.coerceAtMost(maxOf(0, c.maxWidth - p.width - 6.dp.roundToPx())) else x, y) } }
 
 @Composable
 private fun PlateKey(app: AppState, plate: Int, current: Boolean, count: Int, modifier: Modifier, openSettings: (Int) -> Unit) {
@@ -317,18 +323,22 @@ private fun PlateKey(app: AppState, plate: Int, current: Boolean, count: Int, mo
 }
 
 /** GLCanvas3D's main toolbar and the gizmo toolbar (GLToolbar / GLGizmosManager), with Orca's icons */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MainToolbar(app: AppState, modifier: Modifier) {
+private fun MainToolbar(app: AppState, modifier: Modifier, high: (androidx.compose.ui.unit.Dp) -> Unit) {
     val p = app.project
     val hasSel = (p.optJSONArray("selection")?.length() ?: 0) > 0
     val c = desk()
     // GLCanvas3D::_check_and_update_toolbar_icon_scale: the icons shrink so the whole toolbar fits the canvas width
     BoxWithConstraints(modifier) {
-    val icons = 25
+    val icons = 26
     val fit = (maxWidth - 8.dp - 8.dp * 3) / icons
     toolSize = fit.coerceIn(40.dp, 44.dp)   // never smaller than a finger can hit: the row scrolls instead
-    Row(Modifier.clip(RoundedCornerShape(6.dp)).background(c.panel.copy(alpha = 0.95f)).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    // a tablet held upright has the height for a second and a third row: then every tool is in sight
+    val rows = fit < 40.dp && fit * 3 >= 44.dp && maxHeight > maxWidth && !isCompact()
+    val d = LocalDensity.current
+    val box = Modifier.onSizeChanged { high(with(d) { it.height.toDp() }) }.clip(RoundedCornerShape(6.dp)).background(c.panel.copy(alpha = 0.95f))
+    val all: @Composable () -> Unit = {
         ToolIcon("toolbar_open", "Add") { app.openImporter() }
         if (Skin.on) ToolIcon("design", if (hasSel) "Edit the shape" else "Design a part") { app.look?.let { l -> if (hasSel) l.item("${app.project.optJSONArray("selection")?.optJSONObject(0)?.optInt("obj")}", "edit") else l.page(bench.model.Page.Design) } }
         ToolIcon("toolbar_add_plate", "Add plate") { app.projectCall("plate.add") }
@@ -351,6 +361,7 @@ private fun MainToolbar(app: AppState, modifier: Modifier) {
         for ((icon, name) in listOf("toolbar_move" to "Move", "toolbar_rotate" to "Rotate", "toolbar_scale" to "Scale", "toolbar_flatten" to "Lay on face",
             "toolbar_cut" to "Cut", "toolbar_meshboolean" to "Mesh boolean", "toolbar_support" to "Support painting", "toolbar_seam" to "Seam painting",
             "toolbar_fuzzy_skin_paint" to "Fuzzy skin painting", "mmu_segmentation" to "Color painting",
+            "param_ironing" to "Ironing painting",
             "toolbar_texture_displacement" to "Texture displacement", "toolbar_text" to "Text shape",
             "toolbar_measure" to "Measure", "toolbar_assembly" to "Assemble", "toolbar_brimears" to "Brim ears"))
             ToolIcon(icon, name, hasSel || icon == "toolbar_measure" || icon == "toolbar_text", selected = app.gizmo == name) { app.gizmo = if (app.gizmo == name) null else name }
@@ -360,6 +371,8 @@ private fun MainToolbar(app: AppState, modifier: Modifier) {
         LaunchedEffect(app.project) { app.call("assemble.available") { canAssemble = it == true } }
         ToolIcon("toolbar_assemble", "Assembly View", canAssemble) { app.setAssembleView(true) }
     }
+    if (rows) FlowRow(box.padding(horizontal = 4.dp, vertical = 2.dp), itemVerticalAlignment = Alignment.CenterVertically) { all() }
+    else Row(box.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) { all() }
     }
 }
 

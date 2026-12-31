@@ -42,6 +42,9 @@ pub struct Row {
     pub why: Option<String>,
     /// may be left to somebody else (a material's own retraction); true: it is
     pub none: Option<bool>,
+    /// the value in effect while the material has none of its own, and whether it comes from the print settings instead of the printer
+    pub instead: String,
+    pub by_print: bool,
     /// also takes a percentage
     pub free: bool,
 }
@@ -61,7 +64,7 @@ pub struct From<'a> {
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
-fn first<'a>(a: &'a str, b: &'a str) -> &'a str {
+pub(crate) fn first<'a>(a: &'a str, b: &'a str) -> &'a str {
     if a.is_empty() { b } else { a }
 }
 
@@ -121,7 +124,7 @@ impl From<'_> {
             if key.starts_with("widget:") || text(&d, "type") == "app_bool" { return }
             let hidden = gone.map(str::to_string).or_else(|| (self.said("visible", key, 0) == false).then(|| self.why(key, 0)));
             out.push(Row { key: key.into(), at: 0, index: -1, page: page.into(), group: group.into(), name: first(text(l, "label"), first(text(&d, "label"), key)).into(), help: text(&d, "tooltip").into(), unit: String::new(), kind: Kind::Own,
-                value: self.value(key, 0).unwrap_or_default(), options: vec![], changed: self.listed("dirty", key, 0), enabled: true, hidden, why: None, none: None, free: false });
+                value: self.value(key, 0).unwrap_or_default(), options: vec![], changed: self.listed("dirty", key, 0), enabled: true, hidden, why: None, none: None, instead: String::new(), by_print: false, free: false });
         } else if let Some(list) = l["options"].as_array() {
             let shared = first(text(l, "tooltip"), l["tooltip_of"].as_str().map_or("", |k| text(&self.schema[k], "tooltip")));
             for o in list { self.option(tab, page, group, gone, o, text(o, "key"), Some((text(l, "label"), shared, list.len())), false, out); }
@@ -170,6 +173,7 @@ impl From<'_> {
             None => label.to_string(),
         };
         let help = match line { Some((_, h, 1)) if !h.is_empty() => h.to_string(), Some((_, h, _)) => first(&say("tooltip"), h).to_string(), None => say("tooltip") };
+        let help = self.said("notes", key, at).as_str().map_or(help.clone(), |n| format!("{help}\n{n}"));
         let unit = say("sidetext").trim().to_string();
         let hidden = gone.map(str::to_string).or_else(|| (self.said("visible", key, at) == false).then(|| self.why(key, at)));
         let enabled = self.said("enabled", key, at) != false && !flag("readonly");
@@ -180,6 +184,7 @@ impl From<'_> {
             value: if kind == Kind::Switch { if value == "1" || value == "true" { "1".into() } else { "0".into() } } else if whole { raw.as_array().map_or(String::new(), |a| a.iter().map(plain).collect::<Vec<_>>().join(", ")) } else { value.clone() },
             options, changed: self.listed("dirty", key, at), enabled, why: (!enabled && hidden.is_none()).then(|| self.said("why", key, at).as_str().unwrap_or("").to_string()).filter(|w| !w.is_empty()), hidden,
             none: own.then(|| value == "nil" || raw.is_null()),
+            instead: text(&self.conf["otherwise"], key).to_string(), by_print: self.conf["otherwise_print"].as_array().is_some_and(|l| l.iter().any(|k| k == key)),
         });
     }
 }
@@ -347,7 +352,7 @@ pub mod tests {
 
     #[test]
     fn what_people_type() {
-        let r = |kind, value: &str, unit: &str, free| Row { key: "k".into(), at: 0, index: -1, page: String::new(), group: String::new(), name: String::new(), help: String::new(), unit: unit.into(), kind, value: value.into(), options: vec![("Gyroid".into(), "gyroid".into())], changed: false, enabled: true, hidden: None, why: None, none: None, free };
+        let r = |kind, value: &str, unit: &str, free| Row { key: "k".into(), at: 0, index: -1, page: String::new(), group: String::new(), name: String::new(), help: String::new(), unit: unit.into(), kind, value: value.into(), options: vec![("Gyroid".into(), "gyroid".into())], changed: false, enabled: true, hidden: None, why: None, none: None, instead: String::new(), by_print: false, free };
         let n = r(Kind::Number, "0.2", "mm", false);
         assert_eq!(["0.24", "0,24", " 0.24 mm", "\u{2212}1", "abc", "", "20%", "nan", "1e3"].map(|t| typed(&n, t)), [Some("0.24"), Some("0.24"), Some("0.24"), Some("-1"), None, None, None, None, Some("1000")].map(|o| o.map(String::from)));
         assert_eq!(typed(&r(Kind::Number, "15%", "", false), "40"), Some("40%".into()));

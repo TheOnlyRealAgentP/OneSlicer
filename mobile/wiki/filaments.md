@@ -53,6 +53,20 @@ What each value means is in the [filament settings](settings-filament.md).
 | [Pressure advance](settings.md#pressure_advance) | its test. Many new printers measure it themselves |
 | [Price](settings.md#filament_cost) | your receipt. For [what a print costs](cost.md) |
 
+## Speeds and walls of its own {#speeds}
+
+A material can bring its own speeds, accelerations and number of walls. Soft TPU then prints slowly and with more walls, and PLA on the same plate keeps the full speed. In Pro these values are among the material's settings, under **Setting Overrides**: tick one and type the value. As long as it is not ticked, the value of the print settings is shown and used. In Intermediate you find the two that people change most, *Walls of this material* and *Outer wall of this material*.
+
+What counts when several places say something:
+
+1. a value you gave to a single object, part or height range,
+2. the material's own value,
+3. the print settings.
+
+The limit for the melted material (*Most the nozzle melts*) still holds above all of them. Percentages follow along: small outlines at 50% are half of the material's own outer wall speed. The number of walls comes from the material of the outer wall. Areas you painted with another color keep the number of the part they are on, and a spiral vase always has one wall. A calibration print ignores these values, because it tries out its own.
+
+A print setting that a material replaces says so in its explanation. If you change the number of walls and nothing happens, look there first.
+
 ## Colors {#colors}
 
 The color of a filament in the project is only for the picture and for finding the right slot. It doesn't change the print. But a dark and a light color of the same brand can behave a little differently, so test again if a new color looks worse.

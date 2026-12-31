@@ -1,4 +1,5 @@
 #include "Slicer.hpp"
+#include "Strength.hpp"
 #include "Cost.hpp"
 #include "MemNote.hpp"
 #include "ImexPlate.hpp"
@@ -161,6 +162,7 @@ void Slicer::run(std::vector<int> plates)
                 if (!ps->print) ps->print = std::make_unique<Print>();
                 Print &print = *ps->print;
                 DynamicPrintConfig config = core.preset_bundle->full_config(false);
+                strength_of_others(config);
                 config.apply(p.plates[plate].config);
                 apply_plate(print, plate, config);
                 change   = p.plates[plate].slice_valid.change();
@@ -182,7 +184,7 @@ void Slicer::run(std::vector<int> plates)
                 json w = json::array();
                 for (auto &x : warnings) w.push_back(slice_text(x));
                 ev["warnings"] = w;
-                print.set_status_callback([ev](const PrintBase::SlicingStatus &s) mutable {
+                print.set_status_callback([ev](const PrintBase::SlicingStatus &s) {   // from several threads: see run_compare
                     json e = ev;
                     e["state"] = "progress";
                     e["percent"] = s.percent;
@@ -334,6 +336,7 @@ void Slicer::run_compare(int plate, std::string preset, json values, json mark)
             std::lock_guard<std::recursive_mutex> lock(core.mutex);
             if (plate < 0 || plate >= int(p.plates.size())) throw std::runtime_error("no such plate");
             DynamicPrintConfig config = core.preset_bundle->full_config(false);
+            strength_of_others(config);
             if (!preset.empty()) {
                 const Preset *other = core.preset_bundle->prints.find_preset(preset, false, true);
                 if (!other) throw std::runtime_error("no such preset: " + preset);
@@ -350,10 +353,12 @@ void Slicer::run_compare(int plate, std::string preset, json values, json mark)
             apply_plate(print, plate, config);
             if (print.empty()) throw std::runtime_error(_u8L("Nothing to be sliced, either the print is empty or no object is fully inside the print volume."));
             if (StringObjectException err = print.validate(); !err.string.empty()) throw std::runtime_error(slice_text(err));
-            print.set_status_callback([ev](const PrintBase::SlicingStatus &s) mutable {
-                ev["state"] = "progress";
-                ev["percent"] = s.percent;
-                Host::event("compare", ev);
+            // several threads call this at once when there are several parts: each makes a note of its own, the shared one is never changed
+            print.set_status_callback([ev](const PrintBase::SlicingStatus &s) {
+                json e = ev;
+                e["state"] = "progress";
+                e["percent"] = s.percent;
+                Host::event("compare", e);
             });
             Model::setExtruderParams(config, int(core.preset_bundle->filament_presets.size()));
             Model::setPrintSpeedTable(config, print.config());

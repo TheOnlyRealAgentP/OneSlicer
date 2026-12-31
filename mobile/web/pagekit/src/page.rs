@@ -40,6 +40,8 @@ const GUIDE: &str = "oneslicer-web.guide";
 const KEPT: &str = "oneslicer-web.kept";
 /// the print station or printer this browser may use. Whoever has this can print there, so it is in no message and in no address.
 const NETWORK: &str = "oneslicer-web.network";
+/// "no": the person has read that the page has a new address
+const ADDRESS: &str = "oneslicer-web.address";
 const KINDS: [&str; 3] = ["print", "filament", "printer"];
 type Job = Pin<Box<dyn Future<Output = Result<(), String>>>>;
 
@@ -71,6 +73,11 @@ pub(crate) struct App {
     /// MB the engine has now
     heap: f64,
     fingers: Vec<(i32, f64, f64)>,
+    /// things came from the old address since this page was loaded (moving.rs)
+    came: bool,
+    /// a slider of the preview is held, and the page is drawn again in a moment
+    sliding: bool,
+    soon: bool,
     moved: f64,
     /// where the pointer is, in the picture
     at: (f64, f64),
@@ -87,6 +94,8 @@ pub(crate) struct App {
     pub(crate) keys: Value,
     /// seconds since the last word from the engine, and whether it was started again because of that
     silent: u32,
+    /// without threads: the address the engine looks for while it works
+    pub(crate) stays: Option<String>,
     woken: bool,
     restarts: u32,
     /// the dialog was put on the screen, and nothing here has closed it since
@@ -129,10 +138,12 @@ pub(crate) struct App {
     glass: Option<(f64, f64)>,
     /// settings are being put on again: questions about them were answered when they were set
     quiet: bool,
+    /// only the strength was changed: what other strengths took stays known
+    pub(crate) strength_only: bool,
     /// a slider of the settings is held: its area is not drawn anew meanwhile
     held: bool,
     /// the settings are drawn anew even when the text is the same: a control may show what was not taken over
-    anew: bool,
+    pub(crate) anew: bool,
     anew_tool: bool,
     /// the part that is pressed next shall get its menu
     menu_next: bool,
@@ -359,7 +370,7 @@ fn on_event(event: &str, v: Value) {
     match event {
         "presets" => with(|a| a.s.presets = v),
         "project" => with(|a| a.s.project = v),
-        "preview" => { with(|a| a.s.preview = v); crate::changes::look_up(); crate::code::run::moved() }
+        "preview" => { took_preview(v); crate::changes::look_up(); crate::code::run::moved(); return render_soon(0) }
         "ask" => if let Some(said) = asks(&v) { answer(said) },
         "cad" => return designing::changed(),
         "camera" => return designing::camera(&v),
@@ -402,6 +413,7 @@ fn on_event(event: &str, v: Value) {
                 if !a.all || n == a.s.plate() { a.s.result = v.clone(); }
             }
         }),
+        "progress" => crate::work::on_page::event(&v),
         "compare" => return crate::compare_box::event(&v),
         "slice_finished" => { spawn_local(after_slice()); return }
         _ => return,
@@ -420,6 +432,7 @@ fn died(why: &str) {
         if let Some(w) = a.worker.take() { w.terminate(); }
         a.s.slicing = None;
         a.s.busy = None;
+        a.s.work = None;
         let n = words::why_it_stopped(why, std::mem::take(&mut a.heap), a.s.limit);
         a.s.notices.push(n);
         a.s.project = Value::Null;
@@ -478,6 +491,7 @@ async fn start_engine() {
     with(|a| a.worker = Some(w));
     let p = Promise::new(&mut |ok, no| with(|a| a.loaded = Some((ok, no))));
     tell("start", &[("kind", kind.into()), ("threads", threads.into()), ("vendors", js(&json!([]))), ("limit", with(|a| a.s.limit).into())]);
+    crate::work::on_page::address();
     if JsFuture::from(p).await.is_err() { return }
     spawn_local(watch_start());
     with(|a| a.s.busy = Some("Reading the presets".into()));
@@ -523,6 +537,7 @@ async fn run_first() -> Result<(), String> {
     // the page was closed in the middle of a guided example: its settings go back, its part is gone anyway
     let Some(keep) = stored(GUIDE).filter(|_| with(|a| a.s.guide.is_none())).and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return Ok(()) };
     commands(with(|a| learn::leave(&a.s, &keep)).into_iter().filter(|c| c.0 == "config.set").collect()).await?;
+    crate::strengths::back(&keep["strength"]).await?;
     keep_guide(None);
     refresh().await
 }
@@ -606,6 +621,8 @@ pub(crate) async fn need(brand: &str) -> Result<(), String> {
 pub(crate) async fn set_printer(brand: String, model: String, nozzle: String, old: Option<Choice>, along: Along) -> Result<(), String> {
     need(&brand).await?;
     let first = old.is_none() && with(|a| a.s.choice.brand.is_empty());
+    // what the strength and the extras set belongs to the presets that go; the new print preset gets its own below, in `quality`
+    if along != Along::All && !first { crate::strengths::step("take").await?; }
     let kinds: Vec<String> = if first { vec!["PLA".into()] } else { with(|a| a.s.materials().iter().map(|(_, f)| f["type"].as_str().unwrap_or("").to_string()).collect()) };
     // the setup wizard of the program, without its pages
     call("guide.open", json!({"page": "printers"})).await?;
@@ -650,6 +667,7 @@ pub(crate) async fn set_printer(brand: String, model: String, nozzle: String, ol
     }
     // the settings of a material go along only when it is the same one
     if along == Along::Nozzle && c.slots.get(c.edit).is_some_and(|x| with(|a| a.s.conf["filament"]["preset"] == x.preset.as_str())) { put_on(Choice { changed: c.changed.clone().into_iter().filter(|x| x.0 == "filament").collect(), ..Default::default() }.carry(Along::All)).await?; }
+    if along == Along::All { crate::strengths::again(&c.strength).await?; } else { crate::strengths::step("put").await?; }
     with(|a| { a.s.materials = Value::Null; a.s.phase = Phase::Ready; });
     refresh().await?;
     canvas();
@@ -693,13 +711,11 @@ async fn materials() -> Result<(Vec<Value>, Vec<Value>), String> {
 /// Chooses the preset of a quality; strength, supports and what else was changed stay as `c` has them.
 async fn quality(id: &str, c: &Choice, along: Along) -> Result<(), String> {
     let Some(q) = with(|a| a.s.qualities().into_iter().find(|q| q.id == id).or_else(|| a.s.qualities().into_iter().next())) else { return Ok(()) };
+    crate::strengths::step("take").await?;
     call("presets.discard", json!({"type": "print"})).await?;
     call("presets.select", json!({"type": "print", "name": q.preset, "force": true})).await?;
+    crate::strengths::step("put").await?;
     refresh().await?;
-    if let Some(s) = with(|a| a.s.strengths().into_iter().find(|s| s.0 == c.strength && s.0 != "standard")) {
-        put("print", "wall_loops", &s.2.to_string()).await?;
-        put("print", "sparse_infill_density", &format!("{}%", s.3)).await?;
-    }
     if c.supports { put("print", "support_type", "tree(auto)").await?; put("print", "enable_support", "1").await?; }
     put_on(c.carry(along)).await?;
     refresh().await
@@ -753,13 +769,6 @@ async fn put_on(list: Vec<(String, String, Value)>) -> Result<(), String> {
     r?;
     refresh().await
 }
-async fn set_strength(id: &str) -> Result<(), String> {
-    if let Some(s) = with(|a| a.s.strengths().into_iter().find(|s| s.0 == id)) {
-        put("print", "wall_loops", &s.2.to_string()).await?;
-        put("print", "sparse_infill_density", &format!("{}%", s.3)).await?;
-    }
-    refresh().await
-}
 async fn set_supports(yes: bool) -> Result<(), String> {
     if yes { put("print", "support_type", "tree(auto)").await?; }
     put("print", "enable_support", if yes { "1" } else { "0" }).await?;
@@ -768,7 +777,7 @@ async fn set_supports(yes: bool) -> Result<(), String> {
 /// shows the settings of the material in this slot
 async fn edit(slot: usize) -> Result<(), String> {
     let Some(name) = with(|a| a.s.slots().get(slot).and_then(|f| f["name"].as_str().map(str::to_string))) else { return Ok(()) };
-    call("presets.select", json!({"type": "filament", "slot": slot, "name": name})).await?;
+    crate::strengths::select(json!({"type": "filament", "slot": slot, "name": name})).await?;
     with(|a| a.s.choice.edit = slot);
     refresh().await
 }
@@ -784,6 +793,7 @@ pub(crate) async fn refresh() -> Result<(), String> {
     }
     let prints = call("look.presets", json!({})).await?;
     let values = call("look.values", crate::state::asked()).await?;
+    let strengths = crate::strengths::read().await?;
     let (mut conf, mut before) = (json!({}), json!({}));
     for kind in KINDS {
         conf[kind] = call("config.get", json!({"type": kind})).await?;
@@ -805,6 +815,9 @@ pub(crate) async fn refresh() -> Result<(), String> {
         s.scope = scope;
         s.mixed = mixed;
         s.purging.sums = sums;
+        // time and grams of the strengths are those of this plate with these settings: only another strength leaves them
+        if s.values["#"]["v"] != values["#"]["v"] && !a.strength_only { s.strengths.known.clear(); }
+        a.strength_only = false; s.strengths.values = strengths;
         s.presets = presets; s.prints = prints; s.values = values; s.project = project; if s.slicing.is_none() { s.show_result(); } s.check = check; s.conf = conf; s.before = before;
         if !s.parts().is_empty() { s.notices.retain(|n| n.title != crate::keys::EMPTIED); }
         s.choice.slots = s.materials().iter().map(|(_, f)| Slot { preset: f["name"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("#888888").into() }).collect();
@@ -815,7 +828,8 @@ pub(crate) async fn refresh() -> Result<(), String> {
         let named = s.quality();
         s.choice.preset = if named.is_none() { s.prints["selected"].as_str().unwrap_or("").into() } else { String::new() };
         if let Some(q) = named { s.choice.quality = q; }
-        s.choice.strength = s.strength().unwrap_or("own").into();
+        s.choice.strength = match s.strengths.values["choice"].as_str() { Some(t) if !t.is_empty() => t.into(), _ => s.strength().unwrap_or_else(|| "own".into()) };
+        s.choice.of_strength = s.of_strength();
         s.choice.supports = s.supports();
         s.choice.own_printer = if s.conf["printer"]["is_user"] == true { s.conf["printer"]["preset"].as_str().unwrap_or("").into() } else { String::new() };
         s.choice.changed = s.changed();
@@ -841,7 +855,12 @@ pub(crate) fn clear_plate() {
 pub(crate) async fn restore(c: Choice) -> Result<(), String> {
     set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c), Along::All).await
 }
+/// Things came from the page's old address, in another window: what this one still knows is older, and would write over them.
+fn came() -> bool {
+    with(|a| a.came)
+}
 pub(crate) fn remember() {
+    if came() { return }
     // the settings of a test print are not the person's: what was there before it is what the next visit begins with
     let c = with(|a| match &a.s.calib.before { Some(b) => serde_json::to_string(&a.s.choice.with_settings_of(b)), None => serde_json::to_string(&a.s.choice) }.unwrap_or_default());
     if let Ok(Some(st)) = window().local_storage() { let _ = st.set_item(KEEP, &c); }
@@ -866,7 +885,7 @@ fn next_job() {
     render();
     spawn_local(async move {
         let r = f.await;
-        with(|a| { a.s.busy = None; a.done += 1; a.anew = true; a.anew_tool = true; });
+        with(|a| { a.s.busy = None; a.s.work = None; a.done += 1; a.anew = true; a.anew_tool = true; });
         if let Err(e) = r { went_wrong("That did not work", &e); }
         look(json!({"do": "redraw"}));
         render();
@@ -927,6 +946,7 @@ async fn remember_model(f: &File) {
     keep_recent();
 }
 fn keep_recent() {
+    if came() { return }
     let t = with(|a| serde_json::to_string(&a.s.recent).unwrap_or_default());
     if let Ok(Some(st)) = window().local_storage() { let _ = st.set_item(RECENT, &t); }
 }
@@ -1151,7 +1171,7 @@ fn net_pair() {
         return;
     }
     spawn_local(async move {
-        let known = if way == To::Station { Station::pair(&address, &code, &network::label(browser, &agent())).await.map(Known::Station) }
+        let known = if way == To::Station { Station::pair(&address, &code, &network::label(browser, &agent())).await.map_err(|t| network::older(t, with(|a| a.s.net.place))).map(Known::Station) }
             else { Direct::find(&address, &key).await.map_err(|t| network::silent(t, &window().location().origin().unwrap_or_default())).map(|(d, p)| Known::Direct(d.0, if p.name.is_empty() { address.clone() } else { p.name })) };
         if !net_said(round) { return }
         match known {
@@ -1502,7 +1522,8 @@ fn learn(id: String, guided: bool) {
         let _ = ask(vec![("type", "remove".into()), ("path", path.as_str().into())], None).await;
         r?;
         with(|a| a.files.push(file));
-        if guided { keep_guide(Some(&q["keep"])); }
+        let mut q = q;
+        if guided { q["keep"]["strength"] = with(|a| a.s.strengths.values.clone()); keep_guide(Some(&q["keep"])); }
         refresh().await?;
         if let Some((i, x)) = with(|a| learn::aside(&a.s)) {
             call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?;
@@ -1520,6 +1541,8 @@ async fn give_back() -> Result<(), String> {
     let Some(g) = with(|a| { a.s.scope = None; a.s.guide.take() }) else { return Ok(()) };
     refresh().await?;
     commands(with(|a| learn::leave(&a.s, &g.keep))).await?;
+    // after that: a spiral vase, which insists on values of its own, is off by then
+    crate::strengths::back(&g.keep["strength"]).await?;
     keep_guide(None);
     let name = learn::one(&g.id).and_then(|e| e["name"].as_str().map(|n| format!("{n}.stl"))).unwrap_or_default();
     with(|a| {
@@ -1756,6 +1779,8 @@ async fn after_slice() {
         say(&with(|a| format!("Sliced: {}, {} grams, {} layers", words::clock(a.s.result["time"].as_f64().unwrap_or(0.)), words::number(a.s.result["weight"].as_f64().unwrap_or(0.), 1), a.s.result["layers"])));
     }
     if !done.is_empty() { with(|a| a.s.slices += 1); }
+    // what this strength takes stands on its card from now on
+    if done.contains(&plate()) { with(|a| { let t = a.s.told(); if let (false, Some(id)) = (t["changed"] == true, a.s.strength()) { let f = a.s.result["cost_facts"].clone(); a.s.sliced_with(&id, &f); } }); render(); }
     guide_look();
     if waits { quick_done(); } else if with(|a| a.s.dialog.is_none()) { next_arrival(); }
     render();
@@ -1868,8 +1893,10 @@ fn print_name(all: bool, project: bool) -> String {
 }
 
 pub(crate) fn download(data: &JsValue, name: &str) -> Result<(), String> {
-    let blob = web_sys::Blob::new_with_u8_array_sequence(&Array::of1(data)).map_err(|e| error_text(&e))?;
-    let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(|e| error_text(&e))?;
+    download_blob(&web_sys::Blob::new_with_u8_array_sequence(&Array::of1(data)).map_err(|e| error_text(&e))?, name)
+}
+pub(crate) fn download_blob(blob: &web_sys::Blob, name: &str) -> Result<(), String> {
+    let url = web_sys::Url::create_object_url_with_blob(blob).map_err(|e| error_text(&e))?;
     let a: web_sys::HtmlAnchorElement = doc().create_element("a").unwrap().unchecked_into();
     a.set_href(&url);
     a.set_download(name);
@@ -2037,6 +2064,11 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "purging" => crate::purging::act(rest, value),
         "cost" => crate::costs::act(rest, value),
         "stock" => crate::stock_box::act(rest, value),
+        "address" => {
+            if rest == "take" { let _ = window().open_with_url_and_target_and_features(&format!("./move.html{}", crate::place::query()), "_blank", "noopener"); }
+            else if rest == "again" { let _ = window().location().reload(); }
+            else { if let Ok(Some(st)) = window().local_storage() { let _ = st.set_item(ADDRESS, "no"); } with(|a| a.s.new_address = false); render() }
+        }
         "compare" => crate::compare_box::act(rest),
         "prints" => crate::prints_box::act(rest, value),
         "shelves" => crate::spoolman_box::act(rest),
@@ -2045,6 +2077,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "plane-turn" => crate::mesh_box::turn(value),
         "changes" => crate::changes::act(rest),
         "step" => crate::step::act(rest),
+        "work-cancel" => crate::work::on_page::cancel(),
         "calib" => crate::calib::act(rest, value),
         "cut-reset" => job("", async { let c = call("gizmo.cut_set", json!({"reset": true})).await?; with(|a| a.s.info["cut"] = c); Ok(()) }),
         "cut-opt" => { with(|a| { if !a.s.cut.is_object() { a.s.cut = json!({}); } a.s.cut[rest] = json!(value == "true"); }); render() }
@@ -2127,7 +2160,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
             if all { render() } else { job("", need_pro()) }
         }
         "all-back" => dialog(Some(Dialog::AllBack)),
-        "all-back-yes" => { dialog(None); with(|a| a.s.only_changed = false); job("Back to the presets", async { for kind in ["printer", "filament", "print"] { call("presets.discard", json!({"type": kind})).await?; } refresh().await }) }
+        "all-back-yes" => { dialog(None); with(|a| a.s.only_changed = false); job("Back to the presets", async { crate::strengths::forget().await?; for kind in ["printer", "filament", "print"] { call("presets.discard", json!({"type": kind})).await?; } refresh().await }) }
         "set" => if let Some(d) = middle::def(rest) {
             if d.kind == What::Switch { return put_def(d, if value == "true" { 1. } else { 0. }) }
             let v = value.trim().replace(',', ".").trim_end_matches(d.unit).trim().parse::<f64>().ok().filter(|v| (d.from..=d.to).contains(v));
@@ -2146,7 +2179,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
             })
         },
         "raw" | "use" => if let Some((t, i, r)) = raw(rest) {
-            if verb == "use" { let v = if value == "true" { with(|a| a.s.schema[&r.key]["default"].as_str().map(str::to_string)).filter(|v| v != "nil").unwrap_or_else(|| usual(&r)) } else { "nil".into() }; return put_raw(t, r, v) }
+            if verb == "use" { let v = if value == "true" && !r.instead.is_empty() { r.instead.clone() } else if value == "true" { with(|a| a.s.schema[&r.key]["default"].as_str().map(str::to_string)).filter(|v| v != "nil").unwrap_or_else(|| usual(&r)) } else { "nil".into() }; return put_raw(t, r, v) }
             let limit = |k: &str| with(|a| a.s.schema[&r.key][k].as_f64()).filter(|v| v.abs() < 1e6);
             let (from, to) = (limit("min"), limit("max"));
             let v = settings::typed(&r, value);
@@ -2161,7 +2194,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "code-save" => if let (Some((t, _, r)), Some(e)) = (raw(rest), el("query")) { let v = e.unchecked_into::<web_sys::HtmlTextAreaElement>().value(); dialog(None); put_raw(t, r, v) },
         "preset" => { if lost(&["print"], what, value) { return } use_preset(rest, value.into(), vec![]) }
         "changes-take" => if let Some((_, w, v)) = changes() { let l = with(|a| a.s.choice.carry(Along::Preset)); if w.starts_with("preset") { use_preset("print", v, l) } },
-        "changes-drop" => if let Some((kind, w, v)) = changes() { job("", async move { call("presets.discard", json!({"type": kind})).await?; refresh().await?; act(&w, &v, &doc().document_element().unwrap()); Ok(()) }) },
+        "changes-drop" => if let Some((kind, w, v)) = changes() { job("", async move { if kind == "print" { crate::strengths::forget().await?; } call("presets.discard", json!({"type": kind})).await?; refresh().await?; act(&w, &v, &doc().document_element().unwrap()); Ok(()) }) },
         "changes-save" => if let Some((kind, ..)) = changes() { act(&format!("save-preset:{kind}"), "", from) },
         "save-preset" => {
             let kind = rest.to_string();
@@ -2277,7 +2310,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
             let (i, name) = match rest.split_once(':') { Some((i, n)) => (num(i), n.to_string()), None => { let Some(Dialog::Material(i)) = with(|a| a.s.dialog.clone()) else { return }; (i, from.get_attribute("data-name").unwrap_or_default()) } };
             if lost(&["filament"], &format!("take-material:{i}:{name}"), "") { return }
             dialog(None);
-            job("Changing the material", async move { call("presets.select", json!({"type": "filament", "slot": i, "name": name})).await?; if with(|a| a.s.conf["filament"]["preset"] != name.as_str()) { with(|a| a.s.choice.edit = i); } refresh().await })
+            job("Changing the material", async move { crate::strengths::select(json!({"type": "filament", "slot": i, "name": name})).await?; if with(|a| a.s.conf["filament"]["preset"] != name.as_str()) { with(|a| a.s.choice.edit = i); } refresh().await })
         }
         "color" => { let (i, c) = (num(rest), value.to_uppercase()); job("Changing the color", async move { call("presets.filament_color", json!({"slot": i, "color": c})).await?; refresh().await }) }
         "slot-add" => job("Adding a color", async { call("filaments.add", json!({})).await?; refresh().await }),
@@ -2285,7 +2318,13 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "part-slot" => { let (i, v, e) = (num(rest.split(':').next().unwrap_or("")), rest.split(':').nth(1).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1), num(value)); job("Changing the material", async move { call("object.extruder", json!({"obj": i, "vol": v, "extruder": e})).await?; refresh().await }) }
         "remove" => { let i = num(rest); job("Removing it", async move { call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?; call("selection.delete", json!({})).await?; with(|a| if i < a.files.len() { a.files.remove(i); }); retool().await?; refresh().await }) }
         "quality" => { let id = rest.to_string(); job("Changing the quality", async move { set_quality(&id).await }) }
-        "strength" => { let id = rest.to_string(); job("Changing the strength", async move { set_strength(&id).await }) }
+        "strength" => crate::strengths::press(json!({"strength": rest}), false),
+        "extra" => crate::strengths::press(json!({"extra": rest, "on": value == "true"}), false),
+        "come" => crate::strengths::way(rest),
+        "strengths-open" => { with(|a| { a.s.strengths.open = !a.s.strengths.open; a.s.strengths.wrong = None; }); render() }
+        "strengths-turn" | "strengths-line" => { let i = num(rest); let l = with(|a| a.s.told()["lines"][i].clone()); crate::strengths::press(json!({"line": l["key"], "of": l["of"], "i": i, "to": if verb == "strengths-line" { value } else if value == "true" { "on" } else { "off" }}), false) }
+        "strengths-find" => { let i = num(rest); with(|a| crate::strengths::find(&mut a.s, i)); remember(); if with(|a| a.s.mode() == Mode::Pro) { job("", need_pro()) } else { top_of_settings() } }
+        "strengths-replace" => if let Some(Dialog::Replace(act)) = with(|a| a.s.dialog.clone()) { dialog(None); crate::strengths::press(serde_json::from_str(&act).unwrap_or(Value::Null), true) },
         "supports-slice" => {
             show_tab(Tab::Prepare);
             job("Turning on the supports", set_supports(true));
@@ -2320,7 +2359,8 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
             with(|a| if a.s.preview["view_range"].is_array() { a.s.preview["view_range"][1] = json!(num(value)); });
             let from = with(|a| a.s.preview["full_range"][0].clone());
             look(json!({"do": "preview_set", "set": {"view_range": [from, num(value)]}}));
-            render();
+            draw_moves(with(|a| view::moves(&a.s)));
+            render_soon(SLIDING);
         }
         "show" => look(json!({"do": "preview_set", "set": {"view_type": if rest == "materials" { view::BY_MATERIAL } else { view::BY_LINE }}})),
         "layer" | "low" => {
@@ -2334,11 +2374,13 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
                 r.clone()
             });
             look(json!({"do": "preview_set", "set": {"layer_range": range}}));
-            render();
+            area("layer-text", with(|a| view::layer_text(&a.s).0));
+            render_soon(SLIDING);
         }
         "unit" => { with(|a| { a.s.choice.inches = Some(rest == "in"); a.anew = true; a.anew_tool = true; }); remember(); render(); making::units_changed(); if with(|a| a.s.dialog.is_some()) { with(|a| a.shown.remove("dialog")); render() } }
         "shade" => { let next = if dark() { "light" } else { "dark" }; with(|a| a.s.choice.shade = next.into()); recolor() }
         "shaded" => { with(|a| a.s.choice.shade = rest.into()); recolor() }
+        "lighter" => { with(|a| a.s.choice.lighter = value.parse().unwrap_or(0)); remember(); lighter(); render() }
         "scheme" => { with(|a| a.s.choice.scheme = value.into()); recolor() }
         _ => {}
     }
@@ -2462,8 +2504,10 @@ fn settings_only() {
 const USER: &str = "/data/user/default";
 
 /// Would this lose changed settings? Then it asks first, and says true. In the easy mode only what Easy does not set counts.
+/// What was changed by hand: the values of a strength come back with the next preset, so nobody is asked about them.
+fn by_hand(a: &App, kind: &str) -> Vec<String> { let mine = a.s.of_strength(); a.s.changes(kind).into_iter().filter(|k| !mine.contains(k)).collect() }
 pub(crate) fn lost(kinds: &[&str], what: &str, value: &str) -> bool {
-    let hit = with(|a| kinds.iter().find(|k| if **k == "print" { a.s.changes("print").iter().any(|c| !crate::state::EASY_KEYS.contains(&c.as_str())) || (a.s.mode() != Mode::Easy && !a.s.changes("print").is_empty()) } else { !a.s.changes(k).is_empty() }).map(|k| k.to_string()));
+    let hit = with(|a| kinds.iter().find(|k| if **k == "print" { by_hand(a, "print").iter().any(|c| !crate::state::EASY_KEYS.contains(&c.as_str())) || (a.s.mode() != Mode::Easy && !by_hand(a, "print").is_empty()) } else { !a.s.changes(k).is_empty() }).map(|k| k.to_string()));
     let Some(kind) = hit else { return false };
     with(|a| a.anew = true);
     dialog(Some(Dialog::Changes(kind, what.into(), value.into())));
@@ -2479,7 +2523,7 @@ fn use_preset(kind: &str, name: String, along: Vec<(String, String, Value)>) {
     job("Changing the preset", async move {
         let mut q = json!({"type": kind, "name": name, "force": true});
         if kind == "filament" { q["slot"] = json!(slot); }
-        call("presets.select", q).await?;
+        crate::strengths::select(q).await?;
         refresh().await?;
         put_on(along).await
     })
@@ -2501,13 +2545,14 @@ pub(crate) async fn keep_presets() -> Result<bool, String> {
         for p in l.iter_mut().filter(|p| p["kind"] == kind) { p["fits"] = json!(fit.as_array().is_some_and(|f| f.iter().any(|f| f["name"] == p["name"]))); }
     }
     with(|a| a.s.own = Value::Array(l));
+    if came() { return Ok(false) }
     Ok(window().local_storage().ok().flatten().is_some_and(|s| s.set_item(PRESETS, &files.to_string()).is_ok()))
 }
 /// The engine deletes the preset that is in use. Another one is taken for that moment, then everything is put on again.
 async fn delete_preset(kind: String, name: String) -> Result<(), String> {
     let c = with(|a| a.s.choice.clone());
     let used = with(|a| a.s.conf[&kind]["preset"] == name.as_str());
-    if !used { call("presets.select", json!({"type": kind, "name": name, "force": true})).await?; }
+    if !used { crate::strengths::select(json!({"type": kind, "name": name, "force": true})).await?; }
     call("presets.delete", json!({"type": kind})).await?;
     if !used { set_printer(c.brand.clone(), c.model.clone(), c.nozzle.clone(), Some(c), Along::All).await?; }
     keep_presets().await?;
@@ -2628,11 +2673,23 @@ pub(crate) fn dark() -> bool {
         _ => window().match_media("(prefers-color-scheme: light)").ok().flatten().is_none_or(|m| !m.matches()),
     }
 }
-fn recolor() {
+/// The colors of the page, as they were chosen.
+fn colors() {
     let d = dark();
     let c = with(|a| css(&a.s.roles(d)));
     let root: HtmlElement = doc().document_element().unwrap().unchecked_into();
     let _ = root.set_attribute("style", &format!("{c}color-scheme:{}", if d { "dark" } else { "light" }));
+}
+/// For a page beside this one (move.html): it only looks at what was chosen.
+pub(crate) fn paint() {
+    with(|a| a.s.choice = kept_choice());
+    colors();
+}
+fn kept_choice() -> Choice {
+    stored(KEEP).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+fn recolor() {
+    colors();
     remember();
     spawn_local(async { colors_to_engine().await; look(json!({"do": "redraw"})); });
     render();
@@ -2715,7 +2772,30 @@ fn settle() {
     if matches!(&was, Some(Dialog::Extra(k, _)) if k == "shape" || k == "mix") { answer(json!({"ok": false})); }
 }
 
+/// While a slider of the preview is pulled its own number follows at once, everything else that depends on it this many ms later at most.
+const SLIDING: i32 = 100;
+/// Draws the page a little later, once, however often it is asked for meanwhile.
+fn render_soon(ms: i32) {
+    if with(|a| std::mem::replace(&mut a.soon, true)) { return }
+    spawn_local(async move { sleep(ms).await; if with(|a| a.soon) { render() } });
+}
+/// What the engine tells of the preview. While a hand pulls a slider, the slider is where the hand is, not where the engine was a moment ago.
+fn took_preview(mut v: Value) {
+    with(|a| {
+        if a.sliding && a.s.preview["layers"] == v["layers"] { for k in ["layer_range", "view_range"] { if a.s.preview[k].is_array() && v[k].is_array() { v[k] = a.s.preview[k].take(); } } }
+        a.s.preview = v;
+    });
+}
+fn lighter() {
+    look(json!({"do": "preview_set", "set": {"light": with(|a| a.s.choice.lighter)}}));
+}
+/// A finger or the mouse button is down on the picture or on a slider of the preview: the engine draws light pictures as long as something moves.
+fn hold(on: bool) {
+    look(json!({"do": "hold", "on": on}));
+}
+
 pub(crate) fn render() {
+    with(|a| a.soon = false);
     settle();
     designing::follow();
     making::follow();
@@ -2996,6 +3076,7 @@ fn canvas() {
     let o = Object::new();
     for (k, v) in [("type", JsValue::from("canvas")), ("canvas", off.clone().into()), ("width", w.into()), ("height", h.into()), ("phone", with(|a| a.s.phone).into())] { let _ = Reflect::set(&o, &k.into(), &v); }
     if let Some(wk) = with(|a| a.worker.clone()) { let _ = wk.post_message_with_transfer(&o, &Array::of1(&off)); }
+    lighter();
 }
 fn at(e: &PointerEvent) -> (f64, f64) {
     let (_, _, k) = size();
@@ -3015,16 +3096,18 @@ fn pointer(kind: &str, e: PointerEvent) {
             // a finger that stays: it chooses on a phone, and moves a piece of a cut to the other side everywhere
             if hand || e.pointer_type() == "touch" && with(|a| matches!(a.s.tool.as_str(), "Cut" | "Brim ears")) { press_begins(x, y); }
             let _ = e.target().unwrap().unchecked_into::<Element>().set_pointer_capture(id);
-            let one = with(|a| {
+            let (one, begins) = with(|a| {
                 a.fingers.retain(|f| f.0 != id);
                 a.fingers.push((id, x, y));
                 if a.fingers.len() == 1 { a.moved = 0.; a.painted = false; }
+                let begins = a.fingers.len() == 1;
                 let one = a.fingers.len() == 1 && e.button() == 0 && !e.shift_key() && may_touch(&a.s) && (!hand || !a.s.tool.is_empty() || a.s.tab == Tab::Design);
                 // the engine says whether this takes hold of a selected part; until then nothing moves
                 a.drag = if one { None } else { Some(false) };
                 a.at = (x, y);
-                one
+                (one, begins)
             });
+            if begins { hold(true); }
             if one { look(json!({"do": "drag_start", "x": x, "y": y})); }
         }
         "move" => {
@@ -3058,6 +3141,7 @@ fn pointer(kind: &str, e: PointerEvent) {
                 a.fingers.retain(|f| f.0 != id);
                 (last, a.moved, a.drag, may_touch(&a.s))
             });
+            if last { hold(false); }
             if hand { glass(None); }
             if drag == Some(true) || drag.is_none() { look(json!({"do": "drag_end"})); }
             if hand && last && kind == "up" && with(|a| a.s.tool.is_empty() && !matches!(a.s.tab, Tab::Design | Tab::Make)) { return tapped(x, y, moved, free) }
@@ -3159,7 +3243,7 @@ pub fn start(base: String, kind: String, threads: u32) {
     let nav = get(&window(), "navigator");
     let agent = get(&nav, "userAgent").as_string().unwrap_or_default();
     let browser = Browser::of(&agent, get(&nav, "maxTouchPoints").as_f64().unwrap_or(0.) > 1.);
-    let saved = window().local_storage().ok().flatten().and_then(|s| s.get_item(KEEP).ok().flatten()).and_then(|t| serde_json::from_str::<Choice>(&t).ok()).unwrap_or_default();
+    let saved = kept_choice();
     with(|a| {
         a.base = base;
         a.kind = kind;
@@ -3170,6 +3254,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         a.s.choice = saved;
         a.s.recent = stored(RECENT).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         a.s.uniform = true;
+        a.s.new_address = crate::place::here() == crate::place::Place::Old && stored(ADDRESS).is_none();
         a.s.release = doc().body().and_then(|b| b.get_attribute("data-release")).unwrap_or_default();
         a.s.build = a.base.trim_matches('/').rsplit('/').next().unwrap_or_default().trim_start_matches("v-").to_string();
         a.s.usual = units::starts_with(&get(&nav, "language").as_string().unwrap_or_default());
@@ -3185,6 +3270,8 @@ pub fn start(base: String, kind: String, threads: u32) {
     // several parts are chosen with Ctrl or Shift held
     for k in ["click", "pointerup"] { let c = Closure::wrap(Box::new(|e: web_sys::MouseEvent| with(|a| a.many = e.ctrl_key() || e.meta_key() || e.shift_key())) as Box<dyn Fn(web_sys::MouseEvent)>); let _ = d.add_event_listener_with_callback_and_bool(k, c.as_ref().unchecked_ref(), true); c.forget(); }
     listen(&d, "click", true, |e| if let Some((x, what)) = target(&e, &["BUTTON", "path"]) { act(&what, "", &x) });
+    // the strength that is on already: a press brings its values back. For the browser nothing changes with that, so it tells no "change".
+    listen(&d, "click", true, |e| if let Some((x, what)) = target(&e, &["INPUT"]) && let Some(id) = what.strip_prefix("strength:") && with(|a| a.s.strength().as_deref() == Some(id) && a.s.told()["changed"] == true) { act(&what, "", &x) });
     // a site: beside this window where there is room, else as the link it is; the words go along, or into the clipboard
     listen(&d, "click", false, |e| if let Some((x, what)) = target(&e, &["A"]) {
         let Some(site) = what.strip_prefix("site:").and_then(|i| crate::take::SITES.get(i.parse::<usize>().ok()?)) else { return };
@@ -3197,6 +3284,10 @@ pub fn start(base: String, kind: String, threads: u32) {
         }
         let m: &web_sys::MouseEvent = e.unchecked_ref();
         if room().is_some() && !(m.ctrl_key() || m.meta_key() || m.shift_key()) { m.prevent_default(); beside(&x.get_attribute("href").unwrap_or_default()); }
+    });
+    listen(&window(), "storage", true, |e| if text(&e, "key") == crate::moving::CAME {
+        with(|a| a.came = true);
+        with_note(Notice::new(Tone::Info, "Your things came from the old address", "Load this page again to see them here. Until then nothing new is kept.", &[("address:again", "Load again")]));
     });
     // a file or a link out of the clipboard, on the Models page
     listen(&d, "paste", true, |e| {
@@ -3229,6 +3320,12 @@ pub fn start(base: String, kind: String, threads: u32) {
         else if let Some(k) = what.strip_prefix("drag:") { drag(k, &v) }
         else if x.closest("#tool").ok().flatten().is_some() { slide(&x, &v) } else if what.starts_with("m-live:") || WHILE_TYPING.contains(&what.as_str()) { act(&what, &v, &x) }
     });
+    for (k, on) in [("pointerdown", true), ("pointerup", false), ("pointercancel", false)] {
+        listen(&d, k, true, move |e| {
+            let slider = e.unchecked_ref::<Event>().target().and_then(|t| t.dyn_into::<Element>().ok()).is_some_and(|e| matches!(e.id().as_str(), "layer" | "low" | "move"));
+            if with(|a| if on { let is = slider; a.sliding |= is; is } else { std::mem::take(&mut a.sliding) }) { hold(on); }
+        });
+    }
     // a slider that is let go where it was taken says nothing: then the panel goes on by itself
     for k in ["pointerup", "pointercancel"] {
         listen(&d, k, true, |_| if with(|a| a.held) { spawn_local(async { sleep(60).await; if with(|a| std::mem::take(&mut a.held)) { with(|a| a.anew = true); render(); } }) });
@@ -3347,7 +3444,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         HOLD.with(|h| h.borrow_mut().push(c));
     }
     // a print station: one that is known, or the invitation behind a picture code. The code is taken out of the address at once.
-    with(|a| a.s.net.able = network::able(a.s.browser, &agent));
+    with(|a| { let n = &mut a.s.net; (n.able, n.place) = (network::able(a.s.browser, &agent), crate::place::here()); });
     net_know(stored(NETWORK).and_then(|t| serde_json::from_str(&t).ok()));
     if let Some((address, code)) = station::wire::read_invitation(&window().location().hash().unwrap_or_default()) {
         with(|a| { let n = &mut a.s.net; (n.way, n.address, n.code) = (To::Station, address, code); a.invited = true; });

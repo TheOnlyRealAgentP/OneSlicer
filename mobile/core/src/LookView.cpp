@@ -1,5 +1,6 @@
 #include "LookView.hpp"
 #include <atomic>
+#include <cstring>
 #include <map>
 #include <set>
 #include <mutex>
@@ -8,6 +9,7 @@
 #include "Core.hpp"
 #include "Plater.hpp"
 #include "Preview.hpp"
+#include "Settings.hpp"
 #include "Viewport.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -84,7 +86,11 @@ static json values(const json &a)
     json out = json::object();
     auto add = [&](const char *home, const DynamicPrintConfig &now, const DynamicPrintConfig &preset) {
         if (!a.contains(home)) return;
-        for (auto &k : a[home]) { const std::string key = k; json v = first(now, key); if (!v.is_null()) out[key] = {{"v", v}, {"p", first(preset, key)}, {"home", home}}; }
+        // a material without a value of its own: what holds instead
+        auto say = [&](const DynamicPrintConfig &c, const std::string &key) { json v = first(c, key); if (v == "nil") if (std::string i = value_instead(key); !i.empty()) v = i; return v; };
+        for (auto &k : a[home]) { const std::string key = k; json v = say(now, key); if (!v.is_null()) out[key] = {{"v", v}, {"p", say(preset, key)}, {"home", home}}; }
+        if (strcmp(home, "print") == 0)
+            for (auto &k : a[home]) if (std::string own = own_values_of_materials(k); !own.empty()) out[k.get<std::string>()]["own"] = own;
     };
     out["#"] = {{"v", std::to_string(Core::settings_mark(Core::get().full_config()))}};
     add("print", b.prints.get_edited_preset().config, preset_config(b.prints));
@@ -149,8 +155,9 @@ static json check(const json &a)
             parts.push_back(part);
         }
         stands_add(&s, parts.data(), parts.size(), angle);
+        const toolpaths_undersides under = undersides_of(parts.data(), parts.size(), angle);
         const BoundingBoxf3 bb = mo->instance_bounding_box(i);
-        list.push_back({{"obj", o}, {"inst", i}, {"name", mo->name}, {"foot", s.foot}, {"hangs", s.hangs}, {"from", s.from}, {"height", bb.max.z()}, {"outside", p.plates[plate].outside.count({o, i}) > 0}});
+        list.push_back({{"obj", o}, {"inst", i}, {"name", mo->name}, {"foot", s.foot}, {"hangs", s.hangs}, {"from", s.from}, {"flat", under.flat}, {"plate_below", under.plate_below < 0 ? json(nullptr) : json(under.plate_below > 0)}, {"height", bb.max.z()}, {"outside", p.plates[plate].outside.count({o, i}) > 0}});
     }
     const BoundingBoxf bed = p.bed_box();
     const Vec3d        o   = p.plate_origin(plate);

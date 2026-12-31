@@ -20,6 +20,7 @@
 #include "libslic3r.h"
 #include "CommonDefs.hpp"
 #include "Config.hpp"
+#include "OwnSettings.hpp"
 #include "Polygon.hpp"
 #include <boost/container_hash/hash.hpp>
 #include <algorithm>
@@ -300,6 +301,24 @@ enum class AdaptiveInfillMode {
 };
 
 // Orca: how the adaptive infill density changes from the object surface to its deepest point.
+// Infill of straight lines, dense only near the walls and under the top.
+enum class GradedInfillMode {
+    Off,
+    WallsAndTop,
+    Top,
+};
+inline bool is_graded_infill_pattern(InfillPattern pattern)
+{
+    return pattern == ipGrid || pattern == ipTriangles || pattern == ipCubic || pattern == ipRectilinear || pattern == ipAlignedRectilinear;
+}
+
+// Tall prints get slower toward the top: from a height on, or where the object is thin for its height.
+enum class TallSlowdownMode {
+    Off,
+    Height,
+    Thin,
+};
+
 enum class AdaptiveInfillGradient {
     Linear,
     Quadratic,
@@ -850,6 +869,8 @@ CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(ArcFittingMode)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SurfaceFillOrder)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(AdaptiveInfillMode)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(AdaptiveInfillGradient)
+CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(TallSlowdownMode)
+CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(GradedInfillMode)
 
 #undef CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS
 
@@ -877,6 +898,7 @@ public:
 private:
     void init_common_params();
     void init_fff_params();
+    void init_own_params(); // OwnSettings.cpp
     void init_extruder_option_keys();
     void init_sla_params();
 
@@ -1391,6 +1413,14 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionEnum<InfillPattern>, support_ironing_pattern))
     ((ConfigOptionPercent,             support_ironing_flow))
     ((ConfigOptionFloat,               support_ironing_spacing))
+    OWN_OBJECT_CONFIG
+    ((ConfigOptionEnum<TallSlowdownMode>, tall_slowdown))
+    ((ConfigOptionFloat,               tall_slowdown_start_height))
+    ((ConfigOptionFloat,               tall_slowdown_end_height))
+    ((ConfigOptionFloat,               tall_slowdown_start_ratio))
+    ((ConfigOptionFloat,               tall_slowdown_end_ratio))
+    ((ConfigOptionPercent,             tall_slowdown_speed))
+    ((ConfigOptionPercent,             tall_slowdown_acceleration))
     ((ConfigOptionFloat,               xy_hole_compensation))
     ((ConfigOptionFloat,               xy_contour_compensation))
     ((ConfigOptionBool,                flush_into_objects))
@@ -1553,6 +1583,11 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionEnum<AdaptiveInfillMode>, adaptive_infill_mode))
     ((ConfigOptionPercent,              adaptive_infill_interior_density))
     ((ConfigOptionEnum<AdaptiveInfillGradient>, adaptive_infill_gradient))
+    ((ConfigOptionFloat,                ironing_min_area))
+    ((ConfigOptionInt,                  ironing_every_layers))
+    ((ConfigOptionEnum<GradedInfillMode>, graded_infill))
+    ((ConfigOptionFloat,                graded_infill_depth))
+    ((ConfigOptionPercent,              graded_infill_inside))
     ((ConfigOptionBool,                 gyroid_optimized))
     // Ironing options
     ((ConfigOptionEnum<IroningType>, ironing_type))
@@ -1569,6 +1604,9 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloatsNullable, filament_ironing_spacing))
     ((ConfigOptionFloatsNullable, filament_ironing_inset))
     ((ConfigOptionFloatsNullable, filament_ironing_speed))
+    OWN_REGION_CONFIG
+    // Number of walls a filament asks for, see region_config_from_model_volume()
+    ((ConfigOptionIntsNullable, filament_print_wall_loops))
     // Detect bridging perimeters
     ((ConfigOptionBool, detect_overhang_wall))
     ((ConfigOptionBool, unsupported_wall_last))
@@ -1778,6 +1816,27 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionStrings,             default_filament_colour))
     ((ConfigOptionInts,                temperature_vitrification))  //BBS
     ((ConfigOptionFloats,              filament_max_volumetric_speed))
+    // What a filament sets instead of the print settings (GCode/FilamentOverrides)
+    ((ConfigOptionFloatsNullable, filament_print_outer_wall_speed))
+    ((ConfigOptionFloatsNullable, filament_print_inner_wall_speed))
+    ((ConfigOptionFloatsNullable, filament_print_sparse_infill_speed))
+    ((ConfigOptionFloatsNullable, filament_print_internal_solid_infill_speed))
+    ((ConfigOptionFloatsNullable, filament_print_top_surface_speed))
+    ((ConfigOptionFloatsNullable, filament_print_gap_infill_speed))
+    ((ConfigOptionFloatsNullable, filament_print_bridge_speed))
+    ((ConfigOptionFloatsOrPercentsNullable, filament_print_overhang_1_4_speed))
+    ((ConfigOptionFloatsOrPercentsNullable, filament_print_overhang_2_4_speed))
+    ((ConfigOptionFloatsOrPercentsNullable, filament_print_overhang_3_4_speed))
+    ((ConfigOptionFloatsOrPercentsNullable, filament_print_overhang_4_4_speed))
+    ((ConfigOptionFloatsNullable, filament_print_support_speed))
+    ((ConfigOptionFloatsNullable, filament_print_support_interface_speed))
+    ((ConfigOptionFloatsNullable, filament_print_initial_layer_speed))
+    ((ConfigOptionFloatsNullable, filament_print_initial_layer_infill_speed))
+    ((ConfigOptionFloatsNullable, filament_print_default_acceleration))
+    ((ConfigOptionFloatsNullable, filament_print_outer_wall_acceleration))
+    ((ConfigOptionFloatsNullable, filament_print_inner_wall_acceleration))
+    ((ConfigOptionFloatsNullable, filament_print_top_surface_acceleration))
+    ((ConfigOptionFloatsNullable, filament_print_initial_layer_acceleration))
     ((ConfigOptionInts,                required_nozzle_HRC))
     ((ConfigOptionEnum<FilamentMapMode>, filament_map_mode))
     ((ConfigOptionInts,                filament_map))
@@ -2045,6 +2104,7 @@ PRINT_CONFIG_CLASS_DERIVED_DEFINE(
     ((ConfigOptionInts,               textured_plate_temp_initial_layer))
     ((ConfigOptionBools,              enable_overhang_bridge_fan))
     ((ConfigOptionInts,               overhang_fan_speed))
+    OWN_GCODE_CONFIG
     ((ConfigOptionEnumsGeneric,       overhang_fan_threshold))
     ((ConfigOptionEnum<PrintSequence>,print_sequence))
     ((ConfigOptionEnum<PrintOrder>,   print_order))

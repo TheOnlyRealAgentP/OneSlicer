@@ -256,7 +256,7 @@ A web page cannot speak MQTT over TLS or FTPS, so it does not reach a Bambu Lab 
 | | |
 |---|---|
 | Off | until switched on, and again after a restart unless "Keep it on". While on: a notification on Android |
-| Door | only private addresses, only its own address as `Host`, only our page as `Origin` (`APP_PAGE` in `core/src/AppName.h`), 10 conversations, 4 files at once |
+| Door | only private addresses, only its own address as `Host`, only our page as `Origin`, at its two addresses (`APP_PAGE` and `APP_PAGE_BEFORE` in `core/src/AppName.h`), 10 conversations, 4 files at once |
 | Pairing | six digits, five minutes, five tries, one web page. SPAKE2: whoever listens or sits in between learns nothing and gets one guess for each try |
 | Later | Noise `NNpsk0` (X25519, ChaCha20-Poly1305, SHA-256) with the browser's own key: encrypted, no replay, no clock needed |
 | Page sees | name, model, state and slots of the printers. No address, no serial number, no access code |
@@ -264,9 +264,11 @@ A web page cannot speak MQTT over TLS or FTPS, so it does not reach a Bambu Lab 
 | Start | after the tap on the page, and one on the station: at the first print of each web page, always, or never |
 | Stop | only the browser that started a print may pause and stop it |
 
+**Two addresses.** The page stands at `https://oneslicer3d.com/app/` and at its older GitHub address. The station compares the whole origin, letter for letter; there are no patterns. The answer names only the origin that asked (`Vary: Origin`). A browser keeps its key for each address, so a page paired at one address has to pair at the other by itself. OneSlicer up to 0.14.0 lets in only the older address. A browser does not tell a page whether nobody answered or somebody refused, so at the new address the page says both and links to the older one, with the station's address and code already in the link.
+
 Keys of the browsers are kept like the printers' codes (`station` in the vault). The messages are in `wire.rs`, the commands `station.*` and their events in `server/mod.rs`; the core passes them on without the engine lock.
 
-**Without a window.** `print-station` for a Raspberry Pi or a home server: `print-station --help`, a service in `src/station/extra`. Tested on x86_64. The arm64 program is built, but **not run yet** on any machine; the service was tried in most of its sandbox, not as a system service.
+**Without a window.** `print-station` for a Raspberry Pi or a home server: `print-station --help`, a service in `src/station/extra`. `src/station/extra/build.sh "PAGE [PAGE...]" OUT` builds it with the page's addresses in it, the main one first; `--page` replaces them and may be given more than once. Tested on x86_64. The arm64 program is built, but **not run yet** on any machine; the service was tried in most of its sandbox, not as a system service.
 
 **Directly from the page** (`direct.rs`): Klipper, if our page is added to `cors_domains` in `moonraker.conf`, and OctoPrint with "Allow Cross Origin Resource Sharing". Neither allows it by itself. PrusaLink offers no such setting.
 

@@ -175,7 +175,7 @@ fun MixedFilamentAsk(app: AppState, ask: Ask) {
         Column(Modifier.width(width).heightIn(max = 760.dp).fillMaxHeight(0.94f).clip(RoundedCornerShape(6.dp)).background(c.panel).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(r.optString("title"), Modifier.weight(1f), style = deskText(15))
-                Text("✕", Modifier.clickable { reply(false) }.padding(8.dp), style = deskText(15, color = c.textDim))
+                org.orcaport.mobile.ui.CloseKey(c.textDim) { reply(false) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth()) {

@@ -1,0 +1,108 @@
+# Strengths and extras: chosen in Easy, changed in Intermediate, looked at in Pro, saved and opened again, and back to exactly the preset
+# window 1480x1450
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 1450
+sleep 1500
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press Strong. Hooks and brackets
+sleep 1200
+engine compare.changed
+answered "wall_loops":"4"
+answered "sparse_infill_density":"30%"
+# sliced once, the card says what it takes
+press Slice plate
+until Total estimation
+sleep 2500
+click Prepare
+sleep 1500
+until 37 min · 20 g
+shot /w/tmp/desk/strengths-easy.png
+press Impact. Takes knocks and drops
+sleep 1200
+until PLA breaks without warning. PETG, ASA or TPU takes knocks much better.
+engine strength.values {"print":["wall_loops","sparse_infill_pattern"],"filament":["nozzle_temperature"]}
+answered "choice":"impact"
+answered "v":["230"]
+# Intermediate: one line, open it, a value by hand
+press Intermediate
+sleep 1500
+until Impact
+until 8 settings changed
+click Impact
+sleep 900
+until What changes
+fill Number of walls = 5
+sleep 1200
+until Impact, changed
+until By hand, Impact has 4
+shot /w/tmp/desk/strengths-open.png
+# a number that is none says so and changes nothing
+fill Amount of infill = 900
+sleep 600
+until From 0 to 100%.
+fill Amount of infill = 60
+sleep 600
+# one line off, back to the preset
+press Pattern of the infill: from Impact
+sleep 1200
+until Off, Impact has Gyroid
+engine compare.changed
+answered "wall_loops":"5"
+# Pro and back: everything is still there
+press Pro
+sleep 2500
+gone Impact, changed
+press Intermediate
+sleep 1500
+until Impact, changed
+press Easy
+sleep 1500
+until Impact, changed
+# the card again asks first
+press Impact. Takes knocks and drops
+sleep 800
+until Values set by hand
+until Impact replaces a value that you set by hand:
+press Keep mine
+sleep 800
+until Impact, changed
+press Impact. Takes knocks and drops
+sleep 800
+press Replace it
+sleep 1500
+gone Impact, changed
+engine compare.changed
+answered "wall_loops":"4"
+answered "sparse_infill_pattern":"gyroid"
+# saved, a new project, opened: the choice is there
+engine project.save {"path":"/w/tmp/desk/strengths.3mf"}
+sleep 800
+press Standard. Everyday things
+sleep 1200
+engine compare.changed
+answered "changed":{}
+engine presets.state
+answered "dirty":false
+engine strength.values {"print":[],"filament":["nozzle_temperature"]}
+answered "v":["220"]
+files /w/tmp/desk/strengths.3mf
+key CONTROL+O
+sleep 1500
+maybe No
+sleep 5000
+engine strength.values {"print":["wall_loops"],"filament":["nozzle_temperature"]}
+answered "choice":"impact"
+answered "v":["230"]
+until PLA breaks without warning. PETG, ASA or TPU takes knocks much better.
+press Standard. Everyday things
+sleep 1200
+engine compare.changed
+# (a project that was opened notes the name of its preset; nothing else differs)
+answered "changed":{"print_settings_id":"0.20mm Standard @Creality K1C"}}
+close
+sleep 1200
+maybe No
+sleep 1200

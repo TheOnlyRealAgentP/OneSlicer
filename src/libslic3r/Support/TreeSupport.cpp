@@ -37,6 +37,7 @@
 #include "SupportCommon.hpp"
 #include "TreeSupportCommon.hpp"
 #include "TreeSupport.hpp"
+#include "SupportChoices.hpp"
 #include "TreeSupport3D.hpp"
 #include "BeltFloorContext.hpp"
 #include "libslic3r/libslic3r.h"
@@ -2020,6 +2021,8 @@ coordf_t TreeSupport::calc_branch_radius(coordf_t base_radius, size_t layers_to_
 coordf_t TreeSupport::calc_branch_radius(coordf_t base_radius, coordf_t mm_to_top,  double diameter_angle_scale_factor, bool use_min_distance)
 {
     double radius;
+    if (m_object_config->support_thin_tips.value)
+        return std::min<coordf_t>(MAX_BRANCH_RADIUS, SupportChoices::thin_tip_radius(*m_object_config, m_support_params.support_extrusion_width, mm_to_top, base_radius, diameter_angle_scale_factor));
     coordf_t tip_height = base_radius;// this is a 45 degree tip
     if (mm_to_top > tip_height)
     {
@@ -3773,6 +3776,7 @@ void TreeSupport::generate_contact_points()
         }
     }
 
+    const SupportChoices::Kinds kinds(*m_object);
     int      nonempty_layers = 0;
     tbb::concurrent_vector<Slic3r::Vec3f> all_nodes;
     tbb::parallel_for(tbb::blocked_range<size_t>(1, m_object->layers().size()), [&](const tbb::blocked_range<size_t>& range) {
@@ -3823,7 +3827,13 @@ void TreeSupport::generate_contact_points()
                 const auto& overhang_type = this->overhang_types[&overhang_part];
                 is_sharp_tail = overhang_type == OverhangType::SharpTail;
                 ExPolygons overhangs_regular;
-                if (m_support_params.support_style == smsTreeHybrid && overhang_part.area() > m_support_params.thresh_big_overhang && !is_sharp_tail) {
+                if (kinds.mixed() && !is_sharp_tail) {
+                    ExPolygons normal;
+                    kinds.split(*layer, overhang_part, m_support_params.thresh_big_overhang, overhangs_regular, normal);
+                    for (const ExPolygon &overhang : normal)
+                        if (SupportNode *node = insert_point(get_extents(overhang).center(), overhang, unscale_(get_extents(overhang).radius()), true, true))
+                            node->type = ePolygon;
+                } else if (m_support_params.support_style == smsTreeHybrid && overhang_part.area() > m_support_params.thresh_big_overhang && !is_sharp_tail) {
                     overhangs_regular           = offset_ex(intersection_ex({overhang_part}, m_ts_data->m_layer_outlines_below[layer_nr - 1]), radius_scaled);
                     ExPolygons overhangs_normal = diff_ex({overhang_part}, overhangs_regular);
                     if (area(overhangs_normal) > m_support_params.thresh_big_overhang) {
@@ -3850,6 +3860,8 @@ void TreeSupport::generate_contact_points()
                     bool add_interface = area(overhang) > minimum_roof_area && !is_sharp_tail;
                     BoundingBox overhang_bounds = get_extents(overhang);
                     double      radius          = std::clamp(unscale_(overhang_bounds.radius()), MIN_BRANCH_RADIUS, base_radius);
+                    if (m_object_config->support_thin_tips.value)
+                        radius = calc_radius(0.);
                     // add supports at corners for both auto and manual overhangs, github #2008
                     auto &points = overhang.contour.points;
                     int   nSize = points.size();

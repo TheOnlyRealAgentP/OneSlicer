@@ -139,3 +139,31 @@ fn a_maker_from_opening_to_the_plate() {
     call(json!({"do": "make_close"})).unwrap();
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// The plate from a drawing through the C interface: with an error only when there is one, and stopped when it is asked for.
+#[test]
+fn a_plate_from_outlines_through_the_c_interface() {
+    extern "C" fn yes() -> i32 { 1 }
+    extern "C" fn no() -> i32 { 0 }
+    let square = |a: f64, b: f64| [a, a, b, a, b, b, a, b];
+    let (points, sizes) = ([square(0.0, 30.0), square(10.0, 20.0)].concat(), [4u32, 4]);
+    let ask = |points: &[f64], sizes: &[u32], even_odd: i32, go_on: extern "C" fn() -> i32| unsafe {
+        let mut error = std::ptr::null_mut();
+        let p = ffi::cad_outline(points.as_ptr(), sizes.as_ptr(), sizes.len() as u32, even_odd, 10.0, go_on, &mut error);
+        let said = if error.is_null() { String::new() } else { let t = std::ffi::CStr::from_ptr(error).to_string_lossy().into_owned(); ffi::cad_text_free(error); t };
+        let parts = if p.is_null() { 0 } else { ffi::cad_plate_parts(p) };
+        ffi::cad_plate_free(p);
+        (parts, said)
+    };
+    for even_odd in [0, 1] { assert_eq!(ask(&points, &sizes, even_odd, yes), (1, String::new())) }
+    assert_eq!(ask(&[], &[], 1, yes), (0, String::new()));
+    assert_eq!(ask(&[points.clone(), points[8..].to_vec(), points[..8].to_vec()].concat()[..32].to_vec(), &[4, 4, 4, 4], 1, yes), (0, String::new()), "everything is there twice");
+    let (parts, said) = ask(&points, &sizes, 1, no);
+    assert!(parts == 0 && said.contains("Canceled"), "{said}");
+    // it can be done again after that, and stopping nothing does nothing
+    ffi::cad_outline_stop();
+    assert_eq!(ask(&points, &sizes, 1, yes).0, 1);
+    let mut steps = [0.0; 2];
+    unsafe { ffi::cad_sweep(points.as_ptr(), sizes.as_ptr(), 2, steps.as_mut_ptr()) };
+    assert_eq!(steps, [18.0, 18.0]);
+}

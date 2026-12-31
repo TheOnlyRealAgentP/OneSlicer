@@ -28,6 +28,7 @@
 #include "libslic3r/Polyline.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/Point.hpp"
+#include "GradedInfill.hpp"
 
 namespace Slic3r { class ExtrusionEntityCollection; }
 
@@ -98,6 +99,9 @@ struct FillParams
     float                adaptive_infill_interior_density { 0.f };
     AdaptiveInfillGradient adaptive_infill_gradient { AdaptiveInfillGradient::Linear };
 
+    // For straight patterns: lighter further inside.
+    Grading     grading;
+
     // Orca: corner smoothing factor in the range [0, 1].
     double      smooth_factor { 0. };
     // The corner smoothing in scaled coordinates.
@@ -166,6 +170,8 @@ public:
 
     // Radial coordinate inside the object for the adaptive TPMS infill
     const AdaptiveInfillField* adaptive_infill_field = nullptr;
+    // The slices of the object for infill of straight lines that is lighter further inside
+    const GradedInfill* graded_infill = nullptr;
 
     // PrintConfig and PrintObjectConfig are used by infills that use Arachne (Concentric and FillEnsuring).
     // Orca: also used by gap fill function.

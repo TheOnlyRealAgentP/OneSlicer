@@ -7,6 +7,7 @@ pub mod csv;
 pub mod days;
 pub mod doctor;
 pub mod drawings;
+pub mod come_off;
 pub mod easy;
 pub mod find;
 pub mod join;

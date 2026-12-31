@@ -154,9 +154,12 @@ impl<'a> Runner<'a> {
                 Ok(self.engine.core().view(&action, &if args.is_object() { args.clone() } else { json!({}) })?)
             }
             "wait" => self.wait(args),
+            "cancel" => self.cancel(args),
             "answer" => self.answer(args),
             "try" => self.try_file(args),
             "presets" => self.presets(args),
+            "strength" => self.strength(args),
+            "print_file" => print_file(&std::fs::read_to_string(self.file(&need(args, "file")?))?),
             "expect" => self.expect(args),
             "keep" => {
                 let (name, at) = (need(args, "name")?, args["at"].as_str().unwrap_or(""));
@@ -340,6 +343,27 @@ impl<'a> Runner<'a> {
         Ok(events)
     }
 
+    /// The strengths and extras as the app does them (lookkit/src/easy.rs): what the person does, or nothing to only look. Values set by hand that
+    /// would go are told in "lost", and nothing happens until the step says "sure".
+    fn strength(&mut self, args: &Value) -> Outcome {
+        let mut asks = json!({});
+        if args.is_object() {
+            let v = self.engine.call("strength.values", &lookkit::easy::asked())?;
+            let r = lookkit::easy::profile(&json!({"choice": v["choice"], "state": v, "act": args}));
+            if let Some(e) = r["error"].as_str() { return Err(e.into()) }
+            asks = json!({"lost": r["lost"], "asks": r["asks"]});
+            if args["sure"] == true || r["lost"].as_array().is_none_or(Vec::is_empty) {
+                let mut q = r["set"].clone();
+                q["choice"] = r["text"].clone();
+                self.engine.call("strength.set", &q)?;
+            }
+        }
+        let v = self.engine.call("strength.values", &lookkit::easy::asked())?;
+        let mut told = lookkit::easy::profile(&json!({"choice": v["choice"], "state": v}));
+        (told["lost"], told["asks"], told["kept"]) = (asks["lost"].clone(), asks["asks"].clone(), v["choice"].clone());
+        Ok(told)
+    }
+
     fn gcode(&mut self, args: &Value) -> Outcome {
         let path = self.file(&need(args, "file")?);
         let mut request = json!({"path": path});
@@ -352,6 +376,44 @@ impl<'a> Runner<'a> {
             return Err(format!("{} is empty", path.display()).into());
         }
         Ok(json!({"path": path, "bytes": bytes}))
+    }
+
+    /// Runs a command and presses the Cancel button it shows meanwhile, from another thread as the app does.
+    fn cancel(&mut self, args: &Value) -> Outcome {
+        let command = need(args, "do")?;
+        let (after, within) = (Duration::from_millis(args["after_ms"].as_u64().unwrap_or(0)), args["within_ms"].as_f64().unwrap_or(1000.));
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let (core, shared) = (self.engine.core().clone(), &self.shared);
+        let (result, end, pressed) = std::thread::scope(|s| {
+            let hand = s.spawn(|| {
+                let wait = Duration::from_millis(2);
+                loop {
+                    if done.load(std::sync::atomic::Ordering::Relaxed) {
+                        return Ok(None);
+                    }
+                    if let Some(button) = shared.offered() {
+                        std::thread::sleep(after);
+                        let at = Instant::now();
+                        return core.call_pure(&button, &json!({})).map(|_| Some(at));
+                    }
+                    std::thread::sleep(wait);
+                }
+            });
+            let result = self.engine.call(&command, &if args["with"].is_object() { args["with"].clone() } else { json!({}) });
+            let end = Instant::now();
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            (result, end, hand.join().unwrap_or(Ok(None)))
+        });
+        self.pump(Duration::ZERO);
+        let Some(at) = pressed.map_err(|e| format!("Cancel does not work: {e}"))? else { return Err("it showed no Cancel button before it was done".into()) };
+        let late = end.saturating_duration_since(at).as_secs_f64() * 1000.;
+        if end < at {
+            return Err("it was done before Cancel was pressed".into());
+        }
+        if late > within {
+            return Err(format!("it went on for {late:.0} ms after Cancel").into());
+        }
+        Ok(json!({"late_ms": late, "result": result.as_ref().ok(), "error": result.as_ref().err().map(|e| e.to_string())}))
     }
 
     /// Lets the view thread draw until the picture stays the same; the engine's calls go on meanwhile.
@@ -632,4 +694,28 @@ mod tests {
         assert!(judge(&step(true), Ok(json!(1)), &[talk(TalkKind::Open)]).is_err());
         assert!(judge(&step(true), Err(Failure { text: "x".into(), hangs: true }), &[]).unwrap_err().hangs);
     }
+}
+
+/// What stands in a print file: the settings at its end, the temperatures and fans of each tool, and a number that is the same for the same moves
+/// (the head of the file has the date).
+fn print_file(text: &str) -> Outcome {
+    let (mut settings, mut heats, mut fans) = (serde_json::Map::new(), BTreeMap::<String, Vec<i64>>::new(), BTreeMap::<String, Vec<i64>>::new());
+    let (mut tool, mut hash, mut moves) = ("0".to_string(), 0xcbf2_9ce4_8422_2325_u64, 0_u64);
+    let note = |m: &mut BTreeMap<String, Vec<i64>>, tool: &str, v: i64| { let l = m.entry(tool.into()).or_default(); if !l.contains(&v) { l.push(v); l.sort_unstable(); } };
+    for line in text.lines() {
+        if let Some(c) = line.strip_prefix("; ") { if let Some((k, v)) = c.split_once(" = ") { settings.insert(k.into(), json!(v)); } continue }
+        let code = line.split(';').next().unwrap_or("").trim();
+        if code.is_empty() { continue }
+        (moves, hash) = (moves + 1, code.bytes().fold(hash, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)));
+        let of = |c: char| code.split_whitespace().skip(1).find_map(|w| w.strip_prefix(c)?.parse::<f64>().ok());
+        match code.split_whitespace().next().unwrap_or("") {
+            "M104" | "M109" => if let Some(v) = of('S') { note(&mut heats, &of('T').map_or(tool.clone(), |t| t.to_string()), v as i64) },
+            // the fan at the part: without a number, or 0
+            "M106" => if let (Some(v), true) = (of('S'), of('P').is_none_or(|p| p == 0.)) { note(&mut fans, &tool, (v / 2.55).round() as i64) },
+            t if t.len() > 1 && t.starts_with('T') && t[1..].bytes().all(|b| b.is_ascii_digit()) => tool = t[1..].into(),
+            _ => {}
+        }
+    }
+    if moves == 0 { return Err("there is nothing in this file that prints".into()) }
+    Ok(json!({"settings": settings, "heats": heats, "fans": fans, "lines": moves, "moves": format!("{hash:x}")}))
 }

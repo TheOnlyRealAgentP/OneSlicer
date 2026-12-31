@@ -37,6 +37,10 @@ set(LIBVGCODE_SOURCES
 	src/GCodeInputData.cpp
 	src/Layers.hpp
 	src/Layers.cpp
+	src/LightMembers.inc
+	src/LightPicture.hpp
+	src/LightPicture.cpp
+	src/LightShaders.hpp
 	src/OpenGLUtils.hpp
 	src/OpenGLUtils.cpp
 	src/OptionTemplate.hpp
@@ -48,6 +52,8 @@ set(LIBVGCODE_SOURCES
 	src/Parallel.hpp
 	src/Range.hpp
 	src/Range.cpp
+	src/SegmentBatch.hpp
+	src/SegmentBatch.cpp
 	src/SegmentTemplate.hpp
 	src/SegmentTemplate.cpp
 	src/Settings.hpp
@@ -62,6 +68,7 @@ set(LIBVGCODE_SOURCES
 	src/Viewer.cpp
 	src/ViewerImpl.hpp
 	src/ViewerImpl.cpp
+	src/ViewerImplLight.cpp
 	src/ViewRange.hpp
 	src/ViewRange.cpp
 	${GLAD_SOURCES}

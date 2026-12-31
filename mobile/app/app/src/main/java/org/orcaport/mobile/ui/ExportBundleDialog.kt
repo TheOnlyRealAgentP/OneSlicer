@@ -37,8 +37,10 @@ fun ExportBundleDialog(app: AppState, onClose: () -> Unit) {
         app.exportToFolder("bundle.export", jobj("type" to t.optString("key"), "items" to JSONArray(chosen.toList()), "include_bed" to includeBed),
             "Preset bundle exported")
     }) {
+        val narrow = isCompact()
+        if (narrow) Text(s.optString("presets_label"), style = deskText(14))
         Row {
-            Text(s.optString("presets_label"), Modifier.width(90.dp), style = deskText(14))
+            if (!narrow) Text(s.optString("presets_label"), Modifier.width(90.dp), style = deskText(14))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (i in 0 until types.length()) {
                     val ti = types.getJSONObject(i)

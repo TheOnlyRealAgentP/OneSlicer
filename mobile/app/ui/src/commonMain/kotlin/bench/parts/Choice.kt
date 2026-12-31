@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import bench.icons.Ico
@@ -60,11 +62,12 @@ fun Modifier.mark(on: Boolean, color: Color, side: Side = Side.Bottom, width: Dp
 @Composable
 fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, icons: List<ImageVector>? = null, height: Dp = 40.dp, even: Boolean = true) {
     val c = Bench.colors
-    Row(modifier.room(0.dp).height(IntrinsicSize.Min).border(1.dp, c.edge, Corner.control).background(c.field, Corner.control).padding(1.dp).selectableGroup()) {
+    val all = modifier.room(0.dp).height(IntrinsicSize.Min).border(1.dp, c.edge, Corner.control).background(c.field, Corner.control).padding(1.dp).selectableGroup()
+    val cells: @Composable () -> Unit = {
         options.forEachIndexed { i, o ->
             val on = i == selected
             Row(
-                (if (even) Modifier.weight(1f) else Modifier).press({ onSelect(i) }, role = Role.RadioButton, selected = on, fill = if (on) c.raised else Color.Transparent, shape = Corner.mark)
+                Modifier.press({ onSelect(i) }, role = Role.RadioButton, selected = on, fill = if (on) c.raised else Color.Transparent, shape = Corner.mark)
                     .mark(on, c.signal).fillMaxHeight().heightIn(min = height - 2.dp).padding(horizontal = Gap.m, vertical = 4.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -72,6 +75,14 @@ fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modi
                 Txt(o, style = Bench.type.strong, color = if (on) c.ink else c.ink2, lines = 1, align = TextAlign.Center)
             }
         }
+    }
+    if (!even) Row(all) { cells() } else Layout(cells, all) { l, room ->
+        // equal parts as long as every word fits into one; else the long ones take from the short ones
+        val w = room.maxWidth; val want = l.map { it.maxIntrinsicWidth(room.maxHeight) }; val sum = want.sum(); val n = l.size.coerceAtLeast(1)
+        val wide = when { !room.hasBoundedWidth -> want; want.all { it <= w / n } -> List(n) { w / n + if (it < w % n) 1 else 0 }; sum <= w -> want.mapIndexed { i, x -> x + (w - sum) / n + if (i < (w - sum) % n) 1 else 0 }; else -> want.map { it * w / sum } }
+        val h = maxOf(room.minHeight, l.withIndex().maxOfOrNull { (i, m) -> m.minIntrinsicHeight(wide[i]) } ?: 0).coerceAtMost(room.maxHeight)
+        val p = l.mapIndexed { i, m -> m.measure(Constraints.fixed(wide[i], h)) }
+        layout(if (room.hasBoundedWidth) w else sum, h) { var x = 0; for (q in p) { q.placeRelative(x, 0); x += q.width } }
     }
 }
 

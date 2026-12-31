@@ -1,9 +1,9 @@
 ---
-title: 82 useful objects
+title: 83 useful objects
 short: Useful objects
-about: 82 objects to print from OneSlicer with sizes you set yourself: hooks, boxes, clips, brackets, stands, tools and test pieces, by group.
+about: 83 objects to print from OneSlicer with sizes you set yourself: hooks, boxes, clips, brackets, stands, tools and test pieces, by group.
 ---
-OneSlicer brings 82 objects along that are useful in a home or a workshop. You set their size, and they fit. They were made for this program and belong to it, under the same [license](license-and-source.md#license). What you print is yours.
+OneSlicer brings 83 objects along that are useful in a home or a workshop. You set their size, and they fit. They were made for this program and belong to it, under the same [license](license-and-source.md#license). What you print is yours.
 
 ## Print one {#print}
 

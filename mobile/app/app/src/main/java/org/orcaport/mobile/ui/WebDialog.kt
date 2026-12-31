@@ -49,7 +49,7 @@ fun WebDialog(app: AppState, name: String, args: JSONObject = JSONObject(), onRe
                else Modifier.width(820.dp).heightIn(max = 660.dp).fillMaxHeight(0.92f).background(desk().panel, RoundedCornerShape(6.dp))).imePadding()) {
             if (!speedDial) Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(p.optString("title"), Modifier.weight(1f), style = deskText(15))
-                Text("✕", Modifier.clickable { close() }.padding(8.dp), style = deskText(15, color = desk().textDim))
+                org.orcaport.mobile.ui.CloseKey(desk().textDim) { close() }
             }
             OrcaWebPage(p.optString("url"), p.optString("script"), Modifier.fillMaxWidth().weight(1f), handle, remote = p.optBoolean("remote")) { msg ->
                 app.call("webdialog.message", jobj("name" to name, "message" to msg)) { r ->

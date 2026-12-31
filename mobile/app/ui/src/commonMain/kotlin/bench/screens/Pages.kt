@@ -389,7 +389,7 @@ fun PluginsPage(s: UiState, a: Actions) = PageFrame("Plugins", a::back, end = { 
         for (p in s.plugins) TableRow({ a.plugin(p.id) }, on = wide && p.id == s.plugin, min = 60.dp) {
             Column(Modifier.weight(1.5f).padding(vertical = Gap.s)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Txt(p.name, Modifier.weight(1f, false), Bench.type.strong, lines = 1); if (p.problem != null) { Spacer(Modifier.width(6.dp)); Ico(Icons.Warn, size = 16.dp, color = c.warn, label = p.problem) } }
-                Txt(p.what, Modifier.padding(end = Gap.m), Bench.type.note, c.ink2, if (wide) 1 else 2)
+                Txt(p.what, Modifier.padding(end = Gap.m), Bench.type.note, c.ink2, 2)
                 if (!wide) Txt(p.author, style = Bench.type.note, color = c.ink3, lines = 1)
             }
             if (wide) { Txt(p.author, Modifier.weight(0.8f), Bench.type.body, c.ink2, 1); Reaches(p, Modifier.weight(1.4f)) }

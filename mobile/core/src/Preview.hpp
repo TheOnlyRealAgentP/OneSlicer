@@ -1,5 +1,6 @@
 // The G-code preview of the current plate: libvgcode (Orca's G-code viewer library), fed with the slice result.
 #pragma once
+#include "PreviewPace.hpp"
 #include <array>
 #include <atomic>
 #include <memory>
@@ -22,6 +23,7 @@ public:
     static Preview &get();
     void gl_created();
     void recolor();   // the scheme of the new screens changed (LookView.cpp)
+    PreviewPace &pace() { return m_pace; }
     // GL thread: (re)load when the result changed, then draw. true: needs another frame
     bool render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
     // GCodeViewer::render_translucent_toolpaths: the toolpaths of see-through filaments, over the finished scene; false: none
@@ -80,6 +82,9 @@ private:
     };
     nlohmann::json legend();
     LegendData m_legend;
+    PreviewPace m_pace;
+    bool        m_untold{false};     // a slider moved, and the app has not heard of it yet
+    double      m_told{-1e9};
     void load();
     void apply(const nlohmann::json &a);
     void apply_preferences(const nlohmann::json &p);

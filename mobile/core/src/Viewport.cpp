@@ -1461,6 +1461,7 @@ bool Viewport::draw()
     m_bed_stale = false;
     if (zoom_to_bed) zoom_to("plate");
     snapshot();
+    const double began = PreviewPace::now();
     const bool benchmark = Benchmark::get().frame();   // SceneBenchmarkDialog::on_idle: the camera / layers of this frame
     Camera cam = camera();
     const bool dark = dark_mode();
@@ -1525,6 +1526,11 @@ bool Viewport::draw()
     }
     purge_meshes();
     m_dirty = false;
+    if (m_preview && !Realistic::get().enabled(true) && Preview::get().pace().measures()) {
+        uint32_t point = 0;
+        glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &point);
+        Preview::get().pace().measured(PreviewPace::now() - began);
+    }
     return animate || benchmark || zoom_to_bed || m_zoom_to_bed || m_bed_stale || preview_waits;
 }
 
@@ -1612,6 +1618,7 @@ void Viewport::auto_type(bool ortho)
 
 void Viewport::orbit(double dx, double dy)
 {
+    Preview::get().pace().moved();
     std::lock_guard<std::mutex> l(m_cam_mutex);
     auto_type(false);   // GLCanvas3D::on_mouse rotation
     m_auto_fit = false;
@@ -1631,6 +1638,7 @@ void Viewport::set_free(double l, double t, double r, double b)
 
 void Viewport::pan(double dx, double dy)
 {
+    Preview::get().pace().moved();
     std::lock_guard<std::mutex> l(m_cam_mutex);
     m_auto_fit = false;
     // world units per pixel at the target distance
@@ -1643,6 +1651,7 @@ void Viewport::pan(double dx, double dy)
 
 void Viewport::zoom(double factor, double px, double py)
 {
+    Preview::get().pace().moved();
     std::lock_guard<std::mutex> l(m_cam_mutex);
     m_auto_fit = false;
     // the zoom keys (Camera::update_zoom): toward the centre of the view

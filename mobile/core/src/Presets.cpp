@@ -6,6 +6,7 @@
 #include <boost/format.hpp>
 #include <boost/log/trivial.hpp>
 
+#include "Strength.hpp"
 #include "Core.hpp"
 #include "Viewport.hpp"
 #include "Slicer.hpp"
@@ -554,6 +555,7 @@ static json save_preset(const json &a)
     new_preset->sync_info = existing ? "update" : "create";
     new_preset->save_info();
     core.preset_bundle->update_compatible(PresetSelectCompatibleType::Never);
+    if (type == Preset::TYPE_PRINT) strength_saved_as_preset();
     if (type == Preset::TYPE_FILAMENT)   // Sidebar::update_presets_from_to
         for (auto &f : core.preset_bundle->filament_presets) if (f == old_name) f = name;
     presets_changed();
