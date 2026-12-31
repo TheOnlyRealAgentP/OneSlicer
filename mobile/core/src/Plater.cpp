@@ -155,9 +155,19 @@ void Plater::restore(Snapshot &&s)
 
 void Plater::take_snapshot(const std::string &name)
 {
+    ++m_taken;
     m_undo.push_back(snapshot(name));
     if (m_undo.size() > MAX_UNDO) m_undo.erase(m_undo.begin());
     m_redo.clear();
+}
+
+void Plater::take_back(size_t then)
+{
+    for (; m_taken > then && !m_undo.empty(); --m_taken) {
+        Snapshot s = std::move(m_undo.back());
+        m_undo.pop_back();
+        restore(std::move(s));
+    }
 }
 
 bool Plater::undo()

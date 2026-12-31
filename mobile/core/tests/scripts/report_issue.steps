@@ -1,0 +1,7 @@
+# "Report issue" opens a form in our own repository, with version, system and printer model in it, and nothing of the person
+printer {"name": "Creality K1C 0.4 nozzle"}
+troubleshoot.action {"what": "report", "version": "0.13.1"}
+expect {"at": "/url", "has": "https://github.com/TheOnlyRealAgentP/OneSlicer/issues/new?body="}
+expect {"at": "/url", "has": "OneSlicer%200.13.1"}
+expect {"at": "/url", "has": "Creality%20K1C"}
+write {"file": "report.json"}

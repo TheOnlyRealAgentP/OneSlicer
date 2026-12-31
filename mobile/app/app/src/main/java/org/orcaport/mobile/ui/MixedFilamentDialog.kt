@@ -39,6 +39,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.orcaport.mobile.AppState
 import org.orcaport.mobile.engine.Ask
+import org.orcaport.mobile.engine.jobj
 import org.orcaport.mobile.prepare.FilamentSwatch
 import org.orcaport.mobile.prepare.PanelButton
 import org.orcaport.mobile.settings.parseColor
@@ -92,6 +93,8 @@ fun MixedFilamentAsk(app: AppState, ask: Ask) {
         if (!ok) { ask.reply(JSONObject().put("ok", false)); return }
         ask.reply(JSONObject().put("ok", true).put("components", JSONArray(comps.toList())).put("ratios", JSONArray(ratios.toList()))
             .put("gradient", gradient).put("direction", direction).put("per_part", perPart).put("curve", anchorsJson(resultCurve)))
+        // without this setting the print is half and half all the way up, and that was only said after slicing
+        if (gradient && comps.size == 2) app.call("config.set", jobj("type" to "print", "key" to "enable_mixed_color_sublayer", "value" to "1")) { app.call("presets.state") { if (it is JSONObject) app.presets = it } }
     }
     val n = comps.size
     val isTwo = n == 2
@@ -244,6 +247,8 @@ fun MixedFilamentAsk(app: AppState, ask: Ask) {
                                     DeskCheck(perPart) { perPart = it }
                                     Text(tr("Enable per-part gradient effect"), Modifier.padding(start = 4.dp), style = deskText(13))
                                 }
+                                Text("For this every layer is split in two, one for each material: the setting \u201cMixed color sublayer\u201d is turned on. That takes two changes of material in every layer.",
+                                    Modifier.padding(top = 4.dp).widthIn(max = 430.dp), style = deskText(12, color = desk().textDim))
                             }
                         }
                         // Ratio: the blend bar of two components

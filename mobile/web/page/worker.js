@@ -119,10 +119,13 @@ const viewDo = m => {
 self.peek = () => ({ queue, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
 self.inside = () => ({ engine, view });   // so that a test can press on the engine harder than a page does
 
+// these have a thread of their own and do not wait in the line (Main_web.cpp)
+const BESIDE = ['cad.call', 'cad.view', 'mixed.blend', 'mixed.curve'];
+
 onmessage = async ({ data: m }) => {
   try {
     if (m.type === 'start') await start(m);
-    else if (m.type === 'call') { if (m.cmd !== 'cad.call' && m.cmd !== 'cad.view') queue.push(m.cmd); withText(m.cmd, c => withText(JSON.stringify(m.args ?? {}), a => engine._web_post(m.id, c, a))); }
+    else if (m.type === 'call') { if (!BESIDE.includes(m.cmd)) queue.push(m.cmd); withText(m.cmd, c => withText(JSON.stringify(m.args ?? {}), a => engine._web_post(m.id, c, a))); }
     else if (m.type === 'write') { engine.FS.mkdirTree(m.path.slice(0, m.path.lastIndexOf('/'))); try { engine.FS.unlink(m.path); } catch {} engine.FS.writeFile(m.path, new Uint8Array(m.data));   // it would append to a file that is there
       postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'read') { const d = engine.FS.readFile(m.path); if (m.remove) engine.FS.unlink(m.path); postMessage({ event: 'done', id: m.id, data: d.buffer }, [d.buffer]); }

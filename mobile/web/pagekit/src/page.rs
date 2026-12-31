@@ -76,6 +76,9 @@ pub(crate) struct App {
     said: u32,
     /// jobs that came to their end, for the tests (data-done)
     done: u32,
+    /// without threads: what the command that runs now asked, and who waits for the answer to it
+    questions: Vec<Value>,
+    waiter: Option<Function>,
     /// Ctrl or Shift was held at the last press
     many: bool,
     /// the engine's table of keyboard shortcuts
@@ -239,6 +242,65 @@ pub(crate) async fn ask(mut m: Vec<(&str, JsValue)>, give: Option<JsValue>) -> A
 }
 /// One of the program's commands, the same as in the Android app.
 pub(crate) async fn call(cmd: &str, args: Value) -> Result<Value, String> {
+    if with(|a| a.kind == "st") { asked_after(cmd, args).await } else { order(cmd, args).await }
+}
+/// Without threads the engine cannot wait for an answer: it goes on with what is said by closing the box, and tells what it asked. The same
+/// boxes come up then. When somebody says something else, the command is taken back and given once more, together with the answers.
+async fn asked_after(cmd: &str, args: Value) -> Result<Value, String> {
+    let mut answers: Vec<Value> = vec![];
+    loop {
+        if !answers.is_empty() { order("host.answers", json!({"answers": answers})).await?; }
+        with(|a| a.questions.clear());
+        let r = order(cmd, args.clone()).await;
+        let asked = with(|a| std::mem::take(&mut a.questions));
+        if !answers.is_empty() { order("host.answers", json!({"answers": []})).await?; }
+        let mut other = None;
+        for q in asked {
+            let said = match asks(&q) {
+                Some(said) => said,
+                None => {
+                    let p = Promise::new(&mut |ok, _| with(|a| a.waiter = Some(ok)));
+                    render();
+                    let said = JsFuture::from(p).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
+                    serde_json::from_str(&said).unwrap_or(json!({}))
+                }
+            };
+            let same = said.as_object().is_none_or(|o| o.is_empty()) || said["id"].is_i64() && said["id"] == q["taken"];
+            answers.push(said);
+            if !same { other = Some(q["began"].clone()); break }
+        }
+        let Some(began) = other.filter(|_| answers.len() < 30) else { return r };
+        order("host.back", json!({"to": began})).await?;
+    }
+}
+/// Shows a question of the engine. `Some`: the page knows the answer itself, or there is nothing to decide.
+fn asks(v: &Value) -> Option<Value> {
+    // "how large shall it be?" for a shape of the menu
+    if v["kind"] == "mixed_filament" { settle(); crate::mixing::ask(v.clone()); return None }
+    if v["kind"] == "shape_size" { settle(); with(|a| a.s.dialog = Some(Dialog::Extra("shape".into(), v.clone()))); return None }
+    // changed values are put on again after another preset is chosen
+    if v["kind"] == "unsaved_changes" { return Some(json!({"action": "discard"})) }
+    if with(|a| a.quiet) { return Some(json!({})) }
+    let buttons: Vec<(i64, String)> = v["buttons"].as_array().into_iter().flatten().map(|b| (b["id"].as_i64().unwrap_or(0), b["label"].as_str().unwrap_or("OK").to_string())).collect();
+    // a message with nothing to decide becomes a notice; what the page has no form for gets the usual answer
+    if v["kind"] == "message" && buttons.len() < 2 { message(v); return Some(json!({})) }
+    if buttons.is_empty() { return Some(json!({})) }
+    settle();
+    with(|a| a.s.dialog = Some(Dialog::Ask(v["caption"].as_str().filter(|c| !c.is_empty()).unwrap_or("One question").into(), v["message"].as_str().unwrap_or("").into(), buttons)));
+    None
+}
+/// The answer goes to the engine that waits for it, or to the command that is given once more.
+pub(crate) fn answer(said: Value) {
+    match with(|a| a.waiter.take()) {
+        Some(ok) => { let _ = ok.call1(&JsValue::NULL, &said.to_string().into()); }
+        None => if with(|a| a.kind == "mt") { tell("answer", &[("data", js(&said))]) },
+    }
+}
+/// For what does not wait in the engine's line, also while a question is open.
+pub(crate) async fn call_beside(cmd: &str, args: Value) -> Result<Value, String> {
+    order(cmd, args).await
+}
+async fn order(cmd: &str, args: Value) -> Result<Value, String> {
     let r = ask(vec![("type", "call".into()), ("cmd", cmd.into()), ("args", js(&args))], None).await?;
     Ok(serde_json::from_str(&r.as_string().unwrap_or_default()).unwrap_or(Value::Null))
 }
@@ -295,19 +357,7 @@ fn on_event(event: &str, v: Value) {
         "presets" => with(|a| a.s.presets = v),
         "project" => with(|a| a.s.project = v),
         "preview" => { with(|a| a.s.preview = v); crate::changes::look_up(); crate::code::run::moved() }
-        "ask" => {
-            let buttons: Vec<(i64, String)> = v["buttons"].as_array().into_iter().flatten().map(|b| (b["id"].as_i64().unwrap_or(0), b["label"].as_str().unwrap_or("OK").to_string())).collect();
-            // what the page decides by itself: changed values are put on again after another preset is chosen
-            // "how large shall it be?" for a shape of the menu
-            if v["kind"] == "shape_size" { settle(); with(|a| a.s.dialog = Some(Dialog::Extra("shape".into(), v))); return render() }
-            if v["kind"] == "unsaved_changes" { return tell("answer", &[("data", js(&json!({"action": "discard"})))]); }
-            if with(|a| a.quiet) { return tell("answer", &[("data", js(&json!({})))]); }
-            // a message with nothing to decide becomes a notice; what the page has no form for gets the usual answer
-            if v["kind"] == "message" && buttons.len() < 2 { tell("answer", &[("data", js(&json!({})))]); message(&v); return render(); }
-            if buttons.is_empty() { return tell("answer", &[("data", js(&json!({})))]); }
-            settle();
-            with(|a| a.s.dialog = Some(Dialog::Ask(v["caption"].as_str().filter(|c| !c.is_empty()).unwrap_or("One question").into(), v["message"].as_str().unwrap_or("").into(), buttons)));
-        }
+        "ask" => if let Some(said) = asks(&v) { answer(said) },
         "cad" => return designing::changed(),
         "camera" => return designing::camera(&v),
         "drag" => return with(|a| { a.painted |= v == true; a.drag = Some(v == true && !a.fingers.is_empty()) }),
@@ -337,7 +387,7 @@ fn on_event(event: &str, v: Value) {
             return
         }
         // without threads nothing can wait for an answer: the engine took the usual one
-        "not_asked" => if v["kind"] == "message" { message(&v) },
+        "not_asked" => { with(|a| a.questions.push(v)); return }
         "toast" => with(|a| a.s.notices.push(Notice::new(Tone::Info, v["text"].as_str().unwrap_or(""), "", &[]))),
         "slice" => with(|a| match v["state"].as_str() {
             Some("progress") => a.s.slicing = Some(State::progress(&v)),
@@ -358,6 +408,7 @@ fn on_event(event: &str, v: Value) {
 /// The engine is gone: say why, start it again, keep the choices.
 fn died(why: &str) {
     doing(None);
+    if with(|a| a.waiter.is_some()) { answer(json!({})); }   // no engine waits for it any more
     designing::gone();
     web_sys::console::error_1(&why.into());
     let (waiting, first) = with(|a| {
@@ -549,7 +600,7 @@ pub(crate) async fn need(brand: &str) -> Result<(), String> {
 pub(crate) async fn set_printer(brand: String, model: String, nozzle: String, old: Option<Choice>, along: Along) -> Result<(), String> {
     need(&brand).await?;
     let first = old.is_none() && with(|a| a.s.choice.brand.is_empty());
-    let kinds: Vec<String> = if first { vec!["PLA".into()] } else { with(|a| a.s.slots().iter().map(|f| f["type"].as_str().unwrap_or("").to_string()).collect()) };
+    let kinds: Vec<String> = if first { vec!["PLA".into()] } else { with(|a| a.s.materials().iter().map(|(_, f)| f["type"].as_str().unwrap_or("").to_string()).collect()) };
     // the setup wizard of the program, without its pages
     call("guide.open", json!({"page": "printers"})).await?;
     call("guide.message", json!({"message": json!({"command": "save_userguide_models", "data": [{"model": model}]}).to_string()})).await?;
@@ -566,7 +617,7 @@ pub(crate) async fn set_printer(brand: String, model: String, nozzle: String, ol
     if first { let _ = call("presets.filament_color", json!({"slot": 0, "color": "#C9CDD2"})).await; }
     if c.bed > 0 { let _ = call("presets.bed_type", json!({"value": c.bed})).await; }
     for (i, slot) in c.slots.iter().enumerate().take(16) {
-        if i > 0 && with(|a| a.s.slots().len()) <= i { call("filaments.add", json!({})).await?; refresh().await?; }
+        if i > 0 && with(|a| a.s.materials().len()) <= i { call("filaments.add", json!({})).await?; refresh().await?; }
         // a material of another printer or an older version is passed over; the maker's own stays
         if listed("filament", &slot.preset).await? { let _ = call("presets.select", json!({"type": "filament", "slot": i, "name": slot.preset})).await; }
         let _ = call("presets.filament_color", json!({"slot": i, "color": slot.color})).await;
@@ -718,7 +769,13 @@ async fn edit(slot: usize) -> Result<(), String> {
 
 /// Asks the engine how things are now.
 pub(crate) async fn refresh() -> Result<(), String> {
-    let presets = call("presets.state", json!({})).await?;
+    let mut presets = call("presets.state", json!({})).await?;
+    // a mixed color is called that wherever a material is chosen
+    let mut mixed = Value::Null;
+    if presets["filaments"].as_array().is_some_and(|l| l.iter().any(|f| f["mixed"] == true)) {
+        for f in presets["filaments"].as_array_mut().into_iter().flatten().filter(|f| f["mixed"] == true) { f["type"] = json!("mixed"); }
+        mixed = call("filaments.state", json!({})).await?["mixed"].clone();
+    }
     let prints = call("look.presets", json!({})).await?;
     let values = call("look.values", crate::state::asked()).await?;
     let (mut conf, mut before) = (json!({}), json!({}));
@@ -740,12 +797,13 @@ pub(crate) async fn refresh() -> Result<(), String> {
     with(|a| {
         let s = &mut a.s;
         s.scope = scope;
+        s.mixed = mixed;
         s.purging.sums = sums;
         s.presets = presets; s.prints = prints; s.values = values; s.project = project; if s.slicing.is_none() { s.show_result(); } s.check = check; s.conf = conf; s.before = before;
         if !s.parts().is_empty() { s.notices.retain(|n| n.title != crate::keys::EMPTIED); }
-        s.choice.slots = s.slots().iter().map(|f| Slot { preset: f["name"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("#888888").into() }).collect();
+        s.choice.slots = s.materials().iter().map(|(_, f)| Slot { preset: f["name"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("#888888").into() }).collect();
         s.choice.bed = s.presets["printer"]["bed_type"]["value"].as_i64().unwrap_or(0);
-        s.choice.edit = s.choice.edit.min(s.slots().len().saturating_sub(1));
+        s.choice.edit = s.choice.edit.min(s.materials().len().saturating_sub(1));
         // while the choices are being put on again the engine does not have them all yet
         if s.phase != Phase::Ready { return }
         let named = s.quality();
@@ -1187,7 +1245,7 @@ fn net_file() {
         let used = network::filaments_in(&text);
         let blob = web_sys::Blob::new_with_u8_array_sequence(&Array::of1(&data)).map_err(|e| error_text(&e))?;
         with(|a| {
-            let filaments: Vec<Filament> = a.s.slots().iter().map(|f| Filament { material: f["type"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("").into(), slot: None }).collect();
+            let filaments: Vec<Filament> = a.s.materials().iter().map(|(_, f)| Filament { material: f["type"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("").into(), slot: None }).collect();
             let used = (0..filaments.len()).map(|i| used.contains(&i)).collect();
             a.s.net.made = Some(Made { name, bytes: f64::from(bytes.length()), project, mark, plate, filaments, used });
             a.s.net.suggest();
@@ -1324,8 +1382,10 @@ fn get_object(id: &str, print: bool) {
     let Some((e, file)) = with(|a| learn::object(&a.s, id)) else { return };
     if !can_bring("take it from the shelf") { return }
     let name = e["name"].as_str().unwrap_or("Object").to_string();
+    let id = id.to_string();
     job(&format!("Fetching {name}"), async move {
-        let b = own_file(&with(|a| format!("{}{file}", a.base))).await.ok_or("It could not be fetched. Is there a network?")?;
+        let made = match crate::sizes::made(&id, &e).await { Ok(m) => m, Err(w) => { with(|a| a.s.sizes.said = w); return Ok(()) } };
+        let b = if let Some(m) = made { m } else { own_file(&with(|a| format!("{}{file}", a.base))).await.ok_or("It could not be fetched. Is there a network?")?.into() };
         let f = File::new_with_u8_array_sequence(&Array::of1(&b), &format!("{name}.{}", file.rsplit('.').next().unwrap_or("stl"))).map_err(|e| error_text(&e))?;
         // after this job: the next one, or a dialog
         spawn_local(async move {
@@ -1471,11 +1531,8 @@ async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), Strin
         // A project for this printer is opened with everything it has. One for another printer gives its models and colors, because the person
         // has the printer they have. When something is on the plate already the engine asks which of the two it shall be.
         let home = project.as_ref().and_then(|p| with(|a| a.s.brands.iter().find(|b| b.models.iter().any(|m| m.0 == p.printer)).map(|b| b.id.clone())));
-        let home_known = home.is_some();
         let other = project.as_ref().filter(|p| with(|a| a.s.choice.model != p.printer)).map(|p| p.printer.clone());
-        // Without threads the engine cannot wait for an answer. Then nothing that is open may be closed without a word: only the models come in.
-        let can_ask = with(|a| a.kind == "mt");
-        let whole = home.is_some() && if before > 0 { can_ask && ask_first } else { other.is_none() };
+        let whole = home.is_some() && if before > 0 { ask_first } else { other.is_none() };
         if let Some(b) = home.filter(|_| whole) { need(&b).await?; }
         let r = call("project.load", json!({"paths": [path], "names": [name], "load_config": whole, "ask_multi": false})).await;
         let _ = ask(vec![("type", "remove".into()), ("path", path.as_str().into())], None).await;
@@ -1497,9 +1554,6 @@ async fn bring(good: Vec<File>, ask_first: bool) -> Result<(String, bool), Strin
         for obj in before..now { for (key, value) in own.as_object().into_iter().flatten() { call("objconfig.set", json!({"obj": obj, "vol": -1, "key": key, "value": value})).await?; } }
         remember_model(&f).await;
         with(|a| a.files.push(f));
-        if before > 0 && !can_ask && home_known {
-            with_note(Notice::new(Tone::Info, "Only the models were added", format!("{name} is a project with its own settings. To open it with them, empty the plate first."), &[]));
-        }
         // a project with several colors brings them along; what is on the plate already keeps its own
         if let Some(p) = other.filter(|p| !p.is_empty() && before == 0) {
             with_note(Notice::new(Tone::Info, "Made for another printer", format!("{name} is a project for {p}. Its models and colors are here, printer and settings stay yours."), &[]));
@@ -1781,6 +1835,7 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
             if get { spawn_local(fetch_objects()) }
         }
         "objects-again" => { with(|a| a.s.shelf.failed = false); render(); spawn_local(fetch_objects()) }
+        "sizes" => crate::sizes::act(rest, value),
         "shelf" => { with(|a| a.s.shelf.group = rest.into()); render() }
         "shelf-search" => {
             with(|a| a.s.shelf.search = value.into());
@@ -1881,6 +1936,8 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         },
         "heights" => crate::heights::act(rest, value),
         "ownp" => crate::own_plate::act(rest, value),
+        "table" => crate::table::act(rest, value),
+        "mix" => crate::mixing::act(rest, value),
         "purging" => crate::purging::act(rest, value),
         "cost" => crate::costs::act(rest, value),
         "changes" => crate::changes::act(rest),
@@ -2057,12 +2114,12 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "about" => dialog(Some(Dialog::About)),
         "keys" => crate::keys::open(),
         "close" => {
-            if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Extra(k, _)) if k == "shape") { tell("answer", &[("data", js(&json!({"ok": false})))]); }
+            if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Extra(k, _)) if k == "shape" || k == "mix") { answer(json!({"ok": false})); }
             match with(|a| a.s.dialog.clone()) { Some(Dialog::Arrived(_)) => with(|a| { a.arrived.remove(0); }), Some(Dialog::Quick) => with(|a| a.s.quick = None), Some(Dialog::Zip(..)) => with(|a| a.zip = None), _ => {} }
             dialog(None);
             spawn_local(async { sleep(0).await; if with(|a| a.s.busy.is_none()) { next_arrival() } });
         }
-        "answer" => { let id = rest.parse::<i64>().unwrap_or(0); dialog(None); tell("answer", &[("data", js(&json!({"id": id})))]); }
+        "answer" => { let id = rest.parse::<i64>().unwrap_or(0); dialog(None); answer(json!({"id": id})) }
         // closed without an answer: it stays as it is, and is not asked again
         "close-note" => { with(|a| { if num(rest) < a.s.notices.len() { let n = a.s.notices.remove(num(rest)); if n.fixes.iter().any(|f| f.0.starts_with("nozzle-use:")) { a.s.choice.nozzle_sure = true; } } }); remember(); render() }
         "query" => { with(|a| a.s.query = value.into()); hits() }
@@ -2565,8 +2622,8 @@ fn settle() {
     if d.unchecked_ref::<web_sys::HtmlDialogElement>().open() || !with(|a| std::mem::take(&mut a.modal)) { return }
     let was = with(|a| { a.shown.remove("dialog"); a.s.dialog.take() });
     match was { Some(Dialog::Arrived(_)) => with(|a| { a.arrived.remove(0); }), Some(Dialog::Quick) => with(|a| a.s.quick = None), Some(Dialog::Zip(..)) => with(|a| a.zip = None), _ => {} }
-    if matches!(was, Some(Dialog::Ask(..))) { tell("answer", &[("data", js(&json!({})))]); }   // the engine waits for it
-    if matches!(&was, Some(Dialog::Extra(k, _)) if k == "shape") { tell("answer", &[("data", js(&json!({"ok": false})))]); }
+    if matches!(was, Some(Dialog::Ask(..))) { answer(json!({})); }   // the engine waits for it
+    if matches!(&was, Some(Dialog::Extra(k, _)) if k == "shape" || k == "mix") { answer(json!({"ok": false})); }
 }
 
 pub(crate) fn render() {
@@ -2603,7 +2660,7 @@ pub(crate) fn render() {
     if with(|a| a.s.dialog != Some(Dialog::Net) && a.s.net.link != Link::Off && !a.s.net.running()) { net_round(); net_drop(); }
     let open = !dlg.is_empty();
     area("dialog", dlg);
-    if let Some(d) = el("dialog") { let _ = d.set_attribute("data-box", if with(|a| a.s.dialog == Some(Dialog::Cost)) { "cost" } else { "" }); }
+    if let Some(d) = el("dialog") { let _ = d.set_attribute("data-box", match with(|a| a.s.dialog.clone()) { Some(Dialog::Cost) => "cost", Some(Dialog::Table) => "table", _ => "" }); }
     if let Some(d) = el("dialog") {
         let d: web_sys::HtmlDialogElement = d.unchecked_into();
         if open && !d.open() { let _ = d.show_modal(); with(|a| a.modal = true); if let Some(q) = el("query").or_else(|| doc().query_selector("#dialog .for .main").ok().flatten()) { let _ = q.unchecked_into::<HtmlElement>().focus(); }

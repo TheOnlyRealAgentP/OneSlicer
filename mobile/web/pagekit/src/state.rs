@@ -108,6 +108,8 @@ pub enum Dialog {
     Keys,
     /// what color changes throw away (`State::purging`)
     Purging,
+    /// all parts in one table (`State::table`)
+    Table,
     /// a printer of the person's own, or the plate of the one that is set (`State::own_plate`)
     OwnPlate,
     /// a new size, typed in percent
@@ -239,6 +241,11 @@ pub struct State {
     pub key_pages: serde_json::Value,
     pub mac: bool,
     pub purging: crate::purging::Purging,
+    pub table: crate::table::Table,
+    /// other sizes for a useful object, on its card
+    pub sizes: crate::sizes::Sizes,
+    /// the mixed colors of this project, as the engine tells them (`filaments.state`)
+    pub mixed: Value,
     pub own_plate: crate::own_plate::Own,
     /// how far the picture is cut open, from 0 (whole) to 1
     pub inside: f64,
@@ -438,6 +445,10 @@ impl State {
     }
     pub fn slots(&self) -> Vec<Value> {
         self.presets["filaments"].as_array().cloned().unwrap_or_default()
+    }
+    /// the slots that hold a material, with their number; the others are mixed from these
+    pub fn materials(&self) -> Vec<(usize, Value)> {
+        self.slots().into_iter().enumerate().filter(|f| f.1["mixed"] != true).collect()
     }
     pub fn bambu(&self) -> bool {
         self.presets["bbl"] == true

@@ -627,7 +627,10 @@ fn change(n: usize, o: Value, mut how: Value) {
 }
 /// "Change it": a useful object as a design with its steps.
 fn object(id: String) {
-    let Some(file) = with(|a| learn::object(&a.s, &id)).and_then(|(e, _)| e["design"].as_str().map(str::to_string)) else { return };
+    let Some((entry, _)) = with(|a| learn::object(&a.s, &id)) else { return };
+    let Some(file) = entry["design"].as_str().map(str::to_string) else { return };
+    // what was typed on its card goes along
+    let typed = match with(|a| if a.s.sizes.open == id { crate::sizes::about(&entry, &a.s.sizes, a.s.unit()) } else { Ok(None) }) { Ok(q) => q, Err(w) => { with(|a| a.s.sizes.said = w); return render() } };
     job("Opening it in the design tool", async move {
         let url = with(|a| format!("{}{file}", a.base));
         let got = async { let r: web_sys::Response = JsFuture::from(window().fetch_with_str(&url)).await.ok()?.unchecked_into(); if !r.ok() { return None } JsFuture::from(r.array_buffer().ok()?).await.ok() }.await.ok_or("The design could not be fetched. Is there a network?")?;
@@ -637,7 +640,9 @@ fn object(id: String) {
         end_lesson().await?;
         state(|d| d.along.clear());
         desk(|d| d.fit = true);
-        let r = ask_it(json!({"do": "object", "path": path, "sheet": next_sheet()})).await;
+        let mut q = json!({"do": "object", "path": path, "sheet": next_sheet()});
+        if let Some(t) = typed { for k in ["sizes", "texts"] { q[k] = t[k].clone(); } }
+        let r = ask_it(q).await;
         let _ = ask(vec![("type", "remove".into()), ("path", path.into())], None).await;
         r?;
         show_tab(Tab::Design);

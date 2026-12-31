@@ -55,13 +55,14 @@ export const text = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => null)
 // One real click in the middle of a control, when it is in sight and nothing covers it. (The page draws its areas anew when something changes;
 // puppeteer's own click can then fail after it has clicked, and a second one would press what is there by then.)
 export const press = async (p, sel) => {
-  for (let i = 0; ; i++) {
+  // a busy computer may draw no picture for seconds, and until then nothing moves: a place counts when nothing is on its way any more
+  for (const began = Date.now(); ;) {
     if (await p.evaluate(sel => { const b = document.body.dataset, e = document.querySelector(sel), open = b.phone && b.sheet === '0' && e?.closest('#side') && !document.querySelector('dialog[open]'); if (open) document.querySelector('#grip').click(); return open; }, sel))
       for (let was = '', same = 0; same < 4;) { const now = await p.evaluate(() => { const r = document.querySelector('#side').getBoundingClientRect(); return `${r.x},${r.y},${r.height}`; }); same = now === was ? same + 1 : 0; was = now; await new Promise(r => setTimeout(r, 60)); }
     await has(p, sel);
-    const at = await p.evaluate(sel => { const e = document.querySelector(sel); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, on = document.elementFromPoint(x, y); return on && (e.contains(on) || on.contains(e)) ? [x, y] : { by: on ? `${on.tagName} ${on.id} ${on.className} "${(on.innerText ?? '').slice(0, 60)}"` : 'nothing', at: [r.x, r.y, r.width, r.height].map(Math.round), panel: [document.querySelector('#side').scrollTop, innerHeight], tab: document.body.dataset.tab, busy: document.body.dataset.busy, dialog: document.querySelector('dialog').open }; }, sel);
+    const at = await p.evaluate(sel => { const e = document.querySelector(sel); if (!e) return null; const way = document.getAnimations().find(a => a instanceof CSSTransition && a.playState === 'running' && !a.effect.target.closest(sel)); if (way) return { by: `${way.effect.target.id || way.effect.target.className} still moves` }; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, on = document.elementFromPoint(x, y); return on && (e.contains(on) || on.contains(e)) ? [x, y] : { by: on ? `${on.tagName} ${on.id} ${on.className} "${(on.innerText ?? '').slice(0, 60)}"` : 'nothing', at: [r.x, r.y, r.width, r.height].map(Math.round), panel: [document.querySelector('#side').scrollTop, innerHeight], tab: document.body.dataset.tab, busy: document.body.dataset.busy, dialog: document.querySelector('dialog').open }; }, sel);
     if (Array.isArray(at)) return p.mouse.click(...at);
-    if (i > 40) throw new Error(`${sel} is covered or out of sight: ${JSON.stringify(at)}`);
+    if (Date.now() - began > 30e3) throw new Error(`${sel} is covered or out of sight: ${JSON.stringify(at)}`);
     await new Promise(r => setTimeout(r, 50));
   }
 };

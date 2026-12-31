@@ -15,8 +15,22 @@ pub fn link(to: &str, says: &str) -> String {
     format!(r#"<a class="wiki" href="{}" target="_blank" rel="noopener">{says}</a>"#, esc(to))
 }
 
+/// A new issue in our own repository, with the version already in it. It opens in a tab of its own, and nothing is sent before the person does it there.
+pub fn report(version: &str) -> String {
+    let body = format!("**What I did**\n\n\n**What I expected**\n\n\n**What happened instead**\n\n\n---\nOneSlicer {version} in the browser (which one, on which device?)\n_A picture or the project file helps. Please leave out access codes and serial numbers._");
+    let safe = |b: u8| b.is_ascii_alphanumeric() || b"-_.~".contains(&b);
+    let body: String = body.bytes().map(|b| if safe(b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
+    link(&format!("https://github.com/TheOnlyRealAgentP/OneSlicer/issues/new?body={body}"), "Report a mistake")
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_report_has_the_version_and_only_safe_letters() {
+        let r = super::report("0.13.1");
+        assert!(r.contains("issues/new?body=%2A%2AWhat%20I%20did") && r.contains("OneSlicer%200.13.1%20in") && !r.contains("codes and"), "{r}");
+    }
+
     use super::*;
     #[test]
     fn addresses_are_whole() {

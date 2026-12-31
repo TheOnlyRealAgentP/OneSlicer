@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include "Core.hpp"
+#include "AppName.h"
 #include "Host.hpp"
 #include "Platform.hpp"
 #include "Plater.hpp"
@@ -287,7 +288,7 @@ json action(const json &a)
         set_logging_level(level_string_to_boost(level));
         Core::get().app_config->set("log_severity_level", level);
     } else if (what == "report") {
-        // the "Report issue" link: the issue form with the version and system, on this port's tracker
+        // the "Report issue" link: a new issue in our own repository, with the version and the system already in it
         auto encodeStr = [](const std::string &text) {
             std::string out;
             for (unsigned char c : text) {
@@ -296,11 +297,12 @@ json action(const json &a)
             }
             return out;
         };
-        const std::string tracker;   // this app has no issue form of its own yet; never the one of the project it comes from
-        if (tracker.empty()) return state();
-        std::string url = tracker + "?os_type=%22" + d.GetOStype().ToStdString() + "%22";
-        url += "&version=" + encodeStr(SoftFever_VERSION);
-        url += "&os_version=" + encodeStr(d.GetOSinfo().ToStdString());
+        // the model, not the name of the person's own preset
+        const auto *model = Core::get().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
+        const std::string body = "**What I did**\n\n\n**What I expected**\n\n\n**What happened instead**\n\n\n---\nOneSlicer " + a.value("version", std::string()) + ", " +
+                                 d.GetOSinfo().ToStdString() + (model && !model->value.empty() ? ", " + model->value : std::string()) +
+                                 "\n_A picture or the project file helps. Please leave out access codes and serial numbers._";
+        const std::string url = std::string(APP_ISSUES) + "?body=" + encodeStr(body);
         return {{"url", url}};
     }
     json st = state();

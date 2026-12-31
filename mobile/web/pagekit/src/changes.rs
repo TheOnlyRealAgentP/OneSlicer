@@ -80,7 +80,7 @@ pub fn dialog(s: &State, layer: usize) -> (String, String) {
     o += &row("pause", "pause", &icon("pause"), "Pause here", if pause { "Change the filament by hand, or put something in. The printer waits until you go on." } else { "This printer's settings have no command for a pause. Its own code can be added below." }, !pause);
     if s.slots().len() > 1 {
         let spiral = s.now("spiral_mode") == "1";
-        for (i, f) in s.slots().iter().enumerate() {
+        for (i, f) in s.materials().iter().map(|(i, f)| (*i, f)) {
             let (name, color) = said(s, &serde_json::json!({"type": TOOL, "extruder": i + 1, "color": f["color"]}));
             o += &row(&format!("tool-{}", i + 1), &format!("tool:{}", i + 1), &format!(r#"<i class="dot-large" style="background:{color}"></i>"#), &format!("Go on with {}", name.replacen("Filament", "filament", 1)), if spiral { "Not while Vase is on." } else { "From here on up the whole plate is printed with it." }, spiral);
         }

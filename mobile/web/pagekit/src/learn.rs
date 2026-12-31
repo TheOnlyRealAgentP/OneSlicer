@@ -156,9 +156,11 @@ pub fn hits(s: &State) -> String {
     let mut o = String::from(r#"<ul class="shelf">"#);
     for e in &found {
         let id = text(e, "id");
+        let open = crate::sizes::any(e) && s.sizes.open == id;
+        let sizes = if crate::sizes::any(e) { format!(r#"<button class="quiet square" id="get-sizes-{id}" data-do="sizes:open:{id}" aria-expanded="{open}" aria-label="Other sizes: {}" title="Other sizes">{}</button>"#, esc(text(e, "name")), icon("ruler")) } else { String::new() };
         let change = if e["design"].is_string() { format!(r#"<button class="quiet" id="get-change-{id}" data-do="d-object:{id}" aria-label="Change it: {}">Change it</button>"#, esc(text(e, "name"))) } else { String::new() };
-        o += &format!(r#"<li>{}<b>{}</b><p>{}</p><small>{}</small><div class="acts"><button class="wide" id="get-print-{id}" data-do="get:print:{id}" aria-label="Print it: {1}">Print it</button>{change}<button class="quiet square" id="get-plate-{id}" data-do="get:plate:{id}" aria-label="Put on the plate: {1}" title="Put on the plate">{}</button></div></li>"#,
-            picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), if e["size"].as_array().is_some_and(|l| l.len() == 3) { s.size(&e["size"], 1.) } else { String::new() }, icon("onplate"));
+        o += &format!(r#"<li{}>{}<b>{}</b><p>{}</p><small>{}</small>{}<div class="acts"><button class="wide" id="get-print-{id}" data-do="get:print:{id}" aria-label="Print it: {2}">Print it</button>{change}{sizes}<button class="quiet square" id="get-plate-{id}" data-do="get:plate:{id}" aria-label="Put on the plate: {2}" title="Put on the plate">{}</button></div></li>"#,
+            if open { r#" class="open""# } else { "" }, picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), if e["size"].as_array().is_some_and(|l| l.len() == 3) { s.size(&e["size"], 1.) } else { String::new() }, if open { crate::sizes::fields(s, e) } else { String::new() }, icon("onplate"));
     }
     o + "</ul>"
 }

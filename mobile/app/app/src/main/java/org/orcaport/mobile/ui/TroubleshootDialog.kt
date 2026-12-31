@@ -125,7 +125,7 @@ fun TroubleshootDialog(app: AppState, onClose: () -> Unit) {
                     for (i in 0 until info.length())
                         Text(info.optString(i), Modifier.widthIn(max = 400.dp).padding(top = if (i == 0) 5.dp else 8.dp), style = deskText(14, color = dim))
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // "Report issue" comes back here once this app has an issue form of its own (core: Troubleshoot.cpp, tracker)
+                        PanelButton(t.optString("report").trim()) { act("report", JSONObject().put("version", org.orcaport.mobile.BuildConfig.VERSION_NAME)) }
                         Spacer(Modifier.weight(1f))
                         PanelButton(t.optString("pack")) { act("pack") }
                     }

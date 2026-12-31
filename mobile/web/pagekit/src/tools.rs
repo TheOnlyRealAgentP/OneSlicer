@@ -277,6 +277,7 @@ pub fn list(s: &State) -> String {
         let _ = write!(o, r#"<div class="two"><button class="wide" id="part-name" data-do="name-part:{i}">{}<span>Name</span></button><button class="wide" id="part-split" data-do="split:parts" aria-label="Split {name} into pieces that stay together">{}<span>Split into pieces</span></button></div>"#, icon("pencil"), icon("split"));
     }
     if s.mode() == crate::state::Mode::Pro { o += &crate::extra::button("add-ready", "x:menu:plate", "Add shapes and ready models", true); let _ = write!(o, r#"<div class="two">{}{}</div>"#, crate::extra::button("export-all", "x:export:all", "Export all as one STL", true), crate::extra::button("export-each", "x:export:stls", "Export as STLs", true)); }
+    o += &crate::extra::button("parts-table", "table:open", "All parts in one table", true);
     o + &wide("open", "open", "folder", "Add a model")
 }
 

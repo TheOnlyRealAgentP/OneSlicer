@@ -293,6 +293,7 @@ mod on_page {
         let own = with(|a| a.s.own_plate.clone());
         if let Some(t) = wrong(&own.plate) { return say_so(t) }
         if own.new && own.name.is_empty() { return say_so("It needs a name.") }
+        if with(|a| a.s.phase == crate::state::Phase::Starting) { return say_so("The slicing engine is still on its way. Press once more in a moment.") }
         // what was changed and not saved would go with the printer that is set now
         if own.new && lost(&["printer", "filament", "print"], "ownp:go", "") { return }
         let base = with(|a| bases(&a.s).get(own.base).cloned());

@@ -42,6 +42,7 @@ pub mod heights;
 pub mod inside;
 pub mod keys;
 pub mod learn;
+pub mod mixing;
 pub mod models;
 pub mod network;
 pub mod own_plate;
@@ -55,7 +56,9 @@ pub mod settings;
 pub mod project;
 pub mod purging;
 pub mod state;
+pub mod sizes;
 pub mod step;
+pub mod table;
 pub mod tools;
 #[path = "../../../lookkit/src/units.rs"]
 pub mod units;

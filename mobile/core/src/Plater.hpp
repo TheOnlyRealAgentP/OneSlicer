@@ -89,6 +89,10 @@ public:
     void take_snapshot(const std::string &name);
     bool undo();
     bool redo();
+    // How many snapshots were taken since the start, and back to when there were `then`: for a command that is given once more
+    // with another answer (the web page without threads). What was opened as a project in between cannot be taken back.
+    size_t taken() const { return m_taken; }
+    void   take_back(size_t then);
 
     void changed(bool snapshot_taken = true);   // after any edit: plates, dirty flag, event to the UI
     json state();                               // what the object list / plate bar show
@@ -111,6 +115,7 @@ private:
     Snapshot snapshot(const std::string &name);
     void     restore(Snapshot &&s);
     std::vector<Snapshot> m_undo, m_redo;
+    size_t                m_taken{0};
 };
 
 } // namespace orca

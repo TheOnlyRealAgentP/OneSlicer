@@ -13,7 +13,7 @@ Android, Linux and the browser are one program with one version number. A new fe
 | Paint supports, seam, colors, fuzzy skin | yes | yes | yes |
 | Text, SVG, measure, combine, simplify, brim ears | yes | yes | yes |
 | Texture on a surface | yes | yes | not yet |
-| Mixed filaments, table of all parts | yes | yes | not yet |
+| Mixed filaments, table of all parts | yes | yes | yes, without the curve of a gradient |
 | Design tool with lessons and drawing sheets | yes | yes | yes |
 | Preview, pause and color change at a height | yes | yes | yes |
 | Different layer heights | yes | yes | yes |

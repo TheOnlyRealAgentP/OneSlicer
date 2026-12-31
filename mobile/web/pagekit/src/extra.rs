@@ -47,6 +47,7 @@ pub fn body(s: &State, tool: &str) -> String {
 /// Title and contents of a box in the middle of the page.
 pub fn dialog(s: &State, kind: &str, v: &Value) -> (String, String) {
     match kind {
+        "mix" => crate::mixing::dialog(v),
         "menu" => crate::part_menu::dialog(v),
         "prompt" => crate::part_menu::prompt(v),
         "plate" => crate::plate_box::dialog(v),

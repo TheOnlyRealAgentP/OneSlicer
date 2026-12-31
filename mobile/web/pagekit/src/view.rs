@@ -190,9 +190,9 @@ fn prepare(s: &State) -> String {
     let (name, _) = printer_name(s.presets["printer"]["name"].as_str().unwrap_or(""));
     o += &group("printer", "Printer", "", &format!(r#"<button class="row" id="printer" data-do="printer">{}<span><b>{}</b><small>Change the printer</small></span>{}</button>{}"#, icon("printer"), esc(crate::own_plate::name(s).unwrap_or(if s.choice.model.is_empty() { &name } else { &s.choice.model })), icon("right"), panel::printer_choices(s)));
     // material
-    let slots = s.slots();
+    let slots = s.materials();
     let mut m = String::new();
-    for (i, f) in slots.iter().enumerate() {
+    for (i, f) in slots.iter().map(|(i, f)| (*i, f)) {
         let label = short_preset(f["label"].as_str().unwrap_or("")).to_string();
         let color = f["color"].as_str().filter(|c| c.len() == 7).unwrap_or("#888888");
         m += &format!(
@@ -205,6 +205,7 @@ fn prepare(s: &State) -> String {
         m += &format!(r#"<button class="wide" id="slot-add" data-do="slot-add">{}<span>Add a color</span></button>"#, icon("plus"));
         if slots.len() > 1 && s.bambu() { m += r#"<p class="q">The slots of the AMS are matched on the printer's screen when the print starts.</p>"#; }
     }
+    m += &crate::mixing::rows(s);
     m += &crate::purging::row(s);
     o += &group("material", "Material", "", &m);
     // the choices of the easy mode
@@ -385,8 +386,8 @@ pub fn dialog(s: &State) -> String {
         None => String::new(),
         Some(Dialog::Extra(kind, v)) => { let (title, body) = crate::extra::dialog(s, kind, v); frame(&title, body) }
         Some(Dialog::Arrived(_) | Dialog::Quick | Dialog::Zip(..)) => crate::models::dialog(s).map_or(String::new(), |(t, b)| frame(t, b)),
-        Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &makers(s) + &if s.phase == Phase::Ready { r#"<p class="q">The page makes the print file for it. You carry it there on a card, or print over your own network.</p>"#.to_string() } else { String::new() } + &if s.phase == Phase::Starting { String::new() } else { crate::extra::button("own-new", "ownp:new", "My printer is not in the list", true) } + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
-        Some(Dialog::Material(_)) => frame("Material", field("Name, kind or brand") + r#"<div id="hits">"# + &material_hits(s) + "</div>"),
+        Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &makers(s) + &if !s.choice.brand.is_empty() { r#"<p class="q">The page makes the print file for it. You carry it there on a card, or print over your own network.</p>"#.to_string() } else { String::new() } + &crate::extra::button("own-new", "ownp:new", "My printer is not in the list", true) + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
+        Some(Dialog::Material(slot)) => frame("Material", crate::mixing::join(s, *slot) + &field("Name, kind or brand") + r#"<div id="hits">"# + &material_hits(s) + "</div>"),
         Some(Dialog::Calib) => { let (title, body) = crate::calib::dialog(s); frame(&title, body) }
         Some(Dialog::Change(layer)) => { let (title, body) = crate::changes::dialog(s, *layer); frame(&title, body) }
         Some(Dialog::Cost) => frame("What it costs", crate::costs::dialog(s)),
@@ -415,6 +416,7 @@ pub fn dialog(s: &State) -> String {
         Some(Dialog::About) => frame(APP, about(s)),
         Some(Dialog::Purging) => { let (title, body) = crate::purging::dialog(s); frame(&title, body) }
         Some(Dialog::OwnPlate) => { let (title, body) = crate::own_plate::dialog(s); frame(&title, body) }
+        Some(Dialog::Table) => { let (title, body) = crate::table::dialog(s); frame(&title, body) }
         Some(Dialog::Keys) => frame("Keyboard shortcuts", crate::keys::list(s, &s.key_pages, s.mac)),
         Some(Dialog::Ask(title, text, buttons)) => frame(&esc(title), format!(r#"<p class="ask">{}</p><p class="answers">{}</p>"#, esc(text).replace('\n', "<br>"), buttons.iter().map(|(id, l)| format!(r#"<button id="answer-{id}" data-do="answer:{id}">{}</button>"#, esc(l))).collect::<String>())),
     }
@@ -548,13 +550,13 @@ fn about(s: &State) -> String {
 <label class="line">Colors<select id="scheme" data-do="scheme">{schemes}</select></label>
 <div class="line">Sizes in{}</div>
 {}<p class="q">Version {} ({}). {} {} The presets of all {} brands are {}.</p>
-<p class="q">What only the program for tablets and computers does: plug-ins in Python, finding printers by itself, cameras and accounts. Not here yet: mixed colors, and the table of all parts.</p>
+<p class="q">What only the program for tablets and computers does: plug-ins in Python, finding printers by itself, cameras and accounts. </p>
 <p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>
 <p class="q">{}</p>"#,
         [("", "Like the device"), ("light", "Light"), ("dark", "Dark")].map(|(id, name)| format!(r#"<label><input type="radio" name="shades" id="shade-{0}" data-do="shaded:{id}"{1}><span>{name}</span></label>"#, if id.is_empty() { "auto" } else { id }, if s.choice.shade == id { " checked" } else { "" })).concat(),
         crate::tools::unit_switch(s, "about-unit"), if s.phone { String::new() } else { crate::tools::wide("keys", "keys", "keyboard", "Keyboard shortcuts") }, esc(&s.release), esc(&s.build),
         if s.threads > 1 { format!("Slices on {} threads.", s.threads) } else { "Slices on one thread, because this browser does not share memory between threads here. It works, but slower.".into() },
-        if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes), crate::wiki::link(&crate::wiki::wiki_page(""), "The wiki: how everything works")
+        if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes), crate::wiki::link(&crate::wiki::wiki_page(""), "The wiki: how everything works") + " \u{b7} " + &crate::wiki::report(&s.release)
     )
 }
 

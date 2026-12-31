@@ -41,8 +41,12 @@ static json run(const std::string &cmd, const std::string &args)
         if (a.is_discarded()) a = json::object();
         if (cmd == "init")
             out = {{"ok", orca::Core::get().init(a.value("resources", "/res"), a.value("data", "/data"), a.value("language", "en"))}};
-        else
+        else {
+#ifndef __EMSCRIPTEN_PTHREADS__
+            if (cmd.rfind("host.", 0) != 0) orca::web_command_begins();
+#endif
             out = {{"ok", orca::Core::get().call(cmd, a)}};
+        }
     } catch (const std::exception &ex) {
         out = {{"error", ex.what()}};
     } catch (...) {
@@ -99,7 +103,7 @@ static void begin(Line &line)
     pthread_create(&t, &a, work, &line);
     pthread_detach(t);
 }
-static bool for_design(const char *cmd) { return !strcmp(cmd, "cad.call") || !strcmp(cmd, "cad.view"); }   // these are pure commands (CadView.cpp)
+static bool for_design(const char *cmd) { return !strcmp(cmd, "cad.call") || !strcmp(cmd, "cad.view") || !strcmp(cmd, "mixed.blend") || !strcmp(cmd, "mixed.curve"); }   // these are pure commands (CadView.cpp, Filaments.cpp): the colors of a recipe are asked for while its question waits
 #endif
 
 extern "C" {

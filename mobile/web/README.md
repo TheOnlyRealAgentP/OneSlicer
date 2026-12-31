@@ -101,6 +101,13 @@ in `page.rs` hold the connection. Rules that are tested:
 `test/station.sh` runs page, station and simulated printers in a network namespace without a way out. The browser's own question about the local network
 cannot be shown there: the tests set its answer. Works in Chrome and Edge from version 147, not in Firefox, Safari and any browser on an iPhone.
 
+## Questions of the engine
+With threads the engine waits for the answer (`Host::ask`, event `ask`). Without threads it cannot: it goes on with what closing the box means and
+tells what it asked, what it took for the answer (`taken`) and where the command began (event `not_asked`). `asked_after` in `page.rs` then shows the
+same boxes; when somebody says something else it takes the command back (`host.back`, through the undo history) and gives it once more with the answers
+(`host.answers`). So a new question needs nothing of its own here, as long as its command takes a snapshot before it changes the project. Tests run
+without threads with `--kind st`; `blockedproject`, `blockedroom` and `blockedvase` are always without.
+
 ## The design tool
 The tab Design is the design tool of the app: `src/cadkit` and `src/solidkit` in the engine's repository decide everything, `core/src/CadView.cpp` draws the
 part, and the page shows what the engine says. `design.rs` (panel, tools, sizes and handles over the picture, lessons) and `paper.rs` (the drawing on
@@ -122,7 +129,7 @@ opened, changed and put back, what is kept, paper, inches, phones, all lessons; 
 (designs saved by the program for Linux and by the page, each opened by the other), `test/designs.mjs` (all lessons in the bare engine, compared with
 `cargo run --release --example lessons` in `src/cadkit`).
 
-STEP files come in as meshes, through the same program as on the plate (`step.rs`). Not here: STEP files out of a design, and other sizes on the card of a useful object ("Change it" opens its design, where they are).
+STEP files come in as meshes, through the same program as on the plate (`step.rs`). Not here: STEP files out of a design. Other sizes and words for a useful object are made right on its card (`sizes.rs`, the engine's `examples.build`).
 
 ## Left out
 SVG as a model (OpenCASCADE), FBX/GLB (Assimp), pictures to print colors (OpenCV), hollowing for resin printers (OpenVDB),

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import settings from './settings.mjs';
+import settings, { mode } from './settings.mjs';
 import tools from './tools.mjs';
 import extras from './extras.mjs';
 import models from './models.mjs';
@@ -20,6 +20,8 @@ import keyboard from './keys.mjs';
 import purging from './purging.mjs';
 import inside from './inside.mjs';
 import ownplate from './ownplate.mjs';
+import table from './table.mjs';
+import mixing from './mixing.mjs';
 import design from './design.mjs';
 const model = n => path.join(path.resolve(o.models), n), wait = ms => new Promise(r => setTimeout(r, ms));
 const unzip = (f, n) => execFileSync('unzip', ['-p', f, n], { maxBuffer: 1e9 }).toString();
@@ -136,6 +138,10 @@ const T = {
     assert.match(await text(p, '#printer'), /Bambu Lab A1/); assert.deepEqual(await parts(p), ['cube_a 20 × 20 × 20 mm']); assert.match(await text(p, '#mat-0'), /Bambu PLA Basic/); await slice(p); const g = await take(b, p), t = gcodeOf(g); assert.match(g, /\.gcode\.3mf$/, 'a print file for a Bambu printer'); assert.match(conf(t, 'printer_settings_id'), /Bambu Lab A1 0.4/);
     // and at the next visit it is still the printer
     await p.goto(s.url, { waitUntil: 'load' }); await has(p, '#printer'); await idle(p); assert.match(await text(p, '#printer'), /Bambu Lab A1/); return p;
+  },
+  async steadylist(b, s) {   // the list of printers is open while the engine comes: it is not drawn anew under a finger, on the first visit and later
+    const p = await open(b, s.url); const steady = async () => { await has(p, 'dialog[open] #hits button'); const h = await p.$('#hits button'), was = await p.evaluate(() => document.body.dataset.busy); await p.waitForFunction(() => document.body.dataset.busy === '', { timeout: 120e3 }); await wait(400); assert.equal(await h.evaluate(e => e.isConnected), true); return was; };
+    assert.equal(await steady(), '1', 'the engine was still on its way'); await printer(p, 'a1', 'Bambu Lab A1'); await p.goto(s.url, { waitUntil: 'domcontentloaded' }); await has(p, '#printer'); await press(p, '#printer'); console.log(`  the second time it was ${await steady() ? 'open before the engine came' : 'too late'}`); return p;
   },
   async hang(b, s) {   // a plate on one leg: said before slicing, with a way out; the Benchy and a bridge do without
     const p = await ready(b, s); for (const f of ['3DBenchy.stl', 'bridge.stl']) { await give(p, model(f)); assert.equal(await notes(p), null, f); await press(p, '#part-del-0'); await idle(p); }
@@ -265,11 +271,16 @@ const T = {
     await press(p, '#tab-prepare'); await press(p, '.card:has(#quality-fine)'); await idle(p); await press(p, '#go'); await has(p, '.main.stop'); await wait(700); await press(p, '.main.stop'); await wait(500); await has(p, '#printer', 60e3); await idle(p);   // stopping means starting the engine again here
     assert.deepEqual(await parts(p), ['3DBenchy 60 × 31 × 48 mm'], 'the model is opened again'); assert.ok(await p.$eval('#quality-fine', e => e.checked)); return p;
   },
-  async blockedproject(b, s) {   // the same browser: nothing can be asked while a file is opened, so a project never takes the place of what is on the plate
+  async blockedproject(b, s) {   // the same browser: the engine cannot wait for an answer, and still a project is asked about like everywhere else
     const p = await ready(b, s); assert.equal(await p.evaluate('crossOriginIsolated'), false); await give(p, model('cube_a.stl'), model('cube_b.stl')); await press(p, '.card:has(#quality-fine)'); await idle(p); await slice(p);
-    const f = path.join(o.tmp, 'whole.3mf'); fs.copyFileSync(await take(b, p, '#save-project'), f); await press(p, '#tab-prepare'); await press(p, '#part-del-0'); await idle(p); await press(p, '#part-del-0'); await idle(p);
-    await press(p, '.card:has(#quality-standard)'); await idle(p); await give(p, model('cube20.stl')); await give(p, f); const l = await parts(p); assert.equal(l.length, 3, l.join()); assert.match(l[0], /cube20/); assert.ok(await p.$eval('#quality-standard', e => e.checked)); assert.match(await notes(p), /Only the models were added/);
-    for (let i = 0; i < 3; i++) { await press(p, '#part-del-0'); await idle(p); } await give(p, f); assert.equal((await parts(p)).length, 2); assert.ok(await p.$eval('#quality-fine', e => e.checked), 'on an empty plate it is opened with its settings'); return p;
+    const f = path.join(o.tmp, 'whole.3mf'); fs.copyFileSync(await take(b, p, '#save-project'), f); await press(p, '#tab-prepare'); await press(p, '#part-del-0'); await idle(p); await press(p, '#part-del-0'); await idle(p); await press(p, '.card:has(#quality-standard)'); await idle(p); await give(p, model('cube20.stl'));
+    const put = async t => { await (await p.$('#file')).uploadFile(f); await has(p, '#dialog .answers'); assert.equal(await p.evaluate(() => document.querySelector('.busy') !== null || document.body.dataset.busy === '1'), true, 'it is not done yet'); if (t) await p.evaluate(t => [...document.querySelectorAll('.answers button')].find(b => b.innerText === t).click(), t); else await p.keyboard.press('Escape'); await wait(250); await idle(p); return (await parts(p)).map(x => x.split(' ')[0]).join(); };
+    assert.equal(await put('Cancel'), 'cube20'); assert.equal(await put(''), 'cube20', 'closed is canceled'); assert.equal(await put('Add the models'), 'cube20,cube_a,cube_b'); assert.ok(await p.$eval('#quality-standard', e => e.checked)); assert.equal(await put('Open as project'), 'cube_a,cube_b'); assert.ok(await p.$eval('#quality-fine', e => e.checked), 'with its settings');
+    for (let i = 0; i < 2; i++) { await press(p, '#part-del-0'); await idle(p); } await give(p, f); assert.equal((await parts(p)).length, 2, 'on an empty plate nothing is asked'); return p;
+  },
+  async blockedroom(b, s) {   // no room on the plate: asked after the fact, and then it lies on a new plate as if it had been asked before; one Undo takes it back
+    const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'middle'); const plates = () => p.$$eval('#plates [data-do^="plate-go:"]', l => l.length), put = async t => { await (await p.$('#file')).uploadFile(model('slab.stl')); await has(p, '#dialog .answers'); assert.match(await text(p, '#dialog'), /no room left/); await p.evaluate(t => [...document.querySelectorAll('.answers button')].find(b => b.innerText === t).click(), t); await wait(250); await idle(p); };
+    const all = () => p.$eval('#kind-parts + span, label:has(#kind-parts)', e => e.innerText.replace(/\D+/g, '')); await put('New plate'); assert.deepEqual([await plates(), await all()], [2, '2']); await press(p, '#tool-undo'); await idle(p); assert.deepEqual([await plates(), await all()], [1, '1'], 'one step back is all of it'); await put('Leave it here'); assert.deepEqual([await plates(), await all()], [1, '2']); return p;
   },
   async died(b, s) {   // the engine stops for a reason nobody thought of: it starts again, the choices are kept
     const p = await ready(b, s); await press(p, '.card:has(#quality-fine)'); await idle(p); await give(p, model('cube20.stl'));
@@ -280,7 +291,7 @@ const T = {
     const p = await ready(b, s), used = new Map(), bad = []; await p.evaluateOnNewDocument(() => { window.open = () => null; }); await p.goto(s.url); await has(p, '#printer'); await idle(p);
     const SKIP = ['open', 'open-download', 'own-open', 'install'];   // they open a window of the system
     // these come only in a certain moment; the test named after them uses them
-    const ELSEWHERE = { answer: 'question', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands' };
+    const ELSEWHERE = { answer: 'question', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table' };
     const kind = d => { const [v, a] = d.split(':'); return ['tool', 'mode', 'tab', 'kind', 'brush', 'for', 'arrive', 'show', 'group', 'fold', 'page', 'heights', 'changes'].includes(v) ? `${v}:${a}` : v; };
     // what was opened last comes first: a box, the tool, an open setting; what leads away from there comes after everything else in it
     const LAST = ['close', 'own-back', 'kind', 'group', 'page', 'fold', 'delete', 'plate-del', 'tab'], next = seen => p.evaluate((seen, skip) => { const kind = eval(skip.kind), box = document.querySelector('dialog[open]'), rank = e => { const [v, a] = e.dataset.do.split(':'); return skip.last.includes(v) || v === 'tool' && !a ? 1 : 0; };
@@ -318,7 +329,7 @@ const T = {
     assert.ok(all.length > 5); for (const [m, u, d] of all) assert.ok(m === 'GET' && !d && (u.startsWith(s.url) || u.startsWith('blob:') || u.startsWith('data:')), `${m} ${u}`); assert.ok(s.asked.every(u => !/testpart/.test(u))); return p;
   },
 };
-const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), design(kit));
+const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), mixing(kit), design(kit));
 // where every thread of the engine stands (names need a link with --profiling-funcs), and what the page shows
 async function stacks(p) {
   console.log('  page: ' + await Promise.race([wait(3000).then(() => 'does not answer'), p.evaluate(() => JSON.stringify([{ ...document.body.dataset }, document.querySelector('#go').innerText, document.querySelector('dialog').innerText, document.querySelector('.busy')?.innerText, document.querySelector('.notes')?.innerText]))]).catch(e => e.message));

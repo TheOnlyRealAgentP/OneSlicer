@@ -113,8 +113,6 @@ pub mod run {
         job("", async move {
             let mut q = if extra.is_object() { extra } else { json!({}) };
             q["id"] = json!(id);
-            // without threads the engine cannot wait for the size of a new shape: it gets its usual one, to be set with "Size"
-            if id.starts_with("add:") && with(|a| a.kind == "st") { call("app.set", json!({"key": "enable_primitive_size_dialog", "value": "0"})).await?; }
             if id.starts_with("handy:") && with(|a| !a.packs.iter().any(|p| p == "handy")) {
                 ask(vec![("type", "pack".into()), ("name", "handy".into())], None).await.map_err(|_| "The model could not be fetched. Check the network and try again.".to_string())?;
                 with(|a| a.packs.push("handy".into()));
@@ -294,7 +292,7 @@ pub mod run {
                 let sizes: Option<Vec<f64>> = v["fields"].as_array().into_iter().flatten().map(|x| match x["typed"].as_str() { Some(t) => crate::units::read(t, unit).filter(|v| *v > 0. && *v < 1e5), None => x["value"].as_f64() }).collect();
                 let Some(sizes) = sizes else { return say("A length larger than 0") };
                 dialog(None);
-                tell("answer", &[("data", js(&json!({"ok": true, "values": sizes})))]);
+                answer(json!({"ok": true, "values": sizes}));
             }
             _ => {}
         }

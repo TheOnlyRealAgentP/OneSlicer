@@ -5,3 +5,5 @@
 #define APP_PAGE "https://theonlyrealagentp.github.io/OneSlicer/app/"
 // The help. Every link of the program into it is made from this address (wiki/README.md); a test there looks whether the pages exist.
 #define APP_WIKI "https://theonlyrealagentp.github.io/OneSlicer/wiki/"
+// where mistakes are reported: a form in the browser, nothing is sent before the person presses the button there
+#define APP_ISSUES "https://github.com/TheOnlyRealAgentP/OneSlicer/issues/new"

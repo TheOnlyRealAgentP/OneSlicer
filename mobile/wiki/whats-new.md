@@ -4,6 +4,13 @@ about: The changes in each version of OneSlicer: 0.13.0 brings the browser versi
 ---
 All versions with their files are on the [download page](https://github.com/TheOnlyRealAgentP/OneSlicer/releases).
 
+## 0.13.1 {#v0-13-1}
+
+- **Report issue** in Help > Troubleshoot Center, and **Report a mistake** in the browser: a form with the version already filled in
+- A mixed color that fades over the height turns on the setting it needs. Before, it was printed half and half, and that was only said after slicing
+- In the browser: mixed filaments and joining two materials, a table of all parts, and the useful objects in other sizes and with other words right on their cards
+- In browsers that block storage, for example on some school devices, every question of the program can be answered now. **Vase**, projects opened onto a full plate and other things didn't work there before
+
 ## 0.13.0 {#v0-13-0}
 
 Android, Linux and the browser now have the same version and nearly the same functions.
@@ -29,8 +36,6 @@ Android, Linux and the browser now have the same version and nearly the same fun
 - Settings for each plate, more ways to arrange, saving as STL
 - [Less waste](less-waste.md#clean) when the color changes, a [printer of your own](add-a-printer.md#own), and keyboard shortcuts
 - A cut to look inside a part, on the plate and in the preview
-
-Known problem: in browsers that block storage, for example on some school devices, **Vase** can't be switched on yet.
 
 ## 0.12.3 {#v0-12-3}
 

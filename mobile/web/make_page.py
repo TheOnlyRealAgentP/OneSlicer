@@ -182,7 +182,7 @@ def objects(folder, out):
         design = d / 'design.json'   # its steps, for the design tool
         for p in (model, d / 'picture.png', *([design] if design.is_file() else [])):
             shutil.copyfile(p, out / 'objects' / d.name / p.name)
-        l.append({k: e[k] for k in ('id', 'name', 'group', 'line', 'order', 'words', 'settings') if k in e} | {'model': f'objects/{d.name}/{model.name}', 'picture': f'objects/{d.name}/picture.png', 'size': corners(model)} | ({'design': f'objects/{d.name}/design.json'} if design.is_file() else {}))
+        l.append({k: e[k] for k in ('id', 'name', 'group', 'line', 'order', 'words', 'settings', 'sizes', 'texts') if k in e} | {'model': f'objects/{d.name}/{model.name}', 'picture': f'objects/{d.name}/picture.png', 'size': corners(model)} | ({'design': f'objects/{d.name}/design.json'} if design.is_file() else {}))
     if l:
         (out / 'objects/index.json').write_text(json.dumps(l, separators=(',', ':'), ensure_ascii=False))
     return len(l)

@@ -103,7 +103,7 @@ fn cells(s: &State, t: &Table) -> String {
             let at = |m: &Value| shown(m[i * t.n + j].as_f64().unwrap_or(0.), t.factor, t.most);
             let (v, usual) = (at(t.now), at(t.usual));
             (low, own) = (low || v < t.least, own || v != usual);
-            let _ = write!(o, r#"<td><input id="purging-{i}-{j}" data-do="purging:cell:{i}:{j}" inputmode="numeric" autocomplete="off" value="{v}"{} aria-label="From color {} to color {}, mm³"{}></td>"#, if v < t.least { r#" class="low""# } else if v != usual { r#" class="own""# } else { "" }, i + 1, j + 1, if t.factor == 0. { " disabled" } else { "" });
+            let _ = write!(o, r#"<td><input id="purging-{i}-{j}" data-do="purging:cell:{i}:{j}" inputmode="numeric" autocomplete="off" value="{v}"{} aria-label="From color {} to color {}, mm³"{}></td>"#, if v < t.least { r#" class="low""# } else if v != usual { r#" class="its""# } else { "" }, i + 1, j + 1, if t.factor == 0. { " disabled" } else { "" });
         }
         o += "</tr>";
     }

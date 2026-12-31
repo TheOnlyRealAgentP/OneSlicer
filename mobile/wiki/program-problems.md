@@ -136,4 +136,4 @@ Undo is the arrow at the top. For settings, Easy shows with **Show** what differ
 
 ### I found a mistake {#report}
 
-Write an [issue on GitHub](https://github.com/TheOnlyRealAgentP/OneSlicer/issues): what you did, what you expected, what happened, and your version. It is under **About OneSlicer** in the menu Help. A picture or the project file helps. Leave out access codes and serial numbers.
+Write an [issue on GitHub](https://github.com/TheOnlyRealAgentP/OneSlicer/issues): what you did, what you expected, what happened, and your version. In the app, Help > Troubleshoot Center has **Report issue**, in the browser it is **Report a mistake** in the About box: both open a form with the version already filled in. Nothing is sent before you press the button there. A picture or the project file helps. Leave out access codes and serial numbers.
