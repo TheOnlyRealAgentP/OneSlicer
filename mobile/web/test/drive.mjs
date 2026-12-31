@@ -13,6 +13,7 @@ export async function serve(dir) {
     const u = decodeURIComponent(new URL(q.url, 'http://x').pathname);
     if (s.down) return q.socket.destroy();
     s.asked.push(u);
+    if (s.missing?.test(u)) { r.statusCode = 404; return r.end('404'); }
     const p = path.join(s.dir, u.startsWith(PREFIX) ? u.slice(PREFIX.length - 1).replace(/\/$/, '/index.html') : '/no');
     if (!p.startsWith(s.dir) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.statusCode = 404; return r.end('404'); }
     const plain = /\.(pack|png|woff2)$/.test(p), key = p + fs.statSync(p).mtimeMs;

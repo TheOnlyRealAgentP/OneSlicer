@@ -267,6 +267,19 @@ fn share(o: &mut Out) {
     let mut m = Pixmap::new(w as u32, h as u32).unwrap(); paint(&mut m, &v, 1.0, (0.0, 0.0));
     o.png(&format!("{to}/name-1280x640.png"), &m);
     o.text(&format!("{to}/name.svg"), &svg_of(w, h, &v));
+    // what is shown where the page is linked: name, what it is, and the program (logo/screen.png, a picture of it)
+    let (w, h) = (1200.0, 630.0); let ground = tile(0.0, 0.0, w, 0.0, Fill::Fade((0.0, 0.0), (0.0, h), vec![(0.0, "#22252A"), (1.0, "#121316")]));
+    let mut m = Pixmap::new(w as u32, h as u32).unwrap(); paint(&mut m, &[ground], 1.0, (0.0, 0.0));
+    let screen = Pixmap::load_png(o.root.join(to).join("screen.png")).unwrap();
+    let k = 1010.0 / screen.width() as f32; let (x, y) = (440.0, 150.0);
+    paint(&mut m, &[tile(x - 1.0, y - 1.0, 1012.0, 0.006, Fill::Flat("#4A4E55"))], 1.0, (0.0, 0.0));
+    m.draw_pixmap(0, 0, screen.as_ref(), &tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bicubic, ..Default::default() }, Transform::from_row(k, 0.0, 0.0, k, x as f32, y as f32), None);
+    let mut v = put(mark(false, &full()), (100.0, 82.0), 50.0);
+    v.push(word(&o.root, "OneSlicer", 600.0, 62.0, (172.0, 104.0), Fill::Flat(INK)).0);
+    for (i, l) in ["3D printing slicer", "for Android tablets,", "phones and", "Chromebooks"].iter().enumerate() { v.push(word(&o.root, l, 400.0, 33.0, (52.0, 206.0 + i as f64 * 43.0), Fill::Flat("#B4BAC2")).0) }
+    v.push(word(&o.root, "Free, open source", 500.0, 33.0, (52.0, 574.0), Fill::Flat(HOT)).0);
+    paint(&mut m, &v, 1.0, (0.0, 0.0));
+    o.png(&format!("{to}/preview.png"), &m);
 }
 
 /// What to look at before a new form goes anywhere: masks, themed icons, bars of all schemes, small sizes.

@@ -21,6 +21,7 @@ pub mod order;
 mod page;
 pub mod learn;
 pub mod models;
+pub mod network;
 pub mod panel;
 #[path = "../../../lookkit/src/purge.rs"]
 pub mod purge;

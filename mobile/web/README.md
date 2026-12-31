@@ -58,9 +58,28 @@ chooses. Lengths of models, places, cuts, plates and filament follow it; layer h
 are shown small beside them). A field only sends what was typed, so looking at a size never changes it. The app's sentences carry their lengths in mm;
 `words::measured` writes them in inches. `test/units.mjs` has the tests: the print file is the same byte for byte after a switch.
 
+## The build plates
+The engine draws the printer's own plate when its files are there: its model and picture from `profiles/BRAND`, and what is printed on it for each kind of
+plate from `images`. They are packs of their own, `res/BRAND.plate.pack` for each brand and `res/plates.pack` for the labels, and are fetched when the page
+can be used already (`maker_plate` in `page.rs`), the labels first: the engine looks for files again when it is told its colors (`look.scene`) after the
+brand's files appeared. Without them the plain grid stays, and nothing is said. `test/plate.mjs` has the tests.
+
+## Printing over the network
+A web page cannot speak to Bambu Lab and Creality printers, so it speaks to a print station: OneSlicer on another device in the same network, which has
+the printers already (`src/station` in the engine's repository: protocol, station, and the client for the page in `web.rs`). Klipper and OctoPrint can also be
+reached directly once their owner allows this page there. `network.rs` has every box and sentence and knows nothing of the browser; the `net_*` functions
+in `page.rs` hold the connection. Rules that are tested:
+- nothing is contacted before the person presses a button; opening the page, slicing and opening the box contact nothing
+- nothing is printed before "Is the plate empty?" was answered; the first print of a browser is confirmed on the station
+- the key of the station stays in `localStorage` and is never in an address or a message
+- a browser that refuses, by the person, an administrator or because it can't, leads back to saving the file
+
+`test/station.sh` runs page, station and simulated printers in a network namespace without a way out. The browser's own question about the local network
+cannot be shown there: the tests set its answer. Works in Chrome and Edge from version 147, not in Firefox, Safari and any browser on an iPhone.
+
 ## Left out
 STEP and SVG as models (OpenCASCADE), Draco, FBX/GLB (Assimp), pictures to print colors (OpenCV), hollowing for resin printers (OpenVDB),
-the CAD part, Python plugins, everything that needs a network connection (sending to printers, accounts, updates).
+the CAD part, Python plugins, accounts, updates.
 
 ## Traps
 - Chrome started by a test asks systemd for a group of its own: then no limit on memory holds, and it goes on when the test is stopped.

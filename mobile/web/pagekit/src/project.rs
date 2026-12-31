@@ -53,6 +53,11 @@ pub struct Project {
     pub printer: String,
 }
 
+/// What a sliced project says about its plates: which filaments they need, among others.
+pub fn slice_info(file: &[u8]) -> String {
+    entry(file, "Metadata/slice_info.config").map_or(String::new(), |t| String::from_utf8_lossy(&t).into_owned())
+}
+
 /// Nothing for a file that holds only models.
 pub fn read(file: &[u8]) -> Option<Project> {
     let (list, printer): (Vec<String>, String) = if let Some(t) = entry(file, SETTINGS) {

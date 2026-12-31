@@ -39,11 +39,20 @@ static std::string format_double(double value)
     return buf;
 }
 
+// everything here is kept in mm; only what is written follows the setting
+static bool        inches() { return Core::get().app_config->get_bool("use_inches"); }
+static std::string format_length(double mm, bool with_unit = true)
+{
+    if (!inches()) return format_double(mm) + (with_unit ? " " + _u8L("mm") : "");
+    std::string s = format_double(mm * mm_to_in);
+    s.erase(s.find_last_not_of('0') + 1);
+    if (s.back() == '.') s.pop_back();
+    return (s == "-0" ? "0" : s) + (with_unit ? " " + _u8L("in") : "");
+}
+
 static std::string format_vec3(const Vec3d &v)
 {
-    char buf[128];
-    snprintf(buf, sizeof buf, "X: %.3f, Y: %.3f, Z: %.3f", v.x(), v.y(), v.z());
-    return buf;
+    return "X: " + format_length(v.x(), false) + ", Y: " + format_length(v.y(), false) + ", Z: " + format_length(v.z(), false);
 }
 
 static std::string surface_feature_type_as_string(SurfaceFeatureType type)
@@ -235,7 +244,6 @@ void MeasureGizmo::update_measurement_result()
             m_distance = measure.distance_infinite->to - measure.distance_infinite->from;
         else if (measure.distance_strict.has_value())
             m_distance = measure.distance_strict->to - measure.distance_strict->from;
-        if (Core::get().app_config->get_bool("use_inches")) m_distance = mm_to_in * m_distance;
     } else if (m_first.feature->get_type() == SurfaceFeatureType::Circle)
         m_measurement_result = get_measurement(*m_first.feature, SurfaceFeature(std::get<0>(m_first.feature->get_circle())));
 }
@@ -585,8 +593,6 @@ void MeasureGizmo::scale_all(double new_value, double old_value)
 std::string MeasureGizmo::format_item_text(const Item &item) const
 {
     if (!item.feature.has_value()) return _u8L("None");
-    const bool use_inches = Core::get().app_config->get_bool("use_inches");
-    const std::string units = " " + (use_inches ? _u8L("in") : _u8L("mm"));
     std::string text = (item.source == item.feature) ? surface_feature_type_as_string(item.feature->get_type()) :
                        item.is_center                ? center_on_feature_type_as_string(item.source->get_type()) :
                                                        point_on_feature_type_as_string(item.source->get_type());
@@ -594,13 +600,10 @@ std::string MeasureGizmo::format_item_text(const Item &item) const
         auto [center, radius, normal] = item.feature->get_circle();
         const Vec3d on_circle = center + radius * get_orthogonal(normal, true);
         radius = (on_circle - center).norm();
-        if (use_inches) radius = mm_to_in * radius;
-        text += " (" + _u8L("Diameter") + ": " + format_double(2.0 * radius) + units + ")";
+        text += " (" + _u8L("Diameter") + ": " + format_length(2.0 * radius) + ")";
     } else if (item.feature->get_type() == SurfaceFeatureType::Edge) {
         auto [start, end] = item.feature->get_edge();
-        double length = (end - start).norm();
-        if (use_inches) length = mm_to_in * length;
-        text += " (" + _u8L("Length") + ": " + format_double(length) + units + ")";
+        text += " (" + _u8L("Length") + ": " + format_length((end - start).norm()) + ")";
     }
     return text;
 }
@@ -611,8 +614,6 @@ nlohmann::json MeasureGizmo::state()
     std::lock_guard<std::recursive_mutex> l(m_mutex);
     if (!m_active) return {{"active", false}};
     check_model_changed();
-    const bool use_inches = Core::get().app_config->get_bool("use_inches");
-    const std::string units = " " + (use_inches ? _u8L("in") : _u8L("mm"));
     const bool face_face = m_assembly && m_assembly_mode == AssemblyMode::FACE_FACE;
     json st = {{"active", true}, {"assembly", m_assembly}, {"assembly_mode", face_face ? 0 : 1}, {"point_selection", m_point_selection}};
     json labels = {{"modes", {_u8L("Face and face assembly"), _u8L("Point and point assembly")}}, {"mode", _u8L("Mode")},
@@ -638,17 +639,14 @@ nlohmann::json MeasureGizmo::state()
                                  (!measure.distance_infinite.has_value() || std::abs(measure.distance_strict->dist - measure.distance_infinite->dist) > EPSILON);
         if (measure.distance_infinite.has_value() && !m_assembly) {
             double distance = measure.distance_infinite->dist;
-            if (use_inches) distance = mm_to_in * distance;
-            rows.push_back({{"label", show_strict ? _u8L("Perpendicular distance") : _u8L("Distance")}, {"value", format_double(distance) + units}});
+            rows.push_back({{"label", show_strict ? _u8L("Perpendicular distance") : _u8L("Distance")}, {"value", format_length(distance)}});
         }
         if (show_strict && (!m_assembly || m_assembly_mode == AssemblyMode::POINT_POINT)) {
             double distance = measure.distance_strict->dist;
-            if (use_inches) distance = mm_to_in * distance;
-            rows.push_back({{"label", _u8L("Direct distance")}, {"value", format_double(distance) + units}});
+            rows.push_back({{"label", _u8L("Direct distance")}, {"value", format_length(distance)}});
         }
         if (measure.distance_xyz.has_value() && !m_assembly && measure.distance_xyz->norm() > EPSILON) {
             Vec3d distance = *measure.distance_xyz;
-            if (use_inches) distance = mm_to_in * distance;
             rows.push_back({{"label", _u8L("Distance XYZ")}, {"value", format_vec3(distance)}});
         }
         if (m_distance.norm() > 0.01 && !face_face) {
@@ -707,7 +705,6 @@ nlohmann::json MeasureGizmo::command(const nlohmann::json &a)
         const double value = a.at("value");
         Vec3d displacement = Vec3d::Zero();
         displacement[axis] = value - m_distance[axis];
-        if (Core::get().app_config->get_bool("use_inches")) displacement /= mm_to_in;
         if (std::abs(displacement[axis]) > EPSILON) set_distance(displacement);
     } else if (what == "scale") scale_all(a.at("value").get<double>(), a.at("old").get<double>());
     else if (what == "center_coincidence") set_to_center_coincidence();
@@ -954,8 +951,6 @@ nlohmann::json MeasureGizmo::labels(const Camera &cam)
         Eigen::Vector4d c = vp * Eigen::Vector4d(w.x(), w.y(), w.z(), 1.);
         return Vec2d((c.x() / c.w() * 0.5 + 0.5) * cam.width, (0.5 - c.y() / c.w() * 0.5) * cam.height);
     };
-    const bool use_inches = Core::get().app_config->get_bool("use_inches");
-    const std::string units = use_inches ? _u8L("in") : _u8L("mm");
     const SurfaceFeature *f1 = &*m_first.feature;
     std::unique_ptr<SurfaceFeature> temp_feature;
     const SurfaceFeature *f2;
@@ -981,9 +976,9 @@ nlohmann::json MeasureGizmo::labels(const Camera &cam)
         const DistAndPoints &dap = m_measurement_result.distance_infinite ? *m_measurement_result.distance_infinite : *m_measurement_result.distance_strict;
         if ((dap.to - dap.from).squaredNorm() >= 0.000001 && std::abs(dap.dist) >= 0.001) {
             const Vec2d s = 0.5 * (to_ss(dap.from) + to_ss(dap.to));
-            const double value = use_inches ? mm_to_in * dap.dist : dap.dist;
             // "Edit to scale" only when both features are on one part (m_hit_different_volumes.size() < 2)
-            out.push_back({{"x", s.x()}, {"y", s.y()}, {"text", format_double(value) + " " + units}, {"value", value},
+            out.push_back({{"x", s.x()}, {"y", s.y()}, {"text", format_length(dap.dist)}, {"value", dap.dist},   // in mm
+                          
                            {"editable", m_hit_different_volumes.size() < 2}});
         }
     }

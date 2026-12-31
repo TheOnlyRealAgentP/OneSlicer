@@ -56,6 +56,35 @@ void main() {
     frag = vec4(c, uniform_color.a);
 })";
 
+// The printer's plate: its top in the color of the scheme, whatever the angle, its edges lighter, and what lies lower darker.
+inline const char *PLATE_VS = R"(#version 300 es
+precision highp float;
+uniform mat4 mvp;
+uniform mat4 model_matrix;   // moves only, so the normals stay as they are
+in vec3 v_position;
+in vec3 v_normal;
+out vec3 normal;
+out float height;
+void main() {
+    normal = v_normal;
+    height = (model_matrix * vec4(v_position, 1.0)).z;
+    gl_Position = mvp * vec4(v_position, 1.0);
+})";
+
+inline const char *PLATE_FS = R"(#version 300 es
+precision highp float;
+uniform vec4 uniform_color;
+uniform vec4 edge_color;
+in vec3 normal;
+in float height;
+out vec4 frag;
+void main() {
+    vec3 n = normalize(normal);
+    vec3 side = mix(uniform_color.rgb, edge_color.rgb, 0.46 - 0.16 * dot(n.xy, vec2(0.6, 0.8)));
+    vec3 c = mix(side, uniform_color.rgb, smoothstep(0.4, 0.98, n.z));
+    frag = vec4(c * mix(1.0, 0.6, clamp((-0.5 - height) / 12.0, 0.0, 1.0)), uniform_color.a);
+})";
+
 inline const char *FLAT_VS = R"(#version 300 es
 precision highp float;
 uniform mat4 mvp;

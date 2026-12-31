@@ -117,7 +117,26 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, k2: bool) -> io::Re
                     &json!({"item": {"path": name, "root": "gcodes"}, "print_started": started, "print_queued": false, "action": "create_file"}),
                 )))
             }
-            _ => Ok(refuse(404, "Not Found")),
+            // the same calls as over the WebSocket
+            (method, path) => {
+                let mut talk = Talk { bench, k2, known: true, watched: Vec::new(), sent: Map::new() };
+                let result = match (method, path) {
+                    ("GET", "/printer/info") => talk.call("printer.info", &json!({})),
+                    ("GET", "/printer/objects/query") => {
+                        let mut all = talk.objects();
+                        all.retain(|name, _| r.arg(name).is_some());
+                        Ok(json!({"eventtime": 1.0, "status": all}))
+                    }
+                    ("POST", "/printer/print/pause" | "/printer/print/resume" | "/printer/print/cancel") => {
+                        talk.call(&path[1..].replace('/', "."), &json!({}))
+                    }
+                    _ => Err((404, "Not Found".into())),
+                };
+                Ok(match result {
+                    Ok(result) => Some(Reply::json(200, &json!({"result": result}))),
+                    Err((code, words)) => refuse(u16::try_from(code).unwrap_or(500), &words),
+                })
+            }
         }
     })
 }

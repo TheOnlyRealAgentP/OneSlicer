@@ -539,7 +539,13 @@ json Preview::legend()
 {
     using V = libvgcode::EViewType;
     const LegendData &d = m_legend;
-    const bool imperial_units = Core::get().app_config->get("use_inches") == "1";
+    // grams and meters are what spools and printers say, so they stay; the other units only stand beside the sums
+    const bool imperial_units = false, beside = Core::get().app_config->get_bool("use_inches");
+    auto also = [beside](double meters, double grams) {
+        char b[64] = "";
+        if (beside) ::sprintf(b, "  (%.1f ft, %.2f oz)", meters * 1000. / (12. * in_to_mm), grams / oz_to_g);
+        return std::string(b);
+    };
     const auto &time_mode = d.stats.modes[size_t(m_viewer->get_time_mode())];
     const V curr_view_type = m_viewer->get_view_type();
     const size_t current_time_mode = size_t(m_viewer->get_time_mode());
@@ -582,7 +588,7 @@ json Preview::legend()
         percent > 0.001f ? ::sprintf(buffer, "%.1f", percent * 100.0f) : ::sprintf(buffer, "<0.1");
         return std::string(buffer);
     };
-    auto format_distance = [imperial_units](float distance_mm) {
+    auto format_distance = [](float distance_mm) {
         char buffer[64];
         if (imperial_units) ::sprintf(buffer, "%.2fin", distance_mm / in_to_mm);
         else if (std::fabs(distance_mm) < 1000.0f) ::sprintf(buffer, "%.0fmm", distance_mm);
@@ -831,10 +837,10 @@ json Preview::legend()
     if (curr_view_type == V::FeatureType) {
         char buf[64];
         ::sprintf(buf, imperial_units ? "%.2f in" : "%.2f m", d.total_used_filament / koef);
-        pairs.push_back({_u8L("Total Filament") + ":", std::string(buf) + "  " + format_compact_weight(d.total_weight, imperial_units)});
+        pairs.push_back({_u8L("Total Filament") + ":", std::string(buf) + "  " + format_compact_weight(d.total_weight, imperial_units) + also(d.total_used_filament / koef, d.total_weight)});
         const double exclude_m = total_support_m + total_flushed_m + total_tower_m, exclude_g = total_support_g + total_flushed_g + total_tower_g;
         ::sprintf(buf, imperial_units ? "%.2f in" : "%.2f m", d.total_used_filament / koef - exclude_m);
-        pairs.push_back({_u8L("Model Filament") + ":", std::string(buf) + "  " + format_compact_weight(d.total_weight - exclude_g, imperial_units)});
+        pairs.push_back({_u8L("Model Filament") + ":", std::string(buf) + "  " + format_compact_weight(d.total_weight - exclude_g, imperial_units) + also(d.total_used_filament / koef - exclude_m, d.total_weight - exclude_g)});
         ::sprintf(buf, "%.2f", d.total_cost);
         pairs.push_back({_u8L("Cost") + ":", buf});
     }

@@ -20,6 +20,7 @@ pub mod hub;
 pub mod json;
 pub mod model;
 pub mod net;
+pub mod pick;
 pub mod secret;
 pub mod send;
 pub mod session;

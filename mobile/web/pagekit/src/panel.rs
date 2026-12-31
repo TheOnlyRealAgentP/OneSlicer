@@ -51,8 +51,6 @@ pub fn printer_choices(s: &State) -> String {
     }
     o + "</div>"
 }
-/// where people look for it, and what to do instead
-pub const NO_SENDING: &str = "A web page cannot connect to a printer.";
 fn printer(s: &State) -> String {
     let name = s.presets["printer"]["name"].as_str().unwrap_or("");
     let shown = if s.choice.model.is_empty() { printer_name(name).0 } else { s.choice.model.clone() };

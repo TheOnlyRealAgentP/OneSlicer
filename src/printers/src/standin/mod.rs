@@ -53,6 +53,8 @@ pub struct Faults {
     pub stall_file: Option<u64>,
     /// Takes this long for every 16 kB of a file.
     pub drip: Option<Duration>,
+    /// Not a fault: the one foreign web page that may use the printer (`cors_domains` of Moonraker, the setting of OctoPrint).
+    pub page: Option<String>,
     /// Keeps only a part of the file but says that all is well, if the protocol allows such a lie.
     pub lose_bytes: bool,
     /// Waits before every answer.

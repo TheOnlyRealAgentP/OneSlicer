@@ -13,7 +13,7 @@ crate-type = ["staticlib"]
 [features]
 default = ["printers", "plugins"]
 # needs sockets and threads, so a build for browsers leaves it out
-printers = ["dep:printers"]
+printers = ["dep:printers", "dep:station"]
 # around the Python plugins, which a build for browsers has not
 plugins = ["dep:pluginkit"]
 
@@ -23,6 +23,7 @@ modelsites = { path = "../modelsites" }
 platekit = { path = "../platekit" }
 toolpaths = { path = "../toolpaths" }
 printers = { path = "../printers", optional = true }
+station = { path = "../station", optional = true }
 pluginkit = { path = "../pluginkit", optional = true }
 
 [profile.release]

@@ -1,5 +1,6 @@
-//! Finds places on the build plate.
+//! Finds places on the build plate, and says what is printed on it.
 
+pub mod bed;
 mod ffi;
 
 /// A rectangle along the axes, in millimeters.

@@ -31,6 +31,10 @@ def tree(folder, base, keep=lambda p: True):
     return [(str(p.relative_to(base)), p.read_bytes()) for p in sorted((base / folder).rglob('*')) if p.is_file() and keep(p)]
 
 
+def is_plate(n):
+    return n.endswith('.stl') and 'hotend' not in n or n.endswith('.svg') or n.endswith('.png') and not n.endswith('_cover.png')
+
+
 def stamp():
     """What the fast preset files are made from: the presets and the engine's version. Old ones would be read without a word and give other values."""
     h = hashlib.sha256((ORCA / 'version.inc').read_bytes() + (ORCA / 'src/libslic3r/PresetCacheFormat.cpp').read_bytes())
@@ -65,6 +69,8 @@ for d in ('info', 'flush', 'filament_mixing', 'shaders/ES'):
     base += tree(d, RES)
 base.append(('printers/bambu_filament_ids.json', (RES / 'printers/bambu_filament_ids.json').read_bytes()))   # Bambu's numbers of the filaments, for print files
 sizes['base'] = pack(base, out / 'res/base.pack')
+# what is printed on the plates, one picture for each kind of plate; fetched together with the first brand's plates
+sizes['plates'] = pack([(f'images/{f.name}', f.read_bytes()) for f in sorted((RES / 'images').glob('*.svg')) if f.name.startswith('bbl_bed_') or f.name == 'orca_bed_pct_left.svg' or '_extruder_only_area' in f.name], out / 'res/plates.pack')
 lib = 'OrcaFilamentLibrary'
 for v in [lib] + o.vendors.split(','):
     cache = Path(o.caches) / f'{v}.opc' if o.caches else None
@@ -73,6 +79,10 @@ for v in [lib] + o.vendors.split(','):
     else:
         files = [(f'profiles/{v}.json', (RES / f'profiles/{v}.json').read_bytes())] + tree(f'profiles/{v}', RES, lambda p: p.suffix == '.json')
     sizes[v] = pack(files, out / f'res/{v}.pack')
+    # the build plates of the brand's printers, a file of their own: they are fetched when the page can be used already
+    plates = [(f'profiles/{v}/{p.name}', p.read_bytes()) for p in sorted((RES / f'profiles/{v}').glob('*')) if p.is_file() and is_plate(p.name.lower())]
+    if plates:
+        sizes[v + '.plate'] = pack(plates, out / f'res/{v}.plate.pack')
 for kind in ('mt', 'st'):
     src = getattr(o, kind)
     if src:
@@ -96,9 +106,10 @@ def brands():
         models = []
         for m in d.get('machine_model_list', []):
             x = json.loads((RES / f'profiles/{v}' / m['sub_path']).read_text())
-            models.append([x['name'], [n for n in x.get('nozzle_diameter', '').split(';') if n]])
+            # the first is what a new printer begins with: 0.4 where there is one, the list of the maker is often sorted by size
+            models.append([x['name'], sorted((n for n in x.get('nozzle_diameter', '').split(';') if n), key=lambda n: n != '0.4')])
         if models:
-            l.append({'id': v, 'name': d.get('name', v), 'bytes': sizes[v][1], 'models': models})
+            l.append({'id': v, 'name': d.get('name', v), 'bytes': sizes[v][1], 'plate': sizes.get(v + '.plate', (0, 0))[1], 'models': models})
     return l
 
 

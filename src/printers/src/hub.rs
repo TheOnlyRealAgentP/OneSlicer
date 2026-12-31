@@ -66,7 +66,11 @@ struct Inner {
     printers: Mutex<BTreeMap<String, Arc<Session>>>,
     jobs: Mutex<BTreeMap<u64, Job>>,
     cameras: Mutex<BTreeMap<String, (u64, Stop)>>,
+    listeners: RwLock<Vec<Listener>>,
 }
+
+/// Hears every event, beside the app.
+pub type Listener = Arc<dyn Fn(&str, &Value) + Send + Sync>;
 
 /// The one object the app talks to.
 pub struct Hub(Arc<Inner>);
@@ -83,6 +87,8 @@ impl Inner {
     fn tell(&self, kind: &str, data: Value) {
         if let Some((events, _)) = &*self.out.read().unwrap_or_else(PoisonError::into_inner) {
             events(kind, &data);
+            let listeners = self.listeners.read().unwrap_or_else(PoisonError::into_inner).clone();
+            listeners.iter().for_each(|l| l(kind, &data));
         }
     }
 
@@ -186,7 +192,13 @@ impl Hub {
             printers: Mutex::default(),
             jobs: Mutex::default(),
             cameras: Mutex::default(),
+            listeners: RwLock::default(),
         }))
+    }
+
+    /// `listener` hears all events until the hub is closed. It must not wait for anything.
+    pub fn listen(&self, listener: Listener) {
+        self.0.listeners.write().unwrap_or_else(PoisonError::into_inner).push(listener);
     }
 
     /// Runs one command, see `PRINTERS.md`. Returns at once.
@@ -530,6 +542,7 @@ impl Hub {
         lock(&self.0.cameras).clear();
         // waits for events that are being delivered right now
         *self.0.out.write().unwrap_or_else(PoisonError::into_inner) = None;
+        self.0.listeners.write().unwrap_or_else(PoisonError::into_inner).clear();
         lock(&self.0.printers).clear();
     }
 }

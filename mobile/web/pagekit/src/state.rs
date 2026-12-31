@@ -10,6 +10,9 @@ pub struct Brand {
     pub id: String,
     pub name: String,
     pub bytes: f64,
+    /// how large the files of its build plates are; 0: there are none, the plain grid is shown
+    #[serde(default)]
+    pub plate: f64,
     /// (name, nozzles): the usual nozzle first
     pub models: Vec<(String, Vec<String>)>,
 }
@@ -55,6 +58,8 @@ pub struct Choice {
     pub invited: bool,
     /// sizes in inches; nothing until the person chooses, then it is what the country of the browser measures in
     pub inches: Option<bool>,
+    /// the printer that was used last through the print station
+    pub printer: String,
     /// What differs from the presets, for each kind of preset: the engine forgets it when the page is closed.
     pub changed: BTreeMap<String, BTreeMap<String, Value>>,
 }
@@ -98,6 +103,8 @@ pub enum Dialog {
     Name(usize),
     /// a model came in: what is it for?
     Arrived(crate::models::Arrival),
+    /// "Print": over the network (`State::net`)
+    Net,
     /// "Get ready to print": how far it is (`State::quick`)
     Quick,
     /// the models in a ZIP file, by their place in it, and whether they are wanted; how many there are that cannot be opened here
@@ -187,6 +194,8 @@ pub struct State {
     pub guide: Option<crate::learn::Guide>,
     pub slices: u32,
     pub saves: u32,
+    /// printing over the network
+    pub net: crate::network::Net,
     /// what people measure in where the browser is
     pub usual: Unit,
     /// models that were opened before, and the time of now
@@ -478,7 +487,7 @@ pub fn file_name(model: &str, bambu: bool) -> String {
 pub mod tests {
     use super::*;
     pub fn sample() -> State {
-        let brand = |id: &str, name: &str, m: &[&str]| Brand { id: id.into(), name: name.into(), bytes: 3e5, models: m.iter().map(|x| (x.to_string(), vec!["0.4".into(), "0.6".into()])).collect() };
+        let brand = |id: &str, name: &str, m: &[&str]| Brand { id: id.into(), name: name.into(), bytes: 3e5, plate: 0., models: m.iter().map(|x| (x.to_string(), vec!["0.4".into(), "0.6".into()])).collect() };
         State {
             phase: Phase::Ready,
             brands: vec![brand("BBL", "Bambulab", &["Bambu Lab A1", "Bambu Lab A1 mini"]), brand("Creality", "Creality", &["Creality K1C", "Creality Ender-3 V3"])],

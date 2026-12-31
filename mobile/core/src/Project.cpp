@@ -1270,6 +1270,13 @@ static json plate_move_front(const json &a)
 static Commands reg({
     {"plate.move_front", plate_move_front},
     {"project.state", [](const json &) { return Plater::get().state(); }},
+    // an example that is left gives an empty project its old name back
+    {"project.name", [](const json &a) {
+        Plater &p = Plater::get();
+        p.project_name = str_arg(a, "name");
+        p.changed();
+        return p.state();
+    }},
     {"project.new", new_project},
     {"project.load", load_files},
     {"project.undo", undo},

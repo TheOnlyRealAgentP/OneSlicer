@@ -303,7 +303,8 @@ static json object_info(Plater &p)
     if (inst_idx < 0 || inst_idx >= int(model_object->instances.size())) return nullptr;
     const AppConfig *cfg = Core::get().app_config.get();
     const bool   imperial_units = cfg != nullptr && cfg->get("use_inches") == "1";
-    const double koef = imperial_units ? 0.0393700787 : 1.0;   // GizmoObjectManipulation::mm_to_in
+    const double koef = imperial_units ? 1. / 25.4 : 1.0;   // GizmoObjectManipulation::mm_to_in
+    auto inch = [](double v) { char b[48]; snprintf(b, sizeof b, "%.3f", v); std::string s = b; s.erase(s.find_last_not_of('0') + 1); if (s.back() == '.') s.pop_back(); return s; };
     const ModelVolume *vol = nullptr;
     Transform3d t;
     int   face_count;
@@ -321,7 +322,7 @@ static json object_info(Plater &p)
         size = model_object->instance_convex_hull_bounding_box(inst_idx).size();
     }
     if (imperial_units)
-        info_text += (boost::format(_u8L("Size: %1% x %2% x %3% in\n")) % (size(0) * koef) % (size(1) * koef) % (size(2) * koef)).str();
+        info_text += (boost::format(_u8L("Size: %1% x %2% x %3% in\n")) % inch(size(0) * koef) % inch(size(1) * koef) % inch(size(2) * koef)).str();
     else
         info_text += (boost::format(_u8L("Size: %1% x %2% x %3% mm\n")) % size(0) % size(1) % size(2)).str();
     const TriangleMeshStats &stats = vol ? vol->mesh().stats() : model_object->get_object_stl_stats();
@@ -329,7 +330,7 @@ static json object_info(Plater &p)
     if (vol) volume_val *= std::fabs(t.matrix().block(0, 0, 3, 3).determinant());
     volume_val = volume_val * std::pow(koef, 3);
     if (imperial_units)
-        info_text += (boost::format(_u8L("Volume: %1% in³\n")) % volume_val).str();
+        info_text += (boost::format(_u8L("Volume: %1% in³\n")) % inch(volume_val)).str();
     else
         info_text += (boost::format(_u8L("Volume: %1% mm³\n")) % volume_val).str();
     info_text += (boost::format(_u8L("Triangles: %1%\n")) % face_count).str();
@@ -408,6 +409,7 @@ json Plater::state()
             {"undo_name", m_undo.empty() ? "" : m_undo.back().name},
             {"redo_name", m_redo.empty() ? "" : m_redo.back().name},
             {"project", project_name},
+            {"inches", Core::get().app_config && Core::get().app_config->get_bool("use_inches")},
             {"dirty", dirty}, {"only_gcode", only_gcode}};
 }
 

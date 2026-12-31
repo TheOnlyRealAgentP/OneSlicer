@@ -3,6 +3,7 @@
 use crate::{
     examples, learn::{self, Guide},
     middle::{self, Def, Kind as What},
+    network::{self, Link, Made, Net, Way as To},
     models::{self, Arrival, Browser, Quick, Step, Way},
     panel, settings,
     state::{Along, Choice, Dialog, Mode, Phase, Slot, State, Tab, css, file_name},
@@ -10,6 +11,7 @@ use crate::{
     view,
     words::{self, Notice, Tone},
 };
+use station::{direct::Door, web::{Direct, Heard, Permission, Station, permission}, wire::{Filament, Job as Print, News, Order, Pass, Stage, Takes, Trouble}};
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::{HashMap, VecDeque}, future::Future, pin::Pin};
@@ -31,6 +33,8 @@ const GUIDE: &str = "oneslicer-web.guide";
 /// what lay on the plate of a phone when it was put away: the system may end a page that nobody looks at. When and what here, the project beside
 /// the recent models.
 const KEPT: &str = "oneslicer-web.kept";
+/// the print station or printer this browser may use. Whoever has this can print there, so it is in no message and in no address.
+const NETWORK: &str = "oneslicer-web.network";
 const KINDS: [&str; 3] = ["print", "filament", "printer"];
 type Job = Pin<Box<dyn Future<Output = Result<(), String>>>>;
 
@@ -49,6 +53,9 @@ struct App {
     /// the models on the plate, to open them again when the engine had to be started again
     files: Vec<File>,
     packs: Vec<String>,
+    /// brands whose build plates are there, and the one that is being fetched
+    plates: Vec<String>,
+    plate_comes: String,
     canvas: bool,
     sizes: Option<web_sys::ResizeObserver>,
     /// MB the engine has now
@@ -82,6 +89,8 @@ struct App {
     changes: u32,
     /// a print file that is made and waits for the tap that shares it
     ready_file: Option<File>,
+    /// a picture code led here
+    invited: bool,
     /// a ZIP file whose models are being chosen: where it lies, where its models are from, and what they are for ("": ask)
     zip: Option<(String, String, String)>,
     /// the site the models come from that are being opened now, and settings that only they get
@@ -126,6 +135,27 @@ struct Slide {
 thread_local! {
     static APP: RefCell<App> = RefCell::new(App::default());
     static HOLD: RefCell<Vec<Closure<dyn Fn(JsValue)>>> = const { RefCell::new(vec![]) };
+}
+
+/// What this browser may print on.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+enum Known {
+    Station(Pass),
+    Direct(Door, String),
+}
+/// The open connection. It is apart from the state, because what is dropped here may still say something.
+#[derive(Default)]
+struct Connection {
+    known: Option<Known>,
+    station: Option<Station>,
+    direct: Option<Direct>,
+    file: Option<web_sys::Blob>,
+    /// every try has its number: an answer to one that was given up is not heard any more
+    round: u32,
+}
+thread_local! { static NET: RefCell<Connection> = RefCell::new(Connection::default()); }
+fn net<R>(f: impl FnOnce(&mut Connection) -> R) -> R {
+    NET.with(|n| f(&mut n.borrow_mut()))
 }
 
 fn with<R>(f: impl FnOnce(&mut App) -> R) -> R {
@@ -333,7 +363,7 @@ fn died(why: &str) {
 }
 
 async fn start_engine() {
-    with(|a| { a.s.phase = Phase::Starting; a.packs.clear(); a.canvas = false; a.s.busy = Some("Fetching the slicing engine".into()); });
+    with(|a| { a.s.phase = Phase::Starting; a.packs.clear(); a.plates.clear(); a.plate_comes.clear(); a.canvas = false; a.s.busy = Some("Fetching the slicing engine".into()); });
     render();
     let o = web_sys::WorkerOptions::new();
     o.set_type(web_sys::WorkerType::Module);
@@ -518,6 +548,8 @@ async fn set_printer(brand: String, model: String, nozzle: String, old: Option<C
         sleep(0).await;
         let early = with(|a| { let l = std::mem::take(&mut a.early); if !l.is_empty() { a.s.notices.retain(|n| !["The engine is on its way", "Choose your printer first"].contains(&n.title.as_str())); } l });
         if !early.is_empty() { open_files(early); }
+        // the picture code of a station led here: its address and code are filled in, the tap is the person's
+        if with(|a| std::mem::take(&mut a.invited)) { net_know(None); dialog(Some(Dialog::Net)); }
         next_arrival();
     });
     Ok(())
@@ -661,6 +693,7 @@ async fn refresh() -> Result<(), String> {
     if with(|a| !a.s.tool.is_empty()) { tool_info().await?; }
     guide_look();
     render();
+    maker_plate();
     // a moment after the last change
     if with(|a| a.s.phone) { let n = with(|a| { a.changes += 1; a.changes }); spawn_local(async move { sleep(4000).await; if with(|a| a.changes == n) { put_away(false) } }); }
     Ok(())
@@ -927,6 +960,263 @@ fn room() -> Option<(i32, i32, i32)> {
     let (x, width) = (n(&w, "screenX"), n(&w, "outerWidth"));
     let (left, right) = (x - from, from + wide - x - width);
     if right >= 520 { Some((x + width, right, high)) } else if left >= 520 { Some((from, left, high)) } else { None }
+}
+
+// ---- printing over the network ----------------------------------------------------------------------------------------------------------------
+
+fn agent() -> String {
+    get(&get(&window(), "navigator"), "userAgent").as_string().unwrap_or_default()
+}
+/// "Print" was pressed: with a station or printer that is known already this connects, else it is explained first.
+fn net_start() {
+    with(|a| { let n = &mut a.s.net; (n.asking, n.stopping, n.forgetting, n.moving, n.anyway) = (false, false, false, false, false); if !n.running() { n.job = None; } });
+    dialog(Some(Dialog::Net));
+    if with(|a| a.s.net.known.is_some() && a.s.net.link == Link::Off && !a.s.net.running()) { net_open() }
+    else if with(|a| a.s.net.link == Link::Open) { net_file() }
+}
+fn net_said(round: u32) -> bool {
+    net(|n| n.round == round)
+}
+fn net_round() -> u32 {
+    net(|n| { n.round += 1; n.round })
+}
+/// Something with the connection did not work.
+async fn net_failed(round: u32, t: Trouble) {
+    let denied = t.kind == "permission" || permission().await == Permission::Denied;
+    if !net_said(round) { return }
+    net_drop();
+    with(|a| { let n = &mut a.s.net; n.link = Link::Off; n.denied = denied; n.trouble = Some(t); });
+    render();
+}
+/// The first connection: with the code of a station, or straight to a printer.
+fn net_pair() {
+    let (way, address, code, key, browser) = with(|a| (a.s.net.way, a.s.net.address.trim().to_string(), a.s.net.code.chars().filter(char::is_ascii_digit).collect::<String>(), a.s.net.key.trim().to_string(), a.s.browser));
+    let missing = if address.is_empty() { Some(("The address is missing.", "The station and the printer show it, for example 192.168.1.20")) } else if way == To::Station && code.len() != 6 { Some(("The code has 6 digits.", "The station shows it after a tap on Connect the web page.")) } else { None };
+    if let Some((t, h)) = missing { with(|a| a.s.net.trouble = Some(Trouble::new("argument", t, h))); return render() }
+    let round = net_round();
+    with(|a| { let n = &mut a.s.net; (n.link, n.trouble, n.denied) = (Link::Pairing, None, false); });
+    render();
+    spawn_local(async move {
+        let known = if way == To::Station { Station::pair(&address, &code, &network::label(browser, &agent())).await.map(Known::Station) }
+            else { Direct::find(&address, &key).await.map_err(|t| network::silent(t, &window().location().origin().unwrap_or_default())).map(|(d, p)| Known::Direct(d.0, if p.name.is_empty() { address.clone() } else { p.name })) };
+        if !net_said(round) { return }
+        match known {
+            Ok(k) => { net_know(Some(k)); with(|a| { a.s.net.code.clear(); a.s.net.key.clear(); }); net_open() }
+            Err(t) => net_failed(round, t).await,
+        }
+    });
+}
+/// Remembers what this browser may use, or forgets it.
+fn net_know(k: Option<Known>) {
+    if let Ok(Some(st)) = window().local_storage() { let _ = match &k { Some(k) => st.set_item(NETWORK, &serde_json::to_string(k).unwrap_or_default()), None => st.remove_item(NETWORK) }; }
+    with(|a| {
+        let n = &mut a.s.net;
+        (n.known, n.way) = match &k { Some(Known::Station(p)) => (Some(p.station.clone()), To::Station), Some(Known::Direct(_, name)) => (Some(name.clone()), To::Direct), None => (None, n.way) };
+        if let Some(Known::Station(p)) = &k { n.address = p.address.clone(); }
+    });
+    net(|n| n.known = k);
+}
+/// Lets go of the connection. A print that runs goes on.
+fn net_drop() {
+    let old = net(|n| { n.file = None; (n.station.take(), n.direct.take()) });
+    drop(old);
+    with(|a| { let n = &mut a.s.net; n.link = Link::Off; n.printers.clear(); n.made = None; n.asking = false; });
+}
+fn net_open() {
+    let Some(known) = net(|n| n.known.clone()) else { return };
+    let round = net_round();
+    with(|a| { let n = &mut a.s.net; (n.link, n.trouble, n.denied, n.moving) = (Link::Opening, None, false, false); });
+    render();
+    spawn_local(async move {
+        let r = match known {
+            Known::Station(pass) => Station::open(&pass, move |h| if net_said(round) { net_heard(h) }).await.map(|(s, w)| {
+                net(|n| if n.round == round { n.station = Some(s); });
+                (w.printers, w.largest, w.jobs.into_iter().filter(|j| !j.stage.is_end()).next_back())
+            }),
+            Known::Direct(door, _) => { let d = Direct(door); d.look().await.map(|p| { net(|n| if n.round == round { n.direct = Some(d); }); (vec![p], 0, None) }) }
+        };
+        if !net_said(round) { return }
+        match r {
+            Ok((printers, largest, job)) => {
+                with(|a| {
+                    let (last, model) = (a.s.choice.printer.clone(), a.s.choice.model.clone());
+                    let n = &mut a.s.net;
+                    (n.link, n.printers, n.largest, n.job) = (Link::Open, printers, largest, job);
+                    n.choose(&last, &model);
+                });
+                render();
+                net_file();
+                if with(|a| a.s.net.way == To::Direct) { net_look(round) }
+            }
+            Err(t) => net_failed(round, t).await,
+        }
+    });
+}
+/// A printer without a station tells nothing by itself: it is asked while somebody looks.
+fn net_look(round: u32) {
+    spawn_local(async move {
+        loop {
+            sleep(3000).await;
+            if !net_said(round) || with(|a| a.s.dialog != Some(Dialog::Net)) { return }
+            let Some(d) = net(|n| n.direct.clone()) else { return };
+            let r = d.look().await;
+            if !net_said(round) { return }
+            with(|a| match r { Ok(p) => a.s.net.printers = vec![p], Err(_) => for p in &mut a.s.net.printers { p.online = false; } });
+            render();
+        }
+    });
+}
+/// What the station says by itself.
+fn net_heard(h: Heard) {
+    match h {
+        Heard::News(News::Printers(l)) => { with(|a| { let model = a.s.choice.model.clone(); let n = &mut a.s.net; n.printers = l; n.choose("", &model); n.suggest(); }); net_file() }
+        Heard::News(News::Job(j)) => net_job(j),
+        Heard::News(News::Taken { bytes, .. }) => with(|a| a.s.net.taken = bytes as f64),
+        Heard::News(News::Bye) => {}
+        Heard::Gone => {
+            // a print that is with the printer goes on without this page
+            net_drop();
+            with(|a| { let n = &mut a.s.net; n.trouble = Some(Trouble::new("gone", "The connection to the station has ended.", "A print that has begun goes on. Connect again to see it.")); if n.running() { n.job = None; } });
+        }
+    }
+    render();
+}
+fn net_job(j: Print) {
+    let started = matches!(j.stage, Stage::Started | Stage::Stored);
+    with(|a| { let n = &mut a.s.net; if n.job.as_ref().is_none_or(|o| o.job == j.job || o.stage.is_end() || o.job == 0) { n.job = Some(j); } });
+    if started { with(|a| a.s.saves += 1); guide_look(); }
+}
+/// Makes the print file for the chosen printer, once: what it needs is read out of it, so that the slots can be chosen.
+fn net_file() {
+    let want = with(|a| {
+        let n = &a.s.net;
+        let p = n.chosen()?;
+        if n.link != Link::Open || !a.s.sliced() || p.mine && !p.is_free() || a.s.dialog != Some(Dialog::Net) { return None }
+        let (project, mark) = (p.takes == Takes::Project, a.s.values["#"]["v"].as_str().unwrap_or("").to_string());
+        if n.made.as_ref().is_some_and(|m| m.project == project && m.mark == mark && m.plate == a.s.plate()) { return None }
+        Some((project, mark, a.s.plate()))
+    });
+    let Some((project, mark, plate)) = want else { return };
+    if with(|a| a.s.busy.is_some()) { return }
+    let round = net(|n| n.round);
+    job("", async move {
+        let r = file_of(false, project).await;
+        if !net_said(round) { return Ok(()) }
+        let (name, data) = match r { Ok(x) => x, Err(e) => { with(|a| a.s.net.trouble = Some(Trouble::new("file", "The print file could not be made.", words::for_here(&e)))); return Ok(()) } };
+        let bytes = Uint8Array::new(&data);
+        let text = if project { crate::project::slice_info(&bytes.to_vec()) } else { String::from_utf8_lossy(&bytes.slice(0, 65536).to_vec()).into_owned() };
+        let used = network::filaments_in(&text);
+        let blob = web_sys::Blob::new_with_u8_array_sequence(&Array::of1(&data)).map_err(|e| error_text(&e))?;
+        with(|a| {
+            let filaments: Vec<Filament> = a.s.slots().iter().map(|f| Filament { material: f["type"].as_str().unwrap_or("").into(), color: f["color"].as_str().unwrap_or("").into(), slot: None }).collect();
+            let used = (0..filaments.len()).map(|i| used.contains(&i)).collect();
+            a.s.net.made = Some(Made { name, bytes: f64::from(bytes.length()), project, mark, plate, filaments, used });
+            a.s.net.suggest();
+        });
+        net(|n| n.file = Some(blob));
+        Ok(())
+    });
+}
+/// Off it goes. `start`: the person has said that the plate is empty.
+fn net_send(start: bool) {
+    let made = with(|a| {
+        let s = &a.s;
+        let (p, m) = (s.net.chosen()?, s.net.made.as_ref()?);
+        if !s.sliced() || m.plate != s.plate() || s.values["#"]["v"] != m.mark.as_str() || !p.online || start && !(p.is_free() && s.net.complete()) { return None }
+        let has = |w: &str| p.can.iter().any(|c| c == w);
+        let filaments = m.filaments.iter().zip(&s.net.slots).map(|(f, slot)| Filament { slot: slot.clone(), ..f.clone() }).collect();
+        Some((s.net.way, Order { printer: p.id.clone(), name: m.name.clone(), size: m.bytes as u64, start, level_bed: has("level_bed").then_some(!s.net.unlevel), timelapse: has("timelapse").then_some(s.net.timelapse), plate: m.project.then_some(m.plate as u32 + 1), filaments, other_model: s.net.other }))
+    });
+    let Some(((way, order), file)) = made.zip(net(|n| n.file.clone())) else {
+        with(|a| { a.s.net.asking = false; a.s.net.made = None; a.s.net.trouble = Some(Trouble::new("file", "The plate has changed.", "Look at the slots again, then print.")); });
+        render();
+        return net_file()
+    };
+    let round = net(|n| n.round);
+    with(|a| {
+        a.s.choice.printer = order.printer.clone();
+        let n = &mut a.s.net;
+        (n.asking, n.taken, n.trouble) = (false, 0., None);
+        n.job = Some(Print { job: 0, printer: order.printer.clone(), name: order.name.clone(), stage: Stage::Taking, percent: None, trouble: None });
+    });
+    remember();
+    render();
+    // how far the file is
+    if way == To::Station { spawn_local(async move { while net_said(round) && with(|a| a.s.net.job.as_ref().is_some_and(|j| j.stage == Stage::Taking)) { sleep(250).await; render(); } }); }
+    spawn_local(async move {
+        let r = if way == To::Station {
+            let Some(s) = net(|n| n.station.clone()) else { return };
+            s.print(order, &file).await
+        } else {
+            let Some(d) = net(|n| n.direct.clone()) else { return };
+            d.print(&order, &file, |share| { with(|a| if let Some(j) = &mut a.s.net.job { j.percent = Some(share * 100.); }); render() }).await
+        };
+        if !net_said(round) { return }
+        match r {
+            // the station may have said more about it already
+            Ok(j) => if with(|a| a.s.net.job.as_ref().is_none_or(|o| o.stage == Stage::Taking)) { net_job(j) },
+            Err(t) => with(|a| if let Some(j) = &mut a.s.net.job { if !j.stage.is_end() { (j.stage, j.trouble) = (Stage::Failed, Some(t)); } }),
+        }
+        render();
+    });
+}
+/// Pause, go on, stop: only for the print of this browser.
+fn net_order(what: &'static str) {
+    let Some(p) = with(|a| a.s.net.chosen().map(|p| p.id.clone())) else { return };
+    with(|a| { a.s.net.stopping = false; a.s.net.trouble = None; });
+    render();
+    spawn_local(async move {
+        let r = match net(|n| (n.station.clone(), n.direct.clone())) {
+            (Some(s), _) => match what { "pause" => s.pause(&p).await, "resume" => s.resume(&p).await, _ => s.stop(&p).await },
+            (_, Some(d)) => match what { "pause" => d.pause().await, "resume" => d.resume().await, _ => d.stop().await },
+            _ => return,
+        };
+        if let Err(t) = r { with(|a| a.s.net.trouble = Some(t)); render(); }
+    });
+}
+fn net_act(what: &str) {
+    match what {
+        "start" => net_start(),
+        "pair" => net_pair(),
+        "open" | "retry" => if with(|a| a.s.net.known.is_some()) { net_open() } else { with(|a| a.s.net.denied = false); if with(|a| a.s.net.address.is_empty()) { render() } else { net_pair() } },
+        "anyway" => { with(|a| a.s.net.anyway = true); render() }
+        "cancel" => { net_round(); net_drop(); render() }
+        "new" => { net_round(); net_drop(); net_know(None); with(|a| a.s.net.trouble = None); render() }
+        "move" => { with(|a| { a.s.net.moving = true; a.s.net.trouble = None; }); render() }
+        "stay" => { with(|a| a.s.net.moving = false); render() }
+        "moved" => {
+            let address = with(|a| a.s.net.address.trim().to_string());
+            if address.is_empty() { return }
+            match net(|n| n.known.clone()) {
+                Some(Known::Station(p)) => { net_know(Some(Known::Station(Pass { address, ..p }))); net_open() }
+                // it is looked for again at the new place, with the key it had
+                Some(Known::Direct(d, _)) => { with(|a| { a.s.net.key = d.key; a.s.net.moving = false; }); net_pair() }
+                None => {}
+            }
+        }
+        "ask" => { with(|a| a.s.net.asking = true); render() }
+        "not-yet" => { with(|a| a.s.net.asking = false); render() }
+        "print" => net_send(true),
+        "send" => net_send(false),
+        "done" => { with(|a| a.s.net.job = None); render() }
+        "back" => { with(|a| a.s.net.job = None); render(); if with(|a| a.s.net.link == Link::Off) { net_open() } else { net_file() } }
+        "cancel-job" => {
+            let (id, way) = with(|a| (a.s.net.job.as_ref().map_or(0, |j| j.job), a.s.net.way));
+            // before the station has given it a number, letting go of the connection is what ends it
+            if id == 0 || way == To::Direct { net_round(); net_drop(); with(|a| if let Some(j) = &mut a.s.net.job { j.stage = Stage::Canceled; }); return render() }
+            spawn_local(async move { if let Some(s) = net(|n| n.station.clone()) { if let Err(t) = s.cancel(id).await { with(|a| a.s.net.trouble = Some(t)); render(); } } });
+        }
+        "pause" | "resume" => net_order(if what == "pause" { "pause" } else { "resume" }),
+        "stop" | "stop-no" => { with(|a| a.s.net.stopping = what == "stop"); render() }
+        "stop-yes" => net_order("stop"),
+        "forget" | "forget-no" => { with(|a| a.s.net.forgetting = what == "forget"); render() }
+        "forget-yes" => {
+            let s = net(|n| n.station.clone());
+            spawn_local(async move { if let Some(s) = s { let _ = s.forget().await; } net_round(); net_drop(); net_know(None); with(|a| a.s.net = Net { able: a.s.net.able, ..Net::default() }); render(); });
+        }
+        "save" => { dialog(None); save(Save::Print) }
+        _ => {}
+    }
 }
 
 // ---- the examples ------------------------------------------------------------------------------------------------------------------------
@@ -1271,7 +1561,7 @@ enum Save {
 fn save(what: Save) {
     let project = what == Save::Project;
     let bambu = with(|a| a.s.bambu());
-    let name = if project { file_name(&with(|a| a.s.parts().first().and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default()), true).replace(".gcode.3mf", ".3mf") } else { print_name(what == Save::All) };
+    let name = if project { file_name(&with(|a| a.s.parts().first().and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default()), true).replace(".gcode.3mf", ".3mf") } else { print_name(what == Save::All, bambu) };
     let packed = project || bambu;
     let w = window();
     let picker: Option<Function> = get(&w, "showSaveFilePicker").dyn_into().ok();
@@ -1331,14 +1621,17 @@ fn share() {
 }
 /// The print file of the plate that is shown, or of all plates in one: name and bytes.
 async fn print_file(all: bool) -> Result<(String, JsValue), String> {
+    file_of(all, with(|a| a.s.bambu())).await
+}
+async fn file_of(all: bool, project: bool) -> Result<(String, JsValue), String> {
     let path = "/out/print";
-    if with(|a| a.s.bambu()) { call("project.export_sliced", json!({"path": path, "plate": plate(), "all": all})).await?; } else { call("slice.export_gcode", json!({"path": path, "plate": plate()})).await?; }
-    Ok((print_name(all), ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?))
+    if project { call("project.export_sliced", json!({"path": path, "plate": plate(), "all": all})).await?; } else { call("slice.export_gcode", json!({"path": path, "plate": plate()})).await?; }
+    Ok((print_name(all, project), ask(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await?))
 }
 /// Named after what lies on the plate that is saved; all plates after the first part of them.
-fn print_name(all: bool) -> String {
-    let (model, bambu) = with(|a| (a.s.parts().iter().find(|p| all || a.s.here(p)).and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default(), a.s.bambu()));
-    if all { file_name(&format!("{} all plates", file_name(&model, false).trim_end_matches(".gcode")), bambu) } else { file_name(&model, bambu) }
+fn print_name(all: bool, project: bool) -> String {
+    let model = with(|a| a.s.parts().iter().find(|p| all || a.s.here(p)).and_then(|p| p["name"].as_str().map(str::to_string)).unwrap_or_default());
+    if all { file_name(&format!("{} all plates", file_name(&model, false).trim_end_matches(".gcode")), project) } else { file_name(&model, project) }
 }
 
 fn download(data: &JsValue, name: &str) -> Result<(), String> {
@@ -1376,6 +1669,17 @@ fn act(what: &str, value: &str, from: &Element) {
         }
         "link-text" => with(|a| a.s.link = value.into()),
         "link" => take_link(&with(|a| a.s.link.clone())),
+        "net" => net_act(rest),
+        "net-address" => with(|a| a.s.net.address = value.into()),
+        "net-code" => with(|a| a.s.net.code = value.into()),
+        "net-key" => with(|a| a.s.net.key = value.into()),
+        "net-way" => { with(|a| { a.s.net.way = if rest == "direct" { To::Direct } else { To::Station }; a.s.net.trouble = None; }); render() }
+        "net-printer" => { with(|a| { let n = &mut a.s.net; if let Some(p) = n.printers.get(num(rest)) { n.printer = p.id.clone(); n.slots.clear(); (n.other, n.stopping) = (false, false); n.suggest(); } }); render(); net_file() }
+        "net-slot" => { with(|a| if let Some(x) = a.s.net.slots.get_mut(num(rest)) { *x = (!value.is_empty()).then(|| value.to_string()); }); render() }
+        "net-level" => { with(|a| a.s.net.unlevel = value != "true"); render() }
+        "net-timelapse" => { with(|a| a.s.net.timelapse = value == "true"); render() }
+        "net-other" => { with(|a| a.s.net.other = value == "true"); render() }
+        "quick-print" => { dialog(None); with(|a| a.s.quick = None); net_start() }
         "fold" => {
             let get = with(|a| { let x = &mut a.s.shelf; let f = if rest == "objects" { &mut x.objects } else { &mut x.guides }; *f = !*f; x.objects && x.entries.is_null() && !x.failed });
             render();
@@ -2055,6 +2359,27 @@ fn recolor() {
     spawn_local(async { colors_to_engine().await; look(json!({"do": "redraw"})); });
     render();
 }
+/// The printer's own build plate: its shape, and what is printed on it. The files come when the page can be used already, and only for the brand that
+/// is chosen. When they don't come the plain grid stays; the next change of a setting or the next visit tries again.
+fn maker_plate() {
+    let Some(brand) = with(|a| {
+        let b = &a.s.choice.brand;
+        let wanted = a.s.phase == Phase::Ready && a.packs.contains(b) && !a.plates.contains(b) && a.plate_comes != *b && a.s.brands.iter().any(|x| x.id == *b && x.plate > 0.);
+        wanted.then(|| b.clone())
+    }) else { return };
+    with(|a| a.plate_comes = brand.clone());
+    spawn_local(async move {
+        // the labels of all plates come with the first one
+        let mut came = true;
+        for name in [with(|a| a.plates.is_empty()).then(|| "plates".to_string()), Some(format!("{brand}.plate"))].into_iter().flatten() { came = came && ask(vec![("type", "pack".into()), ("name", name.into())], None).await.is_ok(); }
+        with(|a| { if a.plate_comes == brand { a.plate_comes.clear(); } if came { a.plates.push(brand); } });
+        if !came { return }
+        // told its colors once more, the engine looks for the files of the plate again
+        colors_to_engine().await;
+        look(json!({"do": "redraw"}));
+        keep_offline();
+    });
+}
 async fn colors_to_engine() {
     if with(|a| a.worker.is_none()) { return }
     let d = dark();
@@ -2131,6 +2456,8 @@ fn render() {
     area("tool", tool);
     area("foot", foot);
     draw_moves(moves);
+    // nobody looks at the printer any more: the connection is let go, unless a file is on its way through it
+    if with(|a| a.s.dialog != Some(Dialog::Net) && a.s.net.link != Link::Off && !a.s.net.running()) { net_round(); net_drop(); }
     let open = !dlg.is_empty();
     area("dialog", dlg);
     if let Some(d) = el("dialog") {
@@ -2483,6 +2810,7 @@ fn keep_offline() {
     let mut l: Vec<String> = ["page.js", "page_bg.wasm", "app.css", "worker.js", "sans.woff2", "brands.json", "layout.json", "res/base.pack", "res/OrcaFilamentLibrary.pack"].iter().map(|f| format!("{base}{f}")).collect();
     for f in ["engine.mjs", "engine.wasm"] { l.push(format!("{base}{kind}/{f}")); }
     for p in packs { l.push(format!("{base}res/{}.pack", js_sys::encode_uri_component(&p))); }
+    for (i, p) in with(|a| a.plates.clone()).into_iter().enumerate() { if i == 0 { l.push(format!("{base}res/plates.pack")); } l.push(format!("{base}res/{}.plate.pack", js_sys::encode_uri_component(&p))); }
     l.extend(["./", "manifest.webmanifest", "source.html"].map(String::from));
     if let Ok(i) = doc().query_selector_all("link[rel=icon]") { l.extend((0..i.length()).filter_map(|k| i.get(k)?.dyn_into::<Element>().ok()?.get_attribute("href"))); }
     if let Ok(f) = get(&c, "postMessage").dyn_into::<Function>() { let _ = f.call1(&c, &js(&json!({"keep": l}))); }
@@ -2570,6 +2898,7 @@ pub fn start(base: String, kind: String, threads: u32) {
             // so does a name for a preset
             // the site that was used last looks for the words
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "words") => { let one = |q| doc().query_selector(q).ok().flatten(); if let Some(c) = one(".site.last").or_else(|| one(".site")) { c.unchecked_into::<HtmlElement>().click(); } true }
+            "Enter" if doc().active_element().is_some_and(|x| x.id().starts_with("net-") && x.tag_name() == "INPUT") => { act(if with(|a| a.s.net.moving) { "net:moved" } else { "net:pair" }, "", &doc().document_element().unwrap()); true }
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "link") => { act("link", "", &doc().document_element().unwrap()); true }
             "Enter" if doc().active_element().is_some_and(|x| x.id() == "query" && x.tag_name() == "INPUT") => { if let Ok(Some(b)) = doc().query_selector("#hits button") { b.unchecked_into::<HtmlElement>().click(); } true }
             "z" | "Z" if ctrl && !typing() => { act(if e.shift_key() { "redo" } else { "undo" }, "", &doc().document_element().unwrap()); true }
@@ -2662,6 +2991,14 @@ pub fn start(base: String, kind: String, threads: u32) {
         let _ = f.call1(&q, c.as_ref().unchecked_ref());
         HOLD.with(|h| h.borrow_mut().push(c));
     }
+    // a print station: one that is known, or the invitation behind a picture code. The code is taken out of the address at once.
+    with(|a| a.s.net.able = network::able(a.s.browser, &agent));
+    net_know(stored(NETWORK).and_then(|t| serde_json::from_str(&t).ok()));
+    if let Some((address, code)) = station::wire::read_invitation(&window().location().hash().unwrap_or_default()) {
+        with(|a| { let n = &mut a.s.net; (n.way, n.address, n.code) = (To::Station, address, code); a.invited = true; });
+        let l = window().location();
+        let _ = window().history().and_then(|h| h.replace_state_with_url(&JsValue::NULL, "", Some(&format!("{}{}", l.pathname().unwrap_or_default(), l.search().unwrap_or_default()))));
+    }
     let sw = get(&nav, "serviceWorker");
     if let Some(t) = sw.dyn_ref::<web_sys::EventTarget>() { listen(t, "message", true, |e| if get(&get(&e, "data"), "kept").is_truthy() { with(|a| a.s.offline = true); render() }); }
     spawn_local(async {
@@ -2688,7 +3025,7 @@ fn typing() -> bool {
 }
 
 /// these answer to every letter, the others when the person is done
-const WHILE_TYPING: [&str; 9] = ["query", "layer", "low", "move", "search", "preset-name", "words", "link-text", "shelf-search"];
+const WHILE_TYPING: [&str; 12] = ["net-address", "net-code", "net-key", "query", "layer", "low", "move", "search", "preset-name", "words", "link-text", "shelf-search"];
 
 /// the control an event belongs to, when it is one of these kinds and can be used
 fn target(e: &JsValue, tags: &[&str]) -> Option<(Element, String)> {

@@ -20,6 +20,7 @@
 #include "slic3r/Utils/ASCIIFolding.hpp"
 #include "I18n.hpp"
 #include "printers.h"
+#include "station.h"
 
 namespace fs = boost::filesystem;
 using namespace Slic3r;
@@ -140,6 +141,29 @@ static json print_file(const json &a)
     }
     return {{"file", file.string()}};
 }
+
+// The print station (src/station): a web page hands its print files to these printers. Off until somebody switches it on.
+static json station_pass(const char *cmd, const json &a)
+{
+    static station *const own = [] {
+        const json config = {{"page", APP_PAGE}, {"folder", (fs::path(data_dir()) / "station").string()}};
+        return station_new(hub(), config.dump().c_str(), [](void *, const char *kind, const char *data) {
+            const json d = json::parse(data, nullptr, false);
+            if (!d.is_discarded()) Host::event(kind, d);
+        }, nullptr);
+    }();
+    char *text = station_call(own, cmd, a.dump().c_str());
+    json  out  = json::parse(text ? text : "", nullptr, false);
+    station_free_text(text);
+    if (out.is_object() && out.contains("ok")) return out["ok"];
+    return {{"failed", out.is_object() ? out.value("error", json::object()) : json::object()}};
+}
+
+#define STATION(name) {"station." name, [](const json &a) { return station_pass("station." name, a); }}
+static PureCommands station_pure({
+    STATION("state"), STATION("start"), STATION("stop"), STATION("code"), STATION("no_code"), STATION("remove"), STATION("ask"), STATION("answer"), STATION("names"),
+});
+#undef STATION
 
 #define PASS(name) {"printers." name, [](const json &a) { return pass("printers." name, a); }}
 static PureCommands pure({

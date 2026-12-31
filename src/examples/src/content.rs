@@ -225,7 +225,7 @@ pub const EXAMPLES: &[Example] = &[
         setup: &[],
         model: include_bytes!("../../../resources/objects/shelf_bracket/model.stl"),
         steps: &[
-            step!("change:shelf_bracket", Done::Designing, "Open its design", "In Models, press Change it on the Shelf bracket card."),
+            step!("change:shelf_bracket", Done::Designing, "Open its design", "Open Examples and useful objects, in Models or in the menu, and press Change it on Shelf bracket."),
             step!("", Done::Read, "Its steps and sizes", "Change a size and the whole part follows. The lessons of the design tool go further: the cap at the top."),
         ],
         learned: "Every object on the shelf is a design you can change.",

@@ -188,7 +188,11 @@ json prefs_set(const json &a)
         const std::string key = a.at("key");
         const json &v = a.at("value");
         cfg.set(key, v.is_string() ? v.get<std::string>() : v.is_boolean() ? std::string(v.get<bool>() ? "true" : "false") : v.dump());
-        if (key == "use_inches") Host::event("project", Plater::get().state());   // the units of the panels
+        if (key == "use_inches") {   // the units of the panels, of an open tool and of the numbers in the 3D view
+            Host::event("project", Plater::get().state());
+            Host::event("gizmo_changed", json::object());
+            Viewport::get().request_redraw();
+        }
     }
     cfg.save();
     Viewport::get().update_view_presets();   // the Graphics rows (realistic view) apply at once

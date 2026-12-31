@@ -56,6 +56,11 @@ object Icons {
     val RoundEdge: ImageVector by icon("roundedge", "f M3 21V3h8.4A9.6 9.6 0 0 1 21 12.6V21z")
     val BevelEdge: ImageVector by icon("beveledge", "f M3 21V3h9.6L21 11.4V21z")
     val Hollow: ImageVector by icon("hollow", "f M3 3h3.8v14.2h10.4V3H21v18H3z")
+    val ScrewThread: ImageVector by icon("screwthread", "s M7 21V3h10v18z", "s M7 8.6l10-3M7 13.4l10-3M7 18.2l10-3")
+    val Screw: ImageVector by icon("screw", "f M4 16.4h16V21H4z", "s M8 16V3h8v13", "s M8 8l8-2.4M8 12.4l8-2.4")
+    val HexNut: ImageVector by icon("hexnut", "s M7 3.6h10L21.8 12 17 20.4H7L2.2 12z", "s M12 7.8a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 1 0 0-8.4z")
+    val Cog: ImageVector by icon("cog", "s M19.0 10.2L21.5 10.5L21.5 13.5L19.0 13.8L18.2 15.7L19.8 17.6L17.6 19.8L15.7 18.2L13.8 19.0L13.5 21.5L10.5 21.5L10.2 19.0L8.3 18.2L6.4 19.8L4.2 17.6L5.8 15.7L5.0 13.8L2.5 13.5L2.5 10.5L5.0 10.2L5.8 8.3L4.2 6.4L6.4 4.2L8.3 5.8L10.2 5.0L10.5 2.5L13.5 2.5L13.8 5.0L15.7 5.8L17.6 4.2L19.8 6.4L18.2 8.3z", "s M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6z")
+    val ScrewCap: ImageVector by icon("screwcap", "f M3.6 4h16.8v3.6H3.6z", "s M4.4 7.6V20h15.2V7.6", "s M8.2 11v5.6M12 11v5.6M15.8 11v5.6")
     val Line: ImageVector by icon("line", "s M5.6 18.4L18.4 5.6", "f M3 16h5v5H3z M16 3h5v5h-5z")
     val Rectangle: ImageVector by icon("rectangle", "s M5.4 6.4h13.2v11.2H5.4z", "f M3 15.2h4.8V20H3z M16.2 4H21v4.8h-4.8z")
     val Circle: ImageVector by icon("circle", "s M12 3.9a8.1 8.1 0 1 0 0 16.2 8.1 8.1 0 1 0 0-16.2z", "f M10 10h4v4h-4z")
@@ -207,7 +212,7 @@ object Icons {
         "ball" to { Ball },
         "cone" to { Cone },
         "tube" to { Tube },
-        "compare" to { Compare }, "roundedge" to { RoundEdge }, "beveledge" to { BevelEdge }, "hollow" to { Hollow },
+        "compare" to { Compare }, "roundedge" to { RoundEdge }, "beveledge" to { BevelEdge }, "hollow" to { Hollow }, "screwthread" to { ScrewThread }, "screw" to { Screw }, "hexnut" to { HexNut }, "screwcap" to { ScrewCap }, "cog" to { Cog },
         "wedge" to { Wedge },
         "line" to { Line },
         "rectangle" to { Rectangle },

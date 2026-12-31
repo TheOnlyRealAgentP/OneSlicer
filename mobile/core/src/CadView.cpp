@@ -593,7 +593,7 @@ json print_with(const json &)
     auto thick = [&](const char *n, const char *t) { return std::max(c.opt_int(n) * layer, c.opt_int(n) > 0 ? c.opt_float(t) : 0.); };
     const auto *density = c.option<ConfigOptionFloats>("filament_density");
     return say({{"do", "print_with"}, {"walls", walls > 0 ? wide("outer_wall_line_width") + (walls - 1) * wide("inner_wall_line_width") - walls * lap : 0.}, {"top", thick("top_shell_layers", "top_shell_thickness")},
-        {"bottom", thick("bottom_shell_layers", "bottom_shell_thickness")}, {"infill", c.option<ConfigOptionPercent>("sparse_infill_density")->value / 100.}, {"density", density && density->get_at(0) > 0 ? density->get_at(0) : 1.24}});
+        {"bottom", thick("bottom_shell_layers", "bottom_shell_thickness")}, {"nozzle", nozzle}, {"infill", c.option<ConfigOptionPercent>("sparse_infill_density")->value / 100.}, {"density", density && density->get_at(0) > 0 ? density->get_at(0) : 1.24}});
 }
 
 Commands reg({{"cad.print", print}, {"cad.edit", edit}, {"cad.open_file", open_file}, {"cad.print_with", print_with}});

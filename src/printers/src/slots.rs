@@ -1,53 +1,21 @@
 //! Proposes which slot each filament of a print should come from. A person sees and can change it before the start.
 
 use crate::model::{Filament, Filled, Slot};
+use crate::pick::{Offer, Wanted, pick, sort};
 
-/// `PLA`, `pla+`, `Hyper PLA` and `Generic PLA` are the same sort; `PLA-CF` is another one.
-fn sort(material: &str) -> String {
-    let upper = material.to_uppercase();
-    let word = upper.split_whitespace().last().unwrap_or_default();
-    word.trim_end_matches('+').to_owned()
-}
-
-/// How different two colors look, 0 for the same. Weighted like the eye sees them.
-fn distance(a: &str, b: &str) -> Option<i64> {
-    let parts = |text: &str| {
-        let number = i64::from_str_radix(text.strip_prefix('#')?.get(..6)?, 16).ok()?;
-        Some((number >> 16, number >> 8 & 255, number & 255))
-    };
-    let ((r1, g1, b1), (r2, g2, b2)) = (parts(a)?, parts(b)?);
-    let mean = (r1 + r2) / 2;
-    let square = |x: i64| x * x;
-    Some(((512 + mean) * square(r1 - r2) >> 8) + 4 * square(g1 - g2) + ((767 - mean) * square(b1 - b2) >> 8))
-}
-
-/// One slot id for each filament that is `used`. `None`: not used, or nothing fits.
-///
-/// Only filled slots with the same material count, the nearest color wins, and no slot is given out twice. The best pair
-/// of all goes first, so that a poor match never takes the slot of a perfect one.
+/// One slot id for each filament that is `used`, see [`pick`].
 pub fn propose(filaments: &[(Filament, bool)], slots: &[Slot]) -> Vec<Option<String>> {
-    let mut out = vec![None; filaments.len()];
-    let used = filaments.iter().filter(|(_, used)| *used).count();
-    let mut pairs = Vec::new();
-    for (i, (filament, _)) in filaments.iter().enumerate().filter(|(_, (_, used))| *used) {
-        for (j, slot) in slots.iter().enumerate() {
-            // the spool holder can only feed a print with one filament
-            let fits = slot.filled == Filled::Loaded && sort(&slot.material) == sort(&filament.material) && (!slot.external || used == 1);
-            if fits {
-                let color = slot.colors.first().and_then(|c| distance(c, &filament.color)).unwrap_or(i64::MAX / 2);
-                pairs.push((color, slot.external, i, j));
-            }
+    let wanted: Vec<_> = filaments.iter().map(|(f, used)| Wanted { material: &f.material, color: &f.color, used: *used }).collect();
+    fn offer(s: &Slot) -> Offer<'_> {
+        Offer {
+            material: &s.material,
+            color: s.colors.first().map(String::as_str),
+            loaded: s.filled == Filled::Loaded,
+            external: s.external,
         }
     }
-    pairs.sort();
-    let mut taken = vec![false; slots.len()];
-    for (_, _, i, j) in pairs {
-        if out[i].is_none() && !taken[j] {
-            taken[j] = true;
-            out[i] = Some(slots[j].id.clone());
-        }
-    }
-    out
+    let offers: Vec<_> = slots.iter().map(offer).collect();
+    pick(&wanted, &offers).into_iter().map(|place| place.map(|j| slots[j].id.clone())).collect()
 }
 
 /// A filament the slicer knows: its name and its material.

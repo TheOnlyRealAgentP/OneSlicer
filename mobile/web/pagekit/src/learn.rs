@@ -165,8 +165,7 @@ fn said(s: &State, id: &str, step: &Value) -> (String, String) {
     let (title, words) = (text(step, "title").to_string(), text(step, "text").to_string());
     match (text(step, "target"), id) {
         ("", "first_print") if !matches!(s.browser, Browser::Android | Browser::Apple) => (title, "Drag to look around it. The wheel zooms, and with the right button the view moves.".into()),
-        // a page has no way to a printer over the network
-        ("export", _) => (title, if s.bambu() { "Save it to the microSD card, then choose it on the printer. Nothing starts by itself." } else { "Save it to the card or stick of your printer, then choose it there. Nothing starts by itself." }.into()),
+        ("export", _) => (title, if s.bambu() { "Save it to the microSD card and choose it on the printer, or print it over your network. Nothing starts by itself." } else { "Save it to the card or stick of your printer, or print it over your network. Nothing starts by itself." }.into()),
         // where things are here
         ("hold", _) => (title, "In Intermediate, under Plate, choose a brim around the outside. It holds small and tall parts.".into()),
         ("mode", _) => (title, "In Intermediate, under Special, switch Vase on. Accept what it changes.".into()),
@@ -363,9 +362,7 @@ mod tests {
         }
         assert_eq!(card(&sample()), "");
         assert_eq!(card(&running("no such one", 0)), "");
-        // the page cannot send: the card does not say that it can
-        let s = running("first_print", 3);
-        assert!(card(&s).contains("microSD card") && !card(&s).contains("send"));
+        assert!(card(&running("first_print", 3)).contains("microSD card"));
     }
 
     #[test]

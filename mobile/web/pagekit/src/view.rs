@@ -70,7 +70,11 @@ pub fn main_action(s: &State, id: &str) -> String {
         return format!(r#"<button class="main stop" id="go{id}" data-do="stop"><i style="width:{p:.0}%"></i>{}<span>Stop, {p:.0} %</span></button>"#, icon("close"));
     }
     if s.sliced() {
-        return format!(r#"<button class="main" id="go{id}" data-do="save">{}<span>Save print file</span></button>"#, icon("save"));
+        let known = s.net.known.is_some();
+        // a browser that cannot print has one button here; the panel tells why it is so
+        if !known && !s.net.able { return format!(r#"<button class="main" id="go{id}" data-do="save">{}<span>{}</span></button>"#, icon("save"), if s.phone { "Save" } else { "Save print file" }); }
+        let (print, save) = if known { ("main", "wide") } else { ("wide", "main") };
+        return format!(r#"<div class="both-ways{}"><button class="{print}" id="print{id}" data-do="net:start">{}<span>Print</span></button><button class="{save}" id="go{id}" data-do="save">{}<span>{}</span></button></div>"#, if known { " known" } else { "" }, icon("printer"), icon("save"), if known || s.phone { "Save" } else { "Save print file" });
     }
     format!(r#"<button class="main" id="go{id}" data-do="slice"{}>{}<span>Slice</span></button>"#, if s.can_slice() { "" } else { " disabled" }, icon("slice"))
 }
@@ -99,8 +103,8 @@ fn phone_action(s: &State) -> String {
         Phase::Starting => format!(r#"<div class="loads" role="status"><span>{}</span>{}</div>"#, esc(s.busy.as_deref().unwrap_or("Starting")), fetching(s)),
         Phase::FirstPrinter => one("printer", "printer", "Choose a printer"),
         Phase::Ready if s.tab == Tab::Prepare && s.slicing.is_none() && !s.parts().iter().any(|p| s.here(p)) => one("open", "folder", "Open a model"),
-        _ if s.sliced() && s.can_share => format!(r#"<div class="acts"><button class="wide square" id="share" data-do="share" aria-label="Share the print file">{}</button>{}</div>"#, icon("share"), main_action(s, "2").replace("<span>Save print file</span>", "<span>Save</span>")),
-        _ => main_action(s, "2").replace("<span>Save print file</span>", "<span>Save</span>"),
+        _ if s.sliced() && s.can_share => format!(r#"<div class="acts"><button class="wide square" id="share" data-do="share" aria-label="Share the print file">{}</button>{}</div>"#, icon("share"), main_action(s, "2")),
+        _ => main_action(s, "2"),
     }
 }
 
@@ -136,9 +140,9 @@ fn fetching(s: &State) -> String {
     if of > 0. && n < of { format!(r#"<progress max="100" value="{:.0}" aria-label="Fetching the slicing engine"></progress>"#, n / of * 100.) } else { String::new() }
 }
 
-/// at the end of every panel: what it is, that nothing is sent, and where the source is
+/// at the end of every panel: what it is, what leaves this device, and where the source is
 fn legal() -> String {
-    format!(r#"<footer class="q">{APP}. No account, no tracking: models, settings and print files stay on this device. <b>Early test version:</b> no print has been made with it yet. Look at the preview, and stay with the printer for the first prints. Free software (AGPL-3.0): <a href="source.html">source and licenses</a></footer>"#)
+    format!(r#"<footer class="q">{APP}. No account, no tracking: models and settings stay on this device, and so does the print file, unless you print it over your own network. <b>Early test version:</b> no print has been made with it yet. Look at the preview, and stay with the printer for the first prints. Free software (AGPL-3.0): <a href="source.html">source and licenses</a></footer>"#)
 }
 
 fn group(id: &str, title: &str, sub: &str, body: &str) -> String {
@@ -167,7 +171,7 @@ pub fn models(s: &State) -> String {
     let plates = if s.plates() < 2 { String::new() } else {
         format!(r#"<label class="plates">Plate shown<select id="plate" data-do="plate">{}</select></label>"#, (0..s.plates()).map(|i| format!(r#"<option value="{i}"{}>{} of {}</option>"#, if i == s.plate() { " selected" } else { "" }, i + 1, s.plates())).collect::<String>())
     };
-    format!(r#"{plates}{}{open}<p class="q">STL, 3MF, OBJ, AMF or ZIP. It stays on this device, nothing is sent anywhere.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") })
+    format!(r#"{plates}{}{open}<p class="q">STL, 3MF, OBJ, AMF or ZIP. It stays on this device.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") })
 }
 
 fn prepare(s: &State) -> String {
@@ -271,11 +275,11 @@ fn preview(s: &State) -> String {
         if !l.is_empty() { o += &group("marks", "Also show", "", &format!(r#"<ul class="lines marks">{l}</ul>"#)); }
     }
     let how = if s.bambu() {
-        "Save the print file to the microSD card, put the card into the printer and choose the file under Print Files. For several colors the printer asks which slot holds which."
+        "save the print file to the microSD card, put the card into the printer and choose the file under Print Files. For several colors the printer asks which slot holds which."
     } else {
-        "Save the print file to the card or stick your printer reads, or upload it on the printer's own page."
+        "save the print file to the card or stick your printer reads, or upload it on the printer's own page."
     };
-    o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2><p class="q">{} {how} The program for tablets and computers can send it over the network.</p>{}<button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button></section>"#, panel::NO_SENDING,
+    o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2>{}<p class="q">Without the network: {how}</p>{}<button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button></section>"#, crate::network::section(s),
         if several && used.len() > 1 {
             if !s.bambu() { r#"<p class="q">Each plate is a print file of its own: choose the plate above, then save.</p>"#.to_string() }
             else if used.iter().all(|p| p.1) { format!(r#"<button class="wide" id="save-all" data-do="save-all">{}<span>Save all plates in one file</span></button>"#, icon("save")) }
@@ -362,8 +366,9 @@ pub fn dialog(s: &State) -> String {
     match &s.dialog {
         None => String::new(),
         Some(Dialog::Arrived(_) | Dialog::Quick | Dialog::Zip(..)) => crate::models::dialog(s).map_or(String::new(), |(t, b)| frame(t, b)),
-        Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &makers(s) + &if s.phase == Phase::Ready { format!(r#"<p class="q">{} It makes the print file, and you put it on the card.</p>"#, panel::NO_SENDING) } else { String::new() } + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
+        Some(Dialog::Printer) => frame("Choose your printer", field("Name or brand") + &makers(s) + &if s.phase == Phase::Ready { r#"<p class="q">The page makes the print file for it. You carry it there on a card, or print over your own network.</p>"#.to_string() } else { String::new() } + r#"<div id="hits">"# + &printer_hits(s) + "</div>"),
         Some(Dialog::Material(_)) => frame("Material", field("Name, kind or brand") + r#"<div id="hits">"# + &material_hits(s) + "</div>"),
+        Some(Dialog::Net) => { let (title, body) = crate::network::dialog(s); frame(title, body) }
         Some(Dialog::Modes) => frame("How much is shown", modes(s) + &format!(r#"<div class="line">Sizes in{}</div>"#, crate::tools::unit_switch(s, "menu-unit"))),
         Some(Dialog::Size) => frame("Size", format!(r#"<div class="line">Sizes in{}</div><label class="line">Percent of what it is now<input id="query" data-do="query" inputmode="decimal" value="{}" placeholder="100" autocomplete="off" aria-controls="hits"></label><div id="hits">{}</div>"#, crate::tools::unit_switch(s, "size-unit"), esc(&s.query), size_hits(s))),
         Some(Dialog::Save(kind)) => frame("Save as a preset of your own", save_preset(s, kind)),
@@ -512,12 +517,12 @@ fn about(s: &State) -> String {
     let schemes: String = crate::scheme::SEEDS.iter().map(|x| format!(r#"<option value="{}"{}>{}</option>"#, x.id, if x.id == s.choice.scheme { " selected" } else { "" }, x.name)).collect();
     let bytes: f64 = s.brands.iter().map(|b| b.bytes).sum();
     format!(
-        r#"<p>Models are opened, sliced and saved on this device. The page sends nothing: no account, no counting of visits.</p>
+        r#"<p>Models are opened, sliced and saved on this device. No account, no counting of visits. Only a print file ever leaves it, when you print over the network, and it goes to the print station or printer that you chose.</p>
 <div class="line">Light or dark<div class="seg shades" role="radiogroup" aria-label="Light or dark">{}</div></div>
 <label class="line">Colors<select id="scheme" data-do="scheme">{schemes}</select></label>
 <div class="line">Sizes in{}</div>
 <p class="q">{} {} The presets of all {} brands are {}.</p>
-<p class="q">Not in the page yet: STEP files, text on parts, the design tool. A web page can never send to a printer over the network. The program for tablets and computers has all of that.</p>
+<p class="q">Not in the page yet: STEP files, text on parts, the design tool. The program for tablets and computers has all of that.</p>
 <p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>"#,
         [("", "Like the device"), ("light", "Light"), ("dark", "Dark")].map(|(id, name)| format!(r#"<label><input type="radio" name="shades" id="shade-{0}" data-do="shaded:{id}"{1}><span>{name}</span></label>"#, if id.is_empty() { "auto" } else { id }, if s.choice.shade == id { " checked" } else { "" })).concat(),
         crate::tools::unit_switch(s, "about-unit"),

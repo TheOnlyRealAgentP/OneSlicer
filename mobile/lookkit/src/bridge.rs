@@ -31,12 +31,14 @@ pub extern "system" fn Java_bench_platform_Lookkit_ask0<'l>(mut env: JNIEnv<'l>,
     env.new_string(answer).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
-/// A length as text (units.rs). `how`: 0 with `places` decimals in mm, 1 without zeros at the end, 2 with its unit.
+/// A size as text (units.rs). `how`: 0 a length with `places` decimals in mm, 1 without zeros at the end, 2 with its unit;
+/// 3 an area, 4 a volume, both without their unit; 5 grams as oz, 6 mm as ft, 7 °C as °F.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_bench_platform_Lookkit_length0<'l>(env: JNIEnv<'l>, _c: JClass<'l>, mm: jni::sys::jdouble, inches: jboolean, places: jint, how: jint) -> jni::sys::jstring {
-    use crate::units::{Unit, said, short, show};
+    use crate::units::{Unit, area, fahrenheit, feet, ounces, said, short, show, volume};
     let (unit, places) = (Unit::of(inches != JNI_FALSE), places.clamp(0, 6) as usize);
-    let text = match how { 0 => show(mm, unit, places), 1 => short(mm, unit, places), _ => said(mm, unit, places) };
+    let text = match how { 0 => show(mm, unit, places), 1 => short(mm, unit, places), 2 => said(mm, unit, places), 3 => area(mm, unit).0, 4 => volume(mm, unit).0,
+        5 => ounces(mm), 6 => feet(mm), _ => format!("{} °F", fahrenheit(mm)) };
     env.new_string(text).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 /// What was typed, in mm; not a number when it is no length.

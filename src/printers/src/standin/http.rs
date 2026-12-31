@@ -1,7 +1,7 @@
 //! A small web server for the stand-ins.
 
 use super::Bench;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::io::{self, Read, Write};
 use std::thread;
 
@@ -187,7 +187,25 @@ pub fn serve(line: &mut dyn Line, bench: &Bench, handle: impl FnOnce(&mut Reques
     if let Some(slow) = faults.slow {
         thread::sleep(slow);
     }
-    let Some(reply) = handle(&mut request)? else { return Ok(()) };
+    // a page of another address: only the one that was allowed, everybody else is refused before anything happens
+    let origin = request.header("Origin").map(str::to_owned);
+    let allowed = origin.is_none() || origin == faults.page;
+    let wanted = request.header("Access-Control-Request-Headers").unwrap_or_default().to_owned();
+    let reply = if !allowed {
+        Some(Reply::json(403, &json!({"error": {"code": 403, "message": "Cross Origin Requests Forbidden"}})))
+    } else if origin.is_some() && request.method == "OPTIONS" {
+        Some(
+            Reply::empty(204)
+                .header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+                .header("Access-Control-Allow-Headers", &wanted),
+        )
+    } else {
+        handle(&mut request)?
+    };
+    let Some(mut reply) = reply else { return Ok(()) };
+    if let Some(origin) = origin.filter(|_| allowed) {
+        reply = reply.header("Access-Control-Allow-Origin", &origin);
+    }
     let body = if faults.huge { vec![b' '; 64 << 20] } else { reply.body };
     let left = request.line.left;
     let Request { line: Body { line, .. }, .. } = request;

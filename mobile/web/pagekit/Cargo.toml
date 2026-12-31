@@ -13,12 +13,15 @@ crate-type = ["cdylib", "rlib"]
 miniz_oxide = "0.9.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# what the page and a print station say to each other; ../where.sh sees to it that the engine's source is at this place
+station = { path = "../../../src/station", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1"
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
+station = { path = "../../../src/station", default-features = false, features = ["web"] }
 web-sys = { version = "0.3", features = ["AddEventListenerOptions", "Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "ScrollIntoViewOptions", "ScrollLogicalPosition", "CustomEvent", "CssStyleDeclaration", "console", "DataTransfer", "DedicatedWorkerGlobalScope", "Document", "DomRect", "DomTokenList", "DragEvent", "Element", "Event", "EventTarget", "File", "FileList", "HtmlAnchorElement", "HtmlButtonElement", "HtmlCanvasElement", "HtmlDialogElement", "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "Headers", "History", "RequestInit", "FocusOptions", "InputEvent", "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "MouseEvent", "Navigator", "OffscreenCanvas", "PointerEvent", "Response", "ResizeObserver", "Storage", "Url", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType", "ErrorEvent", "StorageManager", "Performance", "NodeList", "Node"] }
 
 [profile.release]
