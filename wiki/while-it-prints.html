@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>While it prints: skip a part, queue the next one | OneSlicer wiki</title>
+<meta name="description" content="Skip a loose part of a running print, put the next prints into a queue, print on several printers, and start at a set time with OneSlicer.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/while-it-prints.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="While it prints: skip a part, queue the next one | OneSlicer wiki">
+<meta property="og:description" content="Skip a loose part of a running print, put the next prints into a queue, print on several printers, and start at a set time with OneSlicer.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/while-it-prints.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost and filament at home</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+<li><a href="compare.html">Compare</a></li>
+<li><a href="spools.html">My spools</a></li>
+<li><a href="spoolman.html">Spoolman</a></li>
+<li><a href="prints.html">Prints</a></li>
+</ul></details>
+<details open><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="usb-cable.html">USB cable</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="while-it-prints.html" aria-current="page">While it prints</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="makers.html">Make your own</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Printers</p>
+<h1>While it prints: skip a part, queue the next one</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#pause">Pause and stop</a></li><li class="h2"><a href="#skip">Skip a part</a></li><li class="h2"><a href="#where">Where it works</a></li><li class="h2"><a href="#queue">The queue</a></li><li class="h2"><a href="#several">On several printers</a></li><li class="h2"><a href="#time">At a set time</a></li></ul></details>
+<article>
+<p>On the page <b>Device</b> you see how far the print is, how long it still takes, and the temperatures. The web page shows the same for a print it started.</p>
+<h2 id="pause">Pause and stop<a class="here" href="#pause" aria-label="Link to this place">#</a></h2>
+<p><b>Pause</b> keeps the plate warm and the print where it is. <b>Resume</b> goes on. After <b>Stop</b> a print can't go on.</p>
+<h2 id="skip">Skip a part<a class="here" href="#skip" aria-label="Link to this place">#</a></h2>
+<p>One of ten parts came loose, and the printer now pulls threads through the air. You don't have to stop everything:</p>
+<ol>
+<li>Press <b>Skip a part</b>, beside <b>Pause</b>.</li>
+<li>You see the plate from above, with the front edge at the bottom. Tap the part that went wrong. Its name is marked below, too.</li>
+<li>Press <b>Skip it</b> and say yes.</li>
+</ol>
+<p>The printer leaves that part as it is and goes on with the others. This can't be undone in the same print. At least one part always stays: to end everything, stop the print.</p>
+<p>A part is only shown as skipped when the printer has said so itself.</p>
+<div class="note tip" role="note"><p class="what">Tip</p>
+<p>Take the loose part off the plate if you can reach it safely. Pause the print first, and mind the hot nozzle.</p>
+</div>
+<h2 id="where">Where it works<a class="here" href="#where" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Printer</th><th></th></tr></thead><tbody>
+<tr><td>Klipper</td><td>needs the section <code>[exclude_object]</code> in <code>printer.cfg</code>.</td></tr>
+<tr><td>Creality K1, K2, Hi, Ender-3 V3</td><td>depends on the printer's firmware. The newest says by itself that it can. With any other, press <b>Ask the printer</b>. It doesn't work for the part that is being printed at that very moment</td></tr>
+<tr><td>Bambu Lab</td><td>when the printer's software offers it, with at most 64 parts on the plate</td></tr>
+<tr><td>OctoPrint and other connections</td><td>no</td></tr>
+</tbody></table>
+</div>
+<p>The print file has to name its parts. For Bambu Lab this is always so. For Klipper and Creality printers it is the setting <a href="settings-others.html#exclude_object">Exclude objects</a> under Others. Most printers have it on from the start. If it is off, switch it on before you slice the next plate; the print file grows by about one to three percent.</p>
+<p>The newest software of Creality printers also wants a picture of the plate inside the file. OneSlicer puts it in when it sends the file to such a printer. A file from a memory card or from another program may not have it. Then use the printer's own screen.</p>
+<h2 id="queue">The queue<a class="here" href="#queue" aria-label="Link to this place">#</a></h2>
+<p>A print can wait until its printer is free. In the panel where you choose the filaments, press <b>Add to queue</b>. The queue keeps a copy of the print file. So you can go on working on the plate, and it is still there after a restart.</p>
+<p>Under <b>Queue</b> you see everything that waits. The arrows change the order, <b>Remove</b> takes one away.</p>
+<p>When a printer is free, the page shows <b>Next in the queue</b> for it. Press <b>Start the next one</b>, check the slots, and say that the plate is empty. No print starts by itself just because it is the next one: somebody has to take off the last one first.</p>
+<p>The <a href="print-station.html">web page</a> has the same queue, on the station. There you can change what you have put in from that browser.</p>
+<h2 id="several">On several printers<a class="here" href="#several" aria-label="Link to this place">#</a></h2>
+<p>Press <b>On several printers</b> and tick the ones you mean. Each gets the file and its own question whether the plate is empty. Printers that are busy or off keep theirs in the queue.</p>
+<p>All of them get the same print file, so this is for printers of the same model. For another model, slice again.</p>
+<h2 id="time">At a set time<a class="here" href="#time" aria-label="Link to this place">#</a></h2>
+<p>You want a print to begin at six in the morning. This is off until you allow it: tick <b>Allow starts at a set time</b> under the queue. Then open the print in the queue, press <b>At a set time</b>, and choose when.</p>
+<div class="note warning" role="note"><p class="what">Careful</p>
+<p>A printer that runs alone can fail, and in rare cases burn. Only do this if somebody is in the house, a smoke alarm is near, and you know this print.</p>
+</div>
+<p>The program has to stay open until then. A tablet stays awake for it, so plug it in.</p>
+<p>You say that the plate is empty when you set the time. The print only starts if nothing has changed since. If somebody printed something, if other filament is in the slot, or if the printer was away for more than ten minutes, it doesn't start. The queue then says why.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="print-station.html"><small>Previous</small>Print from the web page through a print station</a><a rel="next" href="not-tested.html"><small>Next</small>Not tested yet</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/while-it-prints.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#pause">Pause and stop</a></li><li class="h2"><a href="#skip">Skip a part</a></li><li class="h2"><a href="#where">Where it works</a></li><li class="h2"><a href="#queue">The queue</a></li><li class="h2"><a href="#several">On several printers</a></li><li class="h2"><a href="#time">At a set time</a></li></ul></nav>
+</div>
+</body>
+</html>

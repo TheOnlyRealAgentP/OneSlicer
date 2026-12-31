@@ -67,8 +67,12 @@
 <li><a href="several-filaments.html">Several colors and materials</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
-<details><summary>Cost</summary><ul>
+<details><summary>Cost and filament at home</summary><ul>
 <li><a href="cost.html">What it costs</a></li>
+<li><a href="compare.html">Compare</a></li>
+<li><a href="spools.html">My spools</a></li>
+<li><a href="spoolman.html">Spoolman</a></li>
+<li><a href="prints.html">Prints</a></li>
 </ul></details>
 <details><summary>Printers</summary><ul>
 <li><a href="add-a-printer.html">Add a printer</a></li>
@@ -76,7 +80,9 @@
 <li><a href="creality.html">Creality</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="usb-cable.html">USB cable</a></li>
 <li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="while-it-prints.html">While it prints</a></li>
 <li><a href="not-tested.html">Not tested yet</a></li>
 </ul></details>
 <details><summary>Filaments</summary><ul>
@@ -86,6 +92,7 @@
 <details><summary>Models</summary><ul>
 <li><a href="model-sites.html">The five model sites</a></li>
 <li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="makers.html">Make your own</a></li>
 <li><a href="guided-examples.html">Guided examples</a></li>
 </ul></details>
 <details><summary>Design tool</summary><ul>
@@ -135,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Look it up</p>
 <h1>File formats</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#open">Models it opens</a></li><li class="h2"><a href="#save">Files it saves</a></li><li class="h2"><a href="#keep">Which one shall I keep?</a></li><li class="h2"><a href="#not">Not possible</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#open">Models it opens</a></li><li class="h2"><a href="#save">Files it saves</a></li><li class="h2"><a href="#keep">Which one shall I keep?</a></li><li class="h2"><a href="#notes">Notes and pictures in a project</a></li><li class="h2"><a href="#not">Not possible</a></li></ul></details>
 <article>
 <h2 id="open">Models it opens<a class="here" href="#open" aria-label="Link to this place">#</a></h2>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Ending</th><th>What it is</th><th>Good to know</th></tr></thead><tbody>
@@ -162,8 +169,15 @@
 </tbody></table>
 </div>
 <h2 id="keep">Which one shall I keep?<a class="here" href="#keep" aria-label="Link to this place">#</a></h2>
-<p>Keep the project (3MF). It holds the parts, their places, colors, paint, settings and designs. A print file can't be changed afterwards, and it only fits one kind of printer.</p>
+<p>Keep the project (3MF). It holds the parts, their places, colors, paint, settings and designs. A print file can't be changed afterwards, and it only fits one kind of printer. Its settings are not lost, though: <a href="presets.html#print-file">take them out of it</a>.</p>
 <p>Projects from OrcaSlicer and Bambu Studio can be opened. A project from OneSlicer opens in OrcaSlicer, too, but its designs from the design tool can only be changed here.</p>
+<h2 id="notes">Notes and pictures in a project<a class="here" href="#notes" aria-label="Link to this place">#</a></h2>
+<p>A project can tell what it is: a name, who made it, a license and a description. It can also hold pictures, a guide for putting it together and a list of what else is needed.</p>
+<ul>
+<li><em>In the browser:</em> <b>Notes and pictures</b>, under <b>Parts</b> and below the finished print.</li>
+<li><em>On Android and Linux:</em> the tab <b>Project</b>, then <b>Edit Project Info</b>.</li>
+</ul>
+<p>One picture can be the cover, which programs and file managers show for the file. All of it is saved in the 3MF. When you open a project that brings something along, it is there again, also with another printer. Files for the printer don't have it.</p>
 <h2 id="not">Not possible<a class="here" href="#not" aria-label="Link to this place">#</a></h2>
 <ul>
 <li><em>DWG, SLDPRT, IPT, F3D and other closed formats:</em> save as STEP or DXF in the program they come from.</li>
@@ -172,9 +186,9 @@
 </ul>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="shortcuts.html"><small>Previous</small>Keyboard shortcuts</a><a rel="next" href="questions.html"><small>Next</small>Questions</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.1/mobile/wiki/file-formats.md">Source of this page</a>. For version 0.13.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/file-formats.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#open">Models it opens</a></li><li class="h2"><a href="#save">Files it saves</a></li><li class="h2"><a href="#keep">Which one shall I keep?</a></li><li class="h2"><a href="#not">Not possible</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#open">Models it opens</a></li><li class="h2"><a href="#save">Files it saves</a></li><li class="h2"><a href="#keep">Which one shall I keep?</a></li><li class="h2"><a href="#notes">Notes and pictures in a project</a></li><li class="h2"><a href="#not">Not possible</a></li></ul></nav>
 </div>
 </body>
 </html>

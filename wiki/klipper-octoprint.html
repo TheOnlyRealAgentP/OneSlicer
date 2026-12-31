@@ -67,8 +67,12 @@
 <li><a href="several-filaments.html">Several colors and materials</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
-<details><summary>Cost</summary><ul>
+<details><summary>Cost and filament at home</summary><ul>
 <li><a href="cost.html">What it costs</a></li>
+<li><a href="compare.html">Compare</a></li>
+<li><a href="spools.html">My spools</a></li>
+<li><a href="spoolman.html">Spoolman</a></li>
+<li><a href="prints.html">Prints</a></li>
 </ul></details>
 <details open><summary>Printers</summary><ul>
 <li><a href="add-a-printer.html">Add a printer</a></li>
@@ -76,7 +80,9 @@
 <li><a href="creality.html">Creality</a></li>
 <li><a href="klipper-octoprint.html" aria-current="page">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="usb-cable.html">USB cable</a></li>
 <li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="while-it-prints.html">While it prints</a></li>
 <li><a href="not-tested.html">Not tested yet</a></li>
 </ul></details>
 <details><summary>Filaments</summary><ul>
@@ -86,6 +92,7 @@
 <details><summary>Models</summary><ul>
 <li><a href="model-sites.html">The five model sites</a></li>
 <li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="makers.html">Make your own</a></li>
 <li><a href="guided-examples.html">Guided examples</a></li>
 </ul></details>
 <details><summary>Design tool</summary><ul>
@@ -135,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Printers</p>
 <h1>Klipper, OctoPrint and other connections</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#octoprint">OctoPrint, PrusaLink and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#mesh">Bed level</a></li><li class="h2"><a href="#octoprint">OctoPrint, PrusaLink and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></details>
 <article>
 <h2 id="klipper">Klipper with Moonraker<a class="here" href="#klipper" aria-label="Link to this place">#</a></h2>
 <p>Mainsail and Fluidd are pages for Klipper printers. Behind both is a program called Moonraker, and OneSlicer talks to that.</p>
@@ -145,6 +152,16 @@
 <li>Press <b>Add</b>.</li>
 </ol>
 <p>The file is checked after it was sent, so that a damaged one is never printed.</p>
+<h2 id="mesh">Bed level<a class="here" href="#mesh" aria-label="Link to this place">#</a></h2>
+<p>A Klipper printer can measure its plate at many points and print the first layer along the bumps. OneSlicer shows what it measured.</p>
+<ol>
+<li>Open <b>Device</b> and choose the printer. In the browser press <b>Print over the network</b> in the preview.</li>
+<li>Press <b>Bed level</b>.</li>
+</ol>
+<p>You see the plate from the front as a colored surface. Blue is too low, red is too high, gray is just right. The line above says by how much the highest and lowest points differ, and below the picture you read where they are. The slider <b>Turn</b> turns the picture. The bumps are drawn much larger than they are.</p>
+<p>If the printer keeps several measurements, choose one below the picture. <b>All numbers</b> shows every point in millimeters.</p>
+<p>The printer makes up for small differences while it prints. If it is more than a millimeter, look at the screws of the plate and at what lies under it.</p>
+<p>Nothing is measured from here. Start that at the printer or in Mainsail or Fluidd, with a warm and empty plate.</p>
 <h2 id="octoprint">OctoPrint, PrusaLink and others<a class="here" href="#octoprint" aria-label="Link to this place">#</a></h2>
 <p>These are under <b>Other connection</b> on the page <b>Device</b>. It is the way OrcaSlicer does it: the connection is kept with the printer, and the printer's own page can be opened.</p>
 <ol>
@@ -171,9 +188,9 @@ cors_domains:
 <p>PrusaLink has no such setting, so it can't be reached from the browser.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="creality.html"><small>Previous</small>Creality printers</a><a rel="next" href="card-and-usb.html"><small>Next</small>Print with a memory card or USB stick</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.1/mobile/wiki/klipper-octoprint.md">Source of this page</a>. For version 0.13.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/klipper-octoprint.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#octoprint">OctoPrint, PrusaLink and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#mesh">Bed level</a></li><li class="h2"><a href="#octoprint">OctoPrint, PrusaLink and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></nav>
 </div>
 </body>
 </html>

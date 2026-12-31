@@ -67,8 +67,12 @@
 <li><a href="several-filaments.html">Several colors and materials</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
-<details><summary>Cost</summary><ul>
+<details><summary>Cost and filament at home</summary><ul>
 <li><a href="cost.html">What it costs</a></li>
+<li><a href="compare.html">Compare</a></li>
+<li><a href="spools.html">My spools</a></li>
+<li><a href="spoolman.html">Spoolman</a></li>
+<li><a href="prints.html">Prints</a></li>
 </ul></details>
 <details><summary>Printers</summary><ul>
 <li><a href="add-a-printer.html">Add a printer</a></li>
@@ -76,7 +80,9 @@
 <li><a href="creality.html">Creality</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="usb-cable.html">USB cable</a></li>
 <li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="while-it-prints.html">While it prints</a></li>
 <li><a href="not-tested.html">Not tested yet</a></li>
 </ul></details>
 <details><summary>Filaments</summary><ul>
@@ -86,6 +92,7 @@
 <details><summary>Models</summary><ul>
 <li><a href="model-sites.html">The five model sites</a></li>
 <li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="makers.html">Make your own</a></li>
 <li><a href="guided-examples.html">Guided examples</a></li>
 </ul></details>
 <details><summary>Design tool</summary><ul>
@@ -135,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Settings explained</p>
 <h1>Presets and own profiles</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#changes">See what you changed</a></li><li class="h2"><a href="#save">Save your own</a></li><li class="h2"><a href="#take-along">Take presets to another device</a></li><li class="h2"><a href="#back">Too many settings changed?</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#changes">See what you changed</a></li><li class="h2"><a href="#save">Save your own</a></li><li class="h2"><a href="#take-along">Take presets to another device</a></li><li class="h3"><a href="#several">Several presets in one file</a></li><li class="h2"><a href="#print-file">Settings from a print file</a></li><li class="h2"><a href="#back">Too many settings changed?</a></li></ul></details>
 <article>
 <p>A preset is a set of values with a name. There are three kinds, and one of each is always active:</p>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Kind</th><th>Holds</th><th>Example</th></tr></thead><tbody>
@@ -159,17 +166,45 @@
 <h2 id="take-along">Take presets to another device<a class="here" href="#take-along" aria-label="Link to this place">#</a></h2>
 <ul>
 <li><em>Out:</em> <b>File</b>, <b>Export</b>, <b>Export Preset Bundle</b> saves your presets as a file.</li>
-<li><em>In:</em> <b>File</b>, <b>Import</b>, <b>Import Configs</b> reads them. The files are those of OrcaSlicer, in both directions.</li>
+<li><em>In:</em> <b>File</b>, <b>Import</b>, <b>Import Configs</b> reads them. The files are those of OrcaSlicer, in both directions. A printer with everything that belongs to it (.orca_printer) becomes presets of your own, which you can change and delete. If the file is for another printer, the program says which one, and one press takes that printer.</li>
 <li><em>Inside a project:</em> a project saved as 3MF carries all its settings with it.</li>
 </ul>
+<div class="note note" role="note"><p class="what">Good to know</p>
+<p>Files that you opened with a version before 0.14.0 on Android or Linux stand under <b>Bundle presets</b>. They keep working but can't be changed. A change is saved as a preset of your own, or you open the file again.</p>
+</div>
 <p>In the browser press <b>My presets</b>. Browsers may clear what a page keeps, so save important presets as a file.</p>
+<h3 id="several">Several presets in one file<a class="here" href="#several" aria-label="Link to this place">#</a></h3>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Browser</th><th>Android and Linux</th><th>What is in it</th></tr></thead><tbody>
+<tr><td><b>A printer with everything</b></td><td><b>Printer config bundle(.orca_printer)</b></td><td>a printer with your materials and print presets for it, and the picture of its plate</td></tr>
+<tr><td><b>A material with everything</b></td><td><b>Filament bundle(.orca_filament)</b></td><td>your presets of one material, for all printers</td></tr>
+<tr><td><b>Printers</b>, <b>Materials</b>, <b>Print presets</b></td><td>the kinds that end in <code>.zip</code></td><td>all presets of one kind, or some of them</td></tr>
+</tbody></table>
+</div>
+<p>In the browser they are under <b>My presets</b>, <b>Several in one file</b>. Network addresses, keys and passwords of a printer are left out, so you can give the file to somebody else.</p>
+<p>When you open such a file, its presets become your own. If it is for a printer you have not chosen, the program names that printer and a button takes it.</p>
+<h2 id="print-file">Settings from a print file<a class="here" href="#print-file" aria-label="Link to this place">#</a></h2>
+<p>A finished print file says how it was sliced. When a print turned out well, or a friend sends you theirs, you can make presets out of it.</p>
+<ol>
+<li><em>In the program:</em> open <b>File</b>, <b>Import</b>, <b>Settings from a print file</b>. <em>In the browser:</em> <b>My presets</b>, <b>Settings from a print file</b>.</li>
+<li>Choose the file. You see which program made it and for which printer.</li>
+<li>Tick what you want: the print settings, the filament settings, or both. <b>What changes</b> lists every value, now and then.</li>
+<li>Give it a name and press <b>Save as my presets</b>.</li>
+</ol>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>File from</th><th>What it holds</th></tr></thead><tbody>
+<tr><td>OrcaSlicer, Bambu Studio, OneSlicer (<code>.gcode</code>, <code>.gcode.3mf</code>, project <code>.3mf</code>)</td><td>nearly everything</td></tr>
+<tr><td>PrusaSlicer (<code>.gcode</code>, <code>.bgcode</code>, project <code>.3mf</code>)</td><td>most of it. What has another name there is translated</td></tr>
+<tr><td>Cura (<code>.gcode</code>)</td><td>only what was changed from Cura's own profile</td></tr>
+</tbody></table>
+</div>
+<p>The new presets are based on the ones that are chosen now, so choose your printer and filament first. Your printer stays as it is. Look at the speeds: what a fast printer can do may be too much for yours.</p>
+<p>Scripts and custom G-code in the file are never imported, because they could do harm. What has no counterpart here is listed under <b>Not imported</b>.</p>
 <h2 id="back">Too many settings changed?<a class="here" href="#back" aria-label="Link to this place">#</a></h2>
 <p>Choose the maker's preset again and press <b>Discard</b>. Or use the arrow of the group. In Easy and Intermediate there is one button that puts everything back.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="adhesion.html"><small>Previous</small>Hold on the plate</a><a rel="next" href="preview.html"><small>Next</small>Read the preview</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.1/mobile/wiki/presets.md">Source of this page</a>. For version 0.13.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/presets.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#changes">See what you changed</a></li><li class="h2"><a href="#save">Save your own</a></li><li class="h2"><a href="#take-along">Take presets to another device</a></li><li class="h2"><a href="#back">Too many settings changed?</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#changes">See what you changed</a></li><li class="h2"><a href="#save">Save your own</a></li><li class="h2"><a href="#take-along">Take presets to another device</a></li><li class="h3"><a href="#several">Several presets in one file</a></li><li class="h2"><a href="#print-file">Settings from a print file</a></li><li class="h2"><a href="#back">Too many settings changed?</a></li></ul></nav>
 </div>
 </body>
 </html>

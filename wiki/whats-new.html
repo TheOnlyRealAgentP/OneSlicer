@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What is new | OneSlicer wiki</title>
-<meta name="description" content="The changes in each version of OneSlicer: 0.13.0 brings the browser version level with Android and Linux, a cost page and this wiki.">
+<meta name="description" content="The changes in each version of OneSlicer: 0.14.0 brings spools, a print history, comparing settings, makers, a queue and printing over USB.">
 <link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/whats-new.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="What is new | OneSlicer wiki">
-<meta property="og:description" content="The changes in each version of OneSlicer: 0.13.0 brings the browser version level with Android and Linux, a cost page and this wiki.">
+<meta property="og:description" content="The changes in each version of OneSlicer: 0.14.0 brings spools, a print history, comparing settings, makers, a queue and printing over USB.">
 <meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/whats-new.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -67,8 +67,12 @@
 <li><a href="several-filaments.html">Several colors and materials</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
-<details><summary>Cost</summary><ul>
+<details><summary>Cost and filament at home</summary><ul>
 <li><a href="cost.html">What it costs</a></li>
+<li><a href="compare.html">Compare</a></li>
+<li><a href="spools.html">My spools</a></li>
+<li><a href="spoolman.html">Spoolman</a></li>
+<li><a href="prints.html">Prints</a></li>
 </ul></details>
 <details><summary>Printers</summary><ul>
 <li><a href="add-a-printer.html">Add a printer</a></li>
@@ -76,7 +80,9 @@
 <li><a href="creality.html">Creality</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="usb-cable.html">USB cable</a></li>
 <li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="while-it-prints.html">While it prints</a></li>
 <li><a href="not-tested.html">Not tested yet</a></li>
 </ul></details>
 <details><summary>Filaments</summary><ul>
@@ -86,6 +92,7 @@
 <details><summary>Models</summary><ul>
 <li><a href="model-sites.html">The five model sites</a></li>
 <li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="makers.html">Make your own</a></li>
 <li><a href="guided-examples.html">Guided examples</a></li>
 </ul></details>
 <details><summary>Design tool</summary><ul>
@@ -135,9 +142,35 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Look it up</p>
 <h1>What is new</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></details>
 <article>
 <p>All versions with their files are on the <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases">download page</a>.</p>
+<h2 id="v0-14-0">0.14.0<a class="here" href="#v0-14-0" aria-label="Link to this place">#</a></h2>
+<p>What people ask for most in slicers. All of it was tried with simulated printers only; see <a href="not-tested.html">Not tested yet</a>.</p>
+<h3 id="everywhere-0-14">New everywhere<a class="here" href="#everywhere-0-14" aria-label="Link to this place">#</a></h3>
+<ul>
+<li><a href="spools.html">My spools</a>: what is left on each one, what it cost, and a note when one runs low. <a href="spoolman.html">Spoolman</a> can be used with it</li>
+<li><a href="prints.html">Prints</a>: a history with pictures, how each print went, totals, hours for each nozzle, and reminders for maintenance</li>
+<li><a href="compare.html">Compare</a>: time, filament and cost of different settings side by side</li>
+<li><a href="makers.html">Make your own</a>: lithophane, relief, key tag or sign from a logo, stamp, cookie cutter, QR code, bins and base plates</li>
+<li><a href="while-it-prints.html">While it prints</a>: a queue for each printer, a start at a set time if you allow it, and skipping a part that came loose. In the browser the queue needs a <a href="print-station.html">print station</a></li>
+<li><a href="usb-cable.html">USB cable</a> for printers with Marlin. In the browser this works in Chrome and Edge, on a computer or Chromebook</li>
+<li><a href="klipper-octoprint.html#mesh">Bed level</a> as a colored picture, for printers with Klipper</li>
+<li><a href="presets.html#print-file">Settings from a print file</a> of OrcaSlicer, Bambu Studio, PrusaSlicer or Cura</li>
+<li><a href="plate.html#arrange">Arrange</a> can put small prints where the plate has been used least</li>
+<li>Presets from a <a href="presets.html#several">printer or filament file</a> can be changed and deleted like your own</li>
+<li>A project keeps its pictures, guides and designer when it is opened. A new project starts without the notes of the one before</li>
+<li>Fixed on Android and Linux: with a wide window, a touch on an empty place of the page <a href="cost.html">What it costs</a> could change a setting behind it</li>
+<li>Fixed: a false warning that parts of an object made of several pieces hang in the air</li>
+<li>Weights in pounds from 16 ounces on, when inches are switched on</li>
+</ul>
+<h3 id="browser-0-14">New in the browser<a class="here" href="#browser-0-14" aria-label="Link to this place">#</a></h3>
+<ul>
+<li><a href="file-formats.html#notes">Notes and pictures</a> of a project</li>
+<li><a href="presets.html#several">Several presets in one file</a>, and <a href="shortcuts.html#change">your own keys</a> for shortcuts</li>
+<li>A <a href="add-a-printer.html#values">search for the placeholders</a> of your own print code</li>
+<li>The <a href="several-filaments.html#gradient">curve of a color</a> that fades into another, and <a href="several-filaments.html#from-others">a color you don't have</a> mixed from others</li>
+</ul>
 <h2 id="v0-13-1">0.13.1<a class="here" href="#v0-13-1" aria-label="Link to this place">#</a></h2>
 <ul>
 <li><b>Report issue</b> in Help &gt; Troubleshoot Center, and <b>Report a mistake</b> in the browser: a form with the version already filled in</li>
@@ -187,9 +220,9 @@
 <p>The first public version, for Android.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="license-and-source.html"><small>Previous</small>License, source, and building it</a><a rel="next" href="settings.html"><small>Next</small>Every setting</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.1/mobile/wiki/whats-new.md">Source of this page</a>. For version 0.13.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/whats-new.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></nav>
 </div>
 </body>
 </html>

@@ -11,10 +11,10 @@
 <link rel="icon" href="icons-6a519f2a/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons-6a519f2a/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons-6a519f2a/apple-touch-icon.png">
-<link rel="preload" href="v-8672e246c302/sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v-8672e246c302/app.css">
+<link rel="preload" href="v-32438ad8bc67/sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v-32438ad8bc67/app.css">
 </head>
-<body data-tab="prepare" data-release="0.13.1">
+<body data-tab="prepare" data-release="0.14.0">
 <header id="head"><div class="brand"><b>OneSlicer</b></div></header>
 <main>
   <div id="side" role="region" aria-label="Settings"><section class="wait" aria-busy="true"><p>Starting</p><noscript><p>This page needs JavaScript. The slicing engine runs in the browser.</p></noscript></section><footer class="q">OneSlicer. No account, no tracking: models and settings stay on this device, and so does the print file, unless you print it over your own network. <b>Early test version:</b> no print has been made with it yet. Look at the preview, and stay with the printer for the first prints. Free software (AGPL-3.0): <a href="source.html">source and licenses</a></footer></div>
@@ -28,16 +28,17 @@
   </div>
   <button id="grip" data-do="sheet" aria-label="Open or close the settings" aria-controls="side"></button>
   <div id="tool" role="region" aria-label="Tool"></div>
-  <div id="models" role="region" aria-label="Models" data-objects="81"></div>
+  <div id="models" role="region" aria-label="Models" data-objects="82"></div>
   <div id="guide" role="region" aria-label="Guide"></div>
 </main>
 <footer id="foot"></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <input type="file" id="file" accept=".stl,.3mf,.step,.stp,.obj,.amf,.drc,.zip,.svg" multiple hidden tabindex="-1" aria-hidden="true">
 <input type="file" id="download" accept=".stl,.3mf,.step,.stp,.obj,.amf,.drc,.zip" multiple hidden tabindex="-1" aria-hidden="true">
+<input type="file" id="m-file" accept="image/jpeg,image/png,image/webp" hidden tabindex="-1" aria-hidden="true">
 <input type="file" id="design-file" accept=".stl,.3mf,.step,.stp,.obj,.amf,.dxf,.svg" hidden tabindex="-1" aria-hidden="true">
-<input type="file" id="presets" accept=".json,.zip,.orca_printer,.orca_filament,.bbscfg,.bbsflmt" multiple hidden tabindex="-1" aria-hidden="true">
+<input type="file" id="presets" accept=".json,.zip,.orca_printer,.orca_filament,.orca_bundle,.bbscfg,.bbsflmt" multiple hidden tabindex="-1" aria-hidden="true">
 <p id="say" role="status" aria-live="polite"></p>
-<script type="module" src="v-8672e246c302/start.js"></script>
+<script type="module" src="v-32438ad8bc67/start.js"></script>
 </body>
 </html>
