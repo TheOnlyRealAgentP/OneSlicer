@@ -1,0 +1,57 @@
+# The lesson "Draw a part": a rectangle and a circle by hand, pulled up, and changed in the drawing afterwards
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until Draw a part
+click Draw a part
+until A sheet to draw on
+tool Draw
+until A rectangle
+tool Rectangle
+sleep 500
+pull -25 -15 0 25 15 0
+until Type its width
+sleep 500
+shot /w/tmp/desk/ld1.png
+fill Width = 60
+until A circle for the hole
+tool Circle
+sleep 500
+pull -5 0 0 0 0 0
+until Pull it up
+sleep 500
+click Pull up
+until 6 mm are enough
+fill Height = 6
+until Back into the drawing
+sleep 700
+click Open the drawing
+until A larger hole
+sleep 700
+touch -10 0 0
+until Diameter: 10 mm
+fill Diameter = 20
+until The part follows
+sleep 500
+shot /w/tmp/desk/ld2.png
+click Done
+until Ready
+until 8.9
+sleep 500
+shot /w/tmp/desk/lesson_draw.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

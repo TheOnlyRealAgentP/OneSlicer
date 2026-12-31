@@ -1,0 +1,29 @@
+# The drawing of a freely shaped model with 225,000 triangles: it says how far it is, can be left, and has clean outlines
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+files /w/tmp/desk/benchy.stl
+tool Open
+until Show the changes
+sleep 1500
+click Drawing on paper
+until Drawing the views
+shot /w/tmp/desk/views1.png
+maybe Cancel
+until Show the changes
+sleep 500
+click Drawing on paper
+until European
+sleep 1200
+gone Drawing the views
+sleep 1000
+shot /w/tmp/desk/views2.png
+files /w/tmp/desk/benchy.pdf
+press Save as PDF
+until benchy.pdf
+close
+sleep 1200
+maybe No
+sleep 1500

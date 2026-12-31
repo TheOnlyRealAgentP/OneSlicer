@@ -1,0 +1,19 @@
+[package]
+name = "core-golden"
+description = "Runs the test scripts with one build of the core, keeps the results, and compares them with another build's"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "core_golden"
+path = "src/main.rs"
+
+[dependencies]
+png.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

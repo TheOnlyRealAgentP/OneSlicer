@@ -1,0 +1,52 @@
+# Keys belong to the part that is designed: undo, redo, Delete and Escape never touch the plate behind it
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/bracket.stl
+clickat 465 115
+sleep 3000
+maybe Put on the plate
+sleep 2000
+# it is selected there; the design tool opens it, then a part of its own is begun
+clickat 505 115
+until Opened model
+press New part
+until Start with a shape
+tool Box
+until Width: 20 mm
+sleep 500
+fill Width = 40
+sleep 500
+key CONTROL+Z
+until Width: 20 mm
+key CONTROL+Y
+until Width: 40 mm
+# a tool that waits for a touch is put down again, then the shape is let go
+clickat 700 650
+sleep 500
+tool Cylinder
+until Touch where the cylinder goes
+key ESCAPE
+gone Touch where the cylinder goes
+touch 0 0 20
+until Width: 40 mm
+key DELETE
+until Start with a shape
+key DELETE
+key CONTROL+D
+key CONTROL+X
+sleep 1000
+until 1 part
+key CONTROL+Z
+until 40 × 20 × 20
+shot /w/tmp/desk/keys1.png
+# the plate is as it was
+click Print this
+until Slice plate
+sleep 1000
+shot /w/tmp/desk/keys2.png
+engine project.state {}
+close
+sleep 1200
+maybe No
+sleep 1500

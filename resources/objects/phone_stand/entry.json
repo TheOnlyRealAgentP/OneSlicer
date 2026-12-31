@@ -1,0 +1,62 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "phone_stand",
+  "line": "Stands firmly, with room for the charging cable",
+  "name": "Phone stand",
+  "order": 11,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 120.0,
+      "min": 40.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 70.0
+    },
+    {
+      "label": "Length of the back",
+      "max": 140.0,
+      "min": 70.0,
+      "name": "back",
+      "step": 1.0,
+      "value": 105.0
+    },
+    {
+      "label": "Room for the phone",
+      "max": 25.0,
+      "min": 9.0,
+      "name": "room",
+      "step": 0.5,
+      "value": 14.0
+    },
+    {
+      "label": "Height of the lip",
+      "max": 20.0,
+      "min": 5.0,
+      "name": "lip",
+      "step": 1.0,
+      "value": 10.0
+    },
+    {
+      "label": "Angle",
+      "max": 75.0,
+      "min": 55.0,
+      "name": "angle",
+      "step": 1.0,
+      "unit": "°",
+      "value": 68.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "mobile",
+    "holder",
+    "dock",
+    "charger"
+  ]
+}

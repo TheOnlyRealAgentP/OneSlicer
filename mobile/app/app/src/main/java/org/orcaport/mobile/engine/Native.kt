@@ -9,11 +9,18 @@ object Native {
     @JvmStatic external fun tr(s: String, ctx: String?): String
     /** a stateless command (core: PureCommands), answered on this thread without the engine lock */
     @JvmStatic external fun pure(cmd: String, args: String): String
+    /** a plugin works on the engine thread right now */
+    @JvmStatic external fun pluginBusy(): Boolean
 
     // 3D view (mobile/core/src/Viewport.cpp): gl* on the GL thread, vp* on the UI thread
     @JvmStatic external fun glCreated()
     @JvmStatic external fun glResize(width: Int, height: Int)
     @JvmStatic external fun glDraw(): Boolean
+    // only in the desktop's library, where the engine draws into memory (core/platform/linux/JniView.cpp)
+    @JvmStatic external fun glOpen(width: Int, height: Int): String?
+    @JvmStatic external fun glSize(width: Int, height: Int): Boolean
+    @JvmStatic external fun glName(): String
+    @JvmStatic external fun glRead(rgba: java.nio.ByteBuffer, wait: Boolean): Boolean
     @JvmStatic external fun vpOrbit(dx: Double, dy: Double)
     @JvmStatic external fun vpPan(dx: Double, dy: Double)
     @JvmStatic external fun vpZoom(factor: Double, x: Double, y: Double)
@@ -29,6 +36,10 @@ object Native {
     @JvmStatic external fun vpPreview(on: Boolean, plate: Int)
     @JvmStatic external fun previewSet(args: String)
     @JvmStatic external fun vpOverlay(): String
+    /** the part of the view no panel covers (pixels); all 0: the whole view */
+    @JvmStatic external fun vpFree(left: Double, top: Double, right: Double, bottom: Double)
+    /** camera and selection box, see Jni.cpp */
+    @JvmStatic external fun vpCamera(): DoubleArray
     /** display density: the gizmo grabbers are sized in dp like Orca's FixedGrabberSize in pixels */
     @JvmStatic external fun vpUiScale(scale: Float)
     /** a hardware keyboard's Shift is held (the gizmos' snapping, wxGetKeyState(WXK_SHIFT)) */

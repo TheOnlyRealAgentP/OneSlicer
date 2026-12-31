@@ -1,0 +1,29 @@
+# What was closed without saving is not offered again at the next start; what is still open is
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+sleep {"ms": 1500}
+project.backup_now
+project.restore_check {"this_session": true}
+expect {"at": "/available", "is": true}
+project.new {"skip_confirm": true}
+sleep {"ms": 1500}
+project.restore_check {"this_session": true}
+expect {"at": "/available", "is": false}
+# also when another project takes its place
+project.load {"paths": ["${models}/good/star.stl"]}
+project.save {"path": "${out}/star.3mf"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"]}
+sleep {"ms": 1500}
+project.backup_now
+answer {"if": "save", "button": "No"}
+project.load {"paths": ["${out}/star.3mf"], "new_project": true}
+sleep {"ms": 1500}
+project.restore_check {"this_session": true}
+expect {"at": "/available", "is": false}
+# the next one is kept again, with everything that belongs to it
+project.load {"paths": ["${models}/good/cube.stl"]}
+sleep {"ms": 1500}
+project.backup_now
+project.restore_check {"this_session": true}
+expect {"at": "/available", "is": true}

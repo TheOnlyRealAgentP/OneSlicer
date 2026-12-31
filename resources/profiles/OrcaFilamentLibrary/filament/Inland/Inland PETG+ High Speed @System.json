@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PETG+ High Speed @System",
+	"inherits": "Inland PETG+ High Speed @base",
+	"from": "system",
+	"setting_id": "sWhJs1W1OPh5Oq8d",
+	"instantiation": "true",
+	"compatible_printers": []
+}

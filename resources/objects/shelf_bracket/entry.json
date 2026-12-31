@@ -1,0 +1,62 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "shelf_bracket",
+  "line": "Carries a small shelf, four screws",
+  "name": "Shelf bracket",
+  "order": 16,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "30%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Along the shelf",
+      "max": 200.0,
+      "min": 60.0,
+      "name": "out",
+      "step": 1.0,
+      "value": 100.0
+    },
+    {
+      "label": "Along the wall",
+      "max": 200.0,
+      "min": 60.0,
+      "name": "down",
+      "step": 1.0,
+      "value": 120.0
+    },
+    {
+      "label": "Width",
+      "max": 40.0,
+      "min": 18.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 25.0
+    },
+    {
+      "label": "Thickness",
+      "max": 10.0,
+      "min": 4.0,
+      "name": "thick",
+      "step": 0.5,
+      "value": 6.0
+    },
+    {
+      "label": "Screw",
+      "max": 6.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "angle",
+    "support",
+    "board",
+    "wall"
+  ]
+}

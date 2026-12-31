@@ -37,11 +37,11 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x80000000)).systemBarsPadding().imePadding(), Alignment.Center) {
       Surface(if (compact) Modifier.fillMaxSize() else Modifier.widthIn(max = 820.dp).heightIn(max = 700.dp).fillMaxWidth().fillMaxHeight(),
           shape = if (compact) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
-          color = androidx.compose.ui.graphics.Color.White) {
+          color = Skin.bar?.frame ?: androidx.compose.ui.graphics.Color.White) {
        Column {
         Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Setup Wizard"), Modifier.weight(1f), color = androidx.compose.ui.graphics.Color(0xFF262E30))
-            IconButton(onClick = { finish("cancel") }) { Icon(androidx.compose.material.icons.Icons.Filled.Close, "Close", tint = androidx.compose.ui.graphics.Color(0xFF6B6A6A)) }
+            Text(tr("Setup Wizard"), Modifier.weight(1f), color = Skin.bar?.ink ?: androidx.compose.ui.graphics.Color(0xFF262E30))
+            IconButton(onClick = { finish("cancel") }) { Icon(androidx.compose.material.icons.Icons.Filled.Close, "Close", tint = Skin.bar?.ink2 ?: androidx.compose.ui.graphics.Color(0xFF6B6A6A)) }
         }
         val o = open
         when {

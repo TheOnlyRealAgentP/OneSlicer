@@ -57,7 +57,7 @@ fun TroubleshootDialog(app: AppState, onClose: () -> Unit) {
     var full by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { app.call("troubleshoot.open", deviceInfo(ctx)) { if (it is JSONObject) s = it } }
     val t = s ?: return
-    val dim = Color(0xFF363636).let { if (androidx.compose.foundation.isSystemInDarkTheme()) desk().text else it }
+    val dim = Color(0xFF363636).let { if (org.orcaport.mobile.ui.darkNow()) desk().text else it }
     fun act(what: String, extra: JSONObject = JSONObject()) = app.call("troubleshoot.action", extra.put("what", what)) { r ->
         if (r !is JSONObject) return@call
         if (r.has("url")) { openUrl(ctx, r.optString("url")); return@call }

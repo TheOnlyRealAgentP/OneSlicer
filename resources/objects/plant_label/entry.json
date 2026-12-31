@@ -1,0 +1,51 @@
+{
+  "colors": 2,
+  "group": "garden",
+  "id": "plant_label",
+  "line": "Says what grows here",
+  "name": "Plant label",
+  "order": 12,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 200.0,
+      "min": 90.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 130.0
+    },
+    {
+      "label": "Width",
+      "max": 50.0,
+      "min": 16.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 24.0
+    },
+    {
+      "label": "Thickness",
+      "max": 4.0,
+      "min": 1.6,
+      "name": "thick",
+      "step": 0.2,
+      "value": 2.4
+    }
+  ],
+  "texts": [
+    {
+      "label": "Plant",
+      "max": 16,
+      "step": 5,
+      "value": "Basil"
+    }
+  ],
+  "words": [
+    "herbs",
+    "sign",
+    "seed",
+    "bed"
+  ]
+}

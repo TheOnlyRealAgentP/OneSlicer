@@ -5,35 +5,40 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import org.orcaport.mobile.ui.MainScreen
-import org.orcaport.mobile.ui.OrcaTheme
 import org.orcaport.mobile.ui.onShortcutKey
 import org.orcaport.mobile.ui.onKeyBeforeFocus
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_Orca)   // Theme.Orca.Start was for the start screen
         super.onCreate(savedInstanceState)
         // the top bar is dark in both themes (Orca's topbar): light status bar icons always
         enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val app = (application as? OrcaApp)?.state ?: AppState(this).also { OrcaApp.fallback = it }
+        // the station's notifications show that it is on, and ask before a print
+        app.station.mayNotify = { if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7) }
+        if (app.cards == null) app.cards = org.orcaport.mobile.card.AndroidCards(applicationContext)
         if (!app.ready && app.startupError == null && !app.starting) { app.starting = true; app.start(this) }
         if (savedInstanceState == null) intent?.let { app.openIntent(this, it) }   // not again when Android brings the app back
         setContent {
-            OrcaTheme {
-                // the engine's dark_color_mode follows the system appearance (the 3D view, its web pages and dialogs)
-                val dark = androidx.compose.foundation.isSystemInDarkTheme()
-                androidx.compose.runtime.LaunchedEffect(dark, app.ready) {
-                    if (app.ready) app.call("app.appearance", org.orcaport.mobile.engine.jobj("dark" to dark)) { app.redraw() }
-                }
-                MainScreen(app, this)
-            }
+            org.orcaport.mobile.ui.AppContent(app, this)
         }
     }
 
     /** Android may end the app in the background: the unsaved project is backed up now (restored at the next start) */
     override fun onStop() {
         super.onStop()
-        (application as? OrcaApp)?.state?.let { app -> if (app.ready) app.call("project.backup_now") }
+        (application as? OrcaApp)?.state?.let { app -> if (app.ready) { app.call("project.backup_now"); app.printers.sleep() } }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7) (application as? OrcaApp)?.state?.station?.show()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as? OrcaApp)?.state?.let { app -> if (app.ready) app.printers.wake() }
     }
 
     /**

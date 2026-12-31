@@ -1,0 +1,30 @@
+--- a/system/lib/wasmfs/syscalls.cpp
++++ b/system/lib/wasmfs/syscalls.cpp
+@@ -1045,6 +1045,18 @@
+     return -ENAMETOOLONG;
+   }
+ 
++  // The directories above the new place, for the check below. They are looked up
++  // before anything is locked: climbing up takes the lock of a parent while it
++  // holds the one of its child, the other way round than every lookup does, and
++  // two threads could wait for each other for ever. Only renames change what is
++  // above a directory, and there is one at a time.
++  std::vector<std::shared_ptr<File>> above;
++  for (std::shared_ptr<File> curr = newParent;
++       curr && curr != wasmFS.getRootDirectory();
++       curr = curr->locked().getParent()) {
++    above.push_back(curr);
++  }
++
+   // Lock both directories.
+   auto lockedOldParent = oldParent->locked();
+   auto lockedNewParent = newParent->locked();
+@@ -1080,7 +1092,7 @@
+   }
+ 
+   // Check that oldDir is not an ancestor of newDir.
+-  for (auto curr = newParent; curr != root; curr = curr->locked().getParent()) {
++  for (auto& curr : above) {
+     if (curr == oldFile) {
+       return -EINVAL;
+     }

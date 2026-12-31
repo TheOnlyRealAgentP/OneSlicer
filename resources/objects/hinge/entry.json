@@ -1,0 +1,53 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "hinge",
+  "line": "Printed together; a nail or a screw is the pin",
+  "name": "Hinge",
+  "order": 24,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 140.0,
+      "min": 45.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 60.0
+    },
+    {
+      "label": "Width of one leaf",
+      "max": 60.0,
+      "min": 18.0,
+      "name": "leaf",
+      "step": 1.0,
+      "value": 24.0
+    },
+    {
+      "label": "Pin",
+      "max": 6.0,
+      "min": 2.0,
+      "name": "pin",
+      "step": 0.1,
+      "value": 3.0
+    },
+    {
+      "label": "Screw",
+      "max": 5.0,
+      "min": 2.5,
+      "name": "screw",
+      "step": 0.1,
+      "value": 3.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "door",
+    "box",
+    "lid",
+    "joint"
+  ]
+}

@@ -1,8 +1,6 @@
 // JNI entry points (Kotlin: org.orcaport.mobile.engine.Native). Commands take and return JSON;
 // every result is {"ok": <value>} or {"error": "<message>"}.
 #include <jni.h>
-#include <pthread.h>
-#include <unistd.h>
 
 #include <android/log.h>
 #include <exception>
@@ -10,47 +8,21 @@
 
 #include "Core.hpp"
 #include "Host.hpp"
+#include "JniText.hpp"
+#include "Platform.hpp"
 
 using orca::json;
 
 static JavaVM *g_vm = nullptr;
 
-static std::string jstr(JNIEnv *env, jstring s)
-{
-    if (!s) return {};
-    const char *c = env->GetStringUTFChars(s, nullptr);
-    std::string r(c);
-    env->ReleaseStringUTFChars(s, c);
-    return r;
-}
+static std::string jstr(JNIEnv *env, jstring s) { return orca::from_java(env, s); }
 
-static jstring out(JNIEnv *env, const json &j)
-{
-    return env->NewStringUTF(j.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
-}
-
-// stdout/stderr -> logcat
-static int g_pipe[2];
-static void *log_thread(void *)
-{
-    char buf[1024]; std::string line; ssize_t n;
-    while ((n = read(g_pipe[0], buf, sizeof buf)) > 0)
-        for (ssize_t i = 0; i < n; i++) {
-            if (buf[i] == '\n') { __android_log_write(ANDROID_LOG_INFO, "orcacore-out", line.c_str()); line.clear(); }
-            else line += buf[i];
-        }
-    return nullptr;
-}
+static jstring out(JNIEnv *env, const json &j) { return orca::to_java(env, j.dump(-1, ' ', false, json::error_handler_t::replace)); }
 
 extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *)
 {
     g_vm = vm;
-    setvbuf(stdout, nullptr, _IOLBF, 0);
-    setvbuf(stderr, nullptr, _IONBF, 0);
-    if (pipe(g_pipe) == 0) {
-        dup2(g_pipe[1], 1); dup2(g_pipe[1], 2);
-        pthread_t t; pthread_create(&t, nullptr, log_thread, nullptr); pthread_detach(t);
-    }
+    orca::platform::library_loaded();
     return JNI_VERSION_1_6;
 }
 
@@ -92,6 +64,10 @@ Java_org_orcaport_mobile_engine_Native_pure(JNIEnv *env, jclass, jstring cmd, js
     }
 }
 
+// a plugin works on the engine thread now: touches on the 3D view would wait for it on the screen's thread
+#include "PluginMaker.hpp"
+extern "C" JNIEXPORT jboolean JNICALL Java_org_orcaport_mobile_engine_Native_pluginBusy(JNIEnv *, jclass) { return orca::plugin_holds_engine(); }
+
 // _L() for the app's own strings: the same gettext catalog as the engine (read-only once loaded, any thread)
 #include "I18n.hpp"
 extern "C" JNIEXPORT jstring JNICALL
@@ -100,7 +76,7 @@ Java_org_orcaport_mobile_engine_Native_tr(JNIEnv *env, jclass, jstring s, jstrin
     const std::string msg = jstr(env, s);
     const std::string c   = ctx ? jstr(env, ctx) : std::string();
     const std::string r   = c.empty() ? orca::translate(msg) : orca::translate_ctx(msg, c);
-    return env->NewStringUTF(r.c_str());
+    return orca::to_java(env, r);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -113,9 +89,11 @@ Java_org_orcaport_mobile_engine_Native_tr(JNIEnv *env, jclass, jstring s, jstrin
 #define VP(name) extern "C" JNIEXPORT
 using orca::Viewport;
 
+#ifdef __ANDROID__   // Linux draws into memory: platform/linux/JniView.cpp
 VP() void JNICALL Java_org_orcaport_mobile_engine_Native_glCreated(JNIEnv *, jclass) { Viewport::get().gl_created(); }
 VP() void JNICALL Java_org_orcaport_mobile_engine_Native_glResize(JNIEnv *, jclass, jint w, jint h) { Viewport::get().resize(w, h); }
 VP() jboolean JNICALL Java_org_orcaport_mobile_engine_Native_glDraw(JNIEnv *, jclass) { return Viewport::get().draw(); }
+#endif
 VP() void JNICALL Java_org_orcaport_mobile_engine_Native_vpOrbit(JNIEnv *, jclass, jdouble dx, jdouble dy) { Viewport::get().orbit(dx, dy); }
 VP() void JNICALL Java_org_orcaport_mobile_engine_Native_vpPan(JNIEnv *, jclass, jdouble dx, jdouble dy) { Viewport::get().pan(dx, dy); }
 VP() void JNICALL Java_org_orcaport_mobile_engine_Native_vpZoom(JNIEnv *, jclass, jdouble f, jdouble x, jdouble y) { Viewport::get().zoom(f, x, y); }
@@ -140,6 +118,19 @@ VP() void JNICALL Java_org_orcaport_mobile_engine_Native_previewSet(JNIEnv *env,
     if (!j.is_discarded()) orca::Preview::get().set(j);
 }
 VP() jstring JNICALL Java_org_orcaport_mobile_engine_Native_vpOverlay(JNIEnv *env, jclass) { return out(env, Viewport::get().overlay()); }
+VP() void JNICALL Java_org_orcaport_mobile_engine_Native_vpFree(JNIEnv *, jclass, jdouble l, jdouble t, jdouble r, jdouble b) { Viewport::get().set_free(l, t, r, b); }
+// where the camera is and the box of the selection: target, distance, azimuth, elevation, angle of view, orthographic,
+// something selected, box low, box high
+VP() jdoubleArray JNICALL Java_org_orcaport_mobile_engine_Native_vpCamera(JNIEnv *env, jclass)
+{
+    const orca::Camera c = Viewport::get().camera();
+    const auto b = Viewport::get().selection_box();
+    const double v[15] = {c.target.x(), c.target.y(), c.target.z(), c.distance, c.azimuth, c.elevation, c.fov, c.ortho ? 1. : 0., b.defined ? 1. : 0.,
+                          b.defined ? b.min.x() : 0., b.defined ? b.min.y() : 0., b.defined ? b.min.z() : 0., b.defined ? b.max.x() : 0., b.defined ? b.max.y() : 0., b.defined ? b.max.z() : 0.};
+    jdoubleArray a = env->NewDoubleArray(15);
+    if (a) env->SetDoubleArrayRegion(a, 0, 15, v);
+    return a;
+}
 VP() void JNICALL Java_org_orcaport_mobile_engine_Native_vpUiScale(JNIEnv *, jclass, jfloat s) { orca::Gizmos::get().set_ui_scale(s); }
 namespace orca { extern std::atomic<bool> shift_down; }
 VP() void JNICALL Java_org_orcaport_mobile_engine_Native_vpShift(JNIEnv *, jclass, jboolean down) { orca::shift_down = down; }

@@ -24,6 +24,7 @@
 #include "Core.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
+#include "Slicer.hpp"
 #include "Settings.hpp"
 #include "libslic3r/FilamentMixer.hpp"
 #include "libslic3r/ColorDecomposeRecipe.hpp"
@@ -284,6 +285,8 @@ public:
     void on_filament_count_change(size_t) { rebuild_combos(); update_mixed_filament_list(); }
     void on_filaments_delete(size_t) { rebuild_combos(); update_mixed_filament_list(); }
     void set_flushing_volume_warning(bool) {}
+    // an open painting panel reads the filaments again
+    void update_ui_from_settings() { orca::Host::event("gizmo_changed", nlohmann::json::object()); }
     // Sidebar::is_new_project_in_gcode3mf: a previewed G-code is closed first
     bool is_new_project_in_gcode3mf();
     // what update_mixed_filament_list found: a mixed slot an object on the current plate uses is broken
@@ -1250,6 +1253,8 @@ int TextureImportDialog::ShowModal()
 
 }}} // namespace Slic3r::GUI::fil
 
+bool Slic3r::GUI::is_support_filament(int extruder_id, bool strict_check) { return fil::is_support_filament(extruder_id, strict_check); }
+
 namespace orca {
 using namespace Slic3r;
 using namespace Slic3r::GUI::fil;
@@ -1347,6 +1352,49 @@ json filaments_state()
             {"purge_mode", show_purge_mode}};
 }
 
+// What the choice "Clean or Thrifty" reads: what the sliced plate purges, filament by filament (mm³), and what it was
+// sliced with. The sums are in lookkit (purge.rs).
+static json color_purge(const json &a)
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    const auto *now = b.project_config.option<ConfigOptionFloats>("flush_multiplier");
+    json r = {{"semm", FlSidebar::should_show_SEMM_buttons()}, {"filaments", b.filament_presets.size()},
+              {"multiplier", now && !now->values.empty() ? now->values.front() : 1.}, {"sliced", false}};
+    PlateSlice *ps = Slicer::get().slice(a.value("plate", Plater::get().current_plate));
+    if (!ps || !ps->valid || !ps->print) return r;
+    const PrintConfig &c = ps->print->config();
+    const auto &st = ps->result.print_statistics;
+    json flush = json::array(), density = json::array(), speed = json::array();
+    for (size_t i = 0; i < ps->result.filament_densities.size(); ++i) {
+        const auto it = st.flush_per_filament.find(i);
+        flush.push_back(it == st.flush_per_filament.end() ? 0. : it->second);
+        density.push_back(ps->result.filament_densities[i]);
+        speed.push_back(i < c.filament_max_volumetric_speed.values.size() ? c.filament_max_volumetric_speed.values[i] : 0.);
+    }
+    r.update({{"sliced", true}, {"made_with", c.flush_multiplier.values.empty() ? 1. : c.flush_multiplier.values.front()},
+              {"changes", st.total_filament_changes}, {"flush", flush}, {"density", density}, {"speed", speed}});
+    // Printers that purge in the prime tower are not counted by filament in the print file: the changes and the table instead
+    if (st.flush_per_filament.empty() && c.purge_in_prime_tower && ps->print->has_wipe_tower()) {
+        std::map<std::pair<int, int>, int> pairs;
+        for (const auto &layer : ps->print->wipe_tower_data().tool_changes)
+            for (const auto &t : layer)
+                if (!t.priming && t.initial_tool != t.new_tool) ++pairs[{t.initial_tool, t.new_tool}];
+        json changes = json::array();
+        for (const auto &[p, n] : pairs) changes.push_back({p.first, p.second, n});
+        r.update({{"pairs", changes}, {"table", c.flush_volumes_matrix.values}, {"least", c.filament_minimal_purge_on_wipe_tower.values}});
+    }
+    return r;
+}
+
+// one factor for all the flushing volumes, the table itself stays as it is
+static json color_purge_set(const json &a)
+{
+    auto *o = Core::get().preset_bundle->project_config.option<ConfigOptionFloats>("flush_multiplier");
+    if (o) std::fill(o->values.begin(), o->values.end(), std::clamp(a.at("multiplier").get<double>(), 0., 3.));
+    presets_changed();
+    return color_purge(a);
+}
+
 // every command: the upstream action on a fresh stand-in plater, then what follows a preset change
 template<class F> static json with_sidebar(F &&f)
 {
@@ -1430,6 +1478,8 @@ static Commands reg({
                  {"confirm", _u8L("Confirm")},
                  {"cancel", _u8L("Cancel")}};
      }},
+    {"colors.purge", color_purge},
+    {"colors.purge_set", color_purge_set},
     {"purge_mode.set", [](const json &a) -> json {
          Core::get().preset_bundle->project_config.set_key_value("prime_volume_mode", new ConfigOptionEnum<PrimeVolumeMode>(PrimeVolumeMode(a.at("mode").get<int>())));
          presets_changed();

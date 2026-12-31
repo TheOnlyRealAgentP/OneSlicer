@@ -1,0 +1,39 @@
+# The choices of the arrange panel: gap, turning, one plate per color
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @Creality K1C 0.4 nozzle", "Generic PLA @Creality K1C 0.4 nozzle"]}
+arrange.options
+expect {"at": "/gap", "is": 0}
+expect {"at": "/turn", "is": false}
+expect {"at": "/by_color", "is": false}
+# nothing on the plate: a message, nothing breaks
+arrange
+project.load {"paths": ["${models}/good/cube.stl"]}
+project.load {"paths": ["${models}/good/cube.stl"]}
+# a gap of 40 mm: the two 20 mm cubes are at least 60 mm apart
+arrange.options {"gap": 40}
+expect {"at": "/gap", "is": 40}
+arrange
+expect {"at": "/objects/0/instances/0/offset/1", "min": 139.99, "max": 140.01}
+expect {"at": "/objects/1/instances/0/offset/1", "min": 79.99, "max": 80.01}
+# out of range is brought into range
+arrange.options {"gap": 4000, "turn": true}
+expect {"at": "/gap", "is": 100}
+expect {"at": "/turn", "is": true}
+arrange.options {"gap": -3, "turn": false}
+expect {"at": "/gap", "is": 0}
+# two colors, one plate per color
+object.extruder {"obj": 1, "extruder": 2}
+arrange.options {"by_color": true}
+arrange
+expect {"at": "/plates", "count": 2}
+# the same from one plate alone
+project.undo
+expect {"at": "/plates", "count": 1}
+arrange {"plate": 0}
+expect {"at": "/plates", "count": 2}
+# turned off again: both on one plate
+project.undo
+arrange.options {"by_color": false}
+arrange
+expect {"at": "/plates", "count": 1}
+expect {"at": "/plates/0/count", "is": 2}
+slice

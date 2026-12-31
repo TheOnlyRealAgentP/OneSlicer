@@ -1,0 +1,38 @@
+{
+	"type": "filament",
+	"name": "Inland PETG+ @base",
+	"inherits": "fdm_filament_pet",
+	"from": "system",
+	"filament_id": "OFTtP8ve",
+	"instantiation": "false",
+	"filament_vendor": [
+		"Inland"
+	],
+	"nozzle_temperature": [
+		"245"
+	],
+	"nozzle_temperature_initial_layer": [
+		"245"
+	],
+	"nozzle_temperature_range_low": [
+		"230"
+	],
+	"nozzle_temperature_range_high": [
+		"260"
+	],
+	"hot_plate_temp": [
+		"80"
+	],
+	"hot_plate_temp_initial_layer": [
+		"80"
+	],
+	"textured_plate_temp": [
+		"80"
+	],
+	"textured_plate_temp_initial_layer": [
+		"80"
+	],
+	"filament_notes": [
+		"Temperatures from the product pages of Micro Center, December 2026: nozzle 230 to 260 C, bed 50 to 80 or 80 to 100, depending on the color C. Flow and cooling are general values for this material; calibrate them for the best result."
+	]
+}

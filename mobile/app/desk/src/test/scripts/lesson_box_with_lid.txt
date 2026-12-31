@@ -1,0 +1,57 @@
+# The lesson "A box with a lid": a hollow, a second part that fits, both on the plate
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A box with a lid
+click A box with a lid
+until The outside
+tool Box
+until Width: 20 mm
+fill Width = 60
+fill Depth = 40
+fill Height = 30
+until The inside
+tool Box
+sleep 500
+touch 0 0 30
+until Let it cut
+click Cuts
+until Walls of 2 mm
+fill Width = 56
+fill Depth = 36
+fill Height = 28
+until The lid
+tool Box
+sleep 500
+touch 80 0 0
+until Its plate
+fill Width = 60
+fill Depth = 40
+fill Height = 2
+until The rim that holds it
+tool Box
+sleep 500
+touch 80 0 2
+sleep 700
+fill Width = 55.6
+fill Depth = 35.6
+fill Height = 3
+until Two parts, one print
+sleep 700
+shot /w/tmp/desk/lesson_box_with_lid.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

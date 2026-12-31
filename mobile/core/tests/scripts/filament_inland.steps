@@ -1,0 +1,21 @@
+# Filament by Inland (Micro Center) fits printers of every maker: it is offered although nobody switched it on, choosing it
+# switches it on, what was there stays, and its temperatures arrive in the print file
+printer {"name": "Creality K2 Plus 0.4 nozzle"}
+presets.list {"type": "filament", "hidden": true}
+expect {"count_min": 100}
+presets.list {"type": "filament"}
+expect {"count": 7}
+presets.select {"type": "filament", "name": "Inland PLA+ @System", "slot": 0}
+presets.list {"type": "filament"}
+expect {"count": 8}
+project.load {"paths": ["${models}/good/cube.stl"]}
+slice
+slice.export_gcode {"path": "${out}/k2.gcode"}
+printer {"name": "Bambu Lab A1 0.4 nozzle"}
+presets.select {"type": "filament", "name": "Inland PETG+ @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/a1.gcode"}
+printer {"name": "Creality K1C 0.4 nozzle"}
+presets.select {"type": "filament", "name": "Inland TPU 95A @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/k1c.gcode"}

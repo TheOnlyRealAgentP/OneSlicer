@@ -1,0 +1,73 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "gear_pair",
+  "line": "Any two of them with the same tooth size run together",
+  "name": "Pair of gears",
+  "order": 27,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "40%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Teeth of the small one",
+      "max": 30.0,
+      "min": 12.0,
+      "name": "small",
+      "step": 1.0,
+      "unit": "",
+      "value": 16.0
+    },
+    {
+      "label": "Teeth of the large one",
+      "max": 48.0,
+      "min": 12.0,
+      "name": "large",
+      "step": 1.0,
+      "unit": "",
+      "value": 32.0
+    },
+    {
+      "label": "Tooth size (module)",
+      "max": 2.5,
+      "min": 1.0,
+      "name": "tooth",
+      "step": 0.25,
+      "value": 2.0
+    },
+    {
+      "label": "Height",
+      "max": 25.0,
+      "min": 4.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 8.0
+    },
+    {
+      "label": "Bore",
+      "max": 7.0,
+      "min": 2.0,
+      "name": "bore",
+      "step": 0.1,
+      "value": 5.0
+    },
+    {
+      "label": "Play",
+      "max": 0.5,
+      "min": 0.1,
+      "name": "play",
+      "step": 0.05,
+      "value": 0.25
+    }
+  ],
+  "texts": [],
+  "words": [
+    "wheel",
+    "cog",
+    "drive",
+    "machine",
+    "ratio"
+  ]
+}

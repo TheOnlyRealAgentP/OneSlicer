@@ -281,7 +281,7 @@ static json imex_ghost(const json &a)
     const int plate = p.current_plate;
     json out = {{"head", head}};
     if (plate < 0 || plate >= int(p.plates.size())) {
-        out["label"] = Slic3r::format(_u8L("T%1% -> (no plate)"), head);
+        out["label"] = Slic3r::format(_u8L("T%1% -> (no plate)"), head + 1);
         return out;
     }
     ImexPlate pp;
@@ -293,14 +293,14 @@ static json imex_ghost(const json &a)
     const int logical = resolve_filament_for_head(map, pem, head);
     if (logical < 0) {
         // TRN IDEX/IQEX ghost tooltip. %1% is the number of the physical print head.
-        out["label"] = Slic3r::format(_u8L("T%1% — no filament routed\nAdd an extruder in the Machine tab so this head has a filament slot."), head);
+        out["label"] = Slic3r::format(_u8L("T%1% — no filament routed\nAdd an extruder in the Machine tab so this head has a filament slot."), head + 1);
         return out;
     }
     ColorRGBA swatch = pp.get_imex_head_filament_color(head, pem, map);
     swatch.a(1.0f);
     out["swatch"] = encode_color(swatch);
     // TRN IDEX/IQEX ghost tooltip. %1% is the number of the physical print head, %2% the filament it prints.
-    out["label"] = Slic3r::format(_u8L("T%1% -> filament %2%"), head, logical + 1);
+    out["label"] = Slic3r::format(_u8L("T%1% -> filament %2%"), head + 1, logical + 1);
     // Plater::on_imex_ghost_click: a single-lane head has nothing to pick
     std::vector<int> lanes;
     for (size_t L = 0; L < pem.values.size(); ++L)

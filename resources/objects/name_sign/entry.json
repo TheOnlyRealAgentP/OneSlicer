@@ -1,0 +1,51 @@
+{
+  "colors": 2,
+  "group": "home",
+  "id": "name_sign",
+  "line": "For a door, a desk or a shelf",
+  "name": "Name sign",
+  "order": 19,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 210.0,
+      "min": 60.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 160.0
+    },
+    {
+      "label": "Height",
+      "max": 150.0,
+      "min": 25.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 50.0
+    },
+    {
+      "label": "Thickness",
+      "max": 6.0,
+      "min": 2.0,
+      "name": "thick",
+      "step": 0.2,
+      "value": 3.0
+    }
+  ],
+  "texts": [
+    {
+      "label": "Text",
+      "max": 24,
+      "step": 6,
+      "value": "Welcome"
+    }
+  ],
+  "words": [
+    "door",
+    "label",
+    "plate",
+    "office"
+  ]
+}

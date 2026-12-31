@@ -1,0 +1,37 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "protractor",
+  "line": "Every degree has its line, every ten a number",
+  "name": "Protractor",
+  "order": 24,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Radius",
+      "max": 105.0,
+      "min": 62.0,
+      "name": "radius",
+      "step": 1.0,
+      "value": 70.0
+    },
+    {
+      "label": "Thickness",
+      "max": 4.0,
+      "min": 1.6,
+      "name": "thick",
+      "step": 0.2,
+      "value": 2.4
+    }
+  ],
+  "texts": [],
+  "words": [
+    "angle",
+    "school",
+    "geometry",
+    "measure",
+    "degrees"
+  ]
+}

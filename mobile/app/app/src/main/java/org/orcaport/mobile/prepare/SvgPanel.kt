@@ -51,6 +51,7 @@ fun SvgPanel(app: AppState, modifier: Modifier) {
     val sliderColors = SliderDefaults.colors(thumbColor = OrcaColors.accent, activeTrackColor = OrcaColors.accent)
     val labelW = 110.dp
     val units = st.optString("units", "mm")
+    val digits = if (units == "in") 3 else 2
     var fileMenu by remember { mutableStateOf(false) }
     fun fmt(v: Double, d: Int = 2) = String.format(java.util.Locale.ROOT, "%.${d}f", v)
     @Composable fun labelled(label: String, modified: Boolean = false, content: @Composable RowScope.() -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
@@ -122,8 +123,8 @@ fun SvgPanel(app: AppState, modifier: Modifier) {
         HorizontalDivider(color = c.border)
 
         labelled(l.optString("depth")) {
-            DeskInput(fmt(st.optDouble("depth")), true, true, Modifier.weight(1f), sidetext = units) { s ->
-                s.replace(',', '.').toDoubleOrNull()?.let { set("depth" to it) }
+            DeskInput(fmt(st.optDouble("depth"), digits), true, units != "in", Modifier.weight(1f), sidetext = units) { s ->
+                bench.model.Units.typed(s)?.let { set("depth" to it) }
             }
         }
         // draw_size: one slider for both with the ratio locked, else width and height
@@ -135,12 +136,12 @@ fun SvgPanel(app: AppState, modifier: Modifier) {
                 Column(Modifier.weight(1f)) {
                     Slider(w.coerceIn(range.start, range.endInclusive), { w = it; set("width" to it.toDouble(), "final" to false) },
                         valueRange = range, colors = sliderColors, onValueChangeFinished = { set("width" to w.toDouble(), "final" to true) })
-                    Text("${fmt(st.optDouble("width"))} x ${fmt(st.optDouble("height"))} $units", style = deskText(12, color = c.textDim))
+                    Text("${fmt(st.optDouble("width"), digits)} x ${fmt(st.optDouble("height"), digits)} $units", style = deskText(12, color = c.textDim))
                 }
             } else {
-                DeskInput(fmt(st.optDouble("width")), true, true, Modifier.weight(1f), sidetext = units) { s -> s.replace(',', '.').toDoubleOrNull()?.let { set("width" to it) } }
+                DeskInput(fmt(st.optDouble("width"), digits), true, units != "in", Modifier.weight(1f), sidetext = units) { s -> bench.model.Units.typed(s)?.let { set("width" to it) } }
                 Spacer(Modifier.width(4.dp))
-                DeskInput(fmt(st.optDouble("height")), true, true, Modifier.weight(1f), sidetext = units) { s -> s.replace(',', '.').toDoubleOrNull()?.let { set("height" to it) } }
+                DeskInput(fmt(st.optDouble("height"), digits), true, units != "in", Modifier.weight(1f), sidetext = units) { s -> bench.model.Units.typed(s)?.let { set("height" to it) } }
             }
             iconButton(if (st.optBoolean("keep_ratio")) "lock_closed" else "lock_open") { set("keep_ratio" to !st.optBoolean("keep_ratio")) }
             if (st.optBoolean("scaled")) iconButton("undo") { set("reset_scale" to true) }
@@ -153,7 +154,7 @@ fun SvgPanel(app: AppState, modifier: Modifier) {
             var v by remember(st) { mutableStateOf(st.optDouble("distance").toFloat()) }
             Slider(v.coerceIn(range.start, range.endInclusive), { v = it; set("distance" to it.toDouble(), "final" to false) }, Modifier.weight(1f),
                 enabled = st.optBoolean("can_distance"), valueRange = range, colors = sliderColors, onValueChangeFinished = { set("distance" to v.toDouble(), "final" to true) })
-            Text("${fmt(v.toDouble())} $units", Modifier.width(72.dp), style = deskText(12))
+            Text("${fmt(v.toDouble(), digits)} $units", Modifier.width(72.dp), style = deskText(12))
             if (st.optBoolean("distance_set")) iconButton("undo") { set("reset_distance" to true) }
         }
         // draw_rotation + keep up
@@ -176,9 +177,9 @@ fun SvgPanel(app: AppState, modifier: Modifier) {
             labelled(l.optString("operation")) {
                 for ((key, label) in listOf("part" to "join", "negative" to "cut", "modifier" to "modifier")) {
                     val sel = st.optString("type") == key
-                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) c.accent else c.field)
+                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) OrcaColors.fill else c.field)
                         .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable { set("type" to key) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text(l.optString(label), style = deskText(13, color = if (sel) Color.White else c.text))
+                        Text(l.optString(label), style = deskText(13, color = if (sel) OrcaColors.onAccent else c.text))
                     }
                 }
             }

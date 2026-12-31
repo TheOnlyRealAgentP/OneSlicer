@@ -1,0 +1,43 @@
+{
+  "colors": 2,
+  "group": "desk",
+  "id": "bookmark",
+  "line": "Thin enough for any book, with your word on it",
+  "name": "Bookmark",
+  "order": 17,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 200.0,
+      "min": 90.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 140.0
+    },
+    {
+      "label": "Width",
+      "max": 60.0,
+      "min": 18.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 30.0
+    }
+  ],
+  "texts": [
+    {
+      "label": "Text",
+      "max": 24,
+      "step": 4,
+      "value": "Read on"
+    }
+  ],
+  "words": [
+    "book",
+    "read",
+    "school",
+    "gift"
+  ]
+}

@@ -1,5 +1,6 @@
 package org.orcaport.mobile.settings
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,7 @@ import org.orcaport.mobile.engine.jobj
 import org.orcaport.mobile.ui.*
 
 private val MODES = listOf("simple", "advanced", "expert", "develop")
-private fun modeRank(m: String) = MODES.indexOf(m).coerceAtLeast(0)
+fun modeRank(m: String) = MODES.indexOf(m).coerceAtLeast(0)
 
 /** The edited preset as the engine reports it (Settings.cpp config_state). */
 class ConfigState(val j: JSONObject) {
@@ -55,6 +56,9 @@ class ConfigState(val j: JSONObject) {
     }
     fun isEnabled(key: String, idx: Int) = enabled.optBoolean("$key#$idx", enabled.optBoolean(key, true))
     fun isVisible(key: String, idx: Int) = visible.optBoolean("$key#$idx", visible.optBoolean(key, true))
+    private val reasons: JSONObject = j.optJSONObject("why") ?: JSONObject()
+    /** why a setting is off or hidden, in the slicer's words */
+    fun why(key: String, idx: Int): String? = reasons.optString("$key#$idx").ifEmpty { reasons.optString(key) }.ifEmpty { null }
     fun isDirty(key: String, idx: Int) = key in dirty || "$key#$idx" in dirty
     fun isSysDiff(key: String, idx: Int) = key in sysDiff || "$key#$idx" in sysDiff
 }
@@ -87,20 +91,29 @@ class ParamsModel(val app: AppState, val type: String) {
         } ?: a.put("type", type)
         return a
     }
+    /** what changed values were, by key ("wall_loops", "nozzle_temperature#1"); only for the new look */
+    var before by mutableStateOf(JSONObject())
     private val prefix get() = if (target != null) "objconfig" else "config"
 
-    suspend fun reload() { state = ConfigState(app.engine.obj("$prefix.get", args())) }
+    /** every setting, whatever the mode of the engine says */
+    var everything = false
+    private fun state(j: JSONObject) = ConfigState(if (everything) j.put("mode", maxOf(2, j.optInt("mode"))) else j)
+    suspend fun reload() {
+        val s = state(app.engine.obj("$prefix.get", args()))
+        if (org.orcaport.mobile.ui.Skin.on && target == null) before = if (s.dirty.isEmpty()) JSONObject() else app.engine.obj("look.before", jobj("type" to type, "keys" to JSONArray(s.dirty.toList())))
+        state = s
+    }
     fun set(key: String, idx: Int, value: Any) = app.scope.launch {
         try {
             val a = args("key" to key, "value" to value)
             if (idx >= 0) a.put("index", idx)
-            state = ConfigState(app.engine.obj("$prefix.set", a))
+            state = state(app.engine.obj("$prefix.set", a))
             if (target == null) app.presets = app.engine.obj("presets.state") else app.project = app.engine.obj("project.state")
             app.redraw()   // the 3D view shows printer changes (bed shape, texture, model)
         } catch (e: Exception) { app.toast = e.message; reload() }
     }
     fun reset(key: String, to: String) = app.scope.launch {
-        state = ConfigState(app.engine.obj("$prefix.reset", args("key" to key, "to" to to)))
+        state = state(app.engine.obj("$prefix.reset", args("key" to key, "to" to to)))
         if (target == null) app.presets = app.engine.obj("presets.state") else app.project = app.engine.obj("project.state")
         app.redraw()
     }
@@ -109,7 +122,8 @@ class ParamsModel(val app: AppState, val type: String) {
 @Composable
 fun rememberParams(app: AppState, type: String): ParamsModel {
     val m = remember(type) { ParamsModel(app, type) }
-    LaunchedEffect(type, app.presets, app.modeVersion) { m.reload() }
+    m.everything = org.orcaport.mobile.ui.Skin.on && app.look?.mode == bench.model.Mode.Pro
+    LaunchedEffect(type, app.presets, app.modeVersion, m.everything) { m.reload() }
     return m
 }
 
@@ -232,9 +246,9 @@ fun DeskSwitchN(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val c = desk()
     Row(Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).border(1.dp, c.border, RoundedCornerShape(15.dp)).padding(2.dp)) {
         labels.forEachIndexed { i, l ->
-            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(if (i == selected) c.accent else Color.Transparent)
+            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(if (i == selected) OrcaColors.fill else Color.Transparent)
                 .clickable { onSelect(i) }.padding(horizontal = 12.dp), Alignment.Center) {
-                Text(l, style = deskText(12, color = if (i == selected) Color.White else c.textDim))
+                Text(l, style = deskText(12, color = if (i == selected) OrcaColors.onAccent else c.textDim))
             }
         }
     }
@@ -246,21 +260,22 @@ fun PresetRow(m: ParamsModel, showSearch: Boolean = true) {
     val app = m.app
     val st = m.state ?: return
     var list by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var more by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var open by remember { mutableStateOf(false) }
     val dirty = st.dirty.isNotEmpty()
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val name = st.j.optString("preset")
         DeskCombo(st.j.optString("label", name) + if (dirty) "*" else "", Modifier.weight(1f), textColor = if (dirty) desk().modified else null) {
-            app.presetList(m.type) { a -> list = (0 until a.length()).map { a.getJSONObject(it) }; open = true }
+            app.presetLists(m.type) { a, b -> list = a; more = b; open = true }
         }
         Spacer(Modifier.width(6.dp))
         BoxedIcon("save", "Save current preset") { m.saveDialog = true }
         if (st.j.optBoolean("is_user")) BoxedIcon("cross", "Delete this preset") { m.confirmDelete = true }
         if (dirty) BoxedIcon("undo", "Discard all changes") { app.call("presets.discard", jobj("type" to m.type)) { if (it is JSONObject) app.presets = it } }
         if (showSearch) BoxedIcon("search", "Search in preset") { m.searching = !m.searching; if (!m.searching) m.search = "" }
-        if (open) PresetPicker(list, name, { open = false }) { open = false; app.selectPreset(m.type, it) }
+        if (open) PresetPicker(list, name, { open = false }, more = more) { open = false; app.selectPreset(m.type, it) }
     }
-    if (m.searching) Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+    if (m.searching && !(Skin.on && m.everything && m.type == "print")) Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
         DeskInput(m.search, true, false, Modifier.fillMaxWidth()) { m.search = it }
     }
 }
@@ -317,17 +332,24 @@ fun ModeSwitch(m: ParamsModel) {
 }
 
 /** A preset list grouped like the desktop combos: project / user presets first, then system ones by vendor; [actions]
- *  are the combo's last items (PlaterPresetComboBox: "Add/Remove filament", "Create printer", ...). */
+ *  are the combo's last items (PlaterPresetComboBox: "Add/Remove filament", "Create printer", ...). [more] fits as well but
+ *  isn't switched on: it is found by its name or its brand, and stands under "More brands". */
 @Composable
 fun PresetPicker(list: List<JSONObject>, selected: String, onDismiss: () -> Unit, actions: List<Pair<String, () -> Unit>> = emptyList(),
-                 onSelect: (String) -> Unit) {
+                 more: List<JSONObject> = emptyList(), onSelect: (String) -> Unit) {
     var filter by remember { mutableStateOf("") }
+    var brands by remember { mutableStateOf(false) }
+    var brand by remember { mutableStateOf<String?>(null) }
     val c = desk()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth(0.94f).fillMaxHeight(0.85f), shape = RoundedCornerShape(6.dp), color = c.panel) {
             Column {
-                Box(Modifier.padding(10.dp)) { DeskInput(filter, true, false, Modifier.fillMaxWidth()) { filter = it } }
-                val shown = list.filter { filter.isBlank() || it.optString("label").contains(filter, true) }
+                Box(Modifier.padding(10.dp)) { DeskInput("", true, false, Modifier.fillMaxWidth(), placeholder = tr(if (more.isEmpty()) "Search" else "Search, also in all other brands"), onType = { filter = it }) { filter = it } }
+                fun JSONObject.brand() = optString("filament_vendor").ifEmpty { "Other" }
+                val words = filter.trim().split(' ').filter { it.isNotEmpty() }
+                fun JSONObject.meant() = words.all { w -> optString("label").contains(w, true) || optString("filament_vendor").contains(w, true) }
+                val shown = list.filter { it.meant() }
+                val other = more.filter { it.meant() }.sortedBy { it.optString("label").lowercase() }.groupBy { it.brand() }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
                 val anySwatch = shown.any { parseColor(it.optString("default_color")) != null }
                 val groups = shown.groupBy {
                     when {
@@ -355,7 +377,26 @@ fun PresetPicker(list: List<JSONObject>, selected: String, onDismiss: () -> Unit
                             }
                         }
                     }
-                    if (filter.isBlank()) items(actions, key = { "action/" + it.first }) { (label, run) ->
+                    // what isn't switched on: by brand, or found by what was typed
+                    if (other.isNotEmpty() && words.isEmpty()) item(key = "more") {
+                        Row(Modifier.fillMaxWidth().clickable { brands = !brands }.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OrcaIcon("add_filament", 16.dp); Spacer(Modifier.width(8.dp))
+                            Text(tr("More brands"), Modifier.weight(1f), style = deskText(14)); Text("${other.size}", style = deskText(13, color = c.textDim))
+                        }
+                    }
+                    if (words.isNotEmpty() || brands) for ((b, items) in other) {
+                        val opened = words.isNotEmpty() || brand == b
+                        item(key = "brand/$b") {
+                            Row(Modifier.fillMaxWidth().background(c.header).then(if (words.isEmpty()) Modifier.clickable { brand = if (opened) null else b } else Modifier).padding(horizontal = 14.dp, vertical = if (words.isEmpty()) 11.dp else 6.dp)) {
+                                Text(b, Modifier.weight(1f), style = deskText(13, FontWeight.Bold, c.textDim)); Text("${items.size}", style = deskText(13, color = c.textDim))
+                            }
+                        }
+                        if (opened) items(items, key = { "more/" + it.optString("name") }) { p ->
+                            Text(p.optString("label"), Modifier.fillMaxWidth().clickable { onSelect(p.optString("name")) }.padding(horizontal = 14.dp, vertical = 11.dp), style = deskText(14))
+                        }
+                    }
+                    if (shown.isEmpty() && other.isEmpty()) item { Text(tr("Nothing with this name fits the printer."), Modifier.padding(14.dp), style = deskText(14, color = c.textDim)) }
+                    if (words.isEmpty()) items(actions, key = { "action/" + it.first }) { (label, run) ->
                         Row(Modifier.fillMaxWidth().clickable { onDismiss(); run() }.padding(horizontal = 14.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             OrcaIcon("edit", 16.dp); Spacer(Modifier.width(8.dp))
@@ -372,19 +413,19 @@ fun PresetPicker(list: List<JSONObject>, selected: String, onDismiss: () -> Unit
 /** what a layout line becomes on screen, after mode / visibility / search filtering */
 class Row(val line: LayoutLine, val options: List<LayoutOption>, val label: String, val tooltip: String)
 
-private fun idxOf(o: LayoutOption, extruder: Int) = when (o.idx) { null -> 0; "extruder_idx" -> extruder; else -> o.idx.toIntOrNull() ?: 0 }
+fun idxOf(o: LayoutOption, extruder: Int) = when (o.idx) { null -> 0; "extruder_idx" -> extruder; else -> o.idx.toIntOrNull() ?: 0 }
 
-private fun def(schema: JSONObject, layout: Layout, o: LayoutOption): JSONObject? =
+fun def(schema: JSONObject, layout: Layout, o: LayoutOption): JSONObject? =
     o.customDef?.takeIf { it.length() > 0 }?.let { JSONObject(it.toString()).apply { layout.customDefs.optJSONObject(o.key)?.let { c -> for (k in c.keys()) put(k, c.get(k)) } } }
         ?: schema.optJSONObject(o.key) ?: layout.customDefs.optJSONObject(o.key)
 
-fun rowFor(l: LayoutLine, st: ConfigState, schema: JSONObject, layout: Layout, extruder: Int, search: String): Row? {
+fun rowFor(l: LayoutLine, st: ConfigState, schema: JSONObject, layout: Layout, extruder: Int, search: String, hidden: Boolean = false): Row? {
     val mode = st.mode
     fun shown(o: LayoutOption): Boolean {
         val d = def(schema, layout, o) ?: return false
         if (modeRank(d.optString("mode", "simple")) > mode) return false
         if (!st.values.has(o.key) && o.customDef == null && !layout.customDefs.has(o.key)) return false
-        return st.isVisible(o.key, idxOf(o, extruder))
+        return hidden || st.isVisible(o.key, idxOf(o, extruder))
     }
     val row = when (l) {
         is LayoutLine.Single -> {
@@ -403,7 +444,7 @@ fun rowFor(l: LayoutLine, st: ConfigState, schema: JSONObject, layout: Layout, e
             if (l.key == "widget:Modes" && st.value("is_imex", 0) != "1") return null
             val d = schema.optJSONObject(l.key) ?: layout.customDefs.optJSONObject(l.key)
             if (d != null && modeRank(d.optString("mode", "simple")) > mode) return null
-            if (!st.isVisible(l.key, 0)) return null
+            if (!hidden && !st.isVisible(l.key, 0)) return null
             Row(l, emptyList(), l.label ?: d?.optString("label") ?: l.key, d?.optString("tooltip") ?: "")
         }
         LayoutLine.Separator -> Row(l, emptyList(), "", "")
@@ -460,7 +501,11 @@ private fun RowView(
     val fullWidth = first.overrides.optBoolean("full_width", firstDef.optBoolean("full_width")) ||
         first.overrides.optBoolean("is_code", firstDef.optBoolean("is_code")) || firstDef.optBoolean("multiline")
     val resetKey = { k: String, i: Int -> if (st.values.opt(k) is JSONArray && first.idx != null) "$k#$i" else k }
-    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)) {
+    val skin = Skin.on
+    val m = LocalParams.current
+    val drawn = skin && (m?.type == "print" || m?.type == "filament")
+    val now = st.value(first.key, idxOf(first, extruder)).orEmpty()
+    Column(Modifier.fillMaxWidth().then(if (skin && dirty) Modifier.background(c.selection.copy(alpha = 0.35f)).drawBehind { drawRect(OrcaColors.accent, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) } else Modifier).padding(start = 8.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Tab::update_changed_ui: an orange label and the undo arrow for a value changed from the saved preset,
             // the open lock for a value that differs from the system preset
@@ -470,13 +515,20 @@ private fun RowView(
                     sysDiff && st.j.optBoolean("has_parent") -> Box(Modifier.size(22.dp).clickable { keys.forEach { (k, i) -> reset(resetKey(k, i), "system") } }, Alignment.Center) { OrcaIcon("lock_open", 14.dp) }
                 }
             }
+            if (drawn) Box(Modifier.padding(end = 4.dp).size(30.dp).clickable { help = !help }) { bench.screens.SettingDrawing(first.key, now, Modifier.size(30.dp)) }
             if (single?.override == true) {   // filament override: checked = own value, unchecked = nil (printer value)
                 val v = st.value(first.key, idxOf(first, extruder))
                 DeskCheck(v != null && v != "nil") { on ->
                     set(first.key, idxOf(first, extruder), if (on) (firstDef.optString("default").split(",").firstOrNull()?.takeIf { it != "nil" } ?: "0") else "nil")
                 }
             }
-            Text(r.label, Modifier.weight(1f).clickable { help = !help }.padding(vertical = 8.dp, horizontal = 4.dp),
+            if (skin) Column(Modifier.weight(1f).clickable { help = !help }.padding(vertical = 5.dp, horizontal = 4.dp)) {
+                Text(r.label, style = deskText(14), maxLines = 3)
+                if (dirty) keys.firstNotNullOfOrNull { (k, i) -> m?.before?.let { b -> b.optString("$k#$i").ifEmpty { b.optString(k) } }?.takeIf { it.isNotEmpty() && it != st.value(k, i) } }?.let { old ->
+                    val d = firstDef; val word = d.optJSONArray("enum_values").strings().indexOf(old).takeIf { it >= 0 }?.let { d.optJSONArray("enum_labels").strings().getOrNull(it) } ?: if (d.optString("type").startsWith("bool")) (if (old == "1") "on" else "off") else old.lineSequence().first().take(28)
+                    Text("was $word", style = deskText(11, color = c.textDim), maxLines = 1)
+                }
+            } else Text(r.label, Modifier.weight(1f).clickable { help = !help }.padding(vertical = 8.dp, horizontal = 4.dp),
                 style = deskText(14, color = if (dirty) c.modified else c.text), maxLines = 3)
             if (!fullWidth) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -485,13 +537,17 @@ private fun RowView(
             }
         }
         if (fullWidth) Editor(first, st, schema, layout, extruder, Modifier.fillMaxWidth().padding(start = 26.dp), set, onCode, showLabel = false)
+        if (help && drawn && bench.screens.hasDrawing(first.key)) bench.screens.SettingDrawing(first.key, now, Modifier.fillMaxWidth().padding(start = 26.dp, top = 4.dp, bottom = 6.dp).height(116.dp), big = true, text = if (now.endsWith("%")) now else "$now ${firstDef.optString("sidetext").removeSuffix(" or %")}".trim())
+        if (help && skin) keys.firstNotNullOfOrNull { (k, i) -> if (st.isEnabled(k, i)) null else st.why(k, i) }?.let { why ->
+            Row(Modifier.padding(start = 26.dp, end = 4.dp, bottom = 6.dp)) { bench.icons.Ico(bench.icons.Icons.Info, Modifier.padding(end = 6.dp, top = 1.dp), 15.dp, OrcaColors.warning); Text(why, style = deskText(12, color = c.text)) }
+        }
         if (help && r.tooltip.isNotEmpty())
             Text(r.tooltip, Modifier.padding(start = 26.dp, end = 4.dp, bottom = 6.dp), style = deskText(12, color = c.textDim))
     }
 }
 
 @Composable
-private fun Editor(
+fun Editor(
     o: LayoutOption, st: ConfigState, schema: JSONObject, layout: Layout, extruder: Int, modifier: Modifier,
     set: (String, Int, Any) -> Unit, onCode: (LayoutOption, Int) -> Unit, showLabel: Boolean,
 ) {
@@ -505,7 +561,7 @@ private fun Editor(
     val nil = v == "nil"
     val enabled = st.isEnabled(o.key, idx) && !d.optBoolean("readonly") && !nil
     val type = d.optString("type")
-    val side = o.overrides.optString("sidetext").ifEmpty { d.optString("sidetext") }
+    val side = o.overrides.optString("sidetext").ifEmpty { d.optString("sidetext") }.let { if (Skin.on && v.endsWith("%")) "" else it }
     Column(modifier) {
         if (showLabel) Text(o.overrides.optString("label").ifEmpty { d.optString("label") }, style = deskText(11, color = c.textDim), maxLines = 1)
         when {
@@ -549,7 +605,7 @@ private fun Editor(
                 DeskInput(if (isVector && o.idx == null) (raw as JSONArray).strings().joinToString(", ") else v, enabled, false, Modifier.fillMaxWidth(), side) { t ->
                     if (isVector && o.idx == null) set(o.key, -1, JSONArray(t.split(",").map { it.trim() }.filter { it.isNotEmpty() })) else set(o.key, setIdx, t)
                 }
-            type == "int" || type == "ints" -> SpinField(if (nil) "N/A" else v, enabled, side, d) { set(o.key, setIdx, it) }
+            type == "int" || type == "ints" -> SpinField(if (nil) "N/A" else v, enabled, if (side == "°C" || side == "℃") v.toDoubleOrNull()?.let { bench.model.Units.fahrenheit(it) }?.let { "$side, $it" } ?: side else side, d) { set(o.key, setIdx, it) }
             else -> DeskInput(if (nil) "N/A" else v, enabled, true, Modifier.fillMaxWidth(), side) { set(o.key, setIdx, it) }
         }
     }
@@ -587,7 +643,7 @@ private fun ColorField(v: String, enabled: Boolean, onSet: (String) -> Unit) {
 }
 
 @Composable
-private fun SavePresetDialog(app: AppState, type: String, onDone: () -> Unit) {
+fun SavePresetDialog(app: AppState, type: String, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var check by remember { mutableStateOf(JSONObject()) }

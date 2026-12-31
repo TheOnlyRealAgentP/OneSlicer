@@ -10,10 +10,15 @@
 #include "Host.hpp"
 #include "I18n.hpp"
 #include "Plater.hpp"
+#include "PluginMaker.hpp"
+#include "PrimeTower.hpp"
 #include "Preview.hpp"
+#include "libslic3r/BeltTransform.hpp"
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Utils.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/format.hpp"
 
 namespace fs = boost::filesystem;
 using namespace Slic3r;
@@ -37,15 +42,24 @@ Slicer &Slicer::get()
 PlateSlice *Slicer::slice(int plate)
 {
     if (plate < 0) return nullptr;
+    // The slicing thread, the backup and the 3D view all ask here. Two that asked for a new plate at the same moment both made its
+    // entry, and the first one went on with the one the second had thrown away: a crash at the first slicing.
+    std::lock_guard<std::mutex> l(m_slices_mutex);
     if (size_t(plate) >= m_slices.size()) m_slices.resize(plate + 1);
     if (!m_slices[plate]) m_slices[plate] = std::make_unique<PlateSlice>();
     return m_slices[plate].get();
 }
 
-void Slicer::invalidate_all()
+PlateSlice *Slicer::current(int plate)
 {
-    for (auto &s : m_slices)
-        if (s) s->valid = false;
+    std::lock_guard<std::recursive_mutex> lock(Core::get().mutex);
+    Plater &p = Plater::get();
+    if (plate < 0 || plate >= int(p.plates.size())) return nullptr;
+    PlateSlice *ps = slice(plate);
+    if (!ps->valid || !ps->print) return nullptr;
+    if (p.only_gcode) return ps;   // an opened print file: there is no model or setting it could differ from
+    if (!p.plates[plate].slice_valid || ps->settings != Core::settings_mark(Core::get().preset_bundle->full_config())) return nullptr;
+    return ps;
 }
 
 bool Slicer::start(int plate)
@@ -58,18 +72,41 @@ bool Slicer::start(int plate)
     else plates.push_back(plate);
     m_cancel = false;
     m_running = true;
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    run(plates);   // a web page without shared memory has one thread
+#else
     m_thread = std::thread([this, plates] { run(plates); });
+#endif
     return true;
 }
 
 void Slicer::cancel()
 {
     m_cancel = true;
+    plugins_cancel_slicing();
     std::lock_guard<std::mutex> l(result_mutex);
     if (m_current) m_current->cancel();
 }
 
-static std::string exception_text(const std::exception &ex) { return ex.what(); }
+namespace {
+using GUI::wxGetApp;
+using GUI::format;
+// Plater::post_process_string_object_exception, compiled from upstream: which filament does not suit the plate type
+struct SliceText { void post_process_string_object_exception(StringObjectException &err); };
+#include "slic3r/GUI/Arrange.inc.text"
+std::string slice_text(StringObjectException x) { SliceText().post_process_string_object_exception(x); return x.string; }
+} // namespace
+
+// A plugin works on a step after the slicer counts it as done. When it fails, is stopped or the slicing is canceled, the
+// step may be changed by half: without this the next slicing would go on from there, without the plugin and without a word.
+void Slicer::start_over(PlateSlice &ps)
+{
+    std::lock_guard<std::mutex> l(result_mutex);
+    m_current = nullptr;
+    if (!plugin_took_part() || !ps.print) return;
+    ps.print->clear();
+    ps.valid = false;
+}
 
 // per plate: apply the model and the full config plus the plate's settings, validate, process, export the G-code
 // (Plater::priv::update_background_process + BackgroundSlicingProcess::process_fff, as the CLI does it per plate)
@@ -81,7 +118,10 @@ void Slicer::run(std::vector<int> plates)
     for (int plate : plates) {
         if (m_cancel) break;
         PlateSlice *ps = slice(plate);
+        unsigned change = 0;   // the plate's last change that this slice knows of
+        size_t   settings = 0;
         json ev = {{"plate", plate}, {"index", n++}, {"count", plates.size()}};
+        plugins_slice_begin();
         try {
             {
                 std::lock_guard<std::recursive_mutex> lock(core.mutex);
@@ -93,6 +133,7 @@ void Slicer::run(std::vector<int> plates)
                 Pointfs shape = p.bed_shape();
                 for (Vec2d &v : shape) v += Vec2d(origin.x(), origin.y());
                 BuildVolume build_volume(shape, p.printable_height(), {}, {});
+                build_volume.set_open_edge(BeltTransformPipeline::infinite_axis_edge(core.preset_bundle->printers.get_edited_preset().config));
                 model.update_print_volume_state(build_volume);
                 // instances of the other plates are not printed on this one
                 for (int oi = 0; oi < int(model.objects.size()); ++oi)
@@ -100,6 +141,7 @@ void Slicer::run(std::vector<int> plates)
                         if (!p.plates[plate].instances.count({oi, ii})) model.objects[oi]->instances[ii]->print_volume_state = ModelInstancePVS_Fully_Outside;
                 model.curr_plate_index = plate;
                 print.set_plate_origin(origin);
+                print.set_plate_name(p.plates[plate].name);
                 print.set_check_multi_filaments_compatibility(core.app_config->get("enable_high_low_temp_mixed_printing") == "false");
                 DynamicPrintConfig config = core.preset_bundle->full_config(false);
                 config.apply(p.plates[plate].config);
@@ -111,6 +153,8 @@ void Slicer::run(std::vector<int> plates)
                 }
                 print.set_calib_params(calib_params());   // the calibration test of the project (Plater::calib_*)
                 print.apply(model, config);
+                change   = p.plates[plate].slice_valid.change();
+                settings = Core::settings_mark(core.preset_bundle->full_config());
                 print.is_BBL_printer() = core.preset_bundle->is_bbl_vendor();
                 if (print.empty()) {
                     ev["state"] = "empty";
@@ -122,12 +166,12 @@ void Slicer::run(std::vector<int> plates)
                 StringObjectException err = print.validate(&warnings);
                 if (!err.string.empty()) {
                     ev["state"] = "error";
-                    ev["text"] = err.string;
+                    ev["text"] = slice_text(err);
                     Host::event("slice", ev);
                     continue;
                 }
                 json w = json::array();
-                for (auto &x : warnings) w.push_back(x.string);
+                for (auto &x : warnings) w.push_back(slice_text(x));
                 ev["warnings"] = w;
                 print.set_status_callback([ev](const PrintBase::SlicingStatus &s) mutable {
                     json e = ev;
@@ -143,7 +187,10 @@ void Slicer::run(std::vector<int> plates)
                 Model::setExtruderParams(config, int(core.preset_bundle->filament_presets.size()));
                 Model::setPrintSpeedTable(config, print.config());
                 std::lock_guard<std::mutex> l(result_mutex);
+                print.restart();   // BackgroundSlicingProcess::stop: a print that was stopped would stop again at once
+                if (m_cancel) throw CanceledException();   // stopped before there was a print to tell
                 m_current = &print;
+                if (m_cancel) print.cancel();   // stopped since: cancel() had no print to stop yet
             }
             ev["state"] = "progress";
             ev["percent"] = 0;
@@ -175,10 +222,17 @@ void Slicer::run(std::vector<int> plates)
                     ps->result.reset();
                     ps->preview.reset();
                     ps->gcode_path = ps->print->export_gcode(out.string(), &ps->result, thumbnail_cb);
+                    // BackgroundSlicingProcess::process_fff: for Bambu printers the plugins finish the file here, before
+                    // the preview reads it; for all others on a copy when it is saved or sent
+                    std::string name = ps->gcode_path;
+                    if (ps->print->is_BBL_printer() && !plugins_finish_gcode(ps->gcode_path, true, "File", name, ps->print->full_print_config()).empty())
+                        ps->print->reload_gcode_moves(&ps->result);
                 }
                 MEM_NOTE("print file written", ps->result.moves.size());
+                if (!ps->result.moves.empty()) ps->layers = ps->result.moves.back().layer_id + 1;   // "total layer number" in the print file; the moves go to the preview
                 if (!ps->preview) ps->preview = PreviewData::take(ps->result);
                 ps->valid = true;
+                ps->settings = settings;
                 ps->result_id++;
             }
             MEM_NOTE("preview data", ps->preview->vertices.size());
@@ -192,21 +246,34 @@ void Slicer::run(std::vector<int> plates)
             ev["weight"] = st.total_weight;
             ev["filament_m"] = st.total_used_filament / 1000.;
             ev["cost"] = st.total_cost;
+            ev["layers"] = ps->layers;
             {
                 std::lock_guard<std::recursive_mutex> lock(core.mutex);
-                if (plate < int(p.plates.size())) p.plates[plate].slice_valid = true;
+                if (m_cancel) throw CanceledException();   // a new project was started meanwhile (Plater::reset_project)
+                // changed while it was being sliced: the result is shown, but it is an old one
+                const bool now = plate < int(p.plates.size()) && p.plates[plate].slice_valid.change() == change;
+                if (now) p.plates[plate].slice_valid = true;
+                ev["outdated"] = !now;
                 ++p.revision;   // the 3D view shows the real prime tower (load_real_wipe_tower_preview)
             }
             Preview::get().result_changed(plate);
             Host::event("slice", ev);
         } catch (const CanceledException &) {
+            start_over(*ps);
             ev["state"] = "canceled";
             Host::event("slice", ev);
             break;
-        } catch (const std::exception &ex) {
+        } catch (const SlicingErrors &ex) {   // what went wrong with which part; its own text is only "Errors"
             ev["state"] = "error";
-            ev["text"] = exception_text(ex);
+            ev["text"] = ps->print->slicing_errors_message(ex);
             Host::event("slice", ev);
+        } catch (const std::exception &ex) {
+            start_over(*ps);
+            ev["state"] = m_cancel ? "canceled" : "error";   // a plugin that was stopped because of it
+            ev["text"]  = plugin_error_text(ex.what());
+            if (const json t = plugin_trouble(ex.what()); !t.is_null()) ev["plugin"] = t;
+            Host::event("slice", ev);
+            if (m_cancel) break;
         }
         std::lock_guard<std::mutex> l(result_mutex);
         m_current = nullptr;
@@ -273,7 +340,11 @@ static json slice(const json &a)
     std::vector<int> plates;
     if (plate >= 0) plates.push_back(plate);
     else for (int i = 0; i < int(Plater::get().plates.size()); ++i) plates.push_back(i);
+    if (Core::get().preset_bundle->is_bbl_vendor()) ask_about_scripts(Core::get().full_config());   // they work on the file right after slicing
     if (!imex_pre_slice_check(plates)) return json{{"canceled", true}};   // back to the 3D view (select_view_3D("3D"))
+    // A prime tower that no longer fits its plate is moved when the 3D view draws the next picture (GLCanvas3D::reload_scene). Whoever presses
+    // Slice before that, right after another printer was chosen, would get an error for it.
+    wipe_tower_volumes();
     return Slicer::get().start(plate);
 }
 
@@ -287,11 +358,20 @@ static json slice_cancel(const json &)
 static json export_gcode(const json &a)
 {
     int plate = a.value("plate", Plater::get().current_plate);
-    PlateSlice *ps = Slicer::get().slice(plate);
-    if (!ps || !ps->valid) throw CommandError(_u8L("The plate is not sliced"));
+    PlateSlice *ps = Slicer::get().current(plate);
+    if (!ps) throw CommandError(_u8L("The plate is not sliced"));
     std::string dest = str_arg(a, "path");
     std::string err;
     if (copy_file(ps->gcode_path, dest, err, false) != SUCCESS) throw CommandError(err);
+    // BackgroundSlicingProcess::finalize_gcode: scripts and plugins work on the copy
+    std::string name = dest;
+    try {
+        finish_copy(*ps, dest, "File", name);
+    } catch (...) {
+        boost::system::error_code ec;
+        fs::remove(dest, ec);
+        throw;
+    }
     return dest;
 }
 
@@ -308,12 +388,23 @@ static json gcode_name(const json &a)
     }
 }
 
+// "Save to card or stick": what goes on it. A Bambu printer reads the sliced 3MF, all others the G-code.
+static json card_file(const json &a)
+{
+    int plate = a.value("plate", Plater::get().current_plate);
+    if (!Slicer::get().current(plate)) throw CommandError(_u8L("The plate is not sliced"));
+    std::string name = gcode_name(a).get<std::string>();
+    if (!Core::get().preset_bundle->is_bbl_vendor()) return {{"name", name}, {"cmd", "slice.export_gcode"}};
+    return {{"name", fs::path(name).stem().string() + ".gcode.3mf"}, {"cmd", "project.export_sliced"}};
+}
+
 static Commands reg({
     {"slice.start", slice},
     {"slice.preview_shown", [](const json &a) -> json { g_preview_shown = a.value("shown", false); return nullptr; }},
     {"slice.cancel", slice_cancel},
     {"slice.export_gcode", export_gcode},
     {"slice.gcode_name", gcode_name},
+    {"slice.card_file", card_file},
 });
 
 } // namespace orca

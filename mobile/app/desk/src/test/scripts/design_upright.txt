@@ -1,0 +1,53 @@
+# window 1056x1690
+# A tablet held upright: the hint and its "Cancel", the button beside a hint, the keys and the card of a lesson lie over the
+# picture, between the tools and the panel
+ready 120
+until Creality K1C 0.4 nozzle
+size 1056 1640
+sleep 2500
+clickat 505 115
+until Start with a shape
+tool Box
+until Width: 20 mm
+sleep 700
+click Width: 20 mm
+sleep 700
+shot /w/tmp/desk/up1.png
+click 4
+click 0
+click Set
+until Width: 40 mm
+sleep 700
+tool Round
+until Touch an edge, or a face
+sleep 500
+shot /w/tmp/desk/up2.png
+click Cancel
+gone Touch an edge, or a face
+tool Round
+sleep 500
+touch -20 -10 10
+until Radius: 2 mm
+fill Radius = 30
+until is the most
+sleep 500
+shot /w/tmp/desk/up3.png
+click Use
+gone is the most
+click Learn
+until Draw a part
+click Draw a part
+until A sheet to draw on
+tool Draw
+until A rectangle
+tool Rectangle
+sleep 700
+shot /w/tmp/desk/up4.png
+pull -25 -15 0 25 15 0
+until Type its width
+sleep 700
+shot /w/tmp/desk/up5.png
+close
+sleep 1200
+maybe No
+sleep 1500

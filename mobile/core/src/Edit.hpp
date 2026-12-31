@@ -24,4 +24,7 @@ Slic3r::BoundingBoxf3 selection_world_box();
 // Plater::priv::load_model_objects (Project.cpp): adds copies of the objects, places new instances
 std::vector<size_t> load_model_objects(const std::vector<Slic3r::ModelObject *> &model_objects, bool allow_negative_z = false, bool auto_drop = true);
 
+
+// a file of any kind of model, STEP with the user's fineness (Reload.cpp)
+Slic3r::Model read_model(const std::string &path);
 } // namespace orca

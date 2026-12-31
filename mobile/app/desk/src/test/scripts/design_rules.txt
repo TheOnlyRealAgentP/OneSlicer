@@ -1,0 +1,73 @@
+# Intermediate: rules for several things that are picked, a size between them, a round corner and a copy beside the outline
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+press Intermediate
+tool Draw
+until Draw a line, or touch its ends
+sleep 800
+pull -15 0 0 15 3 0
+sleep 400
+pull -15 15 0 15 21 0
+sleep 400
+tool Select
+sleep 400
+touch 0 1.5 0
+until Upright
+touch 0 18 0
+until At a right angle
+sleep 500
+shot /w/tmp/desk/rules1.png
+press Parallel
+gone At a right angle
+# the distance of two lines makes them parallel, and is a size one can type
+touch -7 0.8 0
+touch -7 15.8 0
+until Add a size
+press Distance
+until Not fixed yet
+sleep 500
+shot /w/tmp/desk/rules1b.png
+gone That is so already
+press Done
+until Print this
+sleep 500
+press New part
+until Start with a shape
+tool Draw
+until Draw a line, or touch its ends
+sleep 800
+tool Rectangle
+pull -20 -15 0 20 15 0
+until Width: 40 mm
+# the same number again: now it is a size that stays, and the corners keep it when one of them is rounded
+fill Width = 40
+sleep 400
+tool Round
+touch -20 -15 0
+until Radius: 2 mm
+fill Radius = 5
+until Distance: 40 mm
+tool Beside
+sleep 400
+pull 0 15 0 0 19 0
+until Distance: 4 mm
+sleep 500
+shot /w/tmp/desk/rules2.png
+press Pull up
+until Height: 10 mm
+# the frame between both: (48 x 38 - 0.2146 x 81) - (40 x 30 - 0.2146 x 25) = 612 mm² x 10 mm
+until 6.1 cm³
+sleep 500
+shot /w/tmp/desk/rules3.png
+# the simplest mode has no rules
+press Easy
+press Open the drawing
+until Radius: 5 mm
+gone Not fixed yet
+close
+sleep 1200
+maybe No
+sleep 1500

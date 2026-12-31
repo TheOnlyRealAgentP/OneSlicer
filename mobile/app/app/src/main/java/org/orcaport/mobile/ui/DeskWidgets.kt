@@ -1,5 +1,8 @@
 package org.orcaport.mobile.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import bench.model.Units
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,12 +47,13 @@ val DeskDark = DeskColors(Color(0xFF2D2D31), Color(0xFF36363B), Color(0xFF4D4D54
     Color(0xFF6B6B6F), Color(0xFF2D2D31), Color(0xFF36363B), Color(0xFF305C58), Color(0xFF009688), Color(0xFFF1754E))
 
 @Composable
-fun desk(): DeskColors = if (isSystemInDarkTheme()) DeskDark else DeskLight
+fun desk(): DeskColors = Skin.colors?.let { p -> DeskColors(p.panel, p.raised, p.edge, p.signal, p.ink, p.ink2, p.inkOff, p.field, p.raised, p.mainSoft, p.signal, p.warn) }
+    ?: if (isSystemInDarkTheme()) DeskDark else DeskLight
 
 /** Label::Body_14 etc. in Orca's font */
 @Composable
 fun deskText(size: Int = 14, weight: FontWeight = FontWeight.Normal, color: Color = desk().text) =
-    TextStyle(fontFamily = OrcaAssets.font, fontSize = size.sp, fontWeight = weight, color = color)
+    TextStyle(fontFamily = LocalDeskFont.current ?: OrcaAssets.font, fontSize = size.sp, fontWeight = weight, color = color)
 
 /** Sidebar title bar: icon, title and the bordered tool buttons on the right (Plater Sidebar m_panel_*_title). */
 @Composable
@@ -114,7 +118,7 @@ fun DeskCheck(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> 
 @Composable
 fun DeskInput(
     value: String, enabled: Boolean, numeric: Boolean, modifier: Modifier = Modifier, sidetext: String? = null,
-    singleLine: Boolean = true, mono: Boolean = false, placeholder: String? = null, onCommit: (String) -> Unit,
+    singleLine: Boolean = true, mono: Boolean = false, placeholder: String? = null, onType: ((String) -> Unit)? = null, name: String? = null, onCommit: (String) -> Unit,
 ) {
     val c = desk()
     var text by remember(value) { mutableStateOf(value) }
@@ -123,7 +127,7 @@ fun DeskInput(
     Row(modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(4.dp)).background(if (enabled) c.field else c.fieldDisabled)
         .border(1.dp, if (focused) c.borderFocus else c.border, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(text, { text = it }, Modifier.weight(1f).onFocusChanged {
+        BasicTextField(text, { text = it; onType?.invoke(it) }, Modifier.weight(1f).then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier).onFocusChanged {
             if (focused && !it.isFocused && text != value) onCommit(text)
             focused = it.isFocused
         }.onPreviewKeyEvent { e ->
@@ -147,16 +151,43 @@ fun DeskInput(
     }
 }
 
+/**
+ * A length: shown in the unit that is set, taken with any unit (25.4mm, 1in, 1 1/2), given back in mm. What is only looked
+ * at or passed through is never sent. What is no length goes back to the last good value.
+ */
+@Composable
+fun LengthInput(mm: Double, modifier: Modifier = Modifier, enabled: Boolean = true, places: Int = 2, short: Boolean = false, unit: Boolean = true, placeholder: String? = null, name: String? = null, onCommit: (Double) -> Unit) {
+    val inches = Units.inches
+    var again by remember { mutableIntStateOf(0) }
+    key(again, inches) {
+        DeskInput(if (short) Units.short(mm, places).replace('−', '-') else Units.field(mm, places), enabled, !inches, modifier, if (unit) Units.name else null, placeholder = placeholder, name = name?.let { "$it, ${Units.name}" }) { t ->
+            // the text belongs to the unit it was typed in, also when the switch took the focus away
+            val v = Units.read(t, inches)
+            if (v == null) again++ else onCommit(v)
+        }
+    }
+}
+
+/** One tap from mm to inches and back, small enough for the head of a panel. */
+@Composable
+fun UnitChip(app: org.orcaport.mobile.AppState, modifier: Modifier = Modifier) {
+    val c = desk()
+    Box(modifier.size(36.dp, 32.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp))
+        .semantics { contentDescription = if (Units.inches) "Sizes in inches. Change to mm" else "Sizes in mm. Change to inches" }.clickable { app.inches(!Units.inches) }, Alignment.Center) {
+        Text(Units.name, style = deskText(12, androidx.compose.ui.text.font.FontWeight.SemiBold))
+    }
+}
+
 /** SwitchButton (Global | Objects in the process title bar) */
 @Composable
 fun DeskSwitch(left: String, right: String, rightSelected: Boolean, onChange: (Boolean) -> Unit) {
     val c = desk()
-    Row(Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(c.selection.copy(alpha = 0.5f)).border(1.dp, c.border, RoundedCornerShape(15.dp)).padding(2.dp)) {
+    Row(Modifier.height(30.dp).clip(RoundedCornerShape(if (Skin.on) 3.dp else 15.dp)).background(c.selection.copy(alpha = 0.5f)).border(1.dp, c.border, RoundedCornerShape(if (Skin.on) 3.dp else 15.dp)).padding(2.dp)) {
         for ((i, l) in listOf(left, right).withIndex()) {
             val sel = (i == 1) == rightSelected
-            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(if (sel) c.accent else Color.Transparent)
+            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(if (Skin.on) 2.dp else 13.dp)).background(if (sel) OrcaColors.fill else Color.Transparent)
                 .clickable { onChange(i == 1) }.padding(horizontal = 12.dp), Alignment.Center) {
-                Text(tr(l), style = deskText(12, color = if (sel) Color.White else c.textDim))
+                Text(tr(l), style = deskText(12, color = if (sel) OrcaColors.onAccent else c.textDim))
             }
         }
     }
@@ -167,8 +198,8 @@ fun DeskSwitch(left: String, right: String, rightSelected: Boolean, onChange: (B
 fun GroupTitle(icon: String, title: String) {
     val c = desk()
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (icon.isNotEmpty()) { OrcaIcon(icon, 22.dp); Spacer(Modifier.width(8.dp)) }
-        Text(tr(title), style = deskText(14, FontWeight.Bold))
+        if (icon.isNotEmpty() && !Skin.on) { OrcaIcon(icon, 22.dp); Spacer(Modifier.width(8.dp)) }
+        Text(tr(title), style = if (Skin.on) deskText(12, FontWeight.SemiBold, desk().textDim) else deskText(14, FontWeight.Bold))
         Box(Modifier.padding(start = 10.dp).weight(1f).height(1.dp).background(c.border))
     }
 }

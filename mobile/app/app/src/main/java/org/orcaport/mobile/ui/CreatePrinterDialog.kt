@@ -109,19 +109,19 @@ fun CreatePrinterDialog(app: AppState, onClose: () -> Unit) {
                             Item(tr("Bed Shape")) { Text(tr("Rectangle"), style = deskText(14)) }
                             Item(tr("Printable Space")) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    DeskInput(bedX, true, true, Modifier.width(110.dp), sidetext = tr("mm")) { bedX = it }
-                                    DeskInput(bedY, true, true, Modifier.width(110.dp), sidetext = tr("mm")) { bedY = it }
+                                    LengthInput(bedX.toDoubleOrNull() ?: 0.0, Modifier.width(110.dp), short = true) { bedX = mmText(it) }
+                                    LengthInput(bedY.toDoubleOrNull() ?: 0.0, Modifier.width(110.dp), short = true) { bedY = mmText(it) }
                                 }
                             }
                             Item(tr("Origin")) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    DeskInput(originX, true, true, Modifier.width(110.dp), sidetext = tr("mm")) { originX = it }
-                                    DeskInput(originY, true, true, Modifier.width(110.dp), sidetext = tr("mm")) { originY = it }
+                                    LengthInput(originX.toDoubleOrNull() ?: 0.0, Modifier.width(110.dp), short = true) { originX = mmText(it) }
+                                    LengthInput(originY.toDoubleOrNull() ?: 0.0, Modifier.width(110.dp), short = true) { originY = mmText(it) }
                                 }
                             }
                             Item(tr("Hot Bed STL")) { BedFile(app, bedModel, arrayOf("*/*"), "bed_models", listOf(".stl")) { bedModel = it } }
                             Item(tr("Hot Bed SVG")) { BedFile(app, bedTexture, arrayOf("image/png", "image/svg+xml", "*/*"), "bed_textures", listOf(".png", ".svg")) { bedTexture = it } }
-                            Item(tr("Max Print Height")) { DeskInput(height, true, true, Modifier.width(110.dp), sidetext = tr("mm")) { height = it } }
+                            Item(tr("Max Print Height")) { LengthInput(height.toDoubleOrNull() ?: 0.0, Modifier.width(110.dp), short = true) { height = mmText(it) } }
                         }
                     } else {
                         Item(tr("Printer Preset")) {
@@ -243,3 +243,6 @@ private fun PresetChecks(title: String, names: List<String>, chosen: MutableList
         }
     }
 }
+
+/** mm as the engine takes them */
+internal fun mmText(mm: Double): String = String.format(java.util.Locale.ROOT, "%.4f", mm).trimEnd('0').trimEnd('.')

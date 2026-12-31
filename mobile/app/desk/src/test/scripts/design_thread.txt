@@ -1,0 +1,73 @@
+# A pin gets a screw thread and a nut, both come onto the plate and are sliced; a jar gets a lid; bolt, nut and cap as shapes
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Cylinder
+until Diameter: 20 mm
+fill Diameter = 16
+fill Height = 30
+sleep 600
+tool Thread
+until Touch a round pin or a hole
+sleep 400
+touch 0 -8 15
+until M16
+until Prints well
+sleep 800
+shot /w/tmp/desk/thread1.png
+click M16
+until M20
+sleep 400
+shot /w/tmp/desk/thread2.png
+click M14
+until Prints well
+sleep 600
+press Nut
+until All 2 parts
+sleep 1000
+shot /w/tmp/desk/thread3.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+sleep 1000
+shot /w/tmp/desk/thread4.png
+click Prepare
+sleep 800
+clickat 505 115
+until New part
+sleep 500
+press New part
+until Start with a shape
+sleep 800
+# a jar: hollow, a thread at the top, and a lid
+tool Cylinder
+until Diameter: 20 mm
+fill Diameter = 60
+fill Height = 50
+sleep 500
+tool Hollow
+until Touch a face that stays open
+sleep 400
+touch 0 0 50
+until Wall thickness
+fill Wall thickness = 3
+sleep 500
+tool Thread
+until Touch a round pin or a hole
+sleep 400
+touch 0 -30 44
+until Own size
+until Pitch
+sleep 800
+press Screw cap
+until Depth inside
+sleep 1000
+shot /w/tmp/desk/thread5.png
+close
+sleep 1200
+maybe No
+sleep 1500

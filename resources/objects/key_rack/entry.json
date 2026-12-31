@@ -1,0 +1,54 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "key_rack",
+  "line": "A board with pegs, as many as you like",
+  "name": "Key rack",
+  "order": 23,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 210.0,
+      "min": 120.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 190.0
+    },
+    {
+      "label": "Pegs",
+      "max": 7.0,
+      "min": 2.0,
+      "name": "pegs",
+      "step": 1.0,
+      "unit": "",
+      "value": 5.0
+    },
+    {
+      "label": "Length of the pegs",
+      "max": 50.0,
+      "min": 15.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 28.0
+    },
+    {
+      "label": "Screw",
+      "max": 5.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "hook",
+    "hanger",
+    "wall",
+    "tea towel"
+  ]
+}

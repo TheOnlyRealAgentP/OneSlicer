@@ -97,6 +97,10 @@ private:
     //
     void update(float value);
     //
+    // Take in what another range was updated with
+    //
+    void merge(const ColorRange& other);
+    //
     // Reset the range
     // Call this method before reuse an instance of ColorRange.
     //

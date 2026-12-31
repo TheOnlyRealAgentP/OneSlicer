@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Orca.Start" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/start</item>
+        <item name="android:navigationBarColor">@color/start</item>
+        <item name="android:windowBackground">@color/start</item>
+        <item name="android:windowSplashScreenBackground">@color/start</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

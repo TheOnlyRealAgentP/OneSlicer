@@ -1,0 +1,22 @@
+[package]
+name = "cadkit"
+version = "0.2.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "The design tool: designs as lists of steps, tools, history, and what the screens show"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+lessons = { path = "../lessons" }
+solidkit = { path = "../solidkit" }
+ttf-parser = "0.25"
+
+[profile.dev]
+opt-level = 1
+[profile.test]
+opt-level = 2
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

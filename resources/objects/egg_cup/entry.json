@@ -1,0 +1,37 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "egg_cup",
+  "line": "Stands firmly and leaves half of the egg to eat",
+  "name": "Egg cup",
+  "order": 16,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "3"
+  },
+  "sizes": [
+    {
+      "label": "Egg",
+      "max": 70.0,
+      "min": 30.0,
+      "name": "egg",
+      "step": 1.0,
+      "value": 44.0
+    },
+    {
+      "label": "Height",
+      "max": 90.0,
+      "min": 34.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 42.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "breakfast",
+    "holder",
+    "easter",
+    "table"
+  ]
+}

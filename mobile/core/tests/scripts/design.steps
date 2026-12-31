@@ -1,0 +1,241 @@
+# The design tool (src/cadkit) and the plate: a model from a file is changed, printed, changed again; each design keeps its
+# own object, and nothing of the object is lost. A touch is a line into the scene: from, direction, mm for a pixel, distance.
+printer {"name": "Creality K1C 0.4 nozzle"}
+answer {"if": "too small", "button": "Yes"}
+
+# a plate 75 x 50 x 8 with four holes of 5 and a boss, turned by 90 degrees, with settings, a material and a copy of its own
+project.load {"paths": ["${here}/../files/bracket.stl"]}
+expect {"at": "/objects", "count": 1}
+selection.set {"items": [{"obj": 0, "inst": -1, "vol": -1}], "add": false}
+selection.transform_world {"matrix": [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 220, 0, 0, 1], "name": "Turn"}
+expect {"at": "/objects/0/size/0", "min": 49.99, "max": 50.01}
+presets.filament_count {"count": 2}
+objconfig.set {"obj": 0, "vol": -1, "key": "wall_loops", "value": "5"}
+objconfig.set {"obj": 0, "vol": 0, "key": "sparse_infill_density", "value": "37%"}
+object.extruder {"obj": 0, "vol": 0, "extruder": 2}
+objects.instances {"delta": 1}
+project.state
+expect {"at": "/objects/0/instances", "count": 2}
+expect {"at": "/objects/0/settings", "min": 1}
+expect {"at": "/objects/0/volumes/0/settings", "min": 1}
+expect {"at": "/objects/0/volumes/0/extruder", "is": 2}
+keep {"name": "x", "at": "/objects/0/instances/0/offset/0"}
+keep {"name": "y", "at": "/objects/0/instances/0/offset/1"}
+
+# into the design tool, as it stands on the plate
+cad.view {"on": true}
+cad.edit {"obj": 0, "page": "https://www.printables.com/model/1"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/message", "is": null}
+expect {"at": "/parts", "is": 1}
+expect {"at": "/volume", "min": 30590, "max": 31207}
+expect {"at": "/size/0", "min": 49.99, "max": 50.01}
+expect {"at": "/source/page", "is": "https://www.printables.com/model/1"}
+
+# a hole wider, a new boss
+cad.call {"do": "touch", "phase": 4, "ray": [-12.5, 30, 300, 0, 0, -1, 0.2, 290]}
+expect {"at": "/selected", "is": "feature"}
+cad.call {"do": "set", "key": "diameter", "value": "6"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/volume", "min": 30799, "max": 30860}
+cad.call {"do": "arm", "kind": "box"}
+cad.call {"do": "touch", "phase": 4, "ray": [0, -28, 300, 0, 0, -1, 0.2, 290]}
+cad.call {"do": "set", "key": "width", "value": "10"}
+cad.call {"do": "set", "key": "depth", "value": "10"}
+cad.call {"do": "set", "key": "height", "value": "5"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/volume", "min": 31298, "max": 31361}
+expect {"at": "/steps", "count": 3}
+expect {"at": "/steps/1/left_out", "is": false}
+expect {"at": "/steps/2/left_out", "is": false}
+
+# to the plate: the same object at the same place, with all it had, closed, on the plate
+cad.print
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/instances", "count": 2}
+expect {"at": "/objects/0/instances/0/offset/0", "is": "${x}"}
+expect {"at": "/objects/0/instances/0/offset/1", "is": "${y}"}
+expect {"at": "/objects/0/size/0", "min": 49.99, "max": 50.01}
+expect {"at": "/objects/0/size/1", "min": 74.99, "max": 75.01}
+expect {"at": "/objects/0/size/2", "min": 13.99, "max": 14.01}
+expect {"at": "/objects/0/settings", "min": 1}
+expect {"at": "/objects/0/volumes/0/settings", "min": 1}
+expect {"at": "/objects/0/volumes/0/extruder", "is": 2}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/repaired_errors", "is": 0}
+expect {"at": "/objects/0/volume", "min": 31267, "max": 31392}
+objects.instances {"delta": -1}
+slice
+gcode "design.gcode"
+
+# back again: the design with its steps, and undo on the plate
+cad.edit {"obj": 0}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/steps", "count": 3}
+expect {"at": "/volume", "min": 31298, "max": 31361}
+cad.call {"do": "touch", "phase": 4, "ray": [0, -28, 300, 0, 0, -1, 0.2, 290]}
+expect {"at": "/kind", "is": "box"}
+cad.call {"do": "set", "key": "height", "value": "9"}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/size/2", "min": 16.99, "max": 17.01}
+project.undo
+expect {"at": "/objects/0/size/2", "min": 13.99, "max": 14.01}
+project.redo
+expect {"at": "/objects/0/size/2", "min": 16.99, "max": 17.01}
+
+# a new design of two parts beside it: they lie to each other as in the design, and not on what is there
+cad.call {"do": "new"}
+cad.call {"do": "arm", "kind": "cylinder"}
+cad.call {"do": "settle", "seconds": 90}
+cad.call {"do": "arm", "kind": "box"}
+cad.call {"do": "touch", "phase": 4, "ray": [60, 0, 300, 0, 0, -1, 0.2, 290]}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 2}
+cad.print
+expect {"at": "/objects", "count": 3}
+expect {"at": "/objects/1/instances/0/offset/0", "min": 79.99, "max": 80.01}
+expect {"at": "/objects/2/instances/0/offset/0", "min": 139.99, "max": 140.01}
+expect {"at": "/objects/1/instances/0/offset/1", "min": 162.49, "max": 162.51}
+expect {"at": "/objects/2/instances/0/offset/1", "min": 162.49, "max": 162.51}
+expect {"at": "/objects/1/instances/0/outside", "is": false}
+expect {"at": "/objects/2/instances/0/outside", "is": false}
+
+# the project file keeps both designs
+project.save {"path": "${out}/design.3mf"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/design.3mf"]}
+expect {"at": "/objects", "count": 3}
+cad.edit {"obj": 0}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/steps", "count": 3}
+cad.edit {"obj": 2}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 2}
+
+# one step back leads to the design before; each still knows its own object
+cad.call {"do": "undo"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 1}
+expect {"at": "/steps", "count": 3}
+cad.call {"do": "touch", "phase": 4, "ray": [0, -28, 300, 0, 0, -1, 0.2, 290]}
+cad.call {"do": "set", "key": "height", "value": "11"}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects", "count": 3}
+expect {"at": "/objects/0/size/2", "min": 18.99, "max": 19.01}
+expect {"at": "/objects/1/size/2", "min": 19.99, "max": 20.01}
+expect {"at": "/objects/2/size/2", "min": 19.99, "max": 20.01}
+
+# a torn model in inches: it is mended without a question, and the triangles it came with stay
+project.load {"paths": ["${here}/../files/bracket-inch-torn.stl"]}
+expect {"at": "/objects", "count": 4}
+expect {"at": "/objects/3/size/0", "min": 74.9, "max": 75.1}
+expect {"at": "/objects/3/open_edges", "min": 1}
+keep {"name": "facets", "at": "/objects/3/facets"}
+cad.edit {"obj": 3}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 1}
+expect {"at": "/message", "is": null}
+expect {"at": "/original", "is": true}
+expect {"at": "/report/largest_distance", "max": 0.01}
+cad.call {"do": "arm", "kind": "box"}
+cad.call {"do": "touch", "phase": 4, "ray": [20, 10, 300, 0, 0, -1, 0.2, 290]}
+cad.call {"do": "set", "key": "height", "value": "9"}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects", "count": 4}
+expect {"at": "/objects/3/open_edges", "is": 0}
+expect {"at": "/objects/3/size/2", "min": 16.99, "max": 17.01}
+cad.print {"original": true}
+expect {"at": "/objects", "count": 4}
+expect {"at": "/objects/3/facets", "is": "${facets}"}
+expect {"at": "/objects/3/size/2", "min": 13.99, "max": 14.01}
+cad.call {"do": "show"}
+expect {"at": "/empty", "is": true}
+cad.call {"do": "undo"}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects", "count": 4}
+expect {"at": "/objects/3/size/2", "min": 16.99, "max": 17.01}
+
+# left in the middle of the work: Edit goes on with it; after an undo on the plate it shows what lies there
+cad.edit {"obj": 3}
+cad.call {"do": "settle", "seconds": 90}
+keep {"name": "whole", "at": "/volume"}
+cad.call {"do": "arm", "kind": "hole"}
+cad.call {"do": "touch", "phase": 4, "ray": [-20, 5, 300, 0, 0, -1, 0.2, 290]}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/volume", "not": "${whole}"}
+keep {"name": "holed", "at": "/volume"}
+cad.view {"on": false}
+cad.edit {"obj": 3}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/volume", "is": "${holed}"}
+cad.print
+cad.call {"do": "arm", "kind": "hole"}
+cad.call {"do": "touch", "phase": 4, "ray": [-28, 5, 300, 0, 0, -1, 0.2, 290]}
+cad.call {"do": "settle", "seconds": 90}
+project.undo
+cad.edit {"obj": 3}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/volume", "is": "${whole}"}
+
+# round edges, a hollow, a bevel, and what is said when a size is too large; then all of it on the plate
+cad.call {"do": "new"}
+cad.call {"do": "arm", "kind": "box"}
+cad.call {"do": "set", "key": "width", "value": "60"}
+cad.call {"do": "set", "key": "depth", "value": "40"}
+cad.call {"do": "settle", "seconds": 90}
+cad.call {"do": "arm", "kind": "round"}
+cad.call {"do": "touch", "phase": 4, "ray": [-230, -220, 10, 1, 1, 0, 0.2, 283]}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/kind", "is": "round"}
+expect {"at": "/volume", "min": 47886.9, "max": 48078.8}
+cad.call {"do": "set", "key": "size", "value": "50"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/offer/act", "is": "fit"}
+expect {"at": "/steps/1/left_out", "is": true}
+expect {"at": "/volume", "min": 48000.0, "max": 48000.0}
+cad.call {"do": "act", "what": "fit"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/offer", "is": null}
+expect {"at": "/steps/1/left_out", "is": false}
+cad.call {"do": "set", "key": "size", "value": "8"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/volume", "min": 47629.9, "max": 47820.8}
+cad.call {"do": "arm", "kind": "hollow"}
+cad.call {"do": "touch", "phase": 4, "ray": [0, 0, 220, 0, 0, -1, 0.2, 200]}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/kind", "is": "hollow"}
+expect {"at": "/volume", "min": 11541.6, "max": 11611.1}
+cad.call {"do": "arm", "kind": "bevel"}
+cad.call {"do": "touch", "phase": 4, "ray": [230, 0, 0, -1, 0, 0, 0.2, 200]}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/kind", "is": "bevel"}
+expect {"at": "/steps/3/left_out", "is": false}
+cad.print
+expect {"at": "/objects", "count": 5}
+expect {"at": "/objects/4/open_edges", "is": 0}
+expect {"at": "/objects/4/repaired_errors", "is": 0}
+expect {"at": "/objects/4/size/0", "min": 59.99, "max": 60.01}
+cad.edit {"obj": 4}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/steps", "count": 4}
+project.undo
+
+# other kinds of files, straight into the design tool
+cad.call {"do": "new"}
+cad.open_file {"path": "${models}/good/cube.3mf", "name": "cube"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 1}
+expect {"at": "/volume", "min": 7999, "max": 8001}
+cad.call {"do": "new"}
+cad.open_file {"path": "${models}/orca/utf8_part_names.step", "name": "step"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/message", "is": null}
+expect {"at": "/parts", "is": 1}
+expect {"at": "/volume", "min": 1}
+! cad.open_file {"path": "${out}/design.gcode", "name": "x"}
+cad.view {"on": false}

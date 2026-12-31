@@ -1,0 +1,46 @@
+{
+  "colors": 1,
+  "group": "garden",
+  "id": "hose_adapter",
+  "line": "Joins two hoses of different widths",
+  "name": "Hose adapter",
+  "order": 13,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Inside of the wide hose",
+      "max": 50.0,
+      "min": 20.0,
+      "name": "large",
+      "step": 0.5,
+      "value": 25.0
+    },
+    {
+      "label": "Inside of the thin hose",
+      "max": 20.0,
+      "min": 6.0,
+      "name": "small",
+      "step": 0.5,
+      "value": 13.0
+    },
+    {
+      "label": "Length on each side",
+      "max": 50.0,
+      "min": 15.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 24.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "water",
+    "pipe",
+    "connector",
+    "pump",
+    "vacuum"
+  ]
+}

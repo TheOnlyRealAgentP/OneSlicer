@@ -1,0 +1,58 @@
+# The design tool on a slow computer: what is new arrives late, and still the model is in the picture, its size is there and
+# it can be printed. And nothing the rest of the program waits for gets lost meanwhile.
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 3000
+slow 300 cad
+files /w/tmp/desk/vase.stl
+key CONTROL+I
+sleep 1000
+idle 60
+until Plate 1
+sleep 3000
+clickat 505 115
+until Back to the original
+until Volume
+seen 8 340 150 420 420
+shot /w/tmp/desk/s1.png
+# each new part has to appear, with nothing touched in between
+press New part
+until Start with a shape
+tool Sphere
+until Diameter: 20 mm
+seen 5 340 150 420 420
+press New part
+until Start with a shape
+tool Box
+until Width: 20 mm
+seen 5 340 150 420 420
+press New part
+until Start with a shape
+tool Cone
+until Height: 20 mm
+seen 5 340 150 420 420
+press New part
+until Start with a shape
+tool Cylinder
+until Diameter: 20 mm
+seen 5 340 150 420 420
+press New part
+until Start with a shape
+tool Wedge
+until Width: 20 mm
+seen 5 340 150 420 420
+press New part
+until Start with a shape
+tool Tube
+until Height: 20 mm
+seen 5 340 150 420 420
+click Print this
+until Slice plate
+sleep 2500
+click Slice plate
+until Total estimation
+slow 0
+close
+sleep 1200
+maybe No
+sleep 1500

@@ -1,0 +1,35 @@
+# The guided examples and the useful objects: the engine's side of them
+printer {"name": "Creality K1C 0.4 nozzle"}
+examples.ask {"op": "list"}
+expect {"at": "/examples", "count_min": 3}
+expect {"at": "/examples/0/picture", "exists": true}
+examples.ask {"op": "shelf"}
+expect {"at": "/all", "min": 20}
+expect {"at": "/objects/0/picture", "exists": true}
+examples.ask {"op": "shelf", "search": "box", "group": "blocks"}
+expect {"at": "/objects", "count_min": 1}
+# the box wider than it comes, built by the design tool and put on a plate beside the person's cube
+project.load {"paths": ["${models}/good/cube.stl"]}
+examples.ask {"op": "make", "id": "box", "sizes": {"width": 90}}
+expect {"at": "/changed", "is": true}
+keep {"name": "about", "at": "/about/path"}
+! examples.ask {"op": "make", "id": "box", "sizes": {"width": 9000}}
+examples.build {"about": {"path": "${about}", "sizes": {"width": 90}, "texts": {}}, "stl": "${out}/made.stl"}
+! examples.build {"about": {"path": "${about}x", "sizes": {}, "texts": {}}, "stl": "${out}/made.stl"}
+examples.ask {"op": "place", "id": "box", "folder": "${out}", "objects": 1, "model": "${out}/made.stl"}
+expect {"at": "/commands/0/0", "is": "plate.add"}
+plate.add
+project.load {"paths": ["${out}/Box.stl"]}
+expect {"at": "/objects", "count": 2}
+expect {"at": "/objects/1/instances/0/plate", "is": 1}
+objconfig.set {"obj": 1, "key": "wall_loops", "value": "3"}
+# the box with its lid comes as one object with two parts side by side
+examples.ask {"op": "place", "id": "box_with_lid", "folder": "${out}", "objects": 2}
+plate.add
+project.load {"paths": ["${out}/Box with lid.stl"]}
+write {"file": "lid.json", "at": "/objects"}
+slice
+# a name tag with another word needs the letters
+examples.ask {"op": "make", "id": "name_sign", "texts": {"6": "HELLO"}}
+keep {"name": "sign", "at": "/about/path"}
+examples.build {"about": {"path": "${sign}", "sizes": {}, "texts": {"6": "HELLO"}}, "stl": "${out}/sign.stl"}

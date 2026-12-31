@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland ASA @System",
+	"inherits": "Inland ASA @base",
+	"from": "system",
+	"setting_id": "ETfsinSyrwsNuZyl",
+	"instantiation": "true",
+	"compatible_printers": []
+}

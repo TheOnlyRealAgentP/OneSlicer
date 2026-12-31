@@ -44,7 +44,8 @@ class Engine(private val ctx: Context) {
         }
         // the plugin terminal's python (PythonInterpreter::bundled_python_executable: <home>/bin/python3): the launcher
         // installed with the native libraries, which move on every update
-        runCatching {
+        // (on the desktop the resources are the installed ones, complete with both, and only linked to)
+        if (!java.nio.file.Files.isSymbolicLink(resourcesDir.toPath())) runCatching {
             val bin = File(resourcesDir, "python/bin").apply { mkdirs() }
             val link = File(bin, "python3")
             link.delete()

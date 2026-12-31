@@ -28,6 +28,33 @@ object ModelPageScript {
   }});
 })();"""
 
+    /**
+     * "EasyPrint" (Printables) and "Cloud Slice" (Creality Cloud) hand a file to the site's own slicer, and the button that
+     * downloads the same file stands right beside them. Tapped, they press that one, and the app gets the file ready to
+     * print. Without such a neighbor they do what they always do.
+     */
+    const val PRINT = """(function(){
+  if (window !== top) return;
+  var wanted = /^(EasyPrint|Cloud Slice( Beta)?)$/i, other = /^Download( 3MF)?$/i;
+  function text(e){ return (e.innerText || '').replace(/\s+/g, ' ').trim(); }
+  function beside(b){
+    for (var p = b.parentElement, i = 0; p && i < 2; p = p.parentElement, i++) {
+      var all = Array.prototype.filter.call(p.querySelectorAll('*'), function(e){ return !b.contains(e) && other.test(text(e)); });
+      var last = all.filter(function(e){ return !all.some(function(x){ return x !== e && e.contains(x); }); });
+      if (last.length) return last.length === 1 ? last[0] : null;
+    }
+    return null;
+  }
+  addEventListener('click', function(e){
+    for (var b = e.target, i = 0; b && b.nodeType === 1 && i < 5; b = b.parentElement, i++) if (wanted.test(text(b))) {
+      while (b.parentElement && text(b.parentElement) === text(b)) b = b.parentElement;
+      var d = window.oneSlicerFile && beside(b);
+      if (d) { e.preventDefault(); e.stopImmediatePropagation(); window.oneSlicerFile.postMessage('print'); (d.closest('button,a') || d).click(); }
+      return;
+    }
+  }, true);
+})();"""
+
     /** Ads still load, so that the pages work as usual, but take no room. */
     const val HIDE_ADS = """(function(){
   var css = 'ins.adsbygoogle,[id^="google_ads_"],[id^="div-gpt-ad"],[data-google-query-id],[data-ad-slot],[data-ad-unit],iframe[src*="doubleclick.net"],iframe[src*="googlesyndication.com"],iframe[src*="amazon-adsystem.com"],iframe[src*="adnxs.com"],iframe[title="Advertisement"],[aria-label="Advertisement"]' +

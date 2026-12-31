@@ -1,0 +1,55 @@
+{
+  "colors": 1,
+  "group": "garden",
+  "id": "seed_tray",
+  "line": "The holes let water out and a finger in",
+  "name": "Seed tray",
+  "order": 15,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Cells across",
+      "max": 5.0,
+      "min": 1.0,
+      "name": "across",
+      "step": 1.0,
+      "unit": "",
+      "value": 4.0
+    },
+    {
+      "label": "Cells deep",
+      "max": 5.0,
+      "min": 1.0,
+      "name": "along",
+      "step": 1.0,
+      "unit": "",
+      "value": 3.0
+    },
+    {
+      "label": "Width of a cell",
+      "max": 40.0,
+      "min": 25.0,
+      "name": "cell",
+      "step": 1.0,
+      "value": 38.0
+    },
+    {
+      "label": "Height",
+      "max": 80.0,
+      "min": 25.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 50.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "plants",
+    "seedling",
+    "pot",
+    "grow",
+    "greenhouse"
+  ]
+}

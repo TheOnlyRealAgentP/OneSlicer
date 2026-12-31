@@ -1,0 +1,36 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "drill_holder",
+  "line": "One to ten millimeters, each with its number",
+  "name": "Drill bit holder",
+  "order": 11,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Height",
+      "max": 60.0,
+      "min": 20.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 32.0
+    },
+    {
+      "label": "Play",
+      "max": 0.8,
+      "min": 0.2,
+      "name": "play",
+      "step": 0.1,
+      "value": 0.4
+    }
+  ],
+  "texts": [],
+  "words": [
+    "tool",
+    "bit",
+    "stand",
+    "index"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "rod_corner",
+  "line": "Three rods or pipes meet in it at right angles",
+  "name": "Corner for rods",
+  "order": 29,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "30%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Rod",
+      "max": 25.0,
+      "min": 6.0,
+      "name": "rod",
+      "step": 0.1,
+      "value": 12.0
+    },
+    {
+      "label": "How far it goes in",
+      "max": 50.0,
+      "min": 12.0,
+      "name": "deep",
+      "step": 1.0,
+      "value": 22.0
+    },
+    {
+      "label": "Play",
+      "max": 0.6,
+      "min": 0.1,
+      "name": "play",
+      "step": 0.05,
+      "value": 0.3
+    }
+  ],
+  "texts": [],
+  "words": [
+    "pipe",
+    "dowel",
+    "frame",
+    "connector",
+    "joint"
+  ]
+}

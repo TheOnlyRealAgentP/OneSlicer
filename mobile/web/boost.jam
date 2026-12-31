@@ -1,0 +1,11 @@
+# Boost's own build tool: for the web its "clang" is Emscripten (see env.sh)
+import os ;
+local EMSDK = [ os.environ EMSDK ] ;
+if $(EMSDK)
+{
+    using clang : 24 : $(EMSDK)/upstream/emscripten/em++ : <archiver>$(EMSDK)/upstream/emscripten/emar <ranlib>$(EMSDK)/upstream/emscripten/emranlib ;
+}
+else
+{
+    using gcc ;
+}

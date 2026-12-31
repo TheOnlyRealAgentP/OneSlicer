@@ -1,0 +1,79 @@
+[package]
+name = "station"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Prints from a web page: a small, paired and encrypted service beside the printers in the home network"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = ["server"]
+# the service itself: needs sockets, threads and the printers
+server = ["dep:printers", "dep:tungstenite", "dep:miniz_oxide", "dep:httparse", "dep:socket2", "dep:if-addrs", "dep:qrcode"]
+# the client in a web page
+web = ["dep:futures-channel", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
+# the program without a window, for a Raspberry Pi or a home server
+program = ["server"]
+# simulated printers for the tests
+standins = ["server", "printers/standins"]
+# and the simulated OctoPrint, which belongs to a family that is not finished in the app
+more-standins = ["standins", "printers/later"]
+
+[[bin]]
+name = "print-station"
+path = "src/bin/print-station.rs"
+required-features = ["program"]
+
+[[bin]]
+name = "try-station"
+path = "src/bin/try-station.rs"
+required-features = ["standins"]
+
+[[bin]]
+name = "try-page"
+path = "src/bin/try-page.rs"
+required-features = ["standins"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+snow = { version = "0.10", default-features = false, features = ["use-curve25519", "use-chacha20poly1305", "use-sha2", "use-getrandom", "std"] }
+spake2 = { version = "0.4", default-features = false }
+rand_core = { version = "0.6", default-features = false }
+getrandom = "0.4"
+zeroize = { version = "1", features = ["derive"] }
+
+printers = { path = "../printers", optional = true }
+httparse = { version = "1.10", optional = true }
+socket2 = { version = "0.6", features = ["all"], optional = true }
+if-addrs = { version = "0.16", optional = true }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"], optional = true }
+miniz_oxide = { version = "0.9", optional = true }
+qrcode = { version = "0.14", default-features = false, optional = true }
+
+futures-channel = { version = "0.3", default-features = false, features = ["std"], optional = true }
+js-sys = { version = "0.3", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+web-sys = { version = "0.3", optional = true, features = ["BinaryType", "Blob", "CloseEvent", "ErrorEvent", "Event", "FormData", "MessageEvent", "ProgressEvent", "WebSocket", "Window", "XmlHttpRequest", "XmlHttpRequestEventTarget", "XmlHttpRequestUpload"] }
+
+[dev-dependencies]
+rqrr = { version = "0.10", default-features = false }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+debug = 1
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"

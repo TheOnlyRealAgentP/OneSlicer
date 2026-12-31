@@ -1,0 +1,94 @@
+# A model from a site with a maker, a license and an object of two parts: what is known about it is shown, the parts stay
+# parts with their own colors, what nobody touched stays as it is, and the changes can be seen.
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${here}/../files/lamp_two_parts.3mf"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/volumes", "count": 2}
+expect {"at": "/objects/0/size/2", "min": 34.99, "max": 35.01}
+# (a plain 3MF gives all parts the name of the object)
+object.rename {"obj": 0, "vol": 0, "name": "Foot"}
+object.rename {"obj": 0, "vol": 1, "name": "Shade"}
+presets.filament_count {"count": 2}
+object.extruder {"obj": 0, "vol": 1, "extruder": 2}
+objconfig.set {"obj": 0, "vol": 0, "key": "sparse_infill_density", "value": "37%"}
+project.state
+keep {"name": "facets", "at": "/objects/0/volumes/1/facets"}
+
+cad.view {"on": true}
+cad.edit {"obj": 0, "page": "https://www.printables.com/model/7"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 2}
+expect {"at": "/message", "is": null}
+expect {"at": "/source/author", "is": "Kim Example"}
+expect {"at": "/source/license", "is": "BY-NC-SA"}
+expect {"at": "/allows/msg", "has": "not sell it"}
+expect {"at": "/volume", "min": 18990, "max": 19010}
+expect {"at": "/size/2", "min": 34.99, "max": 35.01}
+
+# a hole through the foot, beside the shade: the shade is not touched
+cad.call {"do": "arm", "kind": "hole"}
+cad.call {"do": "touch", "phase": 4, "ray": [-12.5, -12.5, 200, 0, 0, -1, 0.05, 190]}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/steps/2/left_out", "is": false}
+cad.call {"do": "compare", "on": true}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/compared/added", "max": 0.01}
+expect {"at": "/compared/removed", "min": 155, "max": 160}
+expect {"at": "/compared/volume", "min": 18990, "max": 19010}
+cad.call {"do": "compare", "on": false}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/compared", "is": null}
+cad.print
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/volumes", "count": 2}
+expect {"at": "/objects/0/volumes/0/name", "is": "Foot"}
+expect {"at": "/objects/0/volumes/1/name", "is": "Shade"}
+expect {"at": "/objects/0/volumes/1/facets", "is": "${facets}"}
+expect {"at": "/objects/0/volumes/1/extruder", "is": 2}
+expect {"at": "/objects/0/volumes/0/settings", "min": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/size/2", "min": 34.99, "max": 35.01}
+slice
+
+# again: the design with both parts, and now the two become one
+cad.edit {"obj": 0}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 2}
+expect {"at": "/steps", "count": 3}
+cad.call {"do": "touch", "phase": 4, "ray": [0, 0, 200, 0, 0, -1, 0.2, 165]}
+cad.call {"do": "act", "what": "part"}
+cad.call {"do": "combine", "op": "join"}
+cad.call {"do": "touch", "phase": 4, "ray": [12, -12, 200, 0, 0, -1, 0.2, 190]}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 1}
+cad.print
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/volumes", "count": 1}
+expect {"at": "/objects/0/open_edges", "is": 0}
+# undo on the plate: two parts again, and Edit shows them
+project.undo
+expect {"at": "/objects/0/volumes", "count": 2}
+cad.edit {"obj": 0}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 2}
+# as it came
+cad.print {"original": true}
+expect {"at": "/objects/0/volumes", "count": 2}
+expect {"at": "/objects/0/volumes/1/facets", "is": 12}
+expect {"at": "/objects/0/volumes/1/extruder", "is": 2}
+cad.call {"do": "undo"}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/volumes", "count": 2}
+
+# the project keeps it, with its maker
+project.save {"path": "${out}/lamp.3mf"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/lamp.3mf"]}
+expect {"at": "/objects/0/volumes", "count": 2}
+cad.edit {"obj": 0}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 2}
+expect {"at": "/source/license", "is": "BY-NC-SA"}
+cad.view {"on": false}

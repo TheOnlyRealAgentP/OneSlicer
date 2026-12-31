@@ -1,0 +1,40 @@
+# The design tool in inches: typed in every way, seen in mm and back; a lesson stays in mm
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+press Sizes in inches
+clickat 505 115
+until Start with a shape
+tool Box
+until Width: 0.75 in
+sleep 600
+fill Width = 1 1/2
+until 1.5 × 0.75 × 0.75 in
+fill Depth = 20mm
+fill Height = 1/4
+until 1.5 × 0.787 × 0.25 in
+press Sizes in mm
+until Width: 38.1 mm
+press Sizes in inches
+until Width: 1.5 in
+# a lesson says its sizes in mm and is shown in mm
+click Learn
+until A spacer ring
+click A spacer ring
+until A tube
+tool Tube
+until For a screw of 8 mm
+until Outer diameter: 20 mm
+fill Outer diameter = 16
+fill Inner diameter = 8.4
+until As high as you need it
+sleep 700
+shot /w/tmp/desk/units.png
+press Leave the lesson. It waits here for you
+until 1.5 × 0.787 × 0.25 in
+close
+sleep 1200
+maybe No
+sleep 1200
+maybe No
+sleep 1200

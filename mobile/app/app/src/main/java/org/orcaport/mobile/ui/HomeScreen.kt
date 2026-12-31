@@ -1,5 +1,6 @@
 package org.orcaport.mobile.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
@@ -28,7 +29,9 @@ fun HomeScreen(app: AppState) {
     }
     val p = page ?: return
     // WebViewPanel::set_cloud_mode: the page keeps its navigation column, the OrcaCloud pane takes the rest
-    Row(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+    if (Skin.on) MarkAndName(Modifier.fillMaxWidth().background(desk().panel).padding(horizontal = 40.dp, vertical = 12.dp))
+    Row(Modifier.fillMaxWidth().weight(1f)) {
     OrcaWebPage(p.getString("url"), p.optString("script"), if (app.cloudPane) Modifier.width(263.dp).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight(), handle) { msg ->
         scope.launch {
             try {
@@ -50,6 +53,7 @@ fun HomeScreen(app: AppState) {
         }
     }
     if (app.cloudPane) CloudPane(app, Modifier.weight(1f).fillMaxHeight())
+    }
     }
 }
 

@@ -1,0 +1,62 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "wall_hook",
+  "line": "For bags, headphones or tools, with two screws",
+  "name": "Wall hook",
+  "order": 14,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "25%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Height",
+      "max": 140.0,
+      "min": 65.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 70.0
+    },
+    {
+      "label": "Reach",
+      "max": 70.0,
+      "min": 20.0,
+      "name": "reach",
+      "step": 1.0,
+      "value": 35.0
+    },
+    {
+      "label": "Width",
+      "max": 40.0,
+      "min": 14.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 18.0
+    },
+    {
+      "label": "Thickness",
+      "max": 10.0,
+      "min": 4.0,
+      "name": "thick",
+      "step": 0.5,
+      "value": 6.0
+    },
+    {
+      "label": "Screw",
+      "max": 6.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "hanger",
+    "bag",
+    "headphones",
+    "tool"
+  ]
+}

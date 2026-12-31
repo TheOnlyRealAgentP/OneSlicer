@@ -46,6 +46,8 @@ public:
 
     // the full config of the selected presets, also what upstream code sees as Plater::config()
     const Slic3r::DynamicPrintConfig &full_config();
+    // a mark of everything the slicer reads: when it changes, a sliced result no longer stands for the settings
+    static size_t                     settings_mark(const Slic3r::DynamicPrintConfig &full);
     void                              invalidate_full_config() { m_full_config_valid = false; }
 
     std::unique_ptr<Slic3r::AppConfig>    app_config;

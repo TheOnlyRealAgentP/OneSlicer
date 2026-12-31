@@ -1,0 +1,75 @@
+# The drawing on paper. Easy: one tap, a finished sheet, saved as PDF. Intermediate: American on Letter, sizes of holes, a size
+# by touch, cut open, a word in the title block, saved as DXF; the part changes, and the sheet with it
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+files /w/tmp/desk/bracket.stl
+tool Open
+until Preparing it did not move
+sleep 1200
+click Drawing on paper
+until European
+gone Drawing the views
+sleep 1200
+shot /w/tmp/desk/paper1.png
+files /w/tmp/desk/paper.pdf
+press Save as PDF
+until bracket.pdf
+press Intermediate
+until Touch a line or a circle
+press Letter
+until The view from above stands above
+click Sizes of holes and pins
+sleep 500
+click Cut open
+sleep 1500
+shot /w/tmp/desk/paper2.png
+wheel 1160 500 30
+sleep 600
+fill Drawn by = Kim Example
+sleep 1200
+wheel 1160 500 -30
+sleep 600
+files /w/tmp/desk/paper.dxf
+press DXF
+until bracket.dxf
+sleep 800
+# two holes: how far apart they are
+clickat 446 246
+sleep 500
+clickat 261 246
+until Distance across 60
+press Distance across 60
+gone Add a size
+sleep 1200
+shot /w/tmp/desk/paper3.png
+# Escape leaves it, and it is there again with all that was chosen
+key ESCAPE
+until Show the changes
+sleep 500
+# another pin: the sheet shows it, and taken back it is gone from the open sheet as well
+tool Cylinder
+sleep 500
+touch 26 12 8
+sleep 1000
+click Drawing on paper
+until American
+gone Drawing the views
+sleep 1500
+shot /w/tmp/desk/paper4.png
+# closer in three steps, and the whole sheet again
+tool Closer
+tool Closer
+tool Closer
+sleep 500
+shot /w/tmp/desk/paper6.png
+tool Fit
+key CONTROL+Z
+sleep 2000
+shot /w/tmp/desk/paper5.png
+close
+sleep 1200
+maybe No
+sleep 1500

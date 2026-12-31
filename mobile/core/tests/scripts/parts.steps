@@ -1,0 +1,28 @@
+# Negative parts, modifiers, support blockers, height ranges, variable layer height
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+selection.set {"items": [{"obj": 0}]}
+# the size of a new shape is asked for; canceled, there is none
+answer {"if": "Cylinder", "reply": {"ok": false}, "times": 1}
+menu.run {"id": "add:negative:Cylinder"}
+expect {"at": "/objects/0/volumes", "count": 1}
+answer {"if": "Cylinder", "reply": {"ok": true, "values": [10.0, 30.0]}, "times": 1}
+menu.run {"id": "add:negative:Cylinder"}
+answer {"if": "Cube", "reply": {"ok": true, "values": [12.0, 12.0, 12.0]}, "times": 1}
+menu.run {"id": "add:modifier:Cube"}
+expect {"at": "/objects/0/volumes", "count": 3}
+objconfig.set {"obj": 0, "vol": 2, "key": "sparse_infill_density", "value": "80%"}
+slice
+gcode "parts.gcode"
+layers.add {"obj": 0}
+slice
+gcode "height_range.gcode"
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/ball_5k.stl"], "ask_multi": false}
+selection.set {"items": [{"obj": 0}]}
+vlh.enable {"on": true}
+vlh.command {"what": "adaptive", "quality": 0.5}
+vlh.command {"what": "smooth"}
+vlh.enable {"on": false}
+slice
+gcode "variable_layers.gcode"

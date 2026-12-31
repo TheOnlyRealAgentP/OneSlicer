@@ -8,4 +8,5 @@ public:
     virtual ~wxWindow() = default;
     virtual bool Destroy() { delete this; return true; }
     bool         IsShownOnScreen() const { return true; }
+    bool         IsBeingDeleted() const { return false; }   // a closed window is deleted at once
 };

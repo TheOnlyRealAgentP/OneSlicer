@@ -179,11 +179,22 @@ struct GCodeViewer
     GCodeProcessorResult::ObjectMass              plate;
     std::vector<GCodeProcessorResult::ObjectMass> objects, bodies, supports;
     std::array<size_t, 2>                         range{0, 0};
+    size_t                                        layers{0};
     const std::array<size_t, 2> &get_layers_z_range() const { return range; }
+    size_t get_layers_count() const { return layers; }
     const GCodeProcessorResult::ObjectMass &get_plate_mass() const { return plate; }
     const std::vector<GCodeProcessorResult::ObjectMass> &get_object_masses() const { return objects; }
     const std::vector<GCodeProcessorResult::ObjectMass> &get_body_masses() const { return bodies; }
     const std::vector<GCodeProcessorResult::ObjectMass> &get_support_masses() const { return supports; }
+};
+// the section view's cut (MeshUtils.hpp ClippingPlane)
+struct ClippingPlane
+{
+    Vec3d  normal{Vec3d::UnitZ()};
+    double offset{0.};
+    bool   active{false};
+    bool is_active() const { return active; }
+    bool is_point_clipped(const Vec3d &p) const { return offset - normal.dot(p) < 0.; }
 };
 // PartPlateList::find_instance
 struct PlateLookup
@@ -202,7 +213,9 @@ public:
     GLVolumeCollection volumes;
     GLGizmosManager    gizmos;
     GCodeViewer        viewer;
+    ClippingPlane      section;
 
+    const ClippingPlane &_get_section_view_plane() const { return section; }
     float get_scale() const { return scale; }
     const Model *get_model() const { return model; }
     const GLVolumeCollection &get_volumes() const { return volumes; }
@@ -276,8 +289,10 @@ void fill(Scene &s, const orca::Camera &cam, bool preview)
             c.viewer.supports = ps->result.support_masses;
         } else
             c.viewer = GCodeViewer();
-        c.viewer.range = Preview::get().layers_view_range();
+        c.viewer.range  = Preview::get().layers_view_range();
+        c.viewer.layers = Preview::get().layers_count();
     }
+    c.section.active = Viewport::get().clipping_plane(c.section.normal, c.section.offset);
 }
 
 } // namespace com

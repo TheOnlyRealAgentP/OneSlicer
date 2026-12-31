@@ -1,0 +1,20 @@
+# Many objects and copies, filling the bed, several plates
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl", "${models}/good/small.stl"], "ask_multi": false}
+expect {"at": "/objects", "count": 40}
+arrange {}
+slice
+gcode "forty.gcode"
+objects.delete_all
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+fill_bed {}
+expect {"at": "/objects/0/instances", "count_min": 20}
+slice
+gcode "full_bed.gcode"
+plate.add
+project.load {"paths": ["${models}/good/star.stl"], "ask_multi": false}
+expect {"at": "/plates", "count": 2}
+slice {"plate": -1}
+expect {"at": "/plates", "count": 2}
+gcode {"file": "plate_2.gcode", "plate": 1}
+picture {"file": "plates.png", "view": "top", "zoom_to": "all", "preview": false}

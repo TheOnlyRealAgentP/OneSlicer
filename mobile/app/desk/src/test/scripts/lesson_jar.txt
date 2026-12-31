@@ -1,0 +1,49 @@
+# The lesson "A jar with a screw lid", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A jar with a screw lid
+click A jar with a screw lid
+until The jar
+tool Cylinder
+until Diameter: 20 mm
+fill Diameter = 60
+fill Height = 50
+until Take out the inside
+sleep 700
+tool Hollow
+sleep 700
+touch 0 0 50
+until A wall for a thread
+sleep 500
+fill Wall thickness = 3
+until The thread
+sleep 700
+tool Thread
+sleep 700
+touch 0 -30 44
+until The gap
+sleep 800
+shot /w/tmp/desk/lesson_jar1.png
+click Next
+until The lid
+sleep 800
+press Screw cap
+until Ready
+sleep 1000
+shot /w/tmp/desk/lesson_jar2.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

@@ -49,7 +49,9 @@ int main(int argc, char **argv)
     }
 
     const char *fixed[] = {python, pip, "install", "--disable-pip-version-check", "--no-input", "--no-cache-dir",
-                           "--only-binary=:all:", "--target", target};
+                           "--only-binary=:all:", "--upgrade",   // else a half installed package stays as it is
+                           "--retries", "1", "--timeout", "10",  // without a connection it says so after seconds
+                           "--target", target};
     const int nfixed = (int) (sizeof fixed / sizeof fixed[0]);
     char **args = calloc((size_t) (nfixed + nreqs + 1), sizeof(char *));
     for (int i = 0; i < nfixed; ++i) args[i] = (char *) fixed[i];

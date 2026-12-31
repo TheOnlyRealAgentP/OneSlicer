@@ -5,7 +5,8 @@
 
 #include "OpenGLUtils.hpp"
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(ORCA_MOBILE_CORE)
+#define ORCA_GLES_THROUGH_EGL
 #include <EGL/egl.h>
 #endif
 
@@ -75,12 +76,12 @@ bool OpenGLWrapper::load_opengl(const std::string& context_version)
 
 #ifdef ENABLE_OPENGL_ES
     s_valid_context = major > 3 || (major == 3 && minor >= 0);
-#ifdef __ANDROID__
+#ifdef ORCA_GLES_THROUGH_EGL
     // Same loader as the application (OpenGLManager): resolve through EGL, there is no libGLESv2 to dlopen by name.
     const int glad_res = gladLoadGLES2((GLADloadfunc)eglGetProcAddress);
 #else
     const int glad_res = gladLoaderLoadGLES2();
-#endif // __ANDROID__
+#endif // ORCA_GLES_THROUGH_EGL
 #else
     s_valid_context = major > 3 || (major == 3 && minor >= 2);
     const int glad_res = gladLoaderLoadGL();
@@ -98,7 +99,7 @@ bool OpenGLWrapper::load_opengl(const std::string& context_version)
 
 void OpenGLWrapper::unload_opengl()
 {
-#if defined(__ANDROID__)
+#if defined(ORCA_GLES_THROUGH_EGL)
     // the loader is shared with the application, which still uses it
 #elif defined(ENABLE_OPENGL_ES)
     gladLoaderUnloadGLES2();

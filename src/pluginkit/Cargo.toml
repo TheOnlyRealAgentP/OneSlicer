@@ -1,0 +1,27 @@
+[package]
+name = "pluginkit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "AGPL-3.0-or-later"
+description = "Making, checking, packing and watching over plugins: everything around the Python plugins that is not Python"
+publish = false
+
+[lib]
+# joined with the other crates of the program in ../oneslicer-rs
+crate-type = ["rlib"]
+
+[dependencies]
+miniz_oxide = { version = "0.9.1", features = ["std"] }
+ruff_python_ast = "=0.0.25"
+ruff_python_parser = "=0.0.25"
+ruff_text_size = "=0.0.25"
+serde_json = "1"
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# the tests turn every byte of an archive around
+[profile.dev]
+opt-level = 1

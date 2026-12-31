@@ -1,53 +1,37 @@
 package org.orcaport.mobile
 
 import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import org.orcaport.mobile.engine.Native
+import org.orcaport.mobile.engine.jobj
 
-/** The model sites, and which links and files the slicer takes from them. */
+/** The model sites, and which links and files the slicer takes from them. The rules are Rust (src/modelsites). */
 object ModelLinks {
-    class Site(val name: String, val home: String, vararg val domains: String)
+    class Site(val name: String, val home: String, val domains: List<String>)
 
-    // the second and later names are the sites' own file servers (from the source of Bambu Studio and Creality Print)
-    val SITES = listOf(
-        Site("Printables", "https://www.printables.com/model", "printables.com"),
-        Site("MakerWorld", "https://makerworld.com/", "makerworld.com", "makerworld.bblmw.com", "public-cdn.bblmw.com"),
-        Site("Thingiverse", "https://www.thingiverse.com/", "thingiverse.com"),
-        Site("Thangs", "https://thangs.com/", "thangs.com"),
-        Site("Creality Cloud", "https://www.crealitycloud.com/", "crealitycloud.com", "file-cdn.creality.com"),
-    )
+    /** `{"ok": …}`, null when the rules refuse */
+    private fun ask(command: String, args: JSONObject = JSONObject()): Any? = JSONObject(Native.pure("sites.$command", args.toString())).opt("ok").takeIf { it != JSONObject.NULL }
 
-    /** the "open in slicer" schemes these sites use */
+    val SITES: List<Site> by lazy {
+        val list = ask("list") as JSONArray
+        List(list.length()) { i -> list.getJSONObject(i).let { s -> Site(s.getString("name"), s.getString("home"), s.getJSONArray("domains").let { d -> List(d.length()) { d.getString(it) } }) } }
+    }
+
+    /** the "open in slicer" schemes the app answers to from other apps (AndroidManifest.xml) */
     val SCHEMES = setOf("orcaslicer", "prusaslicer", "bambustudio", "bambustudioopen", "cura", "crealityprintlink")
 
-    private val TYPES = listOf(".stl", ".3mf", ".step", ".stp", ".obj", ".amf", ".zip", ".svg", ".gcode")
-
     /** https, no user name in the address, and one of the sites' own servers */
-    fun trusted(u: Uri): Boolean {
-        if (u.scheme?.lowercase() != "https" || u.userInfo != null) return false
-        val host = u.host?.lowercase()?.trimEnd('.') ?: return false
-        return SITES.any { s -> s.domains.any { host == it || host.endsWith(".$it") } }
-    }
+    fun trusted(u: Uri): Boolean = address(u.toString()) != null
 
-    /** the file an "open in slicer" link points to; null when it isn't such a link or the file isn't on one of the sites */
-    fun fileOf(link: Uri): Uri? {
-        if (link.scheme?.lowercase() !in SCHEMES) return null
-        val raw = link.toString()
-        // scheme://open?file=ADDRESS, as Orca's Downloader reads it: the address is everything after file=, encoded or not.
-        // An address that isn't encoded may have parameters of its own.
-        val v = raw.substringAfter("file=", "").ifEmpty {
-            // bambustudioopen://ADDRESS
-            if (link.scheme.equals("bambustudioopen", true)) raw.substringAfter("://") else ""
-        }
-        val text = if (v.startsWith("https://", true)) v else Uri.decode(v.substringBefore('&'))
-        val u = runCatching { Uri.parse(text) }.getOrNull() ?: return null
-        return u.takeIf { trusted(it) }
-    }
+    /** a trusted address, written the way it was understood */
+    fun address(url: String): String? = ask("trusted", jobj("url" to url)) as? String
+
+    /** What a tapped link means: `{"do": "stay"|"go"|"file"|"tell"|"ignore", "url", "text"}` */
+    fun take(link: String): JSONObject = ask("take", jobj("link" to link)) as? JSONObject ?: jobj("do" to "ignore")
 
     /** a name for a downloaded file that can't leave its folder, or null when it's no kind of file the slicer opens */
-    fun safeName(name: String): String? {
-        val n = name.substringAfterLast('/').substringAfterLast('\\').filter { it >= ' ' && it !in "<>:\"|?*" }.trim().trimStart('.')
-        val type = TYPES.firstOrNull { n.endsWith(it, true) } ?: return null
-        return n.dropLast(type.length).take(100).ifBlank { "model" } + type
-    }
+    fun safeName(name: String): String? = ask("name", jobj("name" to name)) as? String
 
     /** the kind of model file by its first bytes, for files that come without a proper name; null when it's none */
     fun typeOf(file: java.io.File): String? {

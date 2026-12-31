@@ -1,0 +1,66 @@
+{
+  "colors": 2,
+  "group": "home",
+  "id": "door_sign",
+  "line": "Hangs on the handle, with two lines of your own",
+  "name": "Door sign",
+  "order": 30,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 140.0,
+      "min": 85.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 90.0
+    },
+    {
+      "label": "Height",
+      "max": 210.0,
+      "min": 140.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 175.0
+    },
+    {
+      "label": "Hole for the handle",
+      "max": 65.0,
+      "min": 30.0,
+      "name": "handle",
+      "step": 1.0,
+      "value": 54.0
+    },
+    {
+      "label": "Thickness",
+      "max": 4.0,
+      "min": 1.6,
+      "name": "thick",
+      "step": 0.4,
+      "value": 2.4
+    }
+  ],
+  "texts": [
+    {
+      "label": "First line",
+      "max": 16,
+      "step": 5,
+      "value": "Please"
+    },
+    {
+      "label": "Second line",
+      "max": 16,
+      "step": 6,
+      "value": "knock"
+    }
+  ],
+  "words": [
+    "hanger",
+    "knob",
+    "do not disturb",
+    "room",
+    "text"
+  ]
+}

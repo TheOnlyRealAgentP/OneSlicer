@@ -1,0 +1,36 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "battery_holder",
+  "line": "Eight cells: 14.5 mm for AA, 10.5 for AAA",
+  "name": "Battery holder",
+  "order": 12,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Diameter of a cell",
+      "max": 35.0,
+      "min": 10.0,
+      "name": "cell",
+      "step": 0.1,
+      "value": 14.5
+    },
+    {
+      "label": "Depth",
+      "max": 50.0,
+      "min": 10.0,
+      "name": "deep",
+      "step": 1.0,
+      "value": 22.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "cell",
+    "storage",
+    "18650",
+    "rechargeable"
+  ]
+}

@@ -1,0 +1,49 @@
+# The lesson "A name tag", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A name tag
+click A name tag
+until The plate
+tool Box
+until Width: 20 mm
+fill Width = 60
+fill Depth = 20
+fill Height = 3
+until Letters
+tool Text
+sleep 500
+touch 0.5 0 3
+until Write the name
+fill Text = Sam
+until A hole for the ring
+tool Hole
+sleep 500
+touch 25 0 3
+until Ready
+sleep 700
+shot /w/tmp/desk/lesson_name_tag.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+click Prepare
+sleep 1500
+clickat 1100 200
+sleep 700
+clickat 505 115
+until The whole part
+until 
+seen 3 340 150 420 420
+close
+sleep 1200
+maybe No
+sleep 1500

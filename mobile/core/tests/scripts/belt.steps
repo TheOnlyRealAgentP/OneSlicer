@@ -1,0 +1,5 @@
+# A belt printer
+printer {"name": "MyBeltPrinter 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+slice
+gcode "belt.gcode"

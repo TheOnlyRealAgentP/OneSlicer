@@ -1,0 +1,61 @@
+# The lesson "Holes in every corner", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until Holes in every corner
+click Holes in every corner
+until The board
+tool Box
+until Width: 20 mm
+fill Width = 100
+fill Depth = 60
+fill Height = 6
+until One hole
+sleep 700
+tool Hole
+sleep 700
+touch -38 -18 6
+until Its place
+fill From the left edge = 10
+fill From the front edge = 10
+until More of it
+sleep 700
+press Repeat
+until Two rows
+sleep 500
+press Grid
+until Only the corners
+fill How many = 2
+fill Distance = 80
+until All follow the first
+sleep 1000
+shot /w/tmp/desk/lesson_repeat1.png
+touch -40 -17.75 4
+sleep 800
+fill Diameter = 6
+until The other half
+sleep 700
+tool Mirror
+sleep 700
+touch -50 0 3
+until Left and right
+sleep 500
+press Separate
+until Ready
+sleep 1000
+shot /w/tmp/desk/lesson_repeat2.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

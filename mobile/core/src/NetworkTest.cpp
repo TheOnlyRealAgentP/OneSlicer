@@ -8,11 +8,11 @@
 #include <string>
 #include <boost/format.hpp>
 #include <boost/thread.hpp>
-#include <sys/system_properties.h>
 #include <sys/utsname.h>
 
 #include "Core.hpp"
 #include "Host.hpp"
+#include "Platform.hpp"
 #include "libslic3r_version.h"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/Utils/Http.hpp"
@@ -22,12 +22,9 @@
 // wxGetOsDescription / wxGetOsVersion of wxUniv on Linux: uname's system, release and machine
 wxString wxGetOsDescription()
 {
-    char release[PROP_VALUE_MAX] = "", sdk[PROP_VALUE_MAX] = "";
-    __system_property_get("ro.build.version.release", release);
-    __system_property_get("ro.build.version.sdk", sdk);
     utsname u{};
     uname(&u);
-    return wxString::Format("Android %s (API %s), %s %s %s ", release, sdk, u.sysname, u.release, u.machine);
+    return wxString::Format("%s, %s %s %s ", orca::platform::os_release().c_str(), u.sysname, u.release, u.machine);
 }
 int wxGetOsVersion(int *major, int *minor, int *micro)
 {

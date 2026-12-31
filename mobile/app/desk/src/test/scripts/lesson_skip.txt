@@ -1,0 +1,37 @@
+# Steps that are skipped are done by the lesson, so the later ones can still be followed
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+click Learn
+until A jar with a screw lid
+click A jar with a screw lid
+until Tap Cylinder and make it
+sleep 500
+click Skip
+until Tap Hollow and touch the top
+until 60 × 60 × 50
+sleep 500
+click Skip
+until Type 3 for the wall
+until Wall thickness
+fill Wall thickness = 3
+until Tap Thread and touch
+sleep 500
+click Skip
+until The gap
+sleep 500
+click Next
+until Tap Screw cap
+sleep 500
+click Skip
+until Both print as they stand
+until Depth inside: 9 mm
+shot /w/tmp/desk/lesson_skip.png
+close
+sleep 1200
+maybe No
+sleep 1200
+maybe No
+sleep 1200

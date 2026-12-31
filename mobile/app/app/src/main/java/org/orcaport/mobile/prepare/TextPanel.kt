@@ -50,6 +50,7 @@ fun TextPanel(app: AppState, modifier: Modifier) {
     var nameAsk by remember { mutableStateOf<String?>(null) }   // "save_as" / "rename"
     var advanced by remember { mutableStateOf(false) }
     val units = st.optString("units", "mm")
+    val digits = if (units == "in") 3 else 2
     fun fmt(v: Double, d: Int = 2) = String.format(java.util.Locale.ROOT, "%.${d}f", v)
 
     @Composable fun labelled(label: String, content: @Composable RowScope.() -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,13 +110,13 @@ fun TextPanel(app: AppState, modifier: Modifier) {
             ToggleBox("I", st.optBoolean("italic"), FontWeight.Normal, FontStyle.Italic) { set("italic" to !st.optBoolean("italic")) }
         }
         labelled(l.optString("height")) {
-            DeskInput(fmt(st.optDouble("height")), true, true, Modifier.weight(1f), sidetext = units) { s ->
-                s.replace(',', '.').toDoubleOrNull()?.let { set("height" to it) }
+            DeskInput(fmt(st.optDouble("height"), digits), true, units != "in", Modifier.weight(1f), sidetext = units) { s ->
+                bench.model.Units.typed(s)?.let { set("height" to it) }
             }
         }
         labelled(l.optString("depth")) {
-            DeskInput(fmt(st.optDouble("depth")), true, true, Modifier.weight(1f), sidetext = units) { s ->
-                s.replace(',', '.').toDoubleOrNull()?.let { set("depth" to it) }
+            DeskInput(fmt(st.optDouble("depth"), digits), true, units != "in", Modifier.weight(1f), sidetext = units) { s ->
+                bench.model.Units.typed(s)?.let { set("depth" to it) }
             }
         }
         labelled(l.optString("use_surface")) { DeskCheck(st.optBoolean("use_surface"), st.optBoolean("can_use_surface")) { set("use_surface" to it) } }
@@ -158,9 +159,9 @@ fun TextPanel(app: AppState, modifier: Modifier) {
             labelled(l.optString("operation")) {
                 for ((key, label) in listOf("part" to "join", "negative" to "cut", "modifier" to "modifier")) {
                     val sel = st.optString("type") == key
-                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) c.accent else c.field)
+                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) OrcaColors.fill else c.field)
                         .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable { set("type" to key) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text(l.optString(label), style = deskText(13, color = if (sel) Color.White else c.text))
+                        Text(l.optString(label), style = deskText(13, color = if (sel) OrcaColors.onAccent else c.text))
                     }
                 }
             }
@@ -186,9 +187,9 @@ fun TextPanel(app: AppState, modifier: Modifier) {
 @Composable
 private fun ToggleBox(label: String, on: Boolean, weight: FontWeight, style: FontStyle, onClick: () -> Unit) {
     val c = desk()
-    Box(Modifier.padding(start = 4.dp).size(32.dp).clip(RoundedCornerShape(4.dp)).background(if (on) c.accent else c.field)
+    Box(Modifier.padding(start = 4.dp).size(32.dp).clip(RoundedCornerShape(4.dp)).background(if (on) OrcaColors.fill else c.field)
         .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable(onClick = onClick), Alignment.Center) {
-        Text(label, style = deskText(15, weight, if (on) Color.White else c.text).copy(fontStyle = style))
+        Text(label, style = deskText(15, weight, if (on) OrcaColors.onAccent else c.text).copy(fontStyle = style))
     }
 }
 

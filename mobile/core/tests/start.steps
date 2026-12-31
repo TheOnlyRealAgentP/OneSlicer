@@ -1,0 +1,18 @@
+# The data folder every test starts with (golden.sh): all printers of the tests are added, the K1C is chosen.
+printer "MyBeltPrinter 0.4 nozzle"
+printer "Bambu Lab A1 0.4 nozzle"
+printer "Bambu Lab A1 mini 0.4 nozzle"
+printer "Bambu Lab P1S 0.4 nozzle"
+printer "Bambu Lab X1 Carbon 0.4 nozzle"
+printer "Creality Ender-3 V3 KE 0.4 nozzle"
+printer "Creality Hi 0.4 nozzle"
+printer "Creality K2 Plus 0.4 nozzle"
+printer "Elegoo Centauri Carbon 0.4 nozzle"
+printer "Elegoo Neptune 4 0.4 nozzle"
+printer "MyKlipper 0.4 nozzle"
+printer "MyMarlin 0.4 nozzle"
+printer "Prusa CORE One 0.4 nozzle"
+printer "Prusa MK4S 0.4 nozzle"
+printer "Voron 2.4 300 0.4 nozzle"
+printer "Creality K1C 0.4 nozzle"
+idle {"ms": 500}

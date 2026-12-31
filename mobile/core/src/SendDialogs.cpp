@@ -93,9 +93,12 @@ SendExtrasInput send_extras_input(DynamicPrintConfig *physical_printer_config, i
     DynamicPrintConfig cfg = core.preset_bundle->full_config();
     if (auto *c = cfg.option<ConfigOptionStrings>("filament_colour")) in.colors = c->values;
     if (auto *t = cfg.option<ConfigOptionStrings>("filament_type")) in.types = t->values;
+    in.manual_filament_change = cfg.opt_bool("manual_filament_change");
+    const std::string printer_model = core.preset_bundle->printers.get_edited_preset().config.opt_string("printer_model");
+    in.flow_calibration = printer_model == "Flashforge Creator 5" || printer_model == "Flashforge Creator 5 Pro";
     // Plater::send_gcode_legacy: the plate's sliced filaments with their type and colour (Flashforge)
     if (in.flashforge_local) {
-        if (PlateSlice *ps = Slicer::get().slice(plate); ps && ps->valid) {
+        if (PlateSlice *ps = Slicer::get().current(plate)) {
             PlateData d;
             d.parse_filament_info(&ps->result);
             in.project_filaments = d.slice_filaments_info;
@@ -144,16 +147,17 @@ json send_extras(const SendExtrasInput &in, PrintHost *host)
                        {"app_side_b", app_bed == int(btPC)},
                        {"warning", _u8L("The selected bed type does not match the file. Please confirm before starting the print.")}};
     } else if (in.host_type == int(htCrealityPrint)) {
-        // CrealityPrintHostSendDialog::init: on a multi-colour printer, self test and the CFS mapping
-        auto *creality = static_cast<CrealityPrint *>(host);
-        if (creality->supports_multi_color_print()) {
+        // CrealityPrintHostSendDialog::show_printer: on a multi-colour printer, self test and the CFS mapping
+        const CrealityPrinterInfo info = static_cast<CrealityPrint *>(host)->read_printer_info();
+        if (!info.reachable)
+            e["creality"] = {{"notice", _u8L("Could not connect to the printer. Check that it is on, then reopen this dialog.")}};
+        else if (info.multi_color) {
             json slots = json::array();
             struct Slot { std::string tool_id, type, color; int box_id, material_id; };
             std::vector<Slot> printer_slots;
-            const std::string boxes_json = creality->query_boxes_info();
-            if (!boxes_json.empty()) {
+            if (!info.boxes_json.empty()) {
                 try {
-                    auto resp = json::parse(boxes_json);
+                    auto resp = json::parse(info.boxes_json);
                     if (resp.contains("boxsInfo") && resp["boxsInfo"].contains("materialBoxs"))
                         for (auto &box : resp["boxsInfo"]["materialBoxs"]) {
                             const int box_id = box["id"].get<int>(), box_type = box.value("type", 0);
@@ -194,12 +198,15 @@ json send_extras(const SendExtrasInput &in, PrintHost *host)
             auto it = in.recent.find("crealityprint_enable_self_test");
             bool self_test = false;
             try { self_test = it != in.recent.end() && !it->second.empty() && std::stoi(it->second) != 0; } catch (...) {}
-            e["creality"] = {{"title", Slic3r::format(_u8L("Printer: %s"), creality->model_name())},
+            e["creality"] = {{"title", Slic3r::format(_u8L("Printer: %s"), info.model_name)},
                              {"self_test", self_test},
                              {"self_test_label", _u8L("Calibrate before printing")},
                              {"mapping_label", _u8L("Filament Mapping:")},
                              {"slots", slots},
                              {"filaments", filaments}};
+            if (printer_slots.empty())
+                e["creality"]["notice"] = info.no_cfs ? _u8L("The printer reports no CFS connected, so the print will use the external spool.")
+                                                      : _u8L("The printer did not report any filament slots, so the print will use the external spool.");
         }
     } else if (in.flashforge_local) {
         // Plater::send_gcode_legacy: the slots first (a login failure stops here), then FlashforgePrintHostSendDialog
@@ -232,23 +239,25 @@ json send_extras(const SendExtrasInput &in, PrintHost *host)
         }
         auto recent = [&](const char *k) { auto it = in.recent.find(k); return it == in.recent.end() ? std::string() : it->second; };
         const std::string lev = recent("flashforge_leveling_before_print"), tl = recent("flashforge_timelapse_video");
-        // local printing defaults to IFS when the printer has one
-        if (supports_material_station && !Core::get().app_config->has("recent", "flashforge_use_material_station"))
+        // local printing defaults to IFS when the printer has one and the filament is not changed by hand
+        const bool use_ifs = supports_material_station && !in.manual_filament_change;
+        if (use_ifs && !Core::get().app_config->has("recent", "flashforge_use_material_station"))
             Core::get().app_config->set("recent", "flashforge_use_material_station", "1");
         e["flashforge"] = {
             {"leveling", lev.empty() ? true : lev == "1"},
             {"leveling_label", _u8L("Leveling before print")},
             {"time_lapse", tl == "1"},
             {"time_lapse_label", _u8L("Time-lapse")},
-            {"ifs", supports_material_station},
+            {"ifs", use_ifs},
             {"ifs_enabled", supports_material_station},
             {"ifs_label", _u8L("Enable IFS")},
             {"status", supports_material_station ? GUI::format(_L_PLURAL("Detected %d IFS slot on printer.", "Detected %d IFS slots on printer.", slots.size()), int(slots.size()))
                                                  : _u8L("This printer does not report a material station.")},
             {"slots", js},
             {"filaments", filaments},
-            {"error_multi", _u8L("This plate uses multiple materials. Enable IFS and assign each tool to a printer slot.")},
+            {"error_multi", in.manual_filament_change ? std::string() : _u8L("This plate uses multiple materials. Enable IFS and assign each tool to a printer slot.")},
             {"error_unassigned", _u8L("Each project material must be assigned to an IFS slot before printing.")}};
+        if (in.flow_calibration) e["flashforge"]["flow_calibration_label"] = _u8L("Flow calibration");
     }
     g_last = e;
     return e;
@@ -270,7 +279,7 @@ void send_extras_apply(const json &a, std::map<std::string, std::string> &extend
         extended_info["bedType"] = std::to_string(bed);
         extended_info["timeLapse"] = std::to_string(tl);
         extended_info["heatedBedLeveling"] = std::to_string(lev);
-    } else if (g_last.contains("creality")) {
+    } else if (g_last.contains("creality") && g_last["creality"].contains("self_test")) {
         // CrealityPrintHostSendDialog::extendedInfo: self test, colorMatch_<i> per G-code filament
         const bool self_test = x.value("self_test", false);
         ac.set("recent", "crealityprint_enable_self_test", self_test ? "1" : "0");
@@ -281,7 +290,7 @@ void send_extras_apply(const json &a, std::map<std::string, std::string> &extend
             const int s = sel[i].get<int>();
             if (s < 0 || s >= int(slots.size())) continue;
             const json &slot = slots[s];
-            const std::string gcode_tool = "T1" + std::string(1, char('A' + i));
+            const std::string gcode_tool = "T" + std::to_string(i / 4 + 1) + std::string(1, char('A' + i % 4));   // T1A to T1D, then the next box: T2A...
             extended_info["colorMatch_" + std::to_string(i)] = gcode_tool + "\t" + slot["type"].get<std::string>() + "\t" + slot["color"].get<std::string>() +
                                                                "\t" + std::to_string(slot["box_id"].get<int>()) + "\t" + std::to_string(slot["material_id"].get<int>());
         }
@@ -311,6 +320,7 @@ void send_extras_apply(const json &a, std::map<std::string, std::string> &extend
         extended_info["levelingBeforePrint"] = lev ? "1" : "0";
         extended_info["timeLapseVideo"] = tl ? "1" : "0";
         extended_info["useMatlStation"] = ifs ? "1" : "0";
+        extended_info["flowCalibration"] = ff.contains("flow_calibration_label") && x.value("flow_calibration", false) ? "1" : "0";
         extended_info["gcodeToolCnt"] = std::to_string(mapped_count);
         extended_info["materialMappings"] = mappings.dump();
     }

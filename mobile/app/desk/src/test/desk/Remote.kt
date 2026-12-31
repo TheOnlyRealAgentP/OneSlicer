@@ -1,0 +1,136 @@
+package desk
+
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import org.json.JSONObject
+import org.orcaport.mobile.AppState
+import java.awt.Robot
+import java.awt.event.InputEvent
+import java.io.File
+import javax.swing.SwingUtilities
+
+/**
+ * The tests' hands and eyes (-Dapp.test): commands from standard input, one per line, an answer line for each. Clicks and
+ * keys are real ones, made with java.awt.Robot on the private display; texts are found through the screens' semantics.
+ */
+object Remote {
+    private val robot by lazy { Robot().apply { autoDelay = 15 } }
+    private fun window() = java.awt.Window.getWindows().filterIsInstance<ComposeWindow>().first { it.isShowing }
+    private fun <T> ui(f: () -> T): T { var r: Result<T>? = null; SwingUtilities.invokeAndWait { r = runCatching(f) }; return r!!.getOrThrow() }
+
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
+    private fun nodes(): List<Pair<String, Rect>> = ui {
+        val out = mutableListOf<Pair<String, Rect>>()
+        fun walk(n: SemanticsNode) {
+            val t = (n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }).orEmpty().ifEmpty { n.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() }
+                .ifEmpty { n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
+            // the narrow spaces between a number and its unit are spaces here
+            if (t.isNotBlank() && n.boundsInWindow.width > 0) out += t.replace(Regex("[\\u00A0\\u2009\\u202F]"), " ") to n.boundsInWindow
+            n.children.forEach(::walk)
+        }
+        window().semanticsOwners.forEach { walk(it.unmergedRootSemanticsNode) }
+        out
+    }
+    private fun find(what: String, nth: Int = 0): Rect? { val l = nodes(); return (l.filter { it.first == what }.ifEmpty { l.filter { what in it.first } }).getOrNull(nth)?.second }
+    /** something that can be pressed, by what is written on it or what it is called */
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
+    private fun pressable(name: String): Rect? = ui {
+        fun walk(n: SemanticsNode): Rect? {
+            val said = listOf(n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }, n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "))
+            if (n.config.getOrNull(SemanticsActions.OnClick) != null && n.boundsInWindow.width > 0 && name in said) return n.boundsInWindow
+            return n.children.firstNotNullOfOrNull(::walk)
+        }
+        window().semanticsOwners.firstNotNullOfOrNull { walk(it.rootSemanticsNode) }
+    }
+    /** a field one can type in, by its name ("Width" is also "Width, mm") */
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
+    private fun field(name: String): Pair<Rect, String>? = ui {
+        fun walk(n: SemanticsNode): Pair<Rect, String>? {
+            val d = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+            val t = n.config.getOrNull(SemanticsProperties.EditableText)
+            if (t != null && (d == name || d.startsWith("$name, ")) && n.boundsInWindow.width > 0) return n.boundsInWindow to t.text
+            return n.children.firstNotNullOfOrNull(::walk)
+        }
+        window().semanticsOwners.firstNotNullOfOrNull { walk(it.unmergedRootSemanticsNode) }
+    }
+    private fun at(x: Float, y: Float) { val (p, s) = ui { window().contentPane.locationOnScreen to window().graphicsConfiguration.defaultTransform.scaleX }; robot.mouseMove(p.x + (x / s).toInt(), p.y + (y / s).toInt()); robot.waitForIdle() }
+
+    private fun place(app: AppState, w: List<String>): androidx.compose.ui.geometry.Offset? {
+        val l = app.look ?: return null; val (x, y, z) = w.take(3).map { it.toFloat() }
+        val p = bench.scene.SceneSpec(l.eye ?: return null, l.free).camera.at(bench.scene.P3(x, y, z)); return p.takeIf { l.free.contains(it) }
+    }
+    private fun screen(): java.awt.image.BufferedImage { robot.waitForIdle(); val r = ui { val p = window().contentPane; java.awt.Rectangle(p.locationOnScreen, p.size) }; return robot.createScreenCapture(r) }
+    private fun button(b: String) = when (b) { "right" -> InputEvent.BUTTON3_DOWN_MASK; "middle" -> InputEvent.BUTTON2_DOWN_MASK; else -> InputEvent.BUTTON1_DOWN_MASK }
+
+    private fun run(app: AppState, desk: Desk, line: String): String {
+        val cmd = line.substringBefore(' '); val rest = line.substringAfter(' ', ""); val w = rest.split(' ')
+        when (cmd) {
+            "ready" -> { val end = System.currentTimeMillis() + (rest.toLongOrNull() ?: 120) * 1000; while (!app.ready && app.startupError == null && System.currentTimeMillis() < end) Thread.sleep(200); return if (app.ready) "ok" else "not ready: ${app.startupError ?: app.startup}" }
+            "texts" -> return nodes().joinToString(" | ") { it.first.replace("\n", " ") }
+            "where" -> return find(rest)?.toString() ?: "not there"
+            "click" -> { val n = Regex("#(\\d+)$").find(rest); val r = find(rest.removeSuffix(n?.value ?: "").trim(), n?.groupValues?.get(1)?.toInt() ?: 0) ?: return "not there: $rest"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
+            // a real button of that name, where the same words are a heading too
+            "press" -> { val r = pressable(rest) ?: return "not there: $rest"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
+            "clickat" -> { at(w[0].toFloat(), w[1].toFloat()); val b = button(w.getOrElse(2) { "left" }); robot.mousePress(b); robot.mouseRelease(b) }
+            // a finger that rests: press, wait, let go
+            "hold" -> { at(w[0].toFloat(), w[1].toFloat()); robot.mousePress(button("")); Thread.sleep(900); robot.mouseRelease(button("")) }
+            "double" -> { at(w[0].toFloat(), w[1].toFloat()); repeat(2) { robot.mousePress(button("")); robot.mouseRelease(button("")); robot.delay(60) } }
+            "drag" -> { val (a, b, c, d) = w.take(4).map { it.toFloat() }; val m = button(w.getOrElse(4) { "left" }); at(a, b); robot.mousePress(m); for (i in 1..12) { at(a + (c - a) * i / 12, b + (d - b) * i / 12); robot.delay(16) }; robot.mouseRelease(m) }
+            "wheel" -> { at(w[0].toFloat(), w[1].toFloat()); robot.mouseWheel(w[2].toInt()) }
+            "key" -> { val k = rest.split('+').map { val f = java.awt.event.KeyEvent::class.java.getField("VK_" + it.uppercase()); f.getInt(null) }; k.forEach(robot::keyPress); k.reversed().forEach(robot::keyRelease) }
+            "type" -> ProcessBuilder("xdotool", "type", "--delay", "25", rest).inheritIO().start().waitFor()
+            "shot" -> { javax.imageio.ImageIO.write(screen(), if (rest.endsWith(".jpg")) "jpg" else "png", File(rest)) }
+            "size" -> ui { window().setLocation(0, 0); window().setSize(w[0].toInt(), w[1].toInt()) }
+            "files" -> FileDialogs.answers += if (rest.isEmpty()) emptyList() else rest.split('|').map(::File)
+            // a slow computer: every event of that kind takes so long to arrive. "slow 400 cad", "slow 0" ends it
+            "slow" -> { val ms = w[0].toLong(); val kind = w.getOrElse(1) { "" }; org.orcaport.mobile.engine.Host.tap = if (ms == 0L) null else { k, _ -> if (k == kind) Thread.sleep(ms) } }
+            // the model is really in the picture: "seen 5 300 200 400 300" waits until at least 5 % of that part of the window are as bright as a model
+            "seen" -> { val n = w.map { it.toInt() }; val end = System.currentTimeMillis() + 30_000; var part = 0
+                do { Thread.sleep(300); val i = screen().getSubimage(n[1], n[2], n[3], n[4]); var c = 0; for (y in 0 until i.height) for (x in 0 until i.width) { val v = i.getRGB(x, y); if ((v shr 16 and 255) + (v shr 8 and 255) + (v and 255) > 3 * 85) c++ }; part = c * 100 / (i.width * i.height) } while (part < n[0] && System.currentTimeMillis() < end)
+                return if (part >= n[0]) "ok" else "not seen: only $part %" }
+            // "fill Width = 60": clicks into the field, types over what is there, Enter
+            "fill" -> { val name = rest.substringBefore(" = "); val new = rest.substringAfter(" = "); val r = field(name)?.first ?: return "not there: $name"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")); robot.waitForIdle(); Thread.sleep(150)
+                run(app, desk, "key CONTROL+A"); run(app, desk, "type $new"); robot.waitForIdle()
+                field(name)?.second.let { if (it != new) return "never came: \"$new\" into $name, there is \"$it\"" }; run(app, desk, "key ENTER"); Thread.sleep(300) }
+            // a click at a place of the design, in millimeters: "touch 0 0 10"; "pull 0 0 10 0 0 25" drags from one to the other
+            "touch" -> { val p = place(app, w) ?: return "not there: outside the view"; at(p.x, p.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
+            "pull" -> { val p = place(app, w) ?: return "not there: outside the view"; val q = place(app, w.drop(3)) ?: return "not there: outside the view"; return run(app, desk, "drag ${p.x} ${p.y} ${q.x} ${q.y}") }
+            // the tool of that name on the left; the same word may be somewhere else too
+            // (or behind "More" at the end of the row)
+            "tool" -> { val seen = nodes().firstOrNull { it.first == rest && it.second.left < 75 }?.second
+                val r = seen ?: run {
+                    val more = nodes().firstOrNull { it.first == "More" && it.second.left < 75 }?.second ?: return "not there: $rest"
+                    at(more.center.x, more.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")); Thread.sleep(700)
+                    nodes().lastOrNull { it.first == rest }?.second ?: return "not there: $rest"
+                }
+                at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
+            "maybe" -> { find(rest)?.let { at(it.center.x, it.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) } }   // a click where it is there
+            "idle" -> { val end = System.currentTimeMillis() + (rest.toLongOrNull() ?: 60) * 1000; Thread.sleep(300); while (app.progress != null && System.currentTimeMillis() < end) Thread.sleep(100); Thread.sleep(300); return app.progress?.let { "busy: $it" } ?: "ok" }
+            "gone" -> { val end = System.currentTimeMillis() + 10_000; while (find(rest) != null && System.currentTimeMillis() < end) Thread.sleep(200); return if (find(rest) == null) "ok" else "not seen: that it is gone: $rest" }
+            "until" -> { val end = System.currentTimeMillis() + 90_000; while (find(rest) == null) { if (System.currentTimeMillis() > end) return "never came: $rest"; Thread.sleep(200) }; return "ok" }   // (one look decides: a list that closes between two looks was a failure)
+            "engine" -> { val c = w[0]; return JSONObject(org.orcaport.mobile.engine.Native.call(c, rest.substringAfter(' ', "{}"))).toString().take(4000) }
+            "state" -> return JSONObject().put("tab", app.tab.name).put("toast", app.toast).put("progress", app.progress).put("gizmo", app.gizmo).put("objects", app.project.optJSONArray("objects")?.length()).put("newLook", app.newLook)
+                .put("selection", app.project.optJSONArray("selection")).put("frames", Picture.frames).put("times", Picture.times.toString()).put("renderer", Picture.renderer).put("error", Picture.error.value ?: app.startupError).put("shown", desk.shown.toString()).toString()
+            // the last page handed to the browser, as the browser gets it; "say TEXT" as its script would, "hear" what the program runs in it
+            "fetch" -> { val u = desk.shown.last { it.first == "url" }.second; val s = java.net.URI(u).toURL().readText(); return "${s.length} letters, bridge ${"OrcaHost" in s}, start script ${"window.wx=" in s}: ${s.take(60).replace("\n", " ")}" }
+            "say" -> { val u = desk.shown.last { it.first == "url" }.second.substringBefore("/files/") + "/message"; val c = java.net.URI(u).toURL().openConnection() as java.net.HttpURLConnection; c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(rest.toByteArray()) }; return "${c.responseCode}" }
+            "hear" -> { val u = desk.shown.last { it.first == "url" }.second.substringBefore("/files/") + "/scripts"; return java.net.URI(u).toURL().readText().take(500) }
+            "open" -> { app.webDialogs.add(rest) }
+            "second" -> { val p = ProcessBuilder(listOf(System.getProperty("app.start")) + w).redirectErrorStream(true).start(); val said = p.inputStream.bufferedReader().readText(); return "ended ${p.waitFor()} ${said.lines().filter { "Picked up" !in it }.joinToString(" ").take(200)}" }
+            "close" -> { ui { val x = window(); java.awt.Toolkit.getDefaultToolkit().systemEventQueue.postEvent(java.awt.event.WindowEvent(x, java.awt.event.WindowEvent.WINDOW_CLOSING)) } }
+            "thread" -> return Thread.getAllStackTraces().entries.firstOrNull { it.key.name == rest }?.let { (t, s) -> "${t.state} " + s.take(9).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" } } ?: "none"
+            "sleep" -> Thread.sleep(rest.toLong())
+            else -> return "unknown: $cmd"
+        }
+        return "ok"
+    }
+
+    @JvmStatic fun start(app: AppState, desk: Desk) {
+        Kit.aside("remote") { for (l in System.`in`.bufferedReader().lineSequence()) if (l.isNotBlank()) println("> " + l.take(60) + ": " + runCatching { run(app, desk, l) }.getOrElse { it.toString() }) }
+    }
+}

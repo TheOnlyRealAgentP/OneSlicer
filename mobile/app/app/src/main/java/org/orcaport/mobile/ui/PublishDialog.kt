@@ -88,8 +88,8 @@ fun PublishDialog(app: AppState) {
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth(0.92f).fillMaxHeight(0.9f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(s.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, Color.White))
-                Text("✕", Modifier.clickable(onClick = close).padding(6.dp), style = deskText(18, color = Color.White))
+                Text(s.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
+                Text("✕", Modifier.clickable(onClick = close).padding(6.dp), style = deskText(18, color = FrameColors.text))
             }
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).weight(1f)) {
                 Text(s.optString("message"), style = deskText(14))
@@ -209,24 +209,29 @@ private fun ColumnScope.SectionPage(app: AppState, sec: JSONObject, sectionIndex
     val selInner = sec.optInt("selected_inner", -1)
     val selMixed = sec.optInt("selected_mixed", -1)
     val switch = sec.optJSONArray("switch")
-    if (switch != null) {
-        // the extruder switch of the printer tab (MultiSwitchButton) in place of the tab strip
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
-            Row(Modifier.clip(RoundedCornerShape(15.dp)).border(1.dp, c.border, RoundedCornerShape(15.dp)).padding(2.dp)) {
-                for (i in 0 until switch.length()) {
-                    val on = i == selInner
-                    Box(Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) c.accent else Color.Transparent)
-                        .clickable { act(arrayOf("what" to "inner", "section" to sectionIndex, "index" to i)) }.padding(horizontal = 14.dp, vertical = 5.dp)) {
-                        Text(switch.getString(i), style = deskText(13, color = if (on) Color.White else c.text))
-                    }
-                }
-            }
-        }
-    } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        for (i in 0 until cats.length()) {
+    val pages = sec.optJSONArray("pages")   // Process: the tabs of the strip, the extruders are on the switch below it
+    if (switch == null || pages != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        for (k in 0 until (pages?.length() ?: cats.length())) {
+            val i = pages?.optInt(k) ?: k
             val cat = cats.getJSONObject(i)
             TabItem(cat.optString("title"), i == selInner, cat.optBoolean("indicator"), chip = cat.optString("color").takeIf { cat.has("slot") },
                 slot = cat.optInt("slot", -1)) { act(arrayOf("what" to "inner", "section" to sectionIndex, "index" to i)) }
+        }
+    }
+    if (switch != null) {
+        // the extruder switch of the printer tab (MultiSwitchButton)
+        val inner = sec.optJSONArray("switch_inner")
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
+            Row(Modifier.clip(RoundedCornerShape(15.dp)).border(1.dp, c.border, RoundedCornerShape(15.dp)).padding(2.dp)) {
+                for (k in 0 until switch.length()) {
+                    val i = inner?.optInt(k) ?: k
+                    val on = i == selInner
+                    Box(Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) OrcaColors.fill else Color.Transparent)
+                        .clickable { act(arrayOf("what" to "inner", "section" to sectionIndex, "index" to i)) }.padding(horizontal = 14.dp, vertical = 5.dp)) {
+                        Text(switch.getString(k), style = deskText(13, color = if (on) OrcaColors.onAccent else c.text))
+                    }
+                }
+            }
         }
     }
     if (mixed.length() > 0) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {

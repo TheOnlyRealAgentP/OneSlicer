@@ -1,0 +1,44 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "bookend",
+  "line": "Its foot goes under the books, so it can't fall over",
+  "name": "Bookend",
+  "order": 19,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Height",
+      "max": 200.0,
+      "min": 90.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 140.0
+    },
+    {
+      "label": "Foot under the books",
+      "max": 165.0,
+      "min": 70.0,
+      "name": "foot",
+      "step": 1.0,
+      "value": 95.0
+    },
+    {
+      "label": "Width",
+      "max": 180.0,
+      "min": 50.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 90.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "book",
+    "shelf",
+    "stand",
+    "library"
+  ]
+}

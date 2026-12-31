@@ -1,7 +1,5 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M47.947,31H60.053V38.263H47.947Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M38.263,40.684H60.053V47.947H38.263Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M47.947,50.368H60.053V57.632H47.947Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M47.947,60.053H60.053V67.316H47.947Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M38.263,69.737H69.737V77H38.263Z"/>
+<!-- Made by lookkit (src/bin/logo.rs says how). Do not change by hand. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M42.303,70.083A24.029,24.029,0,0,1,67.77,29.327L66.067,32.052A20.816,20.816,0,0,0,44.005,67.358ZM45.116,65.581A18.721,18.721,0,0,1,64.957,33.829L63.254,36.554A15.507,15.507,0,0,0,46.819,62.856ZM47.929,61.079A13.412,13.412,0,0,1,62.143,38.332L60.441,41.057A10.199,10.199,0,0,0,49.632,58.354Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M65.697,37.917A24.029,24.029,0,0,1,40.23,78.673L47.559,66.943A10.199,10.199,0,0,0,58.368,49.646Z"/>
 </vector>

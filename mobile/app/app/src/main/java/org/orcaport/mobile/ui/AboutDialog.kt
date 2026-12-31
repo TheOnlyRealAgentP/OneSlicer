@@ -38,8 +38,8 @@ fun AboutDialog(app: AppState, onClose: () -> Unit) {
                 Text("✕", Modifier.clickable(onClick = onClose).padding(8.dp), style = deskText(15, color = desk().textDim))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(64.dp).background(Color(0xFF1E2023), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(org.orcaport.mobile.R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(96.dp))
+                Box(Modifier.size(64.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B2E33), Color(0xFF121316))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    bench.icons.AppMark(size = 50.dp, ink = Color(0xFFF6F7F9), lit = Color(0xFFFFD606))
                 }
                 Column(Modifier.padding(start = 16.dp)) {
                     Text("${a.optString("name")} ${org.orcaport.mobile.BuildConfig.VERSION_NAME}", style = deskText(24))
@@ -49,14 +49,14 @@ fun AboutDialog(app: AppState, onClose: () -> Unit) {
             }
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val t = a.optJSONArray("text")
-                for (i in 0 until (t?.length() ?: 0)) Text(t!!.optString(i), style = deskText(12, color = Color(0xFF6B6B6B)))
+                for (i in 0 until (t?.length() ?: 0)) Text(t!!.optString(i), style = deskText(12, color = desk().textDim))
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(a.optString("copyright"), style = deskText(12, color = Color(0xFF6B6B6B)))
-                    Text(a.optString("site"), Modifier.clickable { openUrl(app, a.optString("site")) }, style = deskText(12, color = Color(0xFF009789)))
-                    Text("Privacy policy", Modifier.clickable { openUrl(app, a.optString("privacy")) }.padding(vertical = 8.dp), style = deskText(12, color = Color(0xFF009789)))
+                    Text(a.optString("copyright"), style = deskText(12, color = desk().textDim))
+                    Text(a.optString("site"), Modifier.clickable { openUrl(app, a.optString("site")) }, style = deskText(12, color = OrcaColors.accent))
+                    Text("Privacy policy", Modifier.clickable { openUrl(app, a.optString("privacy")) }.padding(vertical = 8.dp), style = deskText(12, color = OrcaColors.accent))
                 }
                 PanelButton(a.optString("license_button")) { license = true }
             }

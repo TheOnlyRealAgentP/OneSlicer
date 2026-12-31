@@ -1,0 +1,69 @@
+# Drawing by hand: a plate with a hole from nothing, typed sizes, pulled up; a second drawing on its top cuts a slot; the
+# first one is opened again and the part follows; then it is printed
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Draw
+until Draw a line, or touch its ends
+sleep 800
+tool Rectangle
+until Draw from one corner
+pull -20 -15 0 20 15 0
+until Width: 40 mm
+# it grows to the right, the left edge stays at -20
+fill Width = 50
+sleep 600
+tool Circle
+until Draw from the middle
+pull -10 0 0 -5 0 0
+until Diameter: 10 mm
+fill Diameter = 12
+sleep 800
+shot /w/tmp/desk/draw1.png
+click Pull up
+until Height: 10 mm
+fill Height = 6
+until 50 × 30 × 6
+# 50 x 30 x 6 less the hole: 8.3 cm³
+until 8.3
+seen 8 340 150 420 420
+shot /w/tmp/desk/draw2.png
+tool Draw
+until Touch the flat face to draw on
+touch 5 0 6
+sleep 1000
+tool Rectangle
+pull 5 -10 6 15 10 6
+until Width: 10 mm
+shot /w/tmp/desk/draw3.png
+click Pull up
+until Height: 10 mm
+click Cuts
+until 7.1
+shot /w/tmp/desk/draw4.png
+# the hole of the first drawing gets larger
+touch -17 12 6
+# the other one is 10 mm high, and has the same button
+gone 10 mm
+until Open the drawing
+sleep 500
+click Open the drawing
+until Diameter: 12 mm
+fill Diameter = 16
+sleep 800
+click Done
+until Print this
+until 6.6
+sleep 700
+shot /w/tmp/desk/draw5.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

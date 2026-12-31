@@ -13,6 +13,7 @@ public:
     void update_side_preset_ui();
     void fit_tab_labels() {}
     void request_select_tab(const std::string &name);
+    void select_tab(const std::string &name) { request_select_tab(name); }
     void load_printer_url(const std::string &url, const std::string &apikey = "");
 };
 }} // namespace Slic3r::GUI

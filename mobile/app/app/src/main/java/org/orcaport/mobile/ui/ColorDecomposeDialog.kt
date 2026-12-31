@@ -120,7 +120,7 @@ private fun DecomposeCard(title: String, card: JSONObject?, selected: Boolean, o
     val comps = card?.optJSONArray("components") ?: JSONArray()
     val width = (128 + (if (comps.length() > 2) (comps.length() - 2) * 31 else 0)).dp
     Column(Modifier.width(width).height(111.dp).clip(RoundedCornerShape(8.dp)).background(c.field)
-        .border(if (selected) 2.dp else 1.dp, if (selected) Color(0xFF009688) else c.border, RoundedCornerShape(8.dp)).clickable(onClick = onSelect).padding(12.dp)) {
+        .border(if (selected) 2.dp else 1.dp, if (selected) OrcaColors.accent else c.border, RoundedCornerShape(8.dp)).clickable(onClick = onSelect).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = deskText(14, color = Color(0xFF6B6A6A)))
             DeskCheck(selected) { onSelect() }

@@ -1,0 +1,55 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "desk_hook",
+  "line": "Lies on the desk and holds a bag under it, without a screw",
+  "name": "Desk hook",
+  "order": 21,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "35%",
+    "wall_loops": "5"
+  },
+  "sizes": [
+    {
+      "label": "Thickness of the desk",
+      "max": 50.0,
+      "min": 10.0,
+      "name": "desk",
+      "step": 0.5,
+      "value": 25.0
+    },
+    {
+      "label": "Room below",
+      "max": 60.0,
+      "min": 28.0,
+      "name": "room",
+      "step": 1.0,
+      "value": 38.0
+    },
+    {
+      "label": "Width",
+      "max": 50.0,
+      "min": 14.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 24.0
+    },
+    {
+      "label": "Thickness",
+      "max": 10.0,
+      "min": 5.0,
+      "name": "thick",
+      "step": 0.5,
+      "value": 7.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "bag",
+    "headphones",
+    "table",
+    "hang",
+    "purse"
+  ]
+}

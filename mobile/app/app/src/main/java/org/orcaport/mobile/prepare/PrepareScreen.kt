@@ -1,5 +1,8 @@
 package org.orcaport.mobile.prepare
 
+import bench.parts.lessonTarget
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -50,7 +53,8 @@ fun PrepareScreen(app: AppState, activity: Activity, preview: Boolean) {
     // the "<>" button / Shift+Tab (MainFrame collapse); the compact layout starts on the 3D view
     val collapsed = app.sidebarCollapsed ?: (compact || isShort())
     Row(Modifier.fillMaxSize()) {
-        if (!preview && !collapsed)
+        val stays = !preview || Skin.on && !compact   // the new look keeps the column beside the preview
+        if (stays && !collapsed)
             Sidebar(app, Modifier.then(if (compact) Modifier.fillMaxSize() else Modifier.width(392.dp)).fillMaxHeight())
         if (!(compact && !collapsed && !preview)) {
             // the plugins' docked panels share the 3D view's dock area (Plater::add_dock_pane)
@@ -192,7 +196,9 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
                     }
                 }
                 override fun onFrame() { runCatching { app.overlay = JSONObject(Native.vpOverlay()) } }
-            }).also { v -> glView = v; app.redraw = { v.requestRender() }; v.post { Native.vpZoomTo("plate"); v.requestRender() } }
+            }).also { v -> glView = v; app.redraw = { v.requestRender() }; 
+                // not on the UI thread: the engine may be waiting for the answer to a question that only this thread can show
+                v.post { app.scope.launch(kotlinx.coroutines.Dispatchers.Default) { Native.vpZoomTo("plate"); v.requestRender() } } }
         }, modifier = Modifier.fillMaxSize().onGloballyPositioned { app.glOrigin = it.positionInWindow(); app.glSize = it.size }
             // the mouse wheel: Compose turns it into a Scroll pointer event that never reaches the embedded view
             .pointerInput(Unit) {
@@ -207,11 +213,11 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
                 }
             })
 
-        PlateLabels(app)
+        PlateLabels(app, true) { plateSettings = it }
         if (!preview) ObjectLabels(app)
         if (!preview && (app.gizmo == "Measure" || app.gizmo == "Assemble")) MeasureLabels(app)
         // the "<>" button that hides the sidebar (MainFrame collapse)
-        if (!preview) Box(Modifier.padding(6.dp).size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onCollapse), Alignment.Center) {
+        if (!preview || Skin.on && !isCompact()) Box(Modifier.padding(6.dp).size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onCollapse), Alignment.Center) {
             OrcaIcon(if (collapsed) "expand_btn" else "collapse_btn", 20.dp, tint = desk().text)   // white on a light bed otherwise
         }
         if (!preview && app.assembleView) AssembleToolbar(app, Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -220,7 +226,8 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
         ViewControls(app, preview, Modifier.align(Alignment.BottomStart).padding(12.dp))
         if (!preview && !app.assembleView) ObjectInfo(app, Modifier.align(Alignment.BottomEnd).padding(start = 12.dp, end = 12.dp, top = 12.dp,
             bottom = if (isCompact()) 196.dp else 12.dp))   // a phone: above the navigator and the canvas toolbar   // the Assembly view shows its Assembly Info
-        SliceNotification(app, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (preview) 60.dp else 120.dp))
+        if (!preview && !app.assembleView && Skin.on) app.look?.let { org.orcaport.mobile.look.LookNotices(app, it, Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 12.dp)) }
+        SliceNotification(app, preview, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (preview) 60.dp else 120.dp))
         app.progress?.let { p ->
             Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(6.dp), color = desk().panel, shadowElevation = 6.dp) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -251,7 +258,7 @@ private fun plateIcon(app: AppState, plate: Int, icon: String, openSettings: (In
     when (icon) {
         "close" -> app.projectCall("plate.delete", jobj("plate" to plate))
         "orient" -> app.projectCall("orient", jobj("plate" to plate))
-        "arrange" -> app.projectCall("arrange", jobj("plate" to plate))
+        "arrange" -> app.arrange(plate)
         "lock" -> {
             val locked = app.project.optJSONArray("plates")?.optJSONObject(plate)?.optBoolean("locked") ?: false
             app.projectCall("plate.set", jobj("plate" to plate, "locked" to !locked))
@@ -264,7 +271,7 @@ private fun plateIcon(app: AppState, plate: Int, icon: String, openSettings: (In
 
 /** plate name above the top-left corner (orange for the current plate) and the plate number "01" at the bottom-right */
 @Composable
-private fun PlateLabels(app: AppState) {
+private fun PlateLabels(app: AppState, menus: Boolean, openSettings: (Int) -> Unit) {
     val plates = app.overlay.optJSONArray("plates") ?: return
     val cur = app.overlay.optInt("current")
     val d = LocalDensity.current
@@ -273,14 +280,37 @@ private fun PlateLabels(app: AppState) {
         val px = p.optDouble("icon_px", 0.0).toFloat()
         if (px < 6f) continue
         val fs = with(d) { (px * 0.7f).toSp() }
-        val col = if (i == cur) Color(0xFFF1754E) else Color(0xFF9DA6A8)
-        p.optJSONArray("number")?.let { a ->
+        val col = if (Skin.on) (if (i == cur) OrcaColors.accent else desk().textDim) else if (i == cur) Color(0xFFF1754E) else Color(0xFF9DA6A8)
+        // the new look has no icons beside the plate: its number is the key to what they do
+        if (Skin.on && menus) { p.optJSONArray("number")?.let { a -> PlateKey(app, i, i == cur, plates.length(), Modifier.offset { IntOffset(a.getDouble(0).toInt(), (a.getDouble(1) - px).toInt()) }, openSettings) } }
+        else p.optJSONArray("number")?.let { a ->
             Text("%02d".format(i + 1), Modifier.offset { IntOffset(a.getDouble(0).toInt(), (a.getDouble(1) - px).toInt()) },
                 color = col, fontSize = fs, fontWeight = FontWeight.Bold, fontFamily = OrcaAssets.font)
         }
         p.optJSONArray("name")?.let { a ->
             Text(p.optString("name_text"), Modifier.offset { IntOffset(a.getDouble(0).toInt(), (a.getDouble(1) - px).toInt()) },
                 color = col, fontSize = fs * 0.8f, fontFamily = OrcaAssets.font)
+        }
+    }
+}
+
+@Composable
+private fun PlateKey(app: AppState, plate: Int, current: Boolean, count: Int, modifier: Modifier, openSettings: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val c = desk()
+    val locked = app.project.optJSONArray("plates")?.optJSONObject(plate)?.optBoolean("locked") ?: false
+    Box(modifier) {
+        Row(Modifier.heightIn(min = 36.dp).background(c.panel, RoundedCornerShape(3.dp)).border(1.dp, if (current) OrcaColors.accent else c.border, RoundedCornerShape(3.dp))
+            .clickable { if (!current) app.projectCall("plate.select", jobj("plate" to plate)); open = true }.padding(start = 9.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Plate") + " ${plate + 1}", style = deskText(13, FontWeight.SemiBold)); if (locked) OrcaIcon("lock_normal", 14.dp, Modifier.padding(start = 4.dp)); OrcaIcon("drop_down", 16.dp)
+        }
+        DropdownMenu(open, { open = false }) {
+            @Composable fun item(name: String, icon: String, enabled: Boolean = true) = DropdownMenuItem(text = { Text(tr(name), style = deskText(14)) }, onClick = { open = false; plateIcon(app, plate, icon, openSettings) }, enabled = enabled)
+            item("Plate Settings", "settings"); item("Arrange", "arrange"); item("Auto orient", "orient"); item(if (locked) "Unlock" else "Lock", "lock")
+            if (Skin.on && (app.project.optJSONArray("objects")?.length() ?: 0) > 1) org.orcaport.mobile.ui.SubMenu(tr("Order By")) { close ->
+                for ((by, name) in listOf("name" to "Name", "filament" to "Filament", "height" to "Height", "size" to "Size")) DropdownMenuItem(text = { Text(tr(name), style = deskText(14)) }, onClick = { close(); open = false; app.look?.order(by, plate) })
+            }
+            if (count > 1) { item("Move the current plate to the front", "move_front", plate > 0); item("Delete Plate", "close") }
         }
     }
 }
@@ -299,10 +329,11 @@ private fun MainToolbar(app: AppState, modifier: Modifier) {
     Row(Modifier.clip(RoundedCornerShape(6.dp)).background(c.panel.copy(alpha = 0.95f)).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         ToolIcon("toolbar_open", "Add") { app.openImporter() }
+        if (Skin.on) ToolIcon("design", if (hasSel) "Edit the shape" else "Design a part") { app.look?.let { l -> if (hasSel) l.item("${app.project.optJSONArray("selection")?.optJSONObject(0)?.optInt("obj")}", "edit") else l.page(bench.model.Page.Design) } }
         ToolIcon("toolbar_add_plate", "Add plate") { app.projectCall("plate.add") }
         ToolIcon("toolbar_orient", "Auto orient") { app.projectCall("orient") }
-        ToolIcon("toolbar_arrange", "Arrange all objects") { app.projectCall("arrange") }
-        ToolIcon(if (app.multiSelect) "check_on" else "check_off", "Select multiple objects", selected = app.multiSelect) { app.multiSelect = !app.multiSelect }
+        ToolIcon("toolbar_arrange", "Arrange all objects") { app.arrange() }
+        ToolIcon(if (Skin.on) "select_many" else if (app.multiSelect) "check_on" else "check_off", "Select multiple objects", selected = app.multiSelect) { app.multiSelect = !app.multiSelect }
         Separator()
         ToolIcon("instance_add", "Add instance", hasSel) { app.projectCall("objects.instances", jobj("delta" to 1)) }
         ToolIcon("instance_remove", "Remove instance", hasSel) { app.projectCall("objects.instances", jobj("delta" to -1)) }
@@ -358,8 +389,11 @@ private fun AssembleToolbar(app: AppState, modifier: Modifier) {
 
 @Composable
 private fun ToolIcon(icon: String, tooltip: String, enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.size(toolSize).clip(RoundedCornerShape(4.dp)).background(if (selected) desk().selection else Color.Transparent)
-        .clickable(enabled = enabled, onClick = onClick), Alignment.Center) {
+    // the examples point at this one
+    val named = when (icon) { "toolbar_flatten" -> "tool:layflat"; "toolbar_orient" -> "tool:orient"; "toolbar_cut" -> "tool:cut"; "toolbar_variable_layer_height" -> "tool:heights"; "toolbar_arrange" -> "arrange"; else -> null }
+    val mark = if (named != null) Modifier.lessonTarget(named) else Modifier
+    Box(mark.size(toolSize).clip(RoundedCornerShape(4.dp)).background(if (selected) desk().selection else Color.Transparent)
+        .clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = tr(tooltip) }, Alignment.Center) {
         OrcaIcon(icon, toolSize * 34f / 44f, alpha = if (enabled) 1f else 0.35f)
     }
 }
@@ -374,7 +408,7 @@ private fun ViewControls(app: AppState, preview: Boolean, modifier: Modifier) {
     val o = app.viewOptions
     Row(modifier, verticalAlignment = Alignment.Bottom) {
         // the navigator cube is drawn by the engine in this corner (NAVIGATOR_SIZE); the toolbar sits right of it
-        if (o.optBoolean("show_3d_navigator", true)) Spacer(Modifier.size(128.dp))
+        if (o.optBoolean("show_3d_navigator", true) && !Skin.on) Spacer(Modifier.size(128.dp))
         Spacer(Modifier.width(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionViewButton(app)
@@ -441,7 +475,7 @@ private fun SectionViewButton(app: AppState) {
     fun send(cmd: String, args: JSONObject = JSONObject()) = app.call(cmd, args) { if (it is JSONObject) { st = it; app.redraw() } }
     val active = st.optBoolean("active")
     Box {
-        Box(Modifier.size(40.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(desk().panel)
+        Box(Modifier.size(40.dp).then(if (Skin.on) Modifier.border(1.dp, desk().border, RoundedCornerShape(3.dp)).clip(RoundedCornerShape(3.dp)) else Modifier.shadow(2.dp, CircleShape).clip(CircleShape)).background(desk().panel)
             .combinedClickable(onClick = { open = !open }, onLongClick = { send("section.toggle") }), Alignment.Center) {
             OrcaIcon(if (active) "canvas_section_active" else "canvas_section", 24.dp)
         }
@@ -522,7 +556,7 @@ private fun ObjectLabels(app: AppState) {
 
 @Composable
 private fun RoundButton(icon: String, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(desk().panel).clickable(onClick = onClick), Alignment.Center) {
+    Box(Modifier.size(40.dp).then(if (Skin.on) Modifier.border(1.dp, desk().border, RoundedCornerShape(3.dp)).clip(RoundedCornerShape(3.dp)) else Modifier.shadow(2.dp, CircleShape).clip(CircleShape)).background(desk().panel).clickable(onClick = onClick), Alignment.Center) {
         OrcaIcon(icon, 24.dp)
     }
 }
@@ -549,7 +583,7 @@ private fun ObjectInfo(app: AppState, modifier: Modifier) {
 
 /** NotificationManager: the slicing progress / result notification */
 @Composable
-private fun SliceNotification(app: AppState, modifier: Modifier) {
+private fun SliceNotification(app: AppState, preview: Boolean, modifier: Modifier) {
     val plate = app.project.optInt("current_plate")
     val result = app.sliceResults[plate]
     Column(modifier.widthIn(max = 440.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -581,6 +615,15 @@ private fun SliceNotification(app: AppState, modifier: Modifier) {
             }
         } else if (result != null && result.optString("state") == "error")
             NotificationBox(OrcaColors.error) { Text(result.optString("text"), style = deskText(14)) }
+        else if (result?.optString("state") == "empty") NotificationBox(OrcaColors.error) {
+            Text(tr("Nothing to slice: no part lies fully on this plate."), Modifier.weight(1f, fill = false), style = deskText(14))
+            if (app.hasObjects) Text(tr("Arrange"), Modifier.clickable { app.sliceResults.remove(plate); app.projectCall("arrange") }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), style = deskText(14, color = OrcaColors.accent))
+        }
+        // the picture and the numbers stay when something is changed; without a word that looks as if the change did nothing
+        else if (preview && result?.optString("state") == "done" && !app.canExport) NotificationBox(OrcaColors.warning) {
+            Text(tr("Something was changed. This picture and its numbers are from before."), Modifier.weight(1f, fill = false), style = deskText(14))
+            Text(tr("Slice again"), Modifier.clickable { app.slice() }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), style = deskText(14, color = OrcaColors.accent))
+        }
         app.mixedBroken?.let { NotificationBox(OrcaColors.error) { Text(it, style = deskText(13)) } }
         if (!app.slicing) for (w in app.sliceWarnings) NotificationBox(OrcaColors.warning) { Text(w, style = deskText(13)) }
     }
@@ -751,8 +794,8 @@ private fun BoxScope.PreviewOverlay(app: AppState) {
     val gcodeWindow = app.viewOptions.optBoolean("show_gcode_window")   // GUI_App::show_gcode_window
     val legend = pv.optJSONObject("legend") ?: JSONObject()
     // GCodeViewer::render_legend, at the top right left of the layer slider
-    Column(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 96.dp, bottom = 64.dp).fillMaxHeight().widthIn(max = 460.dp), horizontalAlignment = Alignment.End) {
-        Column(Modifier.weight(1f, fill = false).shadow(2.dp, RoundedCornerShape(8.dp)).background(c.panel.copy(alpha = 0.92f), RoundedCornerShape(8.dp)).padding(8.dp)
+    Column(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = if (Skin.on && !isCompact()) 184.dp else 96.dp, bottom = 64.dp).fillMaxHeight().widthIn(max = 460.dp), horizontalAlignment = Alignment.End) {
+        Column(Modifier.weight(1f, fill = false).then(if (Skin.on) Modifier.background(c.panel, RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)) else Modifier.shadow(2.dp, RoundedCornerShape(8.dp)).background(c.panel.copy(alpha = 0.92f), RoundedCornerShape(8.dp))).padding(8.dp)
             .verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(32.dp).clickable { legendOpen = !legendOpen }, Alignment.Center) { OrcaIcon(if (legendOpen) "im_fold" else "im_unfold", 16.dp, tint = c.text) }
@@ -784,11 +827,12 @@ private fun BoxScope.PreviewOverlay(app: AppState) {
     }
     pv.optJSONObject("position")?.let { ToolPositionWindow(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp)) }
     if (n > 0 && lr != null) {
-        LayerSlider(app, layers, lr, Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).fillMaxHeight(0.8f))
+        LayerSlider(app, layers, lr, Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).fillMaxHeight(0.8f).lessonTarget("layers"))
         val vr = pv.optJSONArray("view_range"); val fr = pv.optJSONArray("full_range")
         if (vr != null && fr != null && fr.getInt(1) > fr.getInt(0)) {
             var pos by remember(lr.getInt(1), fr.getInt(1), vr.getInt(1)) { mutableFloatStateOf(vr.getInt(1).toFloat()) }
-            Slider(value = pos.coerceIn(fr.getInt(0).toFloat(), fr.getInt(1).toFloat()), onValueChange = {
+            if (Skin.on) org.orcaport.mobile.look.LookMoves(app, fr.getInt(0), fr.getInt(1), vr.getInt(1), Modifier.align(Alignment.BottomCenter).padding(start = if (isCompact()) 12.dp else 64.dp, end = 84.dp, bottom = if (isCompact()) 172.dp else 12.dp).fillMaxWidth())
+            else Slider(value = pos.coerceIn(fr.getInt(0).toFloat(), fr.getInt(1).toFloat()), onValueChange = {
                 pos = it
                 Native.previewSet(jobj("view_range" to JSONArray().put(fr.getInt(0)).put(it.toInt())).toString()); app.redraw()
             }, valueRange = fr.getInt(0).toFloat()..fr.getInt(1).toFloat(),

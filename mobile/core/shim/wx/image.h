@@ -9,6 +9,7 @@
 enum wxBitmapType { wxBITMAP_TYPE_INVALID = 0, wxBITMAP_TYPE_BMP = 1, wxBITMAP_TYPE_PNG = 15, wxBITMAP_TYPE_JPEG = 17, wxBITMAP_TYPE_ANY = 50 };
 
 class wxOutputStream;
+class wxMemoryInputStream;
 
 class wxImage
 {
@@ -18,6 +19,7 @@ public:
     explicit wxImage(const wxString &name, wxBitmapType type = wxBITMAP_TYPE_ANY) { LoadFile(name, type); }
 
     bool LoadFile(const wxString &name, wxBitmapType type = wxBITMAP_TYPE_ANY);
+    bool LoadFile(wxMemoryInputStream &stream, wxBitmapType type = wxBITMAP_TYPE_ANY);
     bool SaveFile(wxOutputStream &stream, wxBitmapType type) const;
     bool IsOk() const { return m_w > 0 && m_h > 0; }
     int  GetWidth() const { return m_w; }

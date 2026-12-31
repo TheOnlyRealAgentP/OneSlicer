@@ -1,0 +1,46 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "bolt_and_nut",
+  "line": "They fit each other, and from 8 to 14 also bought ones",
+  "name": "Bolt and nut",
+  "order": 23,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "40%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Thread",
+      "max": 30.0,
+      "min": 8.0,
+      "name": "thread",
+      "step": 2.0,
+      "value": 12.0
+    },
+    {
+      "label": "Length",
+      "max": 120.0,
+      "min": 15.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 35.0
+    },
+    {
+      "label": "Play",
+      "max": 0.35,
+      "min": 0.1,
+      "name": "play",
+      "step": 0.05,
+      "value": 0.3
+    }
+  ],
+  "texts": [],
+  "words": [
+    "screw",
+    "thread",
+    "metric",
+    "fastener"
+  ]
+}

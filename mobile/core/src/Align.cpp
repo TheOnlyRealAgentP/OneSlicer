@@ -27,14 +27,15 @@ public:
     int object_idx() const { return m_obj; }
     int instance_idx() const { return m_inst; }
     int volume_idx() const { return m_vol; }
-    BoundingBoxf3 transformed_convex_hull_bounding_box() const
+    Geometry::Transformation get_instance_transformation() const { return object()->instances[m_inst]->get_transformation(); }
+    Transform3d world_matrix() const { return object()->instances[m_inst]->get_matrix() * object()->volumes[m_vol]->get_matrix(); }
+    BoundingBoxf3 transformed_convex_hull_bounding_box(const Transform3d &trafo) const
     {
-        const ModelObject *mo = orca::Plater::get().model().objects[m_obj];
-        const ModelVolume *mv = mo->volumes[m_vol];
-        return mv->get_convex_hull().transformed_bounding_box(mo->instances[m_inst]->get_matrix() * mv->get_matrix());
+        return object()->volumes[m_vol]->get_convex_hull().transformed_bounding_box(trafo);
     }
 
 private:
+    const ModelObject *object() const { return orca::Plater::get().model().objects[m_obj]; }
     int m_obj, m_inst, m_vol;
 };
 
@@ -78,6 +79,7 @@ public:
         return idxs;
     }
     const GLVolume *get_volume(unsigned int idx) const { return &m_volumes[idx]; }
+    const GLVolume *get_first_volume() const { return &m_volumes.front(); }
     void setup_cache() {}
     void synchronize_unselected_volumes() {}
     // the displacements the operation leaves, committed by do_move
@@ -155,6 +157,9 @@ public:
 };
 
 #include "slic3r/GUI/Alignment.inc.cls"
+namespace {
+#include "slic3r/GUI/Alignment.inc.fn"
+} // namespace
 #include "slic3r/GUI/Alignment.inc"
 
 }}} // namespace Slic3r::GUI::align
@@ -192,6 +197,7 @@ static json align_run(const json &a)
 {
     GLCanvas3D       canvas;
     GLGizmoAlignment helper(canvas);
+    helper.set_object_cs(a.value("object_cs", false));   // along the object's own axes
     const AlignType type = AlignType(a.at("type").get<int>());
     const bool      ok   = type >= AlignType::DISTRIBUTE_X ? helper.distribute_objects(type) : helper.align_objects(type, a.value("parent", false));
     if (!ok) throw CommandError("cannot align");

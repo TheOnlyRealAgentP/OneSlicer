@@ -1,0 +1,5 @@
+<!-- Made by lookkit (src/bin/logo.rs says how). Do not change by hand. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:pathData="M7.302,18.093A9.275,9.275,0,0,1,17.132,2.363L16.046,4.101A7.225,7.225,0,0,0,8.388,16.356ZM9.188,15.075A5.716,5.716,0,0,1,15.246,5.381L14.16,7.119A3.667,3.667,0,0,0,10.274,13.338Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M16.698,5.907A9.275,9.275,0,0,1,6.868,21.637L9.84,16.881A3.667,3.667,0,0,0,13.726,10.662Z"/>
+</vector>

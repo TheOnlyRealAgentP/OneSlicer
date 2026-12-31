@@ -1,0 +1,52 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "funnel",
+  "line": "Stands on its wide rim while it is printed",
+  "name": "Funnel",
+  "order": 14,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Diameter",
+      "max": 180.0,
+      "min": 50.0,
+      "name": "diameter",
+      "step": 1.0,
+      "value": 100.0
+    },
+    {
+      "label": "Spout",
+      "max": 36.0,
+      "min": 8.0,
+      "name": "spout",
+      "step": 0.5,
+      "value": 14.0
+    },
+    {
+      "label": "Length of the spout",
+      "max": 80.0,
+      "min": 15.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 35.0
+    },
+    {
+      "label": "Wall",
+      "max": 2.0,
+      "min": 1.2,
+      "name": "wall",
+      "step": 0.4,
+      "value": 1.6
+    }
+  ],
+  "texts": [],
+  "words": [
+    "pour",
+    "oil",
+    "bottle",
+    "workshop"
+  ]
+}

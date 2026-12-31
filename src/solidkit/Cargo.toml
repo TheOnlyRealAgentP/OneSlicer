@@ -1,0 +1,55 @@
+[package]
+name = "solidkit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "AGPL-3.0-or-later"
+description = "Geometry engine for 3D printing: solids that are always closed meshes and still know their exact surfaces"
+publish = false
+
+[workspace]
+members = ["lab", "ffi"]
+
+[dependencies]
+rayon = "1.12"   # threads (MIT or Apache-2.0)
+libm = "0.2"     # sine, cosine and roots with the same bits on every device (MIT)
+
+[features]
+# Stopwatch for developers.
+watch = []
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+
+[profile.dev]
+opt-level = 1
+
+[profile.test]
+opt-level = 2
+debug-assertions = true
+
+[profile.bench]
+inherits = "release"
+debug = 1
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "allow"
+
+[lints.clippy]
+too_many_arguments = "allow"
+needless_range_loop = "allow"
+type_complexity = "allow"
+many_single_char_names = "allow"
+
+# Fast, but with all debug checks: for hunting.
+[profile.hunt]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true
+debug = 1
+lto = "off"
+codegen-units = 16

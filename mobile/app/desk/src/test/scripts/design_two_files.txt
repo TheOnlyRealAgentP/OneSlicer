@@ -1,0 +1,32 @@
+# A second file is opened while the first one is still being prepared: both come. Then one is left for another.
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 3000
+click Prepare
+sleep 1500
+clickat 505 115
+until Start with a shape
+files /w/tmp/desk/vase.stl
+tool Open
+sleep 300
+files /w/tmp/desk/bracket.stl
+tool Open
+until All 2 parts
+seen 8 340 150 420 420
+shot /w/tmp/desk/t1.png
+press New part
+sleep 500
+files /w/tmp/desk/vase.stl
+tool Open
+sleep 1200
+press New part
+files /w/tmp/desk/bracket.stl
+tool Open
+until Back to the original
+until The whole part
+seen 5 340 150 420 420
+shot /w/tmp/desk/t2.png
+close
+sleep 1200
+maybe No
+sleep 1500

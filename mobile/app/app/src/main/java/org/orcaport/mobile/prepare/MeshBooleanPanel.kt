@@ -35,17 +35,17 @@ fun MeshBooleanPanel(app: AppState, modifier: Modifier) {
     val mode = st.optString("mode")
     @Composable fun tab(id: String, modifier: Modifier) {
         val sel = mode == id
-        Box(modifier.height(34.dp).background(if (sel) OrcaColors.accent else Color.Transparent).border(1.dp, c.border)
+        Box(modifier.height(34.dp).background(if (sel) OrcaColors.fill else Color.Transparent).border(1.dp, c.border)
             .clickable { set("mode" to id) }, Alignment.Center) {
-            Text(labels.optString(id), style = deskText(13, color = if (sel) Color.White else c.text))
+            Text(labels.optString(id), style = deskText(13, color = if (sel) OrcaColors.onAccent else c.text))
         }
     }
     @Composable fun part(cap: String, which: String, name: String) = Row(verticalAlignment = Alignment.CenterVertically) {
         Text(cap, Modifier.width(110.dp), style = deskText(13))
         val sel = st.optString("selecting") == which
-        Box(Modifier.height(32.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) OrcaColors.accent else c.panel).border(1.dp, c.border, RoundedCornerShape(4.dp))
+        Box(Modifier.height(32.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) OrcaColors.fill else c.panel).border(1.dp, c.border, RoundedCornerShape(4.dp))
             .clickable { set("selecting" to which) }.padding(horizontal = 12.dp), Alignment.Center) {
-            Text(if (name.isNotEmpty()) labels.optString("selected") else labels.optString("select"), style = deskText(13, color = if (sel) Color.White else c.text))
+            Text(if (name.isNotEmpty()) labels.optString("selected") else labels.optString("select"), style = deskText(13, color = if (sel) OrcaColors.onAccent else c.text))
         }
         if (name.isNotEmpty()) {
             Text(name, Modifier.padding(start = 8.dp).weight(1f, fill = false), style = deskText(13), maxLines = 1)

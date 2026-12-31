@@ -1,8 +1,10 @@
 package org.orcaport.mobile.engine
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
@@ -19,21 +21,33 @@ class EngineEvent(val kind: String, val data: JSONObject)
  * calling engine thread until the UI answers, like a modal dialog on the desktop.
  */
 class Host {
-    val events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 256)
+    // without a limit: a plugin can send hundreds at once, and a lost "closed" or "finished" leaves the app waiting
+    private val queue = Channel<EngineEvent>(Channel.UNLIMITED)
+    /** for the one reader in AppState, in the order they came */
+    val events = queue.receiveAsFlow()
+    /** what came before anybody read: the app has asked for the state itself since */
+    fun forgetEvents() { while (queue.tryReceive().isSuccess) Unit }
     /** the questions waiting for an answer, oldest first; the UI shows the first one */
     val asks = MutableStateFlow<List<Ask>>(emptyList())
 
     @Suppress("unused") // called from JNI
     fun onEvent(kind: String, data: String) {
-        events.tryEmit(EngineEvent(kind, runCatching { JSONObject(data) }.getOrElse { JSONObject() }))
+        tap?.invoke(kind, data)
+        queue.trySend(EngineEvent(kind, runCatching { JSONObject(data) }.getOrElse { JSONObject() }))
     }
 
     @Suppress("unused") // called from JNI
     fun onAsk(request: String): String {
         val ask = Ask(JSONObject(request))
-        asks.value = asks.value + ask
+        // the engine and a slicing can ask at the same time
+        asks.update { it + ask }
         val a = runBlocking { ask.answer.await() }
-        asks.value = asks.value - ask
+        asks.update { it - ask }
         return a.toString()
+    }
+
+    companion object {
+        /** the test bridge of debug builds listens here */
+        @Volatile var tap: ((kind: String, data: String) -> Unit)? = null
     }
 }

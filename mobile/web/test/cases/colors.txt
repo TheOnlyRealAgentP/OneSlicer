@@ -1,0 +1,19 @@
+# four cubes in four colors (AMS lite), with the tower that catches the color changes
+project.new {"skip_confirm":true}
+project.load {"paths":["@IN@/cube_a.stl","@IN@/cube_b.stl","@IN@/cube_c.stl","@IN@/cube_d.stl"],"names":["a.stl","b.stl","c.stl","d.stl"],"ask_multi":false}
+filaments.add
+filaments.add
+filaments.add
+presets.filament_color {"slot":0,"color":"#FFFFFF"}
+presets.filament_color {"slot":1,"color":"#D32F2F"}
+presets.filament_color {"slot":2,"color":"#1976D2"}
+presets.filament_color {"slot":3,"color":"#111111"}
+object.extruder {"obj":0,"extruder":1}
+object.extruder {"obj":1,"extruder":2}
+object.extruder {"obj":2,"extruder":3}
+object.extruder {"obj":3,"extruder":4}
+arrange
+slice.start {"plate":0}
+slice.export_gcode {"path":"@OUT@/colors.gcode","plate":0}
+project.export_sliced {"path":"@OUT@/colors.gcode.3mf","plate":0}
+project.save {"path":"@OUT@/colors.3mf"}

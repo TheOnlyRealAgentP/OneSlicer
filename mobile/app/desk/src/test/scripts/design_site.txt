@@ -1,0 +1,34 @@
+# A model from a site, one object of two parts: Edit opens both, a hole, the changes shown, back to the plate, sliced
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/lamp_two_parts.3mf
+clickat 465 115
+sleep 3000
+shot /w/tmp/desk/site0.png
+# the design tool opens what is on the plate
+clickat 505 115
+until All 2 parts
+until By Kim Example
+until License: BY-NC-SA
+tool Hole
+sleep 500
+touch -12.5 -12.5 10
+sleep 700
+shot /w/tmp/desk/site1.png
+click Show the changes
+until Taken away
+sleep 700
+shot /w/tmp/desk/site2.png
+click Hide the changes
+sleep 500
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+shot /w/tmp/desk/site3.png
+close
+sleep 1200
+maybe No
+sleep 1500

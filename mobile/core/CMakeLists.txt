@@ -1,14 +1,18 @@
-# liborcacore.so: OrcaSlicer's engine (libslic3r + libvgcode) behind a JNI interface, for the native mobile app (mobile/app).
-# Added from Orca's top-level CMakeLists.txt when ORCA_MOBILE_CORE is ON (an engine build: SLIC3R_GUI=OFF, NDK toolchain).
+# liborcacore.so: OrcaSlicer's engine (libslic3r + libvgcode) behind a JNI interface, for the native app (mobile/app), and
+# behind a plain C interface (include/core_api.h) for other programs.
+# Added from Orca's top-level CMakeLists.txt when ORCA_MOBILE_CORE is ON (an engine build: SLIC3R_GUI=OFF). Android: NDK
+# toolchain; Linux: linux/engine.sh. What differs between the two is in platform/.
 # Upstream sources are used unchanged; where an upstream GUI file holds logic the app needs (ConfigManipulation), it is
 # compiled here against small stand-ins for the wx GUI headers it includes (shim/).
-set(ORCA_SRC "${CMAKE_SOURCE_DIR}")
+if (NOT ORCA_SRC)   # the web build (../web) has its own top-level file
+    set(ORCA_SRC "${CMAKE_SOURCE_DIR}")
+endif ()
 
 if (NOT TARGET glad)
     add_subdirectory("${ORCA_SRC}/src/glad-gles" "${CMAKE_BINARY_DIR}/mobile-core/glad")
 endif ()
 if (NOT TARGET toolpaths)
-    add_subdirectory("${ORCA_SRC}/src/toolpaths" "${CMAKE_BINARY_DIR}/mobile-core/toolpaths")
+    add_subdirectory("${ORCA_SRC}/src/oneslicer-rs" "${CMAKE_BINARY_DIR}/mobile-core/oneslicer-rs")
 endif ()
 if (NOT TARGET libvgcode)
     add_subdirectory("${ORCA_SRC}/src/libvgcode" "${CMAKE_BINARY_DIR}/mobile-core/libvgcode")
@@ -20,7 +24,7 @@ set(_gen "${CMAKE_CURRENT_BINARY_DIR}/upstream/slic3r/GUI")
 set(ORCA_UPSTREAM_GUI_FILES ConfigManipulation.cpp ConfigManipulation.hpp LibVGCode/LibVGCodeWrapper.cpp LibVGCode/LibVGCodeWrapper.hpp
     TickCode.cpp TickCode.hpp HttpServer.cpp HttpServer.hpp Shortcuts.cpp Shortcuts.hpp KeyChord.cpp KeyChord.hpp
     ConfigValueFormatter.cpp ConfigValueFormatter.hpp Widgets/WebHosting.cpp Widgets/WebHosting.hpp
-    PluginsDialog.cpp PluginsDialog.hpp PluginSort.hpp PluginSource.hpp PluginStatus.hpp PluginsConfigDialog.cpp PluginsConfigDialog.hpp
+    PluginsDialog.cpp PluginsDialog.hpp PluginPermissionValidation.cpp PluginPermissionValidation.hpp PluginSort.hpp PluginSource.hpp PluginStatus.hpp PluginsConfigDialog.cpp PluginsConfigDialog.hpp
     TerminalDialog.cpp TerminalDialog.hpp ProcessRunner.cpp ProcessRunner.hpp TextureLibrary.cpp TextureLibrary.hpp)
 set(_upstream_sources "")
 foreach (_f ${ORCA_UPSTREAM_GUI_FILES})
@@ -33,9 +37,9 @@ endforeach ()
 # next to each other so their sibling includes resolve to the copies
 set(_utils "${CMAKE_CURRENT_BINARY_DIR}/upstream/slic3r/Utils")
 set(ORCA_UPSTREAM_UTILS_FILES Http PrintHost OctoPrint Duet UltiMaker FlashAir AstroBox Repetier MKS ESP3D CrealityPrint
-    Obico Flashforge ElegooLink Moonraker SimplyPrint 3DPrinterOS ASCIIFolding Bonjour TCPConsole SerialMessage SerialMessageType WebSocketClient
+    Obico Flashforge ElegooLink Moonraker SimplyPrint 3DPrinterOS ASCIIFolding Bonjour TCPConsole SerialMessage SerialMessageType WebSocketClient AsioUtils
     CloudProvider ICloudServiceAgent ICameraSignalingChannel IPrinterAgent bambu_networking OrcaCloudServiceAgent NetworkAgent
-    BBLNetworkPlugin FileTransferUtils FileHelp)
+    BBLNetworkPlugin FileTransferUtils FileHelp CloudDeleteQueue)
 foreach (_f ${ORCA_UPSTREAM_UTILS_FILES})
     foreach (_ext cpp hpp)
         if (EXISTS "${ORCA_SRC}/src/slic3r/Utils/${_f}.${_ext}")
@@ -57,9 +61,51 @@ add_custom_command(OUTPUT "${_cut_inc}"
 set(_plate_src "${ORCA_SRC}/src/slic3r/GUI/PartPlate.cpp")
 set(_plate_inc "${_gen}/PlateTower.inc")
 add_custom_command(OUTPUT "${_plate_inc}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${ORCA_SRC}/src/slic3r/GUI/PartPlate.hpp" - - "${_plate_inc}.rel"
+            "struct WipeTowerRelocation"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${_plate_src}" - - "${_plate_inc}.fn"
+            filament_slot_count printed_filament print_wide_filament append_filament_setting append_feature_filaments
+            append_volume_and_layer_range_filaments
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${_plate_src}" PartPlate PlateTower "${_plate_inc}"
-            "get_extruders(bool conside_custom_gcode, const" estimate_wipe_tower_footprint estimate_wipe_tower_polygon
-    DEPENDS "${_plate_src}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py"
+            "get_extruders(bool conside_custom_gcode, const" estimate_wipe_tower_footprint estimate_wipe_tower_polygon wipe_tower_obstacles
+            get_filament_maps get_filament_map_mode get_real_filament_maps get_real_filament_map_mode
+            get_effective_exclusion_filament_maps get_object_filament_extruders get_build_volume
+    DEPENDS "${_plate_src}" "${ORCA_SRC}/src/slic3r/GUI/PartPlate.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py"
+    VERBATIM)
+# arranging: the excluded areas (PartPlate.cpp), the nozzles an object prints with and the room around a low prime tower
+# (ArrangeJob.cpp), the free cells of Fill bed (Plater.cpp)
+set(_arr_inc "${_gen}/Arrange.inc")
+set(_arr_src "${ORCA_SRC}/src/slic3r/GUI/Jobs/ArrangeJob.cpp")
+add_custom_command(OUTPUT "${_arr_inc}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${_plate_src}" PartPlateList ArrangePlates "${_arr_inc}.areas"
+            preprocess_exclude_areas preprocess_nonprefered_areas
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${ORCA_SRC}/src/slic3r/GUI/Plater.cpp" Plater ArrangePlates "${_arr_inc}.cells"
+            --sub "PartPlate* plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();" "PlateTower *plate = get_curr_plate();"
+            get_empty_cells
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${ORCA_SRC}/src/slic3r/GUI/Plater.cpp" - - "${_arr_inc}.free"
+            free_print_volumes
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${ORCA_SRC}/src/slic3r/GUI/GUI_ObjectList.cpp" - - "${_arr_inc}.shapes"
+            --sub "static TriangleMesh create_mesh(" "static TriangleMesh make_primitive("
+            primitive_angle_step create_mesh
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${ORCA_SRC}/src/slic3r/GUI/Plater.cpp" Plater SliceText "${_arr_inc}.text"
+            post_process_string_object_exception
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${_arr_src}" - - "${_arr_inc}.tower"
+            --sub "Plater*            plater = wxGetApp().plater();" ""
+            --sub "const PrintConfig& config = plater->get_partplate_list().get_current_fff_print().config();" "PrintConfig config; config.apply(Core::get().full_config(), true);"
+            --sub "plater->config()" "&Core::get().full_config()"
+            arranged_object_gap grow_compacted_wipe_tower
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${_arr_src}" - - "${_arr_inc}"
+            --sub "const PartPlate &plate" "const PlateTower &plate" --sub "PartPlateList &plate_list" "const ArrangePlates &plate_list"
+            set_arrange_polygon_bed_exclusion_extruders set_arrange_polygon_bed_exclusion_extruders_for_all_plates
+    DEPENDS "${_plate_src}" "${_arr_src}" "${ORCA_SRC}/src/slic3r/GUI/Plater.cpp" "${ORCA_SRC}/src/slic3r/GUI/GUI_ObjectList.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py"
+    VERBATIM)
+# how a filament colour is drawn (SceneColors.cpp)
+set(_colors_inc "${_gen}/SceneColors.inc")
+add_custom_command(OUTPUT "${_colors_inc}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${ORCA_SRC}/src/slic3r/GUI/3DScene.cpp" - - "${_colors_inc}"
+            "value FullyTransparentMaterialThreshold" "value FULL_BLACK_THRESHOLD" adjust_color_for_rendering
+    DEPENDS "${ORCA_SRC}/src/slic3r/GUI/3DScene.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py"
     VERBATIM)
 set(_painter_src "${ORCA_SRC}/src/slic3r/GUI/Gizmos/GLGizmoPainterBase.cpp")
 set(_patch_inc "${_gen}/SelectorPatch.inc")
@@ -116,6 +162,16 @@ add_custom_command(OUTPUT "${_publish_inc}"
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${_publish_src}" - - "${_publish_inc}"
             "get_file_name(const std::string" create_unique_3mf_filepath set_by_local_path publish
     DEPENDS "${_publish_src}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py"
+    VERBATIM)
+# the print file for a Bambu printer: the boxes of the first layer (Plater.cpp), Bambu's numbers of the filaments (BBLPrinterAgent.cpp)
+set(_ex3mf_inc "${_gen}/Export3mf.inc")
+set(_ex3mf_ids "${ORCA_SRC}/src/slic3r/Utils/BBLPrinterAgent.cpp")
+add_custom_command(OUTPUT "${_ex3mf_inc}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${_ex3mf_ids}" - - "${_ex3mf_inc}.ids"
+            "struct BambuFilamentIdMap" bambu_filament_id_map
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py" "${_publish_src}" Plater::priv FirstLayerBoxes "${_ex3mf_inc}"
+            generate_first_layer_bbox
+    DEPENDS "${_publish_src}" "${_ex3mf_ids}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_functions.py"
     VERBATIM)
 set(_vgexp_src "${ORCA_SRC}/src/slic3r/GUI/GCodeViewer.cpp")
 set(_vgexp_inc "${_gen}/ToolpathsObjExporter.inc")
@@ -232,6 +288,13 @@ add_custom_command(OUTPUT "${_ppd_inc}"
             update update_host_type update_printers update_ports update_webui update_printhost_buttons update_preset_input
             check_host_key_valid
     DEPENDS "${_ppd_src}" "${_x}")
+# SavePresetDialog's name check (Presets.cpp, PhysicalPrinter.cpp) and Tab's process columns for added tools (Settings.cpp)
+set(_pname_inc "${_gen}/PresetName.inc")
+add_custom_command(OUTPUT "${_pname_inc}"
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/SavePresetDialog.hpp" - - "${_gen}/PresetNameStatus.inc" "enum class PresetNameStatus"
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/SavePresetDialog.cpp" - - "${_pname_inc}" check_preset_name
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" - - "${_gen}/ProcessColumns.inc" add_selected_process_columns_for_new_tools
+    DEPENDS "${ORCA_SRC}/src/slic3r/GUI/SavePresetDialog.hpp" "${ORCA_SRC}/src/slic3r/GUI/SavePresetDialog.cpp" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" "${_x}")
 # Selection's clipboard, copy and paste (Plater::copy_selection_to_clipboard / paste_from_clipboard)
 set(_sel_src "${ORCA_SRC}/src/slic3r/GUI/Selection.cpp")
 set(_selclip_decl_inc "${_gen}/SelectionClipboardDecl.inc")
@@ -360,7 +423,7 @@ add_custom_command(OUTPUT "${_sd_types_inc}" "${_sd_reg_inc}" "${_sd_regfns_inc}
             --sub "wxGetApp().sidebar().jump_to_option(opt_key, type, category);" "jump_to_option(opt_key, type, category);"
             cap_favourites parse_config_json read_section write_section read_string_array frecency_score setting_type_context
             mode_key "struct SettingAction" seed_from drop_stale "struct PlateAction" "struct RecentProjectAction" action_json
-            find_loaded_source_name "struct PluginScriptAction" "make_action(const std::string& plugin_key" "struct PluginPageAction"
+            find_loaded_source_name script_outcome_to_action_result "struct PluginScriptAction" "make_action(const std::string& plugin_key" "struct PluginPageAction"
             make_page_action
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_sd_reg_src}" ActionRegistry ActionRegistry "${_sd_regfns_inc}"
             --sub "assert(wxThread::IsMain());" ""
@@ -442,13 +505,17 @@ add_custom_command(OUTPUT "${_pubdlg_inc}"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/PublishSettingsDialog.hpp" - - "${_pubdlg_inc}.types"
             "struct PublishMaterialIdentity" "struct MixedDependencyIssue"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_pubdlg_src}" - - "${_pubdlg_inc}.fn" filament_color_hex material_identity
-            material_display_name material_title mixed_slot_components mixed_filament_label project_used_filament_slots
+            material_display_name material_title mixed_slot_components mixed_filament_label project_used_filament_slots position_of
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_pubdlg_src}" PublishSettingsDialog PubDialog "${_pubdlg_inc}" build_option_model
             apply_selection GetPublishedKeys GetPublishedMaterialKeys unpublished_mixed_components category_has_selection
             refresh_tab_indicators full_keys_for_slot on_full_toggle on_enable_toggle select_all select_visible apply_filter
             apply_pseudo_filter refresh_filter apply_visibility row_is_visible save_scroll_position show_outer_page
             show_inner_page show_mixed_page
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" Tab Tab "${_pubdlg_inc}.tab" translate_category
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" - - "${_pubdlg_inc}.tabfn" short_nozzle_volume_name
+            has_toolhead_names extruder_display_name
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" Tab TabPrint "${_pubdlg_inc}.tabsel" parse_extruder_selection
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" TabPrint TabPrint "${_pubdlg_inc}.tabvar" extruder_variant_index
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Field.cpp" - - "${_pubdlg_inc}.field" double_to_string
             get_thumbnail_string get_thumbnails_string
     DEPENDS "${_pubdlg_src}" "${ORCA_SRC}/src/slic3r/GUI/PublishSettingsDialog.hpp" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp"
@@ -459,7 +526,21 @@ set(_plugapp_inc "${_gen}/PluginsApp.inc")
 add_custom_command(OUTPUT "${_plugapp_inc}"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/GUI_App.cpp" GUI_App GUI_App "${_plugapp_inc}" refresh_plugins install_local_plugin
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/OptionsGroup.cpp" OptionsGroup PickGroup "${_plugapp_inc}.pick" pick_plugin
-    DEPENDS "${ORCA_SRC}/src/slic3r/GUI/GUI_App.cpp" "${ORCA_SRC}/src/slic3r/GUI/OptionsGroup.cpp" "${_x}"
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" Tab Tab "${_plugapp_inc}.tab" apply_preset_config_values
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" - - "${_plugapp_inc}.tabfn" preset_type_options preset_type_name
+    DEPENDS "${ORCA_SRC}/src/slic3r/GUI/GUI_App.cpp" "${ORCA_SRC}/src/slic3r/GUI/OptionsGroup.cpp" "${ORCA_SRC}/src/slic3r/GUI/Tab.cpp" "${_x}"
+    VERBATIM)
+# the last steps on the finished print file, scripts of the settings and plugins (PluginMaker.cpp). The settings go only to
+# the script, not into the environment of the whole app: changing that is not safe while other threads read it
+set(_postproc_inc "${_gen}/PostProcess.inc")
+add_custom_command(OUTPUT "${_postproc_inc}"
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/PostProcessor.cpp" - - "${_postproc_inc}"
+            run_post_process_plugins run_post_process_scripts_impl run_post_process_scripts
+            --sub "config.setenv_();" ""
+            --sub "boost::nowide::setenv(\"SLIC3R_PP_HOST\", host.c_str(), 1);" ""
+            --sub "boost::nowide::setenv(\"SLIC3R_PP_OUTPUT_NAME\", output_name.c_str(), 1);" ""
+            --sub "run_script(script, gcode_file.string(), std_err)" "run_script_here(script, gcode_file.string(), config)"
+    DEPENDS "${ORCA_SRC}/src/slic3r/GUI/PostProcessor.cpp" "${_x}"
     VERBATIM)
 # the sidebar's filaments (Filaments.cpp): Sidebar's add / delete / merge, the mixed filaments, the auto flushing volumes,
 # Plater's filament count / delete updates, ObjectList's extruder remaps, PartPlate's per-filament data, on stand-ins
@@ -540,12 +621,13 @@ set(_align_inc "${_gen}/Alignment.inc")
 set(_align_src "${ORCA_SRC}/src/slic3r/GUI/Gizmos/GLGizmoAlignment.cpp")
 add_custom_command(OUTPUT "${_align_inc}"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/Gizmos/GLGizmoAlignment.hpp" - - "${_align_inc}.cls" "class GLGizmoAlignment"
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${_align_src}" - - "${_align_inc}.fn" world_to_frame volume_box_in_frame instance_box_in_frame
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_align_src}" GLGizmoAlignment GLGizmoAlignment "${_align_inc}" GLGizmoAlignment align_objects
             distribute_objects align_to_y_max align_to_y_min align_to_x_max align_to_x_min align_to_center align_to_z_max
             align_to_z_min distribute_y distribute_x distribute_z align_objects_generic distribute_objects_generic can_align
             can_distribute get_current_coord generate_displacement get_selected_objects_info is_parts_selection
             get_selected_part_volumes get_items_box get_parent_box get_selection take_snapshot apply_transformation
-            finish_operation get_items_count
+            finish_operation get_items_count reference_basis
     DEPENDS "${_align_src}" "${ORCA_SRC}/src/slic3r/GUI/Gizmos/GLGizmoAlignment.hpp" "${_x}"
     VERBATIM)
 # the Texture displacement gizmo (TextureDisp.cpp): its layer stack, filament palette and bake on a stand-in gizmo, the
@@ -569,6 +651,7 @@ add_custom_command(OUTPUT "${_td_inc}"
             on_mouse_adjust_texture layer_texture_aspect update_uv_editor push_uv_pane_state run_uv_command on_uv_command
             process_uv_commands uv_editor_island_transforms on_island_edited on_uv_vertex_edited cut_island
             compute_uv_editor_distortion_colors patch_in_world build_island_move_set island_group_of join_island_groups
+            any_part_painted painted_parts texture_parts layers_for_part texture_anchor resting_drops prepare_texture_frame
             on_mouse_seam seam_edge_at toggle_seam_at seam_vertex_at mark_seam_path rebuild_seam_anchor_overlay
             rebuild_seam_hover_overlay rebuild_seam_overlay apply_view_mode rebuild_uvcheck_mesh render_uvcheck_mesh
             rebuild_shaded_preview_mesh render_shaded_preview_mesh compute_shaded_active_faces shaded_preview_ready
@@ -578,7 +661,7 @@ add_custom_command(OUTPUT "${_td_inc}"
             --sub "glsafe(::glBindTexture(GL_TEXTURE_2D, (GLuint) color_tex->get_id()));" "rec_bind(1, color_tex);"
             --sub "glsafe(::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap));" "rec_wrap(wrap);"
             --sub "constexpr double pick_tolerance_px = 8.0;" "const double pick_tolerance_px = 8.0 * touch_scale();"
-            --sub "TriangleSelectorGUI &selector = *m_triangle_selectors[size_t(idx)];" "PainterPart selector(idx);"
+            --sub "TriangleSelectorGUI &selector = *m_triangle_selectors[p];" "PainterPart selector{int(p)};"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/MeshUtils.cpp" MeshRaycaster MeshRaycaster "${_td_inc}.ray"
             get_unobscured_idxs unproject_on_mesh
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/UVEditorCanvas.cpp" - - "${_td_inc}.uvfn" undirected_edge_key
@@ -589,13 +672,14 @@ add_custom_command(OUTPUT "${_td_inc}"
             view_half_extents screen_to_uv island_at update_hover set_select_mode vertex_at edge_at move_vertex_raw
             island_rotation_deg island_centroid uv_delta_to_unwrap snap_correction selected_edge_endpoints end_gesture
             cancel_gesture grab_mouse drop_mouse on_key on_mouse
-    COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_bake}.hpp" - - "${_td_inc}.bcls" "struct TextureDisplacementBakeInput"
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_bake}.hpp" - - "${_td_inc}.bcls" "struct TextureDisplacementBakeVolume" "struct TextureDisplacementBakeInput"
             "class TextureDisplacementBakeJob"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_bake}.cpp" TextureDisplacementBakeJob TextureDisplacementBakeJob "${_td_inc}.bake"
             TextureDisplacementBakeJob process finalize
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_bake}.cpp" - - "${_td_inc}.bfn" queue_texture_displacement_bake
+            texture_displacement_bake_volume
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_prep}.hpp" - - "${_td_inc}.pcls" "enum class TextureDisplacementPrepareOutcome"
-            "struct TextureDisplacementPrepareInput" "class TextureDisplacementPrepareJob"
+            "struct TextureDisplacementPrepareVolume" "struct TextureDisplacementPrepareInput" "class TextureDisplacementPrepareJob"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_prep}.cpp" TextureDisplacementPrepareJob TextureDisplacementPrepareJob "${_td_inc}.prep"
             TextureDisplacementPrepareJob process finalize
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_prep}.cpp" - - "${_td_inc}.pfn" queue_texture_displacement_prepare
@@ -614,9 +698,9 @@ add_custom_command(OUTPUT "${_cloud_inc}"
             on_http_error enable_user_preset_folder check_privacy_update reload_settings remove_user_presets
             maybe_migrate_user_presets_on_login check_preset_parent_available add_pending_vendor_preset load_pending_vendors
             sync_preset update_single_bundle sync_bundle check_bundle_updates unsubscribe_bundle start_sync_user_preset
-            stop_sync_user_preset restart_sync_user_preset force_push_conflicting_preset get_delete_cache_presets
-            get_delete_cache_presets_lock process_delete_presets delete_preset_from_cloud preset_deleted_from_cloud
-            extract_setting_id_from_info scan_orphaned_info_files request_user_logout get_login_info post_logout_to_webview
+            stop_sync_user_preset restart_sync_user_preset force_push_conflicting_preset
+            process_delete_presets delete_preset_from_cloud scan_orphaned_info_files request_user_logout get_login_info
+            post_logout_to_webview
     DEPENDS "${_login_src}" "${_guiapp_src}" "${_x}"
     VERBATIM)
 # the web dialogs (WebDialogs.cpp): the host theme of WebViewHostDialog, PresetBundleDialog, ExportPresetBundleDialog
@@ -682,7 +766,7 @@ add_custom_command(OUTPUT ${_com_incs}
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/GLCanvas3D.hpp" - - "${_gen}/CenterOfMassDecl.inc" "class CenterOfMass"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_glc_src}" - - "${_gen}/CenterOfMassHelpers.inc"
             --sub "#ifdef WIN32" "#if 0"
-            mass_sum marker_scale
+            mass_sum marker_scale "value details_window"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_glc_src}" GLCanvas3D::CenterOfMass GLCanvas3D::CenterOfMass "${_gen}/CenterOfMassFns.inc"
             --sub "*wxGetApp().preset_bundle" "*GUI::wxGetApp().preset_bundle"
             --sub "PartPlateList&                   plate_list = wxGetApp().plater()->get_partplate_list();" "PlateLookup plate_list;"
@@ -690,7 +774,7 @@ add_custom_command(OUTPUT ${_com_incs}
             --sub "wxGetApp().get_shader(\"gouraud_light\")" "com_shader(\"gouraud_light\")"
             --sub "wxGetApp().plater()->get_camera()" "com_camera()"
             --sub "*wxGetApp().imgui()" "imgui_wrapper()"
-            model_markers render on_left_down render_details
+            model_markers render on_left_down render_details details_contain details_hovered details_pressed hide_details
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/GLModel.cpp" - - "${_gen}/SmoothSphere.inc" smooth_sphere
     DEPENDS "${_glc_src}" "${ORCA_SRC}/src/slic3r/GUI/GLCanvas3D.hpp" "${ORCA_SRC}/src/slic3r/GUI/GLModel.cpp" "${_x}"
     VERBATIM)
@@ -713,18 +797,30 @@ add_custom_command(OUTPUT ${_asm_incs}
             has_assemble_view
     DEPENDS "${_glc_src}" "${ORCA_SRC}/src/slic3r/GUI/Plater.cpp" "${ORCA_SRC}/src/slic3r/GUI/Gizmos/GLGizmoUtils.cpp" "${_x}"
     VERBATIM)
-add_custom_target(orcacore_extracted DEPENDS "${_cut_inc}" "${_plate_inc}" "${_patch_inc}" "${_ears_inc}" "${_emboss_inc}" "${_textlines_inc}" "${_drag_inc}" "${_svg_inc}" "${_publish_inc}" "${_vgexp_inc}" "${_prefs_inc}" "${_homestr_inc}" "${_projstr_inc}" "${_expcfg_inc}" "${_cpdhelp_inc}" "${_cprn_types_inc}" "${_cprn_inc}" "${_calibdlg_inc}" "${_calibpl_inc}" "${_calibut_inc}" "${_shaper_inc}" "${_oauth_types_inc}" "${_oauth_fns_inc}" "${_ppd_inc}" "${_selclip_decl_inc}" "${_selclip_inc}" "${_selclipfn_inc}" "${_snz_inc}" "${_hint_types_inc}" "${_hint_fns_inc}" "${_hint_db_inc}" "${_hint_cereal_inc}" "${_about_inc}" "${_nettest_inc}" "${_nettest_types_inc}" "${_legacy_inc}" "${_ts_inc}" "${_upd_inc}" "${_bench_inc}" "${_bench_fns_inc}" ${_sd_types_inc} ${_sd_reg_inc} ${_sd_regfns_inc} ${_sd_cat_inc} ${_sd_dlg_inc} "${_egc_inc}" "${_egc_types_inc}" "${_imex_types_inc}" "${_imex_inc}" "${_imexplate_inc}" ${_webdlg_incs} "${_nav_inc}" "${_imstyle_inc}" ${_com_incs} ${_asm_incs} "${_cloud_inc}" "${_c3dp_inc}" "${_ffsend_inc}" "${_kb_inc}" "${_pubdlg_inc}" "${_plugapp_inc}" "${_fil_inc}" "${_belt_inc}" "${_align_inc}" "${_td_inc}")
+add_custom_target(orcacore_extracted DEPENDS "${_cut_inc}" "${_ex3mf_inc}" "${_plate_inc}" "${_arr_inc}" "${_colors_inc}" "${_pname_inc}" "${_patch_inc}" "${_ears_inc}" "${_emboss_inc}" "${_textlines_inc}" "${_drag_inc}" "${_svg_inc}" "${_publish_inc}" "${_vgexp_inc}" "${_prefs_inc}" "${_homestr_inc}" "${_projstr_inc}" "${_expcfg_inc}" "${_cpdhelp_inc}" "${_cprn_types_inc}" "${_cprn_inc}" "${_calibdlg_inc}" "${_calibpl_inc}" "${_calibut_inc}" "${_shaper_inc}" "${_oauth_types_inc}" "${_oauth_fns_inc}" "${_ppd_inc}" "${_selclip_decl_inc}" "${_selclip_inc}" "${_selclipfn_inc}" "${_snz_inc}" "${_hint_types_inc}" "${_hint_fns_inc}" "${_hint_db_inc}" "${_hint_cereal_inc}" "${_about_inc}" "${_nettest_inc}" "${_nettest_types_inc}" "${_legacy_inc}" "${_ts_inc}" "${_upd_inc}" "${_bench_inc}" "${_bench_fns_inc}" ${_sd_types_inc} ${_sd_reg_inc} ${_sd_regfns_inc} ${_sd_cat_inc} ${_sd_dlg_inc} "${_egc_inc}" "${_egc_types_inc}" "${_imex_types_inc}" "${_imex_inc}" "${_imexplate_inc}" ${_webdlg_incs} "${_nav_inc}" "${_imstyle_inc}" ${_com_incs} ${_asm_incs} "${_cloud_inc}" "${_c3dp_inc}" "${_ffsend_inc}" "${_kb_inc}" "${_pubdlg_inc}" "${_plugapp_inc}" "${_postproc_inc}" "${_fil_inc}" "${_belt_inc}" "${_align_inc}" "${_td_inc}")
 file(GLOB_RECURSE _shim_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shim/*")
 foreach (_f ${_shim_headers})
     file(RELATIVE_PATH _rel "${CMAKE_CURRENT_SOURCE_DIR}/shim" "${_f}")
     configure_file("${_f}" "${CMAKE_CURRENT_BINARY_DIR}/upstream/${_rel}" COPYONLY)
 endforeach ()
 
-file(GLOB _core_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.hpp")
-add_library(orcacore SHARED ${_core_sources} ${_upstream_sources})
+if (NOT ORCACORE_TYPE)
+    set(ORCACORE_TYPE SHARED)   # the web build (../web) wants STATIC
+endif ()
+# what differs between the systems (src/Platform.hpp); the web page has its own in ../web/src
+if (ANDROID)
+    set(_platform "${CMAKE_CURRENT_SOURCE_DIR}/platform/android")
+elseif (ORCACORE_TYPE STREQUAL "SHARED")
+    set(_platform "${CMAKE_CURRENT_SOURCE_DIR}/platform/linux")
+else ()
+    set(_platform "${CMAKE_CURRENT_SOURCE_DIR}/platform/none")
+endif ()
+file(GLOB _core_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.hpp" "${_platform}/*.cpp" "${_platform}/*.c")
+add_library(orcacore ${ORCACORE_TYPE} ${_core_sources} ${_upstream_sources})
 target_include_directories(orcacore PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/upstream"        # shims first: wx/*.h, slic3r/GUI/*.hpp stand-ins
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${ORCA_SRC}/src"
     "${ORCA_SRC}/src/libslic3r"
     "${ORCA_SRC}/deps_src/md4c/src"
@@ -732,6 +828,11 @@ target_include_directories(orcacore PRIVATE
 # the plugin descriptors the cloud agent fills (slic3r/plugin) are declared next to the pybind11 interface
 list(GET CMAKE_PREFIX_PATH 0 _deps_prefix)
 file(GLOB _python_include "${_deps_prefix}/libpython/include/python3*")
+if (ANDROID)
+    set(_python_library "${_deps_prefix}/libpython/lib/libpython3.14.so")
+else ()
+    set(_python_library "${_deps_prefix}/libpython/lib/libpython3.12.so")
+endif ()
 target_include_directories(orcacore SYSTEM PRIVATE "${ORCA_SRC}/deps_src/pybind11/include" ${_python_include})
 # the Python plugin system (slic3r/plugin): compiled from upstream unchanged, copied next to the shims so that its
 # relative includes ("../GUI/...") reach the stand-ins, on the bundled CPython (GeneratedConfig.hpp: no bundled uv)
@@ -744,35 +845,70 @@ foreach (_f ${_plugin_files})
     if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/shim/slic3r/plugin/${_f}" OR EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/shim/slic3r/plugin/${_dir}/${_stem}.hpp")
         continue()
     endif ()
-    configure_file("${ORCA_SRC}/src/slic3r/plugin/${_f}" "${CMAKE_CURRENT_BINARY_DIR}/upstream/slic3r/plugin/${_f}" COPYONLY)
+    if (_f STREQUAL "PluginAuditManager.cpp")   # its question to the person is a wxHtmlWindow dialog
+        set(_perm "${CMAKE_CURRENT_SOURCE_DIR}/shim/PermissionDialog.inc")
+        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/upstream/slic3r/plugin/${_f}"
+            COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/plugin/${_f}" - - "${CMAKE_CURRENT_BINARY_DIR}/upstream/slic3r/plugin/${_f}"
+                    --swap "class PermissionDialog" "${_perm}" file
+            DEPENDS "${ORCA_SRC}/src/slic3r/plugin/${_f}" "${_perm}" "${_x}"
+            VERBATIM)
+    else ()
+        configure_file("${ORCA_SRC}/src/slic3r/plugin/${_f}" "${CMAKE_CURRENT_BINARY_DIR}/upstream/slic3r/plugin/${_f}" COPYONLY)
+    endif ()
     if (_f MATCHES "\\.cpp$")
         list(APPEND _plugin_sources "${CMAKE_CURRENT_BINARY_DIR}/upstream/slic3r/plugin/${_f}")
     endif ()
 endforeach ()
-set(_bundled_python_root "")
-set(ORCA_BUNDLED_UV_EXECUTABLE_CONFIG "")
+if (ANDROID)
+    set(_bundled_python_root "")
+    set(ORCA_BUNDLED_UV_EXECUTABLE_CONFIG "")
+else ()   # for runs from the build folder; the finished program has them beside its resources, which is looked at first
+    set(_bundled_python_root "${_deps_prefix}/libpython")
+endif ()
 set(ORCA_UPDATER_SIG_KEY_B64 "")
 set(ORCA_UPDATER_SIG_KEY_AVAILABLE 0)
 configure_file("${ORCA_SRC}/src/slic3r/GeneratedConfig.hpp.in" "${CMAKE_CURRENT_BINARY_DIR}/upstream/GeneratedConfig.hpp" @ONLY)
 target_sources(orcacore PRIVATE ${_plugin_sources})
-target_link_libraries(orcacore PRIVATE "${_deps_prefix}/libpython/lib/libpython3.14.so")
+target_link_libraries(orcacore PRIVATE "${_python_library}")
 find_package(OpenSSL REQUIRED)
-target_link_libraries(orcacore PRIVATE OpenSSL::SSL OpenSSL::Crypto imguizmo imgui libslic3r libslic3r_cgal libvgcode glad cereal::cereal miniz md4c-html libcurl
-                      EGL GLESv3 android log jnigraphics ${CMAKE_DL_LIBS})
+target_link_libraries(orcacore PRIVATE OpenSSL::SSL OpenSSL::Crypto pluginkit examples platekit printers station modelsites cadkit imguizmo imgui libslic3r libslic3r_cgal libvgcode glad cereal::cereal miniz md4c-html libcurl)
 target_compile_definitions(orcacore PRIVATE ORCA_MOBILE_CORE=1 PYBIND11_HAS_SUBINTERPRETER_SUPPORT=0)
 option(ORCA_MEM_LOG "Log the memory at each step of a slice" OFF)
 if (ORCA_MEM_LOG)
     target_compile_definitions(orcacore PRIVATE ORCA_MEM_LOG=1)
 endif ()
 add_dependencies(orcacore orcacore_extracted orcacore_git_hash)
-# keep only the JNI entry points exported
+# keep only the JNI and C entry points exported
 target_link_options(orcacore PRIVATE "-Wl,--gc-sections" "-Wl,--exclude-libs,ALL" "-Wl,--error-limit=0")
+
+if (ORCACORE_TYPE STREQUAL "STATIC")
+    return ()   # the web build says itself what it needs (../web/CMakeLists.txt)
+endif ()
+if (NOT ANDROID)
+    # Linux: stand-ins for the few Android headers, jni.h of any Java kit, OpenGL ES through EGL
+    find_path(ORCA_JNI_INCLUDE_DIR jni.h PATHS "$ENV{JAVA_HOME}/include" NO_DEFAULT_PATH REQUIRED)
+    target_include_directories(orcacore PRIVATE "${_platform}/include")
+    target_include_directories(orcacore SYSTEM PRIVATE "${ORCA_JNI_INCLUDE_DIR}" "${ORCA_JNI_INCLUDE_DIR}/linux")
+    target_link_libraries(orcacore PRIVATE EGL GLESv2 fontconfig Threads::Threads ${CMAKE_DL_LIBS})
+    # When the program ends, the core's threads may still run (Python, a backup, a late event). So its objects are left
+    # as they are: taking them apart under a running thread is a crash at every other exit.
+    if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_compile_options(orcacore PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-fno-c++-static-destructors>")
+    endif ()
+    # nothing else shows: the program around it (Java, Python, the graphics driver) has its own copies of these libraries
+    target_link_options(orcacore PRIVATE "-Wl,--version-script,${_platform}/exports.txt" "-Wl,-z,defs" "-Wl,-z,relro,-z,now")
+    set_property(TARGET orcacore APPEND PROPERTY LINK_DEPENDS "${_platform}/exports.txt")
+    set_target_properties(orcacore PROPERTIES BUILD_RPATH "$ORIGIN/python/lib;${_deps_prefix}/libpython/lib"
+                                              INSTALL_RPATH "$ORIGIN;$ORIGIN/python/lib")
+    return ()
+endif ()
+target_link_libraries(orcacore PRIVATE EGL GLESv3 android log jnigraphics ${CMAKE_DL_LIBS})
 
 # the plugin terminal's python executable (tools/python_launcher.c), installed by Android from lib/<abi>
 add_executable(python3_exe tools/python_launcher.c)
 set_target_properties(python3_exe PROPERTIES OUTPUT_NAME "libpython3_exe" SUFFIX ".so")
 target_include_directories(python3_exe SYSTEM PRIVATE ${_python_include})
-target_link_libraries(python3_exe PRIVATE "${_deps_prefix}/libpython/lib/libpython3.14.so")
+target_link_libraries(python3_exe PRIVATE "${_python_library}")
 target_link_options(python3_exe PRIVATE "LINKER:-rpath,$ORIGIN")
 # the plugin system's package installer (tools/uv_shim.c): upstream's "uv pip install" run with the bundled pip
 add_executable(uv_exe tools/uv_shim.c)

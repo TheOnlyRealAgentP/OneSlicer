@@ -1,0 +1,33 @@
+# A part turned around a line in a drawing on the ground lies on its side; one tap stands it up, and it goes to the plate so
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Draw
+until Draw a line, or touch its ends
+sleep 800
+tool Rectangle
+pull 4 0 0 10 30 0
+until Width: 6 mm
+tool Line
+pull 0 -5 0 0 35 0
+until Height: 40 mm
+press Turn around a line
+until It lies on its side
+until 20 × 30 × 20
+shot /w/tmp/desk/stand1.png
+press Stand it up
+gone It lies on its side
+until 20 × 20 × 30
+sleep 700
+shot /w/tmp/desk/stand2.png
+press Print this
+until Slice plate
+sleep 1000
+until 20 x 20 x 30 mm
+shot /w/tmp/desk/stand3.png
+close
+sleep 1200
+maybe No
+sleep 1500

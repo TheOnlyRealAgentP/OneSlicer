@@ -94,7 +94,7 @@ fun PaintPanel(app: AppState, gizmo: String, modifier: Modifier) {
         @Composable fun slider(label: String, key: String, min: Float, max: Float, unit: String) = Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), style = deskText(13))
-                Text(String.format(java.util.Locale.ROOT, "%.1f", st.optDouble(key)) + unit, style = deskText(13, color = c.textDim))
+                Text(if (unit == "mm") bench.model.Units.said(st.optDouble(key)) else String.format(java.util.Locale.ROOT, "%.1f", st.optDouble(key)) + unit, style = deskText(13, color = c.textDim))
             }
             Slider(st.optDouble(key).toFloat().coerceIn(min, max), { set(key, it) }, valueRange = min..max,
                 colors = SliderDefaults.colors(thumbColor = OrcaColors.accent, activeTrackColor = OrcaColors.accent))

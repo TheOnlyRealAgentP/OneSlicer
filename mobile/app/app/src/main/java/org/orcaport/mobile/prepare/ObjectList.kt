@@ -143,7 +143,7 @@ private fun ObjectRows(app: AppState, i: Int, o: JSONObject, selected: List<JSON
             val rg = ranges.getJSONArray(r)
             val range = JSONArray().put(rg.getDouble(0)).put(rg.getDouble(1))
             val rSel = li != null && li.optInt("obj") == i && li.optJSONArray("range")?.let { it.optDouble(0) == rg.getDouble(0) && it.optDouble(1) == rg.getDouble(1) } == true
-            TreeRow(3, false, false, String.format(java.util.Locale.ROOT, "%.2f-%.2f mm", rg.getDouble(0), rg.getDouble(1)), "height_range_modifier", rSel,
+            TreeRow(3, false, false, "${bench.model.Units.show(rg.getDouble(0), 2)}-${bench.model.Units.show(rg.getDouble(1), 2)} ${bench.model.Units.name}", "height_range_modifier", rSel,
                 onClick = { app.objectsMode = true; select(layer = jobj("obj" to i, "range" to range)) }) {
                 FilamentCell(app, rg.optInt(2, 0), allowDefault = true) { e -> app.projectCall("layers.edit", jobj("obj" to i, "range" to range, "extruder" to e)) }
                 ColumnCell { }; ColumnCell { }; ColumnCell { }

@@ -13,8 +13,8 @@ object ModelDownload {
     private const val LIMIT = 1L shl 30   // 1 GB
 
     fun fetch(dir: File, from: Uri, page: String?, agent: String?, suggested: String?): File {
-        if (page == null && !ModelLinks.trusted(from)) throw IOException("This link doesn't lead to one of the model sites")
-        var url = URL(from.toString())
+        // a link from outside: only the address as the rules have understood it
+        var url = URL(if (page != null) from.toString() else ModelLinks.address(from.toString()) ?: throw IOException("This link doesn't lead to one of the model sites"))
         repeat(8) {
             if (url.protocol != "https") throw IOException("The site offered an unprotected download")
             val c = url.openConnection() as HttpURLConnection

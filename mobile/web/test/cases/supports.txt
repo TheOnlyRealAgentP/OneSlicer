@@ -1,0 +1,13 @@
+# tree supports, other walls and infill, a rough skin, a brim: parts of the engine the plain case does not touch
+config.set {"type":"print","key":"enable_support","value":"1"}
+config.set {"type":"print","key":"support_type","value":"tree(auto)"}
+config.set {"type":"print","key":"wall_generator","value":"arachne"}
+config.set {"type":"print","key":"sparse_infill_pattern","value":"gyroid"}
+config.set {"type":"print","key":"brim_type","value":"outer_only"}
+config.set {"type":"print","key":"ironing_type","value":"top"}
+project.new {"skip_confirm":true}
+project.load {"paths":["@IN@/3DBenchy.stl"],"names":["3DBenchy.stl"],"ask_multi":false}
+slice.start {"plate":0}
+slice.export_gcode {"path":"@OUT@/supports.gcode","plate":0}
+project.export_sliced {"path":"@OUT@/supports.gcode.3mf","plate":0}
+presets.discard {"type":"print"}

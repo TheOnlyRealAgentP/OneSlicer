@@ -1,0 +1,47 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "furniture_foot",
+  "line": "The screw disappears in it",
+  "name": "Furniture foot",
+  "order": 26,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "35%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Diameter at the floor",
+      "max": 90.0,
+      "min": 30.0,
+      "name": "diameter",
+      "step": 1.0,
+      "value": 42.0
+    },
+    {
+      "label": "Height",
+      "max": 80.0,
+      "min": 10.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 22.0
+    },
+    {
+      "label": "Screw",
+      "max": 6.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "chair",
+    "table",
+    "cabinet",
+    "leg",
+    "raise"
+  ]
+}

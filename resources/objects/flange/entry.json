@@ -1,0 +1,63 @@
+{
+  "colors": 1,
+  "group": "blocks",
+  "id": "flange",
+  "line": "Fixes a rod or pipe to a wall or board",
+  "name": "Flange",
+  "order": 26,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "30%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Diameter",
+      "max": 180.0,
+      "min": 64.0,
+      "name": "diameter",
+      "step": 1.0,
+      "value": 80.0
+    },
+    {
+      "label": "Bore",
+      "max": 28.0,
+      "min": 5.0,
+      "name": "bore",
+      "step": 0.1,
+      "value": 22.0
+    },
+    {
+      "label": "Thickness",
+      "max": 15.0,
+      "min": 4.0,
+      "name": "thick",
+      "step": 0.5,
+      "value": 6.0
+    },
+    {
+      "label": "Height of the collar",
+      "max": 60.0,
+      "min": 3.0,
+      "name": "collar",
+      "step": 1.0,
+      "value": 16.0
+    },
+    {
+      "label": "Screw",
+      "max": 5.5,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.5
+    }
+  ],
+  "texts": [],
+  "words": [
+    "mount",
+    "pipe",
+    "rod",
+    "curtain",
+    "base"
+  ]
+}

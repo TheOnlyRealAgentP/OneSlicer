@@ -1,0 +1,37 @@
+# The print station as a service of its own on a Raspberry Pi or a home server.
+# Not tried yet as a system service, and the arm64 program has not been run yet on any machine.
+#   sudo cp print-station /usr/local/bin/ && sudo cp print-station.service /etc/systemd/system/
+#   sudo -u root STATE_DIRECTORY=/var/lib/print-station print-station add bambu 192.168.1.30     (for each printer)
+#   sudo systemctl enable --now print-station
+#   sudo STATE_DIRECTORY=/var/lib/print-station print-station code                              (a code to connect the web page)
+[Unit]
+Description=Print station: prints from the slicer's web page
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/print-station
+StateDirectory=print-station
+StateDirectoryMode=0700
+DynamicUser=yes
+Restart=on-failure
+RestartSec=5
+# it needs the network and its own folder, nothing else
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

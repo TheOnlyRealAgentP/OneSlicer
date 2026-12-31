@@ -1,0 +1,38 @@
+# The lesson "A door stop", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A door stop
+click A door stop
+until The wedge
+tool Wedge
+until Width: 20 mm
+fill Width = 100
+fill Depth = 35
+fill Height = 25
+until A hole in the side
+sleep 700
+tool Hole
+sleep 700
+touch -38 -17.5 8
+until Wide enough for a cord
+fill Diameter = 8
+until Ready
+sleep 700
+shot /w/tmp/desk/lesson_door_stop.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

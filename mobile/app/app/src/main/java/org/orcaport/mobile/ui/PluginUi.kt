@@ -48,8 +48,8 @@ fun PluginWindows(app: AppState) {
             Column(Modifier.width(w.optInt("width", 820).coerceIn(320, 1200).dp).heightIn(max = w.optInt("height", 600).coerceIn(240, 1000).dp)
                 .fillMaxHeight(0.9f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
                 Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(w.optString("title"), Modifier.weight(1f), style = deskText(15, FontWeight.Bold, Color.White), maxLines = 1)
-                    Text("✕", Modifier.clickable(onClick = close).padding(6.dp), style = deskText(16, color = Color.White))
+                    Text(w.optString("title"), Modifier.weight(1f), style = deskText(15, FontWeight.Bold, FrameColors.text), maxLines = 1)
+                    Text("✕", Modifier.clickable(onClick = close).padding(6.dp), style = deskText(16, color = FrameColors.text))
                 }
                 PluginPage(app, "plugin_window", w, Modifier.fillMaxWidth().weight(1f))
             }

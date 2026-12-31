@@ -25,18 +25,22 @@ import org.orcaport.mobile.prepare.PanelButton
 @Composable
 fun DeviceScreen(app: AppState) {
     val url = app.device.optString("url")
-    val c = desk()
-    if (url.isEmpty()) {
-        Box(Modifier.fillMaxSize().background(c.header), Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(app.device.optString("no_url"), Modifier.widthIn(max = 520.dp), style = deskText(14, color = c.textDim))
-                PanelButton(tr("Connection"), primary = true) { app.openPrinterHost() }
-            }
-        }
+    val own = app.printers
+    // whoever goes elsewhere finds the printers here the next time
+    DisposableEffect(Unit) { onDispose { if (app.tab != org.orcaport.mobile.MainTab.Device) app.station.page = false } }
+    if (app.station.page) { org.orcaport.mobile.printers.StationScreen(app.station, titled = app.single != bench.screens.STATION, printers = { app.station.page = false; if (app.single != null) app.single = "Device" }) { app.station.back() }; return }
+    LaunchedEffect(Unit) { own.open() }
+    // a print host set for the chosen printer still shows its web page; the owner's own printers come first
+    var web by androidx.compose.runtime.saveable.rememberSaveable(url) { mutableStateOf(url.isNotEmpty() && own.saved.isEmpty()) }
+    if (!web || url.isEmpty()) {
+        org.orcaport.mobile.printers.PrintersScreen(own, app.station, app::openStation, tr(if (url.isEmpty()) "Other connection" else "Web page")) { if (url.isEmpty()) app.openPrinterHost() else web = true }
         return
     }
     val key = app.device.optString("apikey")
-    key(url, key) { PrinterWebView(url, key, app.deviceReload) }
+    Column(Modifier.fillMaxSize().background(desk().header)) {
+        Box(Modifier.padding(8.dp)) { PanelButton(tr("My printers")) { web = false } }
+        Box(Modifier.weight(1f)) { key(url, key) { PrinterWebView(url, key, app.deviceReload) } }
+    }
 }
 
 /**
@@ -226,7 +230,7 @@ fun PrintHostSendDialog(app: AppState, d: JSONObject, onClose: () -> Unit) {
     val flags = remember(d) {
         mutableStateMapOf<String, Boolean>().apply {
             elegoo?.let { for (k in listOf("upload_print", "time_lapse", "leveling", "side_b")) put(k, it.optBoolean(k)) }
-            creality?.let { put("self_test", it.optBoolean("self_test")) }
+            creality?.let { if (it.has("self_test")) put("self_test", it.optBoolean("self_test")) }
             ff?.let { for (k in listOf("leveling", "time_lapse", "ifs")) put(k, it.optBoolean(k)) }
         }
     }
@@ -241,7 +245,7 @@ fun PrintHostSendDialog(app: AppState, d: JSONObject, onClose: () -> Unit) {
         // FlashforgePrintHostSendDialog::validate_before_close
         ff?.let {
             val n = it.optJSONArray("filaments")?.length() ?: 0
-            if (flags["ifs"] != true && n > 1) { error = it.optString("error_multi"); return }
+            if (flags["ifs"] != true && n > 1 && it.optString("error_multi").isNotEmpty()) { error = it.optString("error_multi"); return }
             if (flags["ifs"] == true && selected.any { s -> s <= 0 }) { error = it.optString("error_unassigned"); return }
         }
         val args = jobj("plate" to d.optInt("plate"), "filename" to name, "action" to action, "switch" to switchTab)
@@ -321,8 +325,9 @@ fun PrintHostSendDialog(app: AppState, d: JSONObject, onClose: () -> Unit) {
                     }
                 }
                 creality?.let { cr ->
-                    Text(cr.optString("title"), style = deskText(14))
-                    check("self_test", cr.optString("self_test_label"))
+                    if (cr.has("title")) Text(cr.optString("title"), style = deskText(14))
+                    if (cr.has("self_test")) check("self_test", cr.optString("self_test_label"))
+                    if (cr.has("notice")) Text(cr.optString("notice"), style = deskText(13))
                     val slots = cr.optJSONArray("slots") ?: JSONArray()
                     val f = cr.optJSONArray("filaments") ?: JSONArray()
                     if (f.length() > 0) {
@@ -335,6 +340,7 @@ fun PrintHostSendDialog(app: AppState, d: JSONObject, onClose: () -> Unit) {
                 ff?.let { fl ->
                     check("leveling", fl.optString("leveling_label"))
                     check("time_lapse", fl.optString("time_lapse_label"))
+                    if (fl.has("flow_calibration_label")) check("flow_calibration", fl.optString("flow_calibration_label"))
                     check("ifs", fl.optString("ifs_label"), enabled = fl.optBoolean("ifs_enabled"))
                     Text(fl.optString("status"), style = deskText(12, color = c.textDim))
                     if (flags["ifs"] == true && fl.optBoolean("ifs_enabled")) {

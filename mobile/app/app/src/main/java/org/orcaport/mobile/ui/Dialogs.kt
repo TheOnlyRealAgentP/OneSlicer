@@ -1,5 +1,6 @@
 package org.orcaport.mobile.ui
 
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,13 +31,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.json.JSONArray
 import org.json.JSONObject
+import org.orcaport.mobile.AppState
 import org.orcaport.mobile.engine.Ask
 import org.orcaport.mobile.settings.colorHex
 import org.orcaport.mobile.settings.strings
 
 /** Shows the oldest question the engine is waiting on (MessageDialog, UnsavedChangesDialog ...). */
 @Composable
-fun AskHost(asks: List<Ask>) {
+fun AskHost(app: AppState, asks: List<Ask>) {
     val ask = asks.firstOrNull() ?: return
     val r = ask.request
     when (r.optString("kind")) {
@@ -45,6 +47,7 @@ fun AskHost(asks: List<Ask>) {
         "cloud_auth" -> CloudAuthAsk(ask)
         "3dprinteros_upload" -> UploadOptionsAsk(ask)
         "plugin_picker" -> PluginPickerAsk(ask)
+        "plugin_consent", "script_consent" -> org.orcaport.mobile.plugins.ConsentAsk(app, ask)
         "step_mesh" -> StepMeshAsk(ask)
         else -> ask.reply(JSONObject())
     }
@@ -79,7 +82,7 @@ private fun StepMeshAsk(ask: Ask) {
         }
     AlertDialog(
         onDismissRequest = { },
-        title = { Text(tr("Step file import parameters")) },
+        title = { Text(tr("STEP file import parameters")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Smaller linear and angular deflections result in higher-quality transformations but increase the processing time."),
@@ -191,13 +194,15 @@ private val PALETTE = listOf(
 )
 
 @OptIn(ExperimentalLayoutApi::class)
+/** [opacity]: the color may be see-through, as a clear filament is; then #RRGGBBAA is answered when it is not solid */
 @Composable
-fun ColorPickerDialog(initial: Color?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun ColorPickerDialog(initial: Color?, opacity: Boolean = false, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV((initial ?: Color.White).let { c -> android.graphics.Color.rgb((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()) }, it) } }
     var h by remember { mutableFloatStateOf(hsv[0]) }
     var s by remember { mutableFloatStateOf(hsv[1]) }
     var v by remember { mutableFloatStateOf(hsv[2]) }
     val current = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
+    var solid by remember { mutableFloatStateOf(if (opacity) initial?.alpha ?: 1f else 1f) }
     var hex by remember(current) { mutableStateOf(colorHex(current)) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -227,8 +232,13 @@ fun ColorPickerDialog(initial: Color?, onDismiss: () -> Unit, onPick: (String) -
                     .background(Brush.horizontalGradient((0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) }), RoundedCornerShape(4.dp))
                     .pointerInput(Unit) { detectTapGestures { h = (it.x / size.width * 360f).coerceIn(0f, 359.9f) } }
                     .pointerInput(Unit) { detectDragGestures { ch, _ -> h = (ch.position.x / size.width * 360f).coerceIn(0f, 359.9f) } })
+                if (opacity) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Opacity"), style = MaterialTheme.typography.bodyMedium)
+                    Slider(solid, { solid = it }, Modifier.weight(1f).padding(horizontal = 12.dp))
+                    Text("${(solid * 100).roundToInt()} %", style = MaterialTheme.typography.bodyMedium)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).background(current, RoundedCornerShape(6.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)))
+                    Box(Modifier.size(36.dp).background(current.copy(alpha = solid), RoundedCornerShape(6.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)))
                     Spacer(Modifier.width(10.dp))
                     OutlinedTextField(hex, { t ->
                         hex = t
@@ -239,7 +249,7 @@ fun ColorPickerDialog(initial: Color?, onDismiss: () -> Unit, onPick: (String) -
                 }
             }
         },
-        confirmButton = { TextButton({ onPick(colorHex(current)) }) { Text(tr("OK")) } },
+        confirmButton = { TextButton({ val a = (solid * 255).roundToInt(); onPick(colorHex(current) + if (a < 255) "%02X".format(a) else "") }) { Text(tr("OK")) } },
         dismissButton = { TextButton(onDismiss) { Text(tr("Cancel")) } })
 }
 

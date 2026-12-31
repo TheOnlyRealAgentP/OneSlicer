@@ -1,0 +1,12 @@
+# Walls from 0.2 to 2.4 mm, with both wall generators
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/thin_walls.stl"], "ask_multi": false}
+slice
+gcode "classic.gcode"
+config.set {"type": "print", "key": "wall_generator", "value": "arachne"}
+slice
+gcode "arachne.gcode"
+config.set {"type": "print", "key": "detect_thin_wall", "value": "1"}
+config.set {"type": "print", "key": "wall_generator", "value": "classic"}
+slice
+gcode "thin_wall_detection.gcode"

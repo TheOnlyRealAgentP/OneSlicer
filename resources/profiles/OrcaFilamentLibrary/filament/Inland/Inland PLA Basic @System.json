@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PLA Basic @System",
+	"inherits": "Inland PLA Basic @base",
+	"from": "system",
+	"setting_id": "IyVRsQFbRwuYighg",
+	"instantiation": "true",
+	"compatible_printers": []
+}

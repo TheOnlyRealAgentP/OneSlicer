@@ -1,0 +1,60 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "desk_organizer",
+  "line": "Pens at the back, small things in front",
+  "name": "Desk organizer",
+  "order": 10,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 200.0,
+      "min": 100.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 140.0
+    },
+    {
+      "label": "Depth",
+      "max": 150.0,
+      "min": 75.0,
+      "name": "depth",
+      "step": 1.0,
+      "value": 90.0
+    },
+    {
+      "label": "Height",
+      "max": 140.0,
+      "min": 70.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 95.0
+    },
+    {
+      "label": "Height in front",
+      "max": 60.0,
+      "min": 20.0,
+      "name": "front",
+      "step": 1.0,
+      "value": 40.0
+    },
+    {
+      "label": "Wall",
+      "max": 3.2,
+      "min": 1.2,
+      "name": "wall",
+      "step": 0.4,
+      "value": 2.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "pen",
+    "pencil",
+    "holder",
+    "storage"
+  ]
+}

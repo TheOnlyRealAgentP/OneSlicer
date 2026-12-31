@@ -81,9 +81,9 @@ fun TextureImportAsk(app: AppState, ask: Ask) {
                     Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         for ((mode, label) in listOf(0 to s.optString("original"), 1 to s.optString("multicolor"))) {
                             val sel = r.optInt("view") == mode
-                            Text(label, Modifier.clip(RoundedCornerShape(14.dp)).background(if (sel) OrcaColors.accent else c.panel)
+                            Text(label, Modifier.clip(RoundedCornerShape(14.dp)).background(if (sel) OrcaColors.fill else c.panel)
                                 .clickable { reply("action" to "view", "mode" to if (sel) 2 else mode) }.padding(horizontal = 12.dp, vertical = 5.dp),
-                                style = deskText(13, FontWeight.Bold, color = if (sel) Color.White else Color(0xFF6B6B6A)))
+                                style = deskText(13, FontWeight.Bold, color = if (sel) OrcaColors.onAccent else Color(0xFF6B6B6A)))
                         }
                     }
                 }
@@ -159,9 +159,9 @@ fun TextureImportAsk(app: AppState, ask: Ask) {
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = desk()
-    Text(label, Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (selected) OrcaColors.accent else c.field)
+    Text(label, Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (selected) OrcaColors.fill else c.field)
         .border(1.dp, if (selected) OrcaColors.accent else c.border, RoundedCornerShape(4.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
-        style = deskText(13, color = if (selected) Color.White else c.text))
+        style = deskText(13, color = if (selected) OrcaColors.onAccent else c.text))
 }
 
 /** AccentSlider + SpinInput: the value is sent when the drag ends */

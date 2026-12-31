@@ -59,8 +59,8 @@ fun ObjectTableDialog(app: AppState, onClose: () -> Unit) {
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize(0.95f).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(st.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, Color.White))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = Color.White))
+                Text(st.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
+                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = FrameColors.text))
             }
             Row(Modifier.weight(1f)) {
                 // the category list (m_side_window) with Reset All

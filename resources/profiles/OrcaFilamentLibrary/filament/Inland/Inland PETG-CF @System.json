@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PETG-CF @System",
+	"inherits": "Inland PETG-CF @base",
+	"from": "system",
+	"setting_id": "pc663ameW3gJBhiG",
+	"instantiation": "true",
+	"compatible_printers": []
+}

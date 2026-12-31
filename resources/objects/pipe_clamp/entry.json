@@ -1,0 +1,53 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "pipe_clamp",
+  "line": "Holds a pipe or a rod to a wall with two screws",
+  "name": "Pipe clamp",
+  "order": 14,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Pipe",
+      "max": 70.0,
+      "min": 8.0,
+      "name": "pipe",
+      "step": 0.5,
+      "value": 22.0
+    },
+    {
+      "label": "Width",
+      "max": 40.0,
+      "min": 10.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 15.0
+    },
+    {
+      "label": "Thickness",
+      "max": 6.0,
+      "min": 2.4,
+      "name": "thick",
+      "step": 0.4,
+      "value": 3.6
+    },
+    {
+      "label": "Screw",
+      "max": 5.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "tube",
+    "saddle",
+    "cable",
+    "bracket"
+  ]
+}

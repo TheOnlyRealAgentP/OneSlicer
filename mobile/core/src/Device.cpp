@@ -17,6 +17,7 @@
 #include "Core.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
+#include "PluginMaker.hpp"
 #include "Slicer.hpp"
 #include "SendDialogs.hpp"
 #include "slic3r/Utils/ASCIIFolding.hpp"
@@ -222,8 +223,8 @@ static json send_prepare(const json &a)
     const int  plate   = a.value("plate", p.current_plate);
     const auto *use_3mf_opt = physical_printer_config->option<ConfigOptionBool>("use_3mf");
     const bool use_3mf = use_3mf_opt != nullptr && use_3mf_opt->value;
-    PlateSlice *ps = Slicer::get().slice(plate);
-    if (!ps || !ps->valid || !ps->print) throw CommandError(_u8L("The plate is not sliced"));
+    PlateSlice *ps = Slicer::get().current(plate);
+    if (!ps) throw CommandError(_u8L("The plate is not sliced"));
 
     // output_filepath_for_project: the project name through the filename format
     fs::path default_output_file;
@@ -310,8 +311,8 @@ static json send(const json &a)
     const auto *use_3mf_opt = physical_printer_config->option<ConfigOptionBool>("use_3mf");
     const bool  use_3mf = use_3mf_opt != nullptr && use_3mf_opt->value;
     const int   plate = a.value("plate", p.current_plate);
-    PlateSlice *ps = Slicer::get().slice(plate);
-    if (!ps || !ps->valid || !ps->print) throw CommandError(_u8L("The plate is not sliced"));
+    PlateSlice *ps = Slicer::get().current(plate);
+    if (!ps) throw CommandError(_u8L("The plate is not sliced"));
 
     const std::string filename = str_arg(a, "filename");
     // PrintHostSendDialog::EndModal: the recent folder, group and storage
@@ -348,6 +349,16 @@ static json send(const json &a)
         if (copy_file(ps->gcode_path, source_path.string(), error_message) != SUCCESS)
             throw CommandError(_u8L("Copying of the temporary G-code to the output G-code failed."));
         upload_job.upload_data.upload_path = ps->print->print_statistics().finalize_output_path(upload_job.upload_data.upload_path.string());
+        // BackgroundSlicingProcess::prepare_upload: scripts and plugins work on this copy
+        std::string name = upload_job.upload_data.upload_path.string();
+        try {
+            finish_copy(*ps, source_path.string(), upload_job.printhost->get_name(), name);
+        } catch (...) {
+            boost::system::error_code ec;
+            fs::remove(source_path, ec);
+            throw;
+        }
+        upload_job.upload_data.upload_path = name;
     }
     upload_job.upload_data.source_path = source_path;
     const std::string host = upload_job.printhost->get_host();

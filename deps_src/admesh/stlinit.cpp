@@ -212,6 +212,7 @@ static bool stl_read(stl_file *stl, FILE *fp, int first_facet, bool first, Impor
 
 	uint32_t facets_num = stl->stats.number_of_facets;
 	uint32_t unit = facets_num / LOAD_STL_UNIT_NUM + 1;
+	uint32_t kept = first_facet;   // facets with a coordinate that is no number are left out
     for (uint32_t i = first_facet; i < facets_num; ++ i) {
         if ((i % unit) == 0) {
             bool cb_cancel = false;
@@ -294,20 +295,23 @@ static bool stl_read(stl_file *stl, FILE *fp, int first_facet, bool first, Impor
 		}
 #endif
 
-		// Write the facet into memory if none of facet vertices is NAN.
-		bool someone_is_nan = false;
-		for (size_t j = 0; j < 3; ++j) {
-			if (isnan(facet.vertex[j](0)) || isnan(facet.vertex[j](1)) || isnan(facet.vertex[j](2))) { 
-				someone_is_nan = true;
-				break; 
-			}
-		}
-		if(someone_is_nan)
+		// Write the facet into memory if none of facet vertices is NAN or infinite.
+		if (! facet.vertex[0].allFinite() || ! facet.vertex[1].allFinite() || ! facet.vertex[2].allFinite())
             continue;
 
-		stl->facet_start[i] = facet;
+		stl->facet_start[kept ++] = facet;
 		stl_facet_stats(stl, facet, first);
   	}
+	// OneSlicer (upstream bug): the places of the left out facets stayed in the list with whatever the memory held
+	if (kept < facets_num) {
+		if (kept == first_facet) {
+			BOOST_LOG_TRIVIAL(error) << "Not a single facet of this STL has valid coordinates";
+			return false;
+		}
+		stl->stats.facets_removed   += int(facets_num - kept);
+		stl->stats.number_of_facets  = kept;
+		stl_reallocate(stl);
+	}
 
   	stl->stats.size = stl->stats.max - stl->stats.min;
   	stl->stats.bounding_diameter = stl->stats.size.norm();

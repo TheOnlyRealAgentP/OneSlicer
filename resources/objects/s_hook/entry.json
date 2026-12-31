@@ -1,0 +1,55 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "s_hook",
+  "line": "Each end is as wide as what it hangs on or carries",
+  "name": "S hook",
+  "order": 29,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "40%",
+    "wall_loops": "5"
+  },
+  "sizes": [
+    {
+      "label": "Rod above",
+      "max": 60.0,
+      "min": 6.0,
+      "name": "rod",
+      "step": 1.0,
+      "value": 25.0
+    },
+    {
+      "label": "Rod or handle below",
+      "max": 60.0,
+      "min": 6.0,
+      "name": "load",
+      "step": 1.0,
+      "value": 15.0
+    },
+    {
+      "label": "Thickness",
+      "max": 9.0,
+      "min": 3.0,
+      "name": "thick",
+      "step": 0.5,
+      "value": 5.0
+    },
+    {
+      "label": "Width",
+      "max": 20.0,
+      "min": 5.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 8.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "hang",
+    "rail",
+    "pan",
+    "closet",
+    "plant"
+  ]
+}

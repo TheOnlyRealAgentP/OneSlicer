@@ -1,0 +1,53 @@
+# The lesson "A rack with pegs", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A rack with pegs
+click A rack with pegs
+until The board
+tool Box
+until Width: 20 mm
+fill Width = 120
+fill Depth = 30
+fill Height = 6
+until A peg
+sleep 700
+tool Cylinder
+sleep 700
+touch -40 0 6
+until Its size and place
+fill Diameter = 8
+fill Height = 35
+fill From the left edge = 20
+fill From the front edge = 15
+until A second one
+sleep 700
+shot /w/tmp/desk/lesson_peg_copy.png
+press Copy
+until In the middle
+fill From the left edge = 60
+until And a third
+press Copy
+sleep 700
+fill From the left edge = 100
+until Ready
+# 21.6 and three times 1.76 cm³
+until 26.9
+sleep 700
+shot /w/tmp/desk/lesson_peg_rack.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

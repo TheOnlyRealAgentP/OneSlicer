@@ -107,8 +107,8 @@ fun GizmoPanel(app: AppState, gizmo: String, modifier: Modifier = Modifier) {
         when (gizmo) {
             "Move" -> {
                 val label = tr(if (single && coords != "world") "Relative" else "Position")
-                ValueRow(label, info.optJSONArray("position"), "mm") { a, v -> input("position", a, v) }
-                if (!info.optBoolean("wipe_tower")) AlignSection(app)
+                ValueRow(label, info.optJSONArray("position"), "mm", trailing = { UnitChip(app) }) { a, v -> input("position", a, v) }
+                if (!info.optBoolean("wipe_tower")) AlignSection(app, objectAxes = coords == "object" && !part)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PanelButton(tr("Drop")) { input("drop", 0, 0.0) }
                     Spacer(Modifier.weight(1f))
@@ -124,7 +124,7 @@ fun GizmoPanel(app: AppState, gizmo: String, modifier: Modifier = Modifier) {
             "Scale" -> {
                 ValueRow(trc("Scale", "Noun"), info.optJSONArray("scale"), "%",
                     trailing = { if (single) ResetIcon("Reset scale") { input("reset_scale", 0, 0.0) } }) { a, v -> input("scale", a, v) }
-                ValueRow(tr("Size"), info.optJSONArray("size"), tr("mm")) { a, v -> input("size", a, v) }
+                ValueRow(tr("Size"), info.optJSONArray("size"), "mm", trailing = { UnitChip(app) }) { a, v -> input("size", a, v) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DeskCheck(uniform) { app.uniformScale = it }
                     Text(tr("Uniform scale"), style = deskText(13))
@@ -148,7 +148,8 @@ private fun ValueRow(label: String, values: org.json.JSONArray?, unit: String, t
         Text(label, Modifier.width(96.dp), style = deskText(13))
         for (i in 0..2) {
             val v = values?.optDouble(i, 0.0) ?: 0.0
-            DeskInput(String.format(Locale.ROOT, "%.2f", v), true, true, Modifier.weight(1f).padding(horizontal = 2.dp)) { s ->
+            if (unit == "mm") LengthInput(v, Modifier.weight(1f).padding(horizontal = 2.dp), unit = false, name = "$label ${"XYZ"[i]}") { if (Math.abs(it - v) > 1e-6) onCommit(i, it) }
+            else DeskInput(String.format(Locale.ROOT, "%.2f", v), true, true, Modifier.weight(1f).padding(horizontal = 2.dp)) { s ->
                 s.replace(',', '.').toDoubleOrNull()?.let { if (Math.abs(it - v) > 1e-6) onCommit(i, it) }
             }
         }
@@ -164,10 +165,10 @@ private fun ResetIcon(tooltip: String, onClick: () -> Unit) {
 @Composable
 fun PanelButton(text: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = desk()
-    Box(Modifier.height(32.dp).clip(RoundedCornerShape(4.dp)).background(if (primary && enabled) OrcaColors.accent else c.panel)
+    Box(Modifier.height(32.dp).clip(RoundedCornerShape(4.dp)).background(if (primary && enabled) OrcaColors.fill else c.panel)
         .border(1.dp, if (primary && enabled) OrcaColors.accent else c.border, RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp),
         Alignment.Center) {
-        Text(text, style = deskText(13, color = if (!enabled) c.textDisabled else if (primary) Color.White else c.text))
+        Text(text, style = deskText(13, color = if (!enabled) c.textDisabled else if (primary) OrcaColors.onAccent else c.text))
     }
 }
 
@@ -198,12 +199,11 @@ private fun CutPanel(app: AppState, modifier: Modifier) {
             }
         }
         val size = info.optJSONArray("size")
-        if (size != null) Text(tr("Size:") + " %.2f x %.2f x %.2f mm".format(size.getDouble(0), size.getDouble(1), size.getDouble(2)), style = deskText(12, color = c.textDim))
+        if (size != null) Text(tr("Size:") + " " + (0..2).joinToString(" x ") { bench.model.Units.show(size.getDouble(it), 2) } + " " + bench.model.Units.name, style = deskText(12, color = c.textDim))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Cut position"), Modifier.width(110.dp), style = deskText(13))
-            DeskInput(String.format(java.util.Locale.ROOT, "%.2f", info.optDouble("z")), true, true, Modifier.weight(1f), sidetext = "mm") { s ->
-                s.replace(',', '.').toDoubleOrNull()?.let { set(JSONObject().put("z", it)) }
-            }
+            LengthInput(info.optDouble("z"), Modifier.weight(1f), unit = false, name = tr("Cut position")) { set(JSONObject().put("z", it)) }
+            UnitChip(app, Modifier.padding(start = 4.dp))
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = !info.optBoolean("initial")) { set(JSONObject().put("reset", true)) },
                 Alignment.Center) { OrcaIcon("undo", 18.dp, alpha = if (info.optBoolean("initial")) 0.35f else 1f) }
         }
@@ -289,10 +289,11 @@ private fun ConnectorsPanel(app: AppState, info: JSONObject, modifier: Modifier,
         combo("Shape", listOf("Triangle", "Square", "Hexagon", "Circle"), p.optInt("shape"), p.optInt("type") != 2, "shape")
         @Composable fun two(label: String, k: String, tk: String?) = Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.width(90.dp), style = deskText(13))
-            DeskInput(num(p.optDouble(k)), true, true, Modifier.weight(1f), sidetext = if (k == "angle") "°" else "mm") { s -> s.replace(',', '.').toDoubleOrNull()?.let { set(k, it) } }
+            if (k == "angle") DeskInput(num(p.optDouble(k)), true, true, Modifier.weight(1f), sidetext = "°") { s -> s.replace(',', '.').toDoubleOrNull()?.let { set(k, it) } }
+            else LengthInput(p.optDouble(k), Modifier.weight(1f)) { set(k, it) }
             if (tk != null) {
                 Spacer(Modifier.width(6.dp)); Text("±", style = deskText(13)); Spacer(Modifier.width(4.dp))
-                DeskInput(num(p.optDouble(tk)), true, true, Modifier.weight(0.7f), sidetext = "mm") { s -> s.replace(',', '.').toDoubleOrNull()?.let { set(tk, it) } }
+                LengthInput(p.optDouble(tk), Modifier.weight(0.7f)) { set(tk, it) }
             }
         }
         two("Depth", "depth", "depth_tol")
@@ -334,10 +335,11 @@ private fun GrooveInputs(app: AppState, g: JSONObject, onInfo: (JSONObject) -> U
     Text(tr("Groove") + ":", style = deskText(13, color = Color(0xFFF1754E)))
     @Composable fun row(label: String, k: String, unit: String, tk: String? = null) = Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(100.dp), style = deskText(13))
-        DeskInput(num(g.optDouble(k)), true, true, Modifier.weight(1f), sidetext = unit) { s -> s.replace(',', '.').toDoubleOrNull()?.let { set(k, it) } }
+        if (unit == "mm") LengthInput(g.optDouble(k), Modifier.weight(1f)) { set(k, it) }
+        else DeskInput(num(g.optDouble(k)), true, true, Modifier.weight(1f), sidetext = unit) { s -> s.replace(',', '.').toDoubleOrNull()?.let { set(k, it) } }
         if (tk != null) {
             Spacer(Modifier.width(6.dp)); Text("±", style = deskText(13)); Spacer(Modifier.width(4.dp))
-            DeskInput(num(g.optDouble(tk)), true, true, Modifier.weight(0.7f), sidetext = unit) { s -> s.replace(',', '.').toDoubleOrNull()?.let { set(tk, it) } }
+            LengthInput(g.optDouble(tk), Modifier.weight(0.7f)) { set(tk, it) }
         }
     }
     row("Depth", "depth", "mm", "depth_tol")
@@ -351,18 +353,19 @@ private fun GrooveInputs(app: AppState, g: JSONObject, onInfo: (JSONObject) -> U
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(tr("Gap"), Modifier.width(100.dp), style = deskText(13, color = if (g.optInt("count") > 1) c.text else c.textDisabled))
-        DeskInput(num(g.optDouble("gap")), g.optInt("count") > 1, true, Modifier.weight(1f), sidetext = "mm") { s -> s.replace(',', '.').toDoubleOrNull()?.let { set("gap", it) } }
+        LengthInput(g.optDouble("gap"), Modifier.weight(1f), enabled = g.optInt("count") > 1) { set("gap", it) }
     }
-    Row { Text(tr("Spacing"), Modifier.width(100.dp), style = deskText(13, color = c.textDisabled)); Text(num(g.optDouble("spacing")) + "mm", style = deskText(13, color = c.textDisabled)) }
+    Row { Text(tr("Spacing"), Modifier.width(100.dp), style = deskText(13, color = c.textDisabled)); Text(bench.model.Units.show(g.optDouble("spacing"), 2) + " " + bench.model.Units.name, style = deskText(13, color = c.textDisabled)) }
     if (!g.optBoolean("valid", true)) Text(tr("Cut plane with groove is invalid"), style = deskText(13, color = OrcaColors.error))
 }
 
 /**
  * GizmoObjectManipulation's align section (GLGizmoAlignment): the reference (Selection / Object or Plate), three align
  * buttons under each axis and the Distribute row; a disabled button says why when pressed (the desktop's tooltip).
+ * objectAxes: the panel shows the object's own axes, so the parts are aligned along those.
  */
 @Composable
-private fun AlignSection(app: AppState) {
+private fun AlignSection(app: AppState, objectAxes: Boolean) {
     val c = desk()
     var parent by remember { mutableStateOf(false) }
     var st by remember { mutableStateOf(JSONObject()) }
@@ -370,12 +373,12 @@ private fun AlignSection(app: AppState) {
     val modes = st.optJSONArray("modes") ?: return
     val toParent = st.optBoolean("parent")
     val buttons = st.optJSONObject("buttons") ?: JSONObject()
-    val dark = isSystemInDarkTheme()
+    val dark = darkNow()
     @Composable fun AlignButton(type: Int, icon: String, tip: String) {
         val b = buttons.optJSONObject(type.toString()) ?: JSONObject()
         val enabled = b.optBoolean("enabled")
         Box(Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)).clickable {
-            if (enabled) app.projectCall("align.run", jobj("type" to type, "parent" to toParent))
+            if (enabled) app.projectCall("align.run", jobj("type" to type, "parent" to toParent, "object_cs" to objectAxes))
             else app.toast = tr(tip) + b.optString("why").takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
         }, Alignment.Center) { OrcaIcon(if (dark) "${icon}_dark" else icon, 18.dp, darkVariant = false, alpha = if (enabled) 1f else 0.3f) }
     }

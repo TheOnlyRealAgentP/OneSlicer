@@ -79,6 +79,7 @@ fun AppState.onKeyBeforeFocus(e: KeyEvent): Boolean {
     val chord = keyChord(e) ?: return false
     if (chord.second and (Wx.MOD_CONTROL or Wx.MOD_ALT) == 0) return false
     val m = lookup("global", chord) ?: return false
+    if (m.optBoolean("text")) return false   // a text field's own key: onShortcutKey gets it when no field takes it
     if (e.repeatCount > 0 && !m.optBoolean("repeat")) return true
     return runShortcut(m.getString("key"), m.optInt("step"))
 }
@@ -92,6 +93,7 @@ fun AppState.onShortcutKey(e: KeyEvent): Boolean {
         if (e.repeatCount > 0 && !m.optBoolean("repeat")) return true
         if (runShortcut(m.getString("key"), m.optInt("step"))) return true
     }
+    if (designing) { if (chord.first == Wx.ESCAPE && chord.second == 0) look?.design?.escape(); return chord.first == Wx.ESCAPE }
     if (tab != MainTab.Prepare || chord.second != 0) return false
     val hasSel = (project.optJSONArray("selection")?.length() ?: 0) > 0
     when (chord.first) {
@@ -108,8 +110,30 @@ fun AppState.onShortcutKey(e: KeyEvent): Boolean {
     return true
 }
 
+/** the design tool is open: the plate is behind it and can't be seen */
+val AppState.designing get() = look?.page == bench.model.Page.Design
+
+/** The same keys while a part is designed. They must never change the plate, which nobody sees then. */
+private fun AppState.runDesignShortcut(key: String): Boolean? {
+    val design = look?.design ?: return null
+    val d = design.state
+    when (key) {
+        "undo", "redo" -> design.act(key, "")
+        "delete_selected" -> if (d.pen != null) design.act("act", "take") else if ("remove" in d.actions) design.act("act", "remove")
+        "copy", "paste", "clone_selected" -> if (key == "clone_selected" && "copy" in d.actions) design.act("act", "copy")
+        "view_plate" -> { Native.vpZoomTo("all"); redraw() }
+        "view_default" -> { Native.vpView("bench"); Native.vpZoomTo("all"); redraw() }
+        // these are about the view, the project or the program, and do the same everywhere
+        "view_top", "view_bottom", "view_front", "view_rear", "view_left", "view_right", "zoom_in", "zoom_out", "keyboard_shortcuts",
+        "new_project", "open_project", "save_project", "save_project_as", "preferences" -> return null
+        else -> {}
+    }
+    return true
+}
+
 /** what each shortcut does (MainFrame::handle_global_shortcut, GLCanvas3D::handle_shortcut, the gizmos' and sliders' keys) */
 fun AppState.runShortcut(key: String, step: Int): Boolean {
+    if (designing) runDesignShortcut(key)?.let { return it }
     val prepare = tab == MainTab.Prepare
     val hasSel = (project.optJSONArray("selection")?.length() ?: 0) > 0
     val painting = gizmo in PAINT_GIZMOS
@@ -134,7 +158,7 @@ fun AppState.runShortcut(key: String, step: Int): Boolean {
         "publish_3mf" -> publishProject()
         "slice_plate" -> { slice(); tab = MainTab.Preview }
         "export_sliced_file" -> if (canExport) export("project.export_sliced", jobj("plate" to plate), "$base.gcode.3mf", "Sliced file exported")
-        "print_plate" -> if (canExport) sendGcode()
+        "print_plate" -> if (canExport) { if (printers.known.isNotEmpty()) printPlate() else sendGcode() }
         "print_host_queue" -> tab = MainTab.Device
         "speed_dial" -> call("shortcuts.app_bool", jobj("key" to "enable_speed_dial")) { if (it == true) openSpeedDial() }
         "search" -> if (prepare || tab == MainTab.Preview) settingsSearch++
@@ -162,6 +186,7 @@ fun AppState.runShortcut(key: String, step: Int): Boolean {
         "add_instance" -> if (prepare && hasSel) projectCall("objects.instances", jobj("delta" to 1))
         "remove_instance" -> if (prepare && hasSel) projectCall("objects.instances", jobj("delta" to -1))
         "toggle_printable" -> if (prepare && hasSel) runMenu(this, "printable")
+        "reload_from_disk" -> if (prepare && hasSel) runMenu(this, "reload")
         "arrange" -> if (prepare) projectCall("arrange")
         "arrange_plate" -> if (prepare) projectCall("arrange", jobj("plate" to plate))
         "orient" -> if (prepare) projectCall("orient")
@@ -196,6 +221,14 @@ fun AppState.runShortcut(key: String, step: Int): Boolean {
         "zoom_in" -> { Native.vpZoom(1 / 0.9, -1.0, -1.0); redraw() }   // Camera::update_zoom(1)
         "zoom_out" -> { Native.vpZoom(1 / 1.1, -1.0, -1.0); redraw() }
         "switch_view" -> tab = if (tab == MainTab.Preview) MainTab.Prepare else MainTab.Preview
+        "go_to_home" -> tab = MainTab.Home
+        "go_to_prepare" -> tab = MainTab.Prepare
+        "go_to_preview" -> tab = MainTab.Preview
+        "go_to_device" -> tab = MainTab.Device
+        "go_to_project" -> tab = MainTab.Project
+        "go_to_calibration" -> tab = MainTab.Calibration
+        "tab_next" -> tab = MainTab.entries[(tab.ordinal + 1) % MainTab.entries.size]
+        "tab_previous" -> tab = MainTab.entries[(tab.ordinal + MainTab.entries.size - 1) % MainTab.entries.size]
         "collapse_sidebar" -> if (prepare) sidebarCollapsed = !(sidebarCollapsed ?: false)
         "show_wireframe" -> if (prepare) setViewOption("wireframe", !viewOptions.optBoolean("wireframe"))
         "reload_device_page" -> if (tab == MainTab.Device) deviceReload++

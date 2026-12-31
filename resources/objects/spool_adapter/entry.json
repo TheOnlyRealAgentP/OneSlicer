@@ -1,0 +1,44 @@
+{
+  "colors": 1,
+  "group": "printer",
+  "id": "spool_adapter",
+  "line": "Makes a spool with a wide hole fit a thin rod",
+  "name": "Spool adapter",
+  "order": 11,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Hole in the spool",
+      "max": 100.0,
+      "min": 36.0,
+      "name": "outer",
+      "step": 0.5,
+      "value": 52.0
+    },
+    {
+      "label": "Rod",
+      "max": 28.0,
+      "min": 6.0,
+      "name": "rod",
+      "step": 0.5,
+      "value": 20.0
+    },
+    {
+      "label": "Depth",
+      "max": 60.0,
+      "min": 6.0,
+      "name": "deep",
+      "step": 1.0,
+      "value": 16.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "filament",
+    "holder",
+    "reel",
+    "bushing"
+  ]
+}

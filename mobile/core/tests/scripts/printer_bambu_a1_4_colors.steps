@@ -1,0 +1,21 @@
+# Bambu Lab A1 0.4 nozzle with four filaments: filament changes, flushing, the prime tower
+printer {"name": "Bambu Lab A1 0.4 nozzle", "filaments": ["Bambu PLA Basic @BBL A1", "Bambu PLA Basic @BBL A1", "Bambu PLA Basic @BBL A1", "Bambu PLA Basic @BBL A1"]}
+presets.filament_color {"slot": 0, "color": "#FFFFFF"}
+presets.filament_color {"slot": 1, "color": "#E02020"}
+presets.filament_color {"slot": 2, "color": "#2040E0"}
+presets.filament_color {"slot": 3, "color": "#101010"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/star.stl", "${models}/good/small.stl", "${models}/good/pipe.stl"], "ask_multi": false}
+expect {"at": "/objects", "count": 4}
+arrange {}
+object.extruder {"obj": 0, "extruder": 1}
+object.extruder {"obj": 1, "extruder": 2}
+object.extruder {"obj": 2, "extruder": 3}
+object.extruder {"obj": 3, "extruder": 4}
+picture {"file": "models.png", "view": "iso", "zoom_to": "plate"}
+slice
+gcode "bambu_a1.gcode"
+preview {"plate": 0}
+expect {"at": "/used_extruders", "count": 4}
+write {"file": "legend.json", "at": "/legend"}
+picture {"file": "layers.png", "view": "iso", "zoom_to": "all"}
+project.export_sliced {"path": "${out}/bambu_a1.gcode.3mf"}

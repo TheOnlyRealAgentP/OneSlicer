@@ -1,0 +1,47 @@
+{
+  "colors": 1,
+  "group": "garden",
+  "id": "pot_foot",
+  "line": "Three of them lift a pot, so water and air get through",
+  "name": "Pot feet",
+  "order": 16,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "30%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 100.0,
+      "min": 30.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 50.0
+    },
+    {
+      "label": "Width",
+      "max": 40.0,
+      "min": 15.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 22.0
+    },
+    {
+      "label": "Height",
+      "max": 35.0,
+      "min": 8.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 15.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "planter",
+    "drain",
+    "terrace",
+    "raise",
+    "feet"
+  ]
+}

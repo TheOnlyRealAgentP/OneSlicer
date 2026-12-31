@@ -1,0 +1,324 @@
+//! A printer with Klipper and Moonraker: the web interface and the WebSocket on one port.
+
+use super::creality::{greet, next, nonsense, say};
+use super::http::{self, Reply};
+use super::{Bench, Doing, LAYERS, Ports, Standin};
+use crate::model::Family;
+use serde_json::{Map, Value, json};
+use std::io;
+use std::net::TcpStream;
+use std::time::{Duration, Instant};
+
+pub const KEY: &str = "0123456789abcdef0123456789abcdef";
+const PASS: &str = "header.payload.signature-of-the-pass";
+const USER: (&str, &str) = ("tester", "open-sesame");
+
+pub fn start(name: &str, mut ports: Ports) -> io::Result<Standin> {
+    let (locked, k2) = (name == "moonraker-key", name == "moonraker-k2");
+    let bench = Bench::new();
+    let port = bench.tcp(ports.next(), move |socket, bench| serve(socket, bench, locked, k2))?;
+    let camera = bench.tcp(ports.next(), move |mut socket, bench| {
+        if k2 {
+            return super::creality::video(&mut socket, bench);
+        }
+        let mut path = String::new();
+        let mut spare = socket.try_clone()?;
+        http::serve(&mut spare, bench, |r| {
+            path = format!("{}?{}", r.path, r.arg("action").unwrap_or_default());
+            assert!(r.header("X-Api-Key").is_none(), "a camera must not see the key");
+            Ok(None)
+        })?;
+        if path == "/webcam/?stream" { http::pictures(&mut socket, bench, "x") } else { Ok(()) }
+    })?;
+    let mut connect = json!({"ports": {"moonraker": port, "http": port, "camera": camera}});
+    if locked {
+        connect["key"] = json!(KEY);
+    }
+    let name = if locked {
+        "moonraker-key"
+    } else if k2 {
+        "moonraker-k2"
+    } else {
+        "moonraker"
+    };
+    Ok(Standin::new(name, Family::Moonraker, bench, connect))
+}
+
+/// Looks at the head of a request without taking it off the line.
+pub(super) fn peek_head(socket: &TcpStream) -> io::Result<String> {
+    let mut buf = vec![0; 16 * 1024];
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        let count = socket.peek(&mut buf)?;
+        let text = String::from_utf8_lossy(&buf[..count]).into_owned();
+        if text.contains("\r\n\r\n") || count == 0 || Instant::now() > end {
+            return Ok(text);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, k2: bool) -> io::Result<()> {
+    let head = peek_head(&socket)?;
+    if head.to_lowercase().contains("upgrade: websocket") {
+        if !head.starts_with("GET /websocket ") {
+            return Ok(());
+        }
+        // the key may come with the greeting
+        let known = !locked || head.contains(&format!("X-Api-Key: {KEY}")) || head.contains(&format!("Authorization: Bearer {PASS}"));
+        socket.set_read_timeout(Some(Duration::from_millis(15)))?;
+        return talk(socket, bench, known && !bench.faults().wrong_secret, k2);
+    }
+    http::serve(&mut socket, bench, |r| {
+        let faults = bench.faults();
+        let refuse =
+            |code: u16, words: &str| Some(Reply::json(code, &json!({"error": {"code": code, "message": words, "traceback": "no"}})));
+        if r.path == "/access/login" && r.method == "POST" {
+            let who = r.value()?;
+            if who["username"] == USER.0 && who["password"] == USER.1 && !faults.wrong_secret {
+                return Ok(Some(Reply::json(
+                    200,
+                    &json!({"result": {"username": USER.0, "token": PASS, "refresh_token": "r", "action": "user_logged_in"}}),
+                )));
+            }
+            return Ok(refuse(401, "Invalid Password"));
+        }
+        let known = r.header("X-Api-Key") == Some(KEY) || r.header("Authorization") == Some(&format!("Bearer {PASS}"));
+        if locked && (!known || faults.wrong_secret) {
+            return Ok(refuse(401, "Unauthorized"));
+        }
+        match (r.method.as_str(), r.path.as_str()) {
+            ("GET", "/server/info") => Ok(Some(Reply::json(200, &json!({"result": server_info(bench)})))),
+            ("POST", "/server/files/upload") => {
+                if faults.full {
+                    return Ok(refuse(507, "No space left on device"));
+                }
+                let Some(form) = r.form(bench)? else { return Ok(None) };
+                let print = form.get("print") == Some("true");
+                let sum = form.get("checksum").map(str::to_owned);
+                assert_eq!(form.get("root"), Some("gcodes"));
+                let Some((field, name, mut file)) = form.file else { return Ok(refuse(400, "no file")) };
+                assert_eq!(field, "file");
+                if faults.lose_bytes {
+                    file.truncate(file.len() / 2);
+                }
+                let real: String = ring::digest::digest(&ring::digest::SHA256, &file).as_ref().iter().map(|b| format!("{b:02x}")).collect();
+                if sum.is_some_and(|sum| sum != real) {
+                    return Ok(refuse(422, "File checksum mismatch"));
+                }
+                let mut machine = bench.machine();
+                if machine.doing.has_job() && machine.file == name {
+                    return Ok(refuse(403, "File currently in use"));
+                }
+                machine.files.insert(name.clone(), file);
+                let started = print && !faults.refuse_start && machine.start(&name);
+                Ok(Some(Reply::json(
+                    201,
+                    &json!({"item": {"path": name, "root": "gcodes"}, "print_started": started, "print_queued": false, "action": "create_file"}),
+                )))
+            }
+            // the same calls as over the WebSocket
+            (method, path) => {
+                let mut talk = Talk { bench, k2, known: true, watched: Vec::new(), sent: Map::new() };
+                let result = match (method, path) {
+                    ("GET", "/printer/info") => talk.call("printer.info", &json!({})),
+                    ("GET", "/printer/objects/query") => {
+                        let mut all = talk.objects();
+                        all.retain(|name, _| r.arg(name).is_some());
+                        Ok(json!({"eventtime": 1.0, "status": all}))
+                    }
+                    ("POST", "/printer/print/pause" | "/printer/print/resume" | "/printer/print/cancel") => {
+                        talk.call(&path[1..].replace('/', "."), &json!({}))
+                    }
+                    _ => Err((404, "Not Found".into())),
+                };
+                Ok(match result {
+                    Ok(result) => Some(Reply::json(200, &json!({"result": result}))),
+                    Err((code, words)) => refuse(u16::try_from(code).unwrap_or(500), &words),
+                })
+            }
+        }
+    })
+}
+
+fn server_info(bench: &Bench) -> Value {
+    json!({"klippy_connected": true, "klippy_state": if bench.faults().locked { "shutdown" } else { "ready" }, "moonraker_version": "v0.9.3", "components": []})
+}
+
+struct Talk<'a> {
+    bench: &'a Bench,
+    /// Creality's own Klipper with a CFS.
+    k2: bool,
+    known: bool,
+    watched: Vec<String>,
+    sent: Map<String, Value>,
+}
+
+impl Talk<'_> {
+    fn objects(&self) -> Map<String, Value> {
+        let machine = self.bench.machine();
+        let round = |t: f64| (t * 100.0).round() / 100.0;
+        let word = match machine.doing {
+            Doing::Idle => "standby",
+            Doing::Preparing | Doing::Printing => "printing",
+            Doing::Paused => "paused",
+            Doing::Stopping | Doing::Stopped => "cancelled",
+            Doing::Finished => "complete",
+            Doing::Failed => "error",
+        };
+        let mut all = json!({
+            "webhooks": {"state": if self.bench.faults().locked { "shutdown" } else { "ready" }, "state_message": "Printer is ready"},
+            "print_stats": {"state": word, "filename": machine.file, "print_duration": round(machine.spent()), "total_duration": round(machine.spent()), "message": "", "info": {"current_layer": machine.layer(), "total_layer": LAYERS}},
+            "virtual_sdcard": {"progress": machine.percent / 100.0},
+            "display_status": {"progress": machine.percent / 100.0, "message": null},
+            "idle_timeout": {"state": if machine.doing == Doing::Printing { "Printing" } else { "Idle" }},
+            "gcode_move": {"speed_factor": machine.speed as f64 / 100.0},
+            "extruder": {"temperature": round(machine.nozzle.0), "target": machine.nozzle.1},
+            "extruder1": {"temperature": 24.0, "target": 0.0},
+            "heater_bed": {"temperature": round(machine.bed.0), "target": machine.bed.1},
+            "heater_generic chamber": {"temperature": 30.0, "target": 0.0},
+            "pause_resume": {"is_paused": machine.doing == Doing::Paused},
+            "gcode_macro PAUSE": {},
+            "mmu": {"num_gates": 2, "gate": 0, "filament": "Loaded", "gate_status": [1, 0], "gate_material": ["PLA", ""], "gate_color": ["ff8800", ""], "gate_temperature": [210, 200]}
+        });
+        if self.k2 {
+            for (gone, new, value) in [
+                (
+                    "mmu",
+                    "box",
+                    json!({"state": "connect", "filament": 1, "enable": 1, "map": {"T1A": "T1A"}, "T2": {"state": "None"}, "same_material": [["101001", "0C12E1F", ["T1A"], "PLA"]],
+                    "T1": {"state": "connect", "vender": ["276A21", "unknown", "none", "none"], "color_value": ["0C12E1F", "0FFFFFF", "-1", "-1"], "material_type": ["101001", "100003", "-1", "-1"], "remain_len": ["35", "57", "-1", "-1"]}}),
+                ),
+                ("heater_generic chamber", "heater_generic chamber_heater", json!({"temperature": 30.0, "target": 0.0})),
+                ("extruder1", "filament_rack", json!({"vender": "-1", "color_value": "-1", "material_type": "-1"})),
+            ] {
+                all.as_object_mut().expect("an object").remove(gone);
+                all[new] = value;
+            }
+        }
+        match all {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        }
+    }
+
+    /// The result of one call, or an error with its number.
+    fn call(&mut self, method: &str, params: &Value) -> Result<Value, (i64, String)> {
+        let faults = self.bench.faults();
+        if method == "server.connection.identify" {
+            let fine = ["client_name", "version", "type", "url"].iter().all(|k| params[k].is_string());
+            if !fine {
+                return Err((400, "missing argument".into()));
+            }
+            self.known |= !faults.wrong_secret && (params["api_key"] == KEY || params["access_token"] == PASS);
+        }
+        if !self.known {
+            return Err((-32602, "Unauthorized".into()));
+        }
+        if !method.starts_with("server.") && !method.starts_with("printer.info") && !method.starts_with("printer.objects") {
+            self.bench.note(json!({"method": method, "params": params}));
+        }
+        let busy = || Err((400, "SD busy".to_owned()));
+        match method {
+            "server.connection.identify" => Ok(json!({"connection_id": 17})),
+            "server.info" => Ok(server_info(self.bench)),
+            "printer.info" => {
+                Ok(json!({"state": "ready", "state_message": "Printer is ready", "hostname": "voron", "software_version": "v0.12.0"}))
+            }
+            "server.webcams.list" if self.k2 => Ok(json!({"webcams": []})),
+            "server.webcams.list" => Ok(json!({"webcams": [
+                {"name": "off", "enabled": false, "service": "mjpegstreamer", "stream_url": "/x"},
+                {"name": "bed", "enabled": true, "service": "mjpegstreamer-adaptive", "stream_url": "/webcam/?action=stream", "snapshot_url": "/webcam/?action=snapshot"}
+            ]})),
+            "server.files.get_directory" => Ok(
+                json!({"dirs": [], "files": [], "disk_usage": {"total": 1u64 << 34, "used": 1, "free": if faults.full { 1000 } else { 1u64 << 33 }}}),
+            ),
+            "server.database.get_item" => Err((404, "Namespace 'lane_data' not found".into())),
+            "server.files.metadata" => Ok(json!({"estimated_time": self.bench.machine().print_time.as_secs_f64(), "layer_count": LAYERS})),
+            "printer.objects.list" => Ok(json!({"objects": self.objects().keys().collect::<Vec<_>>()})),
+            "printer.objects.subscribe" => {
+                self.watched = params["objects"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+                self.sent = self.objects();
+                let part: Map<String, Value> =
+                    self.sent.iter().filter(|(k, _)| self.watched.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+                Ok(json!({"eventtime": 1.0, "status": part}))
+            }
+            _ if faults.ignore_orders => Ok(json!("ok")),
+            "printer.print.pause" => Ok(json!(if self.bench.machine().pause() { "ok" } else { "no" })),
+            "printer.print.resume" => Ok(json!(if self.bench.machine().resume() { "ok" } else { "no" })),
+            "printer.print.cancel" => Ok(json!(if self.bench.machine().stop() { "ok" } else { "no" })),
+            "printer.print.start" => {
+                let mut machine = self.bench.machine();
+                let name = params["filename"].as_str().unwrap_or_default().to_owned();
+                if !machine.files.contains_key(&name) {
+                    return Err((400, "Unable to open file".into()));
+                }
+                if faults.refuse_start || !machine.start(&name) { busy() } else { Ok(json!("ok")) }
+            }
+            "printer.gcode.script" => {
+                let line = params["script"].as_str().unwrap_or_default();
+                let number = |key: &str| line.split_once(key).and_then(|(_, r)| r.split(' ').next()?.parse::<f64>().ok());
+                let mut machine = self.bench.machine();
+                if line.contains("HEATER=extruder ") {
+                    machine.nozzle.1 = number("TARGET=").unwrap_or(0.0);
+                } else if line.contains("HEATER=heater_bed ") {
+                    machine.bed.1 = number("TARGET=").unwrap_or(0.0);
+                } else if line.starts_with("M220") {
+                    machine.speed = number("S").unwrap_or(100.0) as i64;
+                }
+                Ok(json!("ok"))
+            }
+            "printer.firmware_restart" => Ok(json!("ok")),
+            _ => Err((-32601, "Method not found".into())),
+        }
+    }
+}
+
+fn talk(socket: TcpStream, bench: &Bench, known: bool, k2: bool) -> io::Result<()> {
+    let mut ws = greet(socket, &[])?;
+    let mut talk = Talk { bench, k2, known, watched: Vec::new(), sent: Map::new() };
+    nonsense(&mut ws, bench)?;
+    let mut told = Instant::now();
+    let mut ready = !bench.faults().locked;
+    loop {
+        if let Some(message) = next(&mut ws)?
+            && let Ok(text) = message.to_text()
+            && let Ok(value) = serde_json::from_str::<Value>(text)
+        {
+            if let Some(slow) = bench.faults().slow {
+                std::thread::sleep(slow);
+            }
+            assert_eq!(value["jsonrpc"], "2.0");
+            let mut answer = json!({"jsonrpc": "2.0", "id": value["id"]});
+            match talk.call(value["method"].as_str().unwrap_or_default(), &value["params"]) {
+                Ok(result) => answer["result"] = result,
+                Err((code, words)) => answer["error"] = json!({"code": code, "message": words}),
+            }
+            say(&mut ws, answer.to_string())?;
+        }
+        let now_ready = !bench.faults().locked;
+        if now_ready != ready {
+            ready = now_ready;
+            let word = if ready { "notify_klippy_ready" } else { "notify_klippy_shutdown" };
+            say(&mut ws, json!({"jsonrpc": "2.0", "method": word}).to_string())?;
+        }
+        if !talk.watched.is_empty() && told.elapsed() > Duration::from_millis(50) {
+            told = Instant::now();
+            let now = talk.objects();
+            let mut change = json!({});
+            for name in &talk.watched {
+                // only the fields that changed
+                let (Some(old), Some(new)) = (talk.sent[name].as_object(), now[name].as_object()) else { continue };
+                let part: Map<String, Value> =
+                    new.iter().filter(|(k, v)| old.get(*k) != Some(*v)).map(|(k, v)| (k.clone(), v.clone())).collect();
+                if !part.is_empty() {
+                    change[name] = Value::Object(part);
+                }
+            }
+            talk.sent = now;
+            if change.as_object().is_some_and(|c| !c.is_empty()) {
+                say(&mut ws, json!({"jsonrpc": "2.0", "method": "notify_status_update", "params": [change, 12.3]}).to_string())?;
+            }
+        }
+    }
+}

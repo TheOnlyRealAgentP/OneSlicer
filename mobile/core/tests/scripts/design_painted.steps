@@ -1,0 +1,58 @@
+# Painted supports, seam, color and fuzzy skin go along with a part that is moved and turned as a whole, more than once and
+# with the plate in between. What sits on a face that is pulled goes with it, and that is said. So are layer heights that vary.
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${here}/../files/painted_tee.3mf"]}
+cad.view {"on": true}
+cad.edit {"obj": 0, "sheet": 2}
+cad.call {"do": "settle", "seconds": 90}
+cad.call {"do": "touch", "phase": 4, "ray": [12, 0, 225, 0, 0, -1, 0.05, 200]}
+cad.call {"do": "act", "what": "part"}
+cad.call {"do": "set", "key": "by_x", "value": "30"}
+cad.call {"do": "set", "key": "turn", "value": "90"}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/paint_lost", "count": 0}
+expect {"at": "/objects/0/supports_painted", "is": true}
+expect {"at": "/objects/0/seam_painted", "is": true}
+expect {"at": "/objects/0/mm_painted", "is": true}
+expect {"at": "/objects/0/fuzzy_painted", "is": true}
+expect {"at": "/objects/0/size/0", "min": 39.9, "max": 40.1}
+# again, from the design that lies with the project
+cad.edit {"obj": 0, "sheet": 3}
+cad.call {"do": "settle", "seconds": 90}
+cad.call {"do": "touch", "phase": 4, "ray": [30, 12, 225, 0, 0, -1, 0.05, 200]}
+cad.call {"do": "act", "what": "part"}
+cad.call {"do": "set", "key": "turn", "value": "120"}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/paint_lost", "count": 0}
+# a hole takes only what it takes
+cad.call {"do": "arm", "kind": "hole"}
+cad.call {"do": "touch", "phase": 4, "ray": [30, 0, 225, 0, 0, -1, 0.05, 200]}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/paint_lost", "count": 0}
+# the painted top is pulled up: its color goes, the rest stays
+selection.set {"items": [{"obj": 0}]}
+vlh.enable {"on": true}
+vlh.command {"what": "adaptive", "quality": 0.5}
+vlh.enable {"on": false}
+project.state
+expect {"at": "/objects/0/variable_layer_height", "is": true}
+cad.call {"do": "act", "what": "deselect"}
+cad.call {"do": "touch", "phase": 4, "ray": [36, 6, 225, 0, 0, -1, 0.05, 200]}
+cad.call {"do": "set", "key": "pull", "value": "5"}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects/0/size/2", "min": 29.99, "max": 30.01}
+expect {"at": "/paint_lost/color", "min": 0.99}
+expect {"at": "/paint_lost", "count": 1}
+expect {"at": "/heights_lost", "is": true}
+expect {"at": "/objects/0/variable_layer_height", "is": false}
+expect {"at": "/objects/0/supports_painted", "is": true}
+slice
+# undo on the plate brings both back
+project.undo
+expect {"at": "/objects/0/mm_painted", "is": true}
+expect {"at": "/objects/0/variable_layer_height", "is": true}
+cad.view {"on": false}

@@ -1,0 +1,24 @@
+[package]
+name = "deskkit"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "What the desktop program asks a Linux desktop for: file dialogs, browser, notices, light or dark, one running copy"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+ashpd = { version = "0.14.3", default-features = false, features = ["tokio", "file_chooser", "open_uri", "settings", "notification"] }
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
+futures-util = { version = "0.3", default-features = false }
+serde_json = "1"
+jni = "0.21"
+libloading = "0.8"
+libc = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "debuginfo"

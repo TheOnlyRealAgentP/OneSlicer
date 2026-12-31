@@ -1,0 +1,59 @@
+{
+  "colors": 2,
+  "group": "home",
+  "id": "house_number",
+  "line": "Large figures on a plate with two screws",
+  "name": "House number",
+  "order": 22,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 210.0,
+      "min": 70.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 130.0
+    },
+    {
+      "label": "Height",
+      "max": 210.0,
+      "min": 80.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 150.0
+    },
+    {
+      "label": "Thickness",
+      "max": 8.0,
+      "min": 3.0,
+      "name": "thick",
+      "step": 0.2,
+      "value": 4.0
+    },
+    {
+      "label": "Screw",
+      "max": 5.0,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.5
+    }
+  ],
+  "texts": [
+    {
+      "label": "Number",
+      "max": 6,
+      "step": 4,
+      "value": "24"
+    }
+  ],
+  "words": [
+    "door",
+    "sign",
+    "street",
+    "address"
+  ]
+}

@@ -1,0 +1,36 @@
+# The lesson "Look around", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until Look around
+click Look around
+until Turn it
+drag 420 660 620 660
+click Next
+until Closer and farther
+wheel 700 420 -3
+wheel 700 420 2
+click Next
+until Touch the part
+sleep 700
+touch 20 0 8
+until All of it
+click The whole part #0
+until Let go
+clickat 420 690
+# the user's own cone is back
+until The whole part
+sleep 700
+seen 3 340 150 420 420
+shot /w/tmp/desk/lesson_around.png
+close
+sleep 1200
+maybe No
+sleep 1500

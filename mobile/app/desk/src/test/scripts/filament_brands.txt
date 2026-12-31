@@ -1,0 +1,30 @@
+# A filament of a brand that isn't switched on: found while typing, chosen with one click, and there from then on
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 3000
+click Prepare
+sleep 1500
+click Generic PLA
+until More brands
+shot /w/tmp/desk/fb1.png
+click More brands
+sleep 500
+shot /w/tmp/desk/fb2.png
+click Search, also in all other brands
+sleep 300
+type inland pla
+until Inland PLA+
+sleep 300
+shot /w/tmp/desk/fb3.png
+click Inland PLA+
+until Inland PLA+
+sleep 1500
+shot /w/tmp/desk/fb4.png
+click Inland PLA+
+until More brands
+click Search, also in all other brands
+sleep 300
+type inland
+until Inland PETG+
+click Cancel
+close

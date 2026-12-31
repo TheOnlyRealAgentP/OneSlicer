@@ -1,0 +1,14 @@
+[package]
+name = "lessons"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Plays lessons: says one thing at a time and waits until it is done. Knows nothing of the program it teaches"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"

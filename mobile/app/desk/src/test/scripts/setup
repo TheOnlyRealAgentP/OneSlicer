@@ -1,0 +1,16 @@
+# the first start: the printer of the tests
+ready 120
+until Search, for example K2 Plus
+click Search, for example K2 Plus
+type k1c
+until Creality K1C
+sleep 1500
+click Creality K1C
+sleep 700
+click Finish
+until Creality K1C 0.4 nozzle
+sleep 4000
+close
+sleep 1200
+maybe No
+sleep 1500

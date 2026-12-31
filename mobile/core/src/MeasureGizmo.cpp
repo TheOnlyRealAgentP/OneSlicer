@@ -39,11 +39,20 @@ static std::string format_double(double value)
     return buf;
 }
 
+// everything here is kept in mm; only what is written follows the setting
+static bool        inches() { return Core::get().app_config->get_bool("use_inches"); }
+static std::string format_length(double mm, bool with_unit = true)
+{
+    if (!inches()) return format_double(mm) + (with_unit ? " " + _u8L("mm") : "");
+    std::string s = format_double(mm * mm_to_in);
+    s.erase(s.find_last_not_of('0') + 1);
+    if (s.back() == '.') s.pop_back();
+    return (s == "-0" ? "0" : s) + (with_unit ? " " + _u8L("in") : "");
+}
+
 static std::string format_vec3(const Vec3d &v)
 {
-    char buf[128];
-    snprintf(buf, sizeof buf, "X: %.3f, Y: %.3f, Z: %.3f", v.x(), v.y(), v.z());
-    return buf;
+    return "X: " + format_length(v.x(), false) + ", Y: " + format_length(v.y(), false) + ", Z: " + format_length(v.z(), false);
 }
 
 static std::string surface_feature_type_as_string(SurfaceFeatureType type)
@@ -112,7 +121,7 @@ bool MeasureGizmo::active()
 }
 
 // register_single_mesh_pick: every selected part (GLVolume) with its world matrix and a Measuring of its mesh
-void MeasureGizmo::update_volumes()
+void MeasureGizmo::update_volumes(bool moved)
 {
     Plater &p = Plater::get();
     const Model &m = p.model();
@@ -124,10 +133,20 @@ void MeasureGizmo::update_volumes()
             if (s.inst >= 0 && s.inst != i) continue;
             for (int v = 0; v < int(mo->volumes.size()); ++v) {
                 if (s.vol >= 0 && s.vol != v) continue;
-                Vol vol{s.obj, i, v, mo->instances[i]->get_matrix() * mo->volumes[v]->get_matrix(), nullptr, mo->volumes[v]->mesh_ptr()};
+                Vol vol{s.obj, i, v, mo->instances[i]->get_matrix() * mo->volumes[v]->get_matrix(), Transform3d::Identity(), nullptr, mo->volumes[v]->mesh_ptr()};
+                vol.base.linear() = vol.world.linear();
                 for (const Vol &old : m_vols)   // keep the Measuring of an unchanged mesh
-                    if (old.mesh == vol.mesh) vol.measuring = old.measuring;
-                if (!vol.measuring) vol.measuring = std::make_shared<Measuring>(vol.mesh->its);
+                    if (old.mesh == vol.mesh &&
+                        (moved ? old.obj == vol.obj && old.inst == vol.inst && old.vol == vol.vol : old.base.isApprox(vol.base, 1e-9))) {
+                        vol.base = old.base;
+                        vol.measuring = old.measuring;
+                    }
+                if (!vol.measuring) {
+                    indexed_triangle_set its = vol.mesh->its;
+                    for (Vec3f &vertex : its.vertices) vertex = (vol.base * vertex.cast<double>()).cast<float>();
+                    if (vol.base.linear().determinant() < 0.) its_flip_triangles(its);
+                    vol.measuring = std::make_shared<Measuring>(its);
+                }
                 vols.push_back(std::move(vol));
             }
         }
@@ -225,7 +244,6 @@ void MeasureGizmo::update_measurement_result()
             m_distance = measure.distance_infinite->to - measure.distance_infinite->from;
         else if (measure.distance_strict.has_value())
             m_distance = measure.distance_strict->to - measure.distance_strict->from;
-        if (Core::get().app_config->get_bool("use_inches")) m_distance = mm_to_in * m_distance;
     } else if (m_first.feature->get_type() == SurfaceFeatureType::Circle)
         m_measurement_result = get_measurement(*m_first.feature, SurfaceFeature(std::get<0>(m_first.feature->get_circle())));
 }
@@ -245,8 +263,9 @@ bool MeasureGizmo::same_model_object() const
     return m_hit_different_volumes.size() == 2 && m_vols[m_hit_different_volumes[0]].obj == m_vols[m_hit_different_volumes[1]].obj;
 }
 
-void MeasureGizmo::update_world_plane_features(Measuring *cur_measuring, SurfaceFeature &feautre)
+void MeasureGizmo::update_world_plane_features(int vi, SurfaceFeature &feautre)
 {
+    Measuring *cur_measuring = m_vols[vi].measuring.get();
     if (!cur_measuring) return;
     const auto &[idx, normal, pt] = feautre.get_plane();
     feautre.plane_indices = const_cast<std::vector<int> *>(&cur_measuring->get_plane_triangle_indices(idx));
@@ -255,7 +274,7 @@ void MeasureGizmo::update_world_plane_features(Measuring *cur_measuring, Surface
     feautre.world_plane_features->clear();
     for (size_t i = 0; i < cur_plane_features->size(); i++) {
         SurfaceFeature temp(cur_plane_features->at(i));
-        temp.translate(feautre.world_tran);
+        temp.translate(feautre.world_tran * m_vols[vi].base.inverse());
         feautre.world_plane_features->push_back(std::move(temp));
     }
 }
@@ -268,8 +287,8 @@ void MeasureGizmo::update_feature_by_tran(SurfaceFeature &feature)
     if (vi < 0 || vi >= int(m_vols.size())) return;
     feature.world_tran = m_vols[vi].world;
     feature.clone(*feature.origin_surface_feature);
-    feature.translate(feature.world_tran);
-    if (feature.get_type() == SurfaceFeatureType::Plane) update_world_plane_features(m_vols[vi].measuring.get(), feature);
+    feature.translate(feature.world_tran * m_vols[vi].base.inverse());
+    if (feature.get_type() == SurfaceFeatureType::Plane) update_world_plane_features(vi, feature);
 }
 
 nlohmann::json MeasureGizmo::tap(const Camera &cam, double px, double py)
@@ -325,7 +344,8 @@ nlohmann::json MeasureGizmo::tap(const Camera &cam, double px, double py)
     std::optional<SurfaceFeature> curr_feature;
     if (hover_id == NONE && hit_vol >= 0) {
         const bool only_select_plane = m_assembly && m_assembly_mode == AssemblyMode::FACE_FACE;
-        curr_feature = m_vols[hit_vol].measuring->get_feature(hit_facet, hit_local, m_vols[hit_vol].world, only_select_plane);
+        const Vol &hv = m_vols[hit_vol];
+        curr_feature = hv.measuring->get_feature(hit_facet, hv.base * hit_local, hv.world * hv.base.inverse(), only_select_plane);
         if (m_assembly && curr_feature.has_value()) {
             if (m_assembly_mode == AssemblyMode::FACE_FACE) {
                 if (curr_feature->get_type() != SurfaceFeatureType::Plane) curr_feature.reset();
@@ -336,7 +356,7 @@ nlohmann::json MeasureGizmo::tap(const Camera &cam, double px, double py)
         if (curr_feature.has_value()) {
             curr_feature->volume = vol_key(hit_vol);
             curr_feature->world_tran = m_vols[hit_vol].world;
-            if (curr_feature->get_type() == SurfaceFeatureType::Plane) update_world_plane_features(m_vols[hit_vol].measuring.get(), *curr_feature);
+            if (curr_feature->get_type() == SurfaceFeatureType::Plane) update_world_plane_features(hit_vol, *curr_feature);
             hover_id = FEATURE;
         }
     }
@@ -386,7 +406,7 @@ nlohmann::json MeasureGizmo::tap(const Camera &cam, double px, double py)
             item = {false, curr_feature, curr_feature};
         else {
             item = {false, curr_feature, SurfaceFeature(*point_on_feature)};
-            auto local_pt = curr_feature->world_tran.inverse() * (*point_on_feature);
+            auto local_pt = m_vols[hit_vol].base * curr_feature->world_tran.inverse() * (*point_on_feature);
             item.feature->origin_surface_feature = std::make_shared<SurfaceFeature>(local_pt);
             item.feature->world_tran = curr_feature->world_tran;
             item.feature->volume = curr_feature->volume;
@@ -474,7 +494,7 @@ void MeasureGizmo::move_volume(int vi, const Transform3d &T, const std::string &
 // register_single_mesh_pick + update_feature_by_tran after a change made here
 void MeasureGizmo::after_transform()
 {
-    update_volumes();
+    update_volumes(true);
     m_known_revision = Plater::get().revision;
     // the desktop updates only .feature; .source of a whole-feature selection follows it here, or the item would read as
     // a "Point on ..." afterwards
@@ -573,8 +593,6 @@ void MeasureGizmo::scale_all(double new_value, double old_value)
 std::string MeasureGizmo::format_item_text(const Item &item) const
 {
     if (!item.feature.has_value()) return _u8L("None");
-    const bool use_inches = Core::get().app_config->get_bool("use_inches");
-    const std::string units = " " + (use_inches ? _u8L("in") : _u8L("mm"));
     std::string text = (item.source == item.feature) ? surface_feature_type_as_string(item.feature->get_type()) :
                        item.is_center                ? center_on_feature_type_as_string(item.source->get_type()) :
                                                        point_on_feature_type_as_string(item.source->get_type());
@@ -582,13 +600,10 @@ std::string MeasureGizmo::format_item_text(const Item &item) const
         auto [center, radius, normal] = item.feature->get_circle();
         const Vec3d on_circle = center + radius * get_orthogonal(normal, true);
         radius = (on_circle - center).norm();
-        if (use_inches) radius = mm_to_in * radius;
-        text += " (" + _u8L("Diameter") + ": " + format_double(2.0 * radius) + units + ")";
+        text += " (" + _u8L("Diameter") + ": " + format_length(2.0 * radius) + ")";
     } else if (item.feature->get_type() == SurfaceFeatureType::Edge) {
         auto [start, end] = item.feature->get_edge();
-        double length = (end - start).norm();
-        if (use_inches) length = mm_to_in * length;
-        text += " (" + _u8L("Length") + ": " + format_double(length) + units + ")";
+        text += " (" + _u8L("Length") + ": " + format_length((end - start).norm()) + ")";
     }
     return text;
 }
@@ -599,15 +614,13 @@ nlohmann::json MeasureGizmo::state()
     std::lock_guard<std::recursive_mutex> l(m_mutex);
     if (!m_active) return {{"active", false}};
     check_model_changed();
-    const bool use_inches = Core::get().app_config->get_bool("use_inches");
-    const std::string units = " " + (use_inches ? _u8L("in") : _u8L("mm"));
     const bool face_face = m_assembly && m_assembly_mode == AssemblyMode::FACE_FACE;
     json st = {{"active", true}, {"assembly", m_assembly}, {"assembly_mode", face_face ? 0 : 1}, {"point_selection", m_point_selection}};
     json labels = {{"modes", {_u8L("Face and face assembly"), _u8L("Point and point assembly")}}, {"mode", _u8L("Mode")},
                    {"point_selection", _u8L("Select point")}, {"done", _u8L("Done")}, {"measure", _u8L("Measure")}};
     if (m_assembly)
-        labels["tip"] = face_face ? _u8L("Select 2 faces on objects and \n make objects assemble together.")
-                                  : _u8L("Select 2 points or circles on objects and \n specify distance between them.");
+        labels["tip"] = face_face ? _u8L("Select 2 faces on objects and\nmake objects assemble together.")
+                                  : _u8L("Select 2 points or circles on objects and\nspecify distance between them.");
     labels["sel1"] = m_assembly ? (face_face ? _u8L("Face 1 (Fixed)") : _u8L("Point 1 (Fixed)")) : _u8L("Selection 1");
     labels["sel2"] = m_assembly ? (face_face ? _u8L("Face 2 (Moving)") : _u8L("Point 2 (Moving)")) : _u8L("Selection 2");
     st["sel1"] = format_item_text(m_first);
@@ -626,17 +639,14 @@ nlohmann::json MeasureGizmo::state()
                                  (!measure.distance_infinite.has_value() || std::abs(measure.distance_strict->dist - measure.distance_infinite->dist) > EPSILON);
         if (measure.distance_infinite.has_value() && !m_assembly) {
             double distance = measure.distance_infinite->dist;
-            if (use_inches) distance = mm_to_in * distance;
-            rows.push_back({{"label", show_strict ? _u8L("Perpendicular distance") : _u8L("Distance")}, {"value", format_double(distance) + units}});
+            rows.push_back({{"label", show_strict ? _u8L("Perpendicular distance") : _u8L("Distance")}, {"value", format_length(distance)}});
         }
         if (show_strict && (!m_assembly || m_assembly_mode == AssemblyMode::POINT_POINT)) {
             double distance = measure.distance_strict->dist;
-            if (use_inches) distance = mm_to_in * distance;
-            rows.push_back({{"label", _u8L("Direct distance")}, {"value", format_double(distance) + units}});
+            rows.push_back({{"label", _u8L("Direct distance")}, {"value", format_length(distance)}});
         }
         if (measure.distance_xyz.has_value() && !m_assembly && measure.distance_xyz->norm() > EPSILON) {
             Vec3d distance = *measure.distance_xyz;
-            if (use_inches) distance = mm_to_in * distance;
             rows.push_back({{"label", _u8L("Distance XYZ")}, {"value", format_vec3(distance)}});
         }
         if (m_distance.norm() > 0.01 && !face_face) {
@@ -670,7 +680,7 @@ nlohmann::json MeasureGizmo::state()
             warnings.push_back(face_face ? _u8L("Warning: please select Plane's feature.") : _u8L("Warning: please select Point's or Circle's feature."));
         if (m_hit_different_volumes.size() == 2 && !same_model_object())
             warnings.push_back(_u8L("Warning") + ": " +
-                               _u8L("It is recommended to assemble objects first,\nbecause they are restricted to the bed \nand only parts can be lifted."));
+                               _u8L("It is recommended to assemble objects first,\nbecause they are restricted to the bed\nand only parts can be lifted."));
     }
     st["warnings"] = warnings;
     st["labels"] = labels;
@@ -695,7 +705,6 @@ nlohmann::json MeasureGizmo::command(const nlohmann::json &a)
         const double value = a.at("value");
         Vec3d displacement = Vec3d::Zero();
         displacement[axis] = value - m_distance[axis];
-        if (Core::get().app_config->get_bool("use_inches")) displacement /= mm_to_in;
         if (std::abs(displacement[axis]) > EPSILON) set_distance(displacement);
     } else if (what == "scale") scale_all(a.at("value").get<double>(), a.at("old").get<double>());
     else if (what == "center_coincidence") set_to_center_coincidence();
@@ -942,8 +951,6 @@ nlohmann::json MeasureGizmo::labels(const Camera &cam)
         Eigen::Vector4d c = vp * Eigen::Vector4d(w.x(), w.y(), w.z(), 1.);
         return Vec2d((c.x() / c.w() * 0.5 + 0.5) * cam.width, (0.5 - c.y() / c.w() * 0.5) * cam.height);
     };
-    const bool use_inches = Core::get().app_config->get_bool("use_inches");
-    const std::string units = use_inches ? _u8L("in") : _u8L("mm");
     const SurfaceFeature *f1 = &*m_first.feature;
     std::unique_ptr<SurfaceFeature> temp_feature;
     const SurfaceFeature *f2;
@@ -969,9 +976,9 @@ nlohmann::json MeasureGizmo::labels(const Camera &cam)
         const DistAndPoints &dap = m_measurement_result.distance_infinite ? *m_measurement_result.distance_infinite : *m_measurement_result.distance_strict;
         if ((dap.to - dap.from).squaredNorm() >= 0.000001 && std::abs(dap.dist) >= 0.001) {
             const Vec2d s = 0.5 * (to_ss(dap.from) + to_ss(dap.to));
-            const double value = use_inches ? mm_to_in * dap.dist : dap.dist;
             // "Edit to scale" only when both features are on one part (m_hit_different_volumes.size() < 2)
-            out.push_back({{"x", s.x()}, {"y", s.y()}, {"text", format_double(value) + " " + units}, {"value", value},
+            out.push_back({{"x", s.x()}, {"y", s.y()}, {"text", format_length(dap.dist)}, {"value", dap.dist},   // in mm
+                          
                            {"editable", m_hit_different_volumes.size() < 2}});
         }
     }

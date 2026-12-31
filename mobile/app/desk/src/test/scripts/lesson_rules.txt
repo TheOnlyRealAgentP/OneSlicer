@@ -1,0 +1,76 @@
+# The lesson "Rules in a drawing", done with the mouse as its texts say. It begins in Easy
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until Rules in a drawing
+click Rules in a drawing
+until More than sizes
+sleep 700
+shot /w/tmp/desk/lesson_rules1.png
+press Intermediate
+until Pick a line
+sleep 700
+touch -1.5 -19 0
+until Make it level
+sleep 700
+shot /w/tmp/desk/lesson_rules2.png
+press Level
+until Make one upright
+sleep 500
+touch -26 6 0
+sleep 500
+press Upright
+until Two lines at once
+sleep 500
+touch 0 -14 0
+sleep 400
+touch 2 21 0
+sleep 500
+press Parallel
+until The other two
+sleep 500
+touch -22 0 0
+sleep 400
+touch 30.5 1 0
+sleep 500
+press Parallel
+until Equally long
+sleep 500
+touch 0 -14 0
+sleep 400
+touch -22 0 0
+sleep 500
+press Equally long
+until One size for all four
+sleep 500
+touch 10 -14 0
+until Width: 30 mm
+sleep 400
+fill Width = 40
+until What can still move
+until Not fixed yet: 2
+sleep 700
+shot /w/tmp/desk/lesson_rules3.png
+click Next
+until Whatever you change in the drawing later
+click Pull up
+until There are more rules
+until 40 × 40 × 10
+sleep 700
+shot /w/tmp/desk/lesson_rules.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

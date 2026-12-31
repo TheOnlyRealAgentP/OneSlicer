@@ -2,6 +2,9 @@
 
 #include <android/log.h>
 
+#include "PluginMaker.hpp"
+#include "JniText.hpp"
+#include "core_api.h"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
 
@@ -11,6 +14,17 @@ static JavaVM   *g_vm         = nullptr;
 static jobject   g_host       = nullptr;
 static jmethodID g_on_event   = nullptr;
 static jmethodID g_on_ask     = nullptr;
+static core_host g_plain{};   // the plain C interface's callbacks
+const core_host &plain_host() { return g_plain; }
+
+// AttachCurrentThread wants JNIEnv ** in Android's jni.h and void ** in the others
+#ifdef __ANDROID__
+static JNIEnv **java_env(JNIEnv **e) { return e; }
+#else
+static void **java_env(JNIEnv **e) { return reinterpret_cast<void **>(e); }
+#endif
+
+void Host::attach(const core_host *host) { g_plain = host ? *host : core_host{}; }
 
 void Host::attach(JavaVM *vm, jobject host)
 {
@@ -22,44 +36,61 @@ void Host::attach(JavaVM *vm, jobject host)
     g_on_ask   = e->GetMethodID(cls, "onAsk", "(Ljava/lang/String;)Ljava/lang/String;");
 }
 
+namespace {
+// Java keeps a record of every thread that called it. A thread of the engine that ends (each slicing run is one) lets
+// go of it, or the records pile up and the program can never finish.
+struct Attached
+{
+    bool yes{false};
+    ~Attached() { if (yes) g_vm->DetachCurrentThread(); }
+};
+#if defined(__clang__)
+[[clang::always_destroy]]
+#endif
+thread_local Attached t_attached;
+}
+
 JNIEnv *Host::env()
 {
     JNIEnv *e = nullptr;
-    if (g_vm->GetEnv(reinterpret_cast<void **>(&e), JNI_VERSION_1_6) == JNI_EDETACHED) {
-        // engine worker threads (slicing, TBB) attach once and stay attached
-        g_vm->AttachCurrentThread(&e, nullptr);
-    }
+    // engine worker threads (slicing, TBB) attach once and stay attached until they end
+    if (g_vm->GetEnv(reinterpret_cast<void **>(&e), JNI_VERSION_1_6) == JNI_EDETACHED)
+        t_attached.yes = g_vm->AttachCurrentThreadAsDaemon(java_env(&e), nullptr) == JNI_OK;
     return e;
 }
 
 void Host::event(const std::string &kind, const json &data)
 {
+    if (g_plain.on_event) g_plain.on_event(g_plain.user, kind.c_str(), data.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
     if (!g_host)
         return;
     JNIEnv *e = env();
-    jstring k = e->NewStringUTF(kind.c_str());
-    jstring d = e->NewStringUTF(data.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
+    jstring k = to_java(e, kind);
+    jstring d = to_java(e, data.dump(-1, ' ', false, json::error_handler_t::replace));
     e->CallVoidMethod(g_host, g_on_event, k, d);
+    if (e->ExceptionCheck()) e->ExceptionClear();   // the screens' mistake must not end the engine's thread
     e->DeleteLocalRef(k);
     e->DeleteLocalRef(d);
 }
 
 json Host::ask(const json &request)
 {
-    if (!g_host)
-        return json::object();
-    JNIEnv *e = env();
-    jstring r   = e->NewStringUTF(request.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
-    auto    ans = static_cast<jstring>(e->CallObjectMethod(g_host, g_on_ask, r));
-    e->DeleteLocalRef(r);
-    json out = json::object();
-    if (ans) {
-        const char *c = e->GetStringUTFChars(ans, nullptr);
-        out = json::parse(c, nullptr, false);
-        e->ReleaseStringUTFChars(ans, c);
-        e->DeleteLocalRef(ans);
+    PluginPause waiting;   // if a plugin asks, or something it does: the time until the answer is not its own
+    std::string answer;
+    if (g_plain.on_ask) g_plain.on_ask(g_plain.user, request.dump(-1, ' ', false, json::error_handler_t::replace).c_str(), &answer);
+    else if (g_host) {
+        JNIEnv *e = env();
+        jstring r   = to_java(e, request.dump(-1, ' ', false, json::error_handler_t::replace));
+        auto    ans = static_cast<jstring>(e->CallObjectMethod(g_host, g_on_ask, r));
+        if (e->ExceptionCheck()) { e->ExceptionClear(); ans = nullptr; }   // counts as a closed dialog
+        e->DeleteLocalRef(r);
+        if (ans) {
+            answer = from_java(e, ans);
+            e->DeleteLocalRef(ans);
+        }
     }
-    return out.is_discarded() ? json::object() : out;
+    json out = json::parse(answer, nullptr, false);
+    return out.is_object() ? out : json::object();   // no answer: the dialog was closed
 }
 
 void Host::log(const std::string &msg) { __android_log_write(ANDROID_LOG_INFO, "orcacore", msg.c_str()); }
@@ -82,7 +113,8 @@ int host_message_dialog(const std::string &message, const std::string &caption, 
                                       {"buttons", buttons}, {"dsa", dsa_button}, {"dsa_label", dsa_label}});
     if (dsa_checked)
         *dsa_checked = ans.value("dsa", false);
-    int def = (style & wxNO) ? wxID_NO : (style & wxCANCEL) ? wxID_CANCEL : wxID_OK;
+    // closed without a button: nothing happens where that can be chosen, as wxWidgets does it. "No" can mean to throw something away.
+    int def = (style & wxCANCEL) ? wxID_CANCEL : (style & wxNO) ? wxID_NO : wxID_OK;
     return ans.value("id", def);
 }
 

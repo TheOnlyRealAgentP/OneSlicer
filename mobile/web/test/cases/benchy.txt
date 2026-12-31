@@ -1,0 +1,5 @@
+project.new {"skip_confirm":true}
+project.load {"paths":["@IN@/3DBenchy.stl"],"names":["3DBenchy.stl"],"ask_multi":false}
+slice.start {"plate":0}
+slice.export_gcode {"path":"@OUT@/benchy.gcode","plate":0}
+project.export_sliced {"path":"@OUT@/benchy.gcode.3mf","plate":0}

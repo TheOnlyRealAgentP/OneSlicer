@@ -1,0 +1,62 @@
+# The lesson "A tray with round edges": rounding, hollowing and a bevel, with the view turned to reach the edges at the back
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A tray with round edges
+click A tray with round edges
+until The block
+tool Box
+until Width: 20 mm
+fill Width = 80
+fill Depth = 50
+fill Height = 20
+until Round one corner
+tool Round
+sleep 500
+touch -40 -25 10
+until The other three
+touch 40 -25 10
+sleep 800
+shot /w/tmp/desk/r1.png
+# half around: the ones at the back
+drag 500 650 960 650
+sleep 1200
+touch 40 25 10
+sleep 800
+touch -40 25 10
+until Rounder
+fill Radius = 8
+until Take out the inside
+shot /w/tmp/desk/r2.png
+tool Hollow
+sleep 500
+touch 0 0 20
+until A bevel at the foot
+tool Bevel
+sleep 500
+# from below
+drag 600 700 600 200
+sleep 1200
+shot /w/tmp/desk/r3.png
+touch 0 25 0
+until 1 mm is enough
+fill Size = 1
+until Ready
+sleep 700
+shot /w/tmp/desk/lesson_round_tray.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

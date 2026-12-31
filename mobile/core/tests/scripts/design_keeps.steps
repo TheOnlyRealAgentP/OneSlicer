@@ -1,0 +1,53 @@
+# What is on a part besides its shape is still there after a change in the design tool: settings of the object and of the
+# part, its filament, painting, a modifier, a cut-out, height ranges and copies.
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${here}/../files/painted_tee.3mf"]}
+presets.filament_count {"count": 2}
+objconfig.set {"obj": 0, "key": "sparse_infill_density", "value": "37%"}
+objconfig.set {"obj": 0, "vol": 0, "key": "wall_loops", "value": "4"}
+object.extruder {"obj": 0, "vol": 0, "extruder": 2}
+selection.set {"items": [{"obj": 0, "inst": -1, "vol": -1}], "add": false}
+answer {"if": "Cube", "reply": {"ok": true, "values": [12.0, 12.0, 12.0]}, "times": 1}
+menu.run {"id": "add:modifier:Cube"}
+answer {"if": "Cylinder", "reply": {"ok": true, "values": [4.0, 30.0]}, "times": 1}
+menu.run {"id": "add:negative:Cylinder"}
+layers.add {"obj": 0}
+selection.set {"items": [{"obj": 0, "inst": -1, "vol": -1}], "add": false}
+objects.instances {"delta": 1}
+project.state
+expect {"at": "/objects/0/volumes", "count": 3}
+expect {"at": "/objects/0/instances", "count": 2}
+expect {"at": "/objects/0/layer_ranges", "count": 1}
+keep {"name": "settings", "at": "/objects/0/settings"}
+keep {"name": "vsettings", "at": "/objects/0/volumes/0/settings"}
+keep {"name": "x", "at": "/objects/0/instances/1/offset/0"}
+keep {"name": "y", "at": "/objects/0/instances/1/offset/1"}
+keep {"name": "modifier", "at": "/objects/0/volumes/1/facets"}
+
+cad.view {"on": true}
+cad.edit {"obj": 0}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 1}
+expect {"at": "/size/2", "min": 24.99, "max": 25.01}
+cad.call {"do": "arm", "kind": "hole"}
+cad.call {"do": "touch", "phase": 4, "ray": [12, 0, 225, 0, 0, -1, 0.05, 200]}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/volumes", "count": 3}
+expect {"at": "/objects/0/volumes/0/facets", "min": 60}
+expect {"at": "/objects/0/volumes/0/extruder", "is": 2}
+expect {"at": "/objects/0/volumes/0/settings", "is": "${vsettings}"}
+expect {"at": "/objects/0/volumes/1/facets", "is": "${modifier}"}
+expect {"at": "/objects/0/settings", "is": "${settings}"}
+expect {"at": "/objects/0/instances", "count": 2}
+expect {"at": "/objects/0/instances/1/offset/0", "is": "${x}"}
+expect {"at": "/objects/0/instances/1/offset/1", "is": "${y}"}
+expect {"at": "/objects/0/layer_ranges", "count": 1}
+expect {"at": "/objects/0/supports_painted", "is": true}
+expect {"at": "/objects/0/seam_painted", "is": true}
+expect {"at": "/objects/0/mm_painted", "is": true}
+expect {"at": "/objects/0/fuzzy_painted", "is": true}
+expect {"at": "/objects/0/open_edges", "is": 0}
+slice
+cad.view {"on": false}

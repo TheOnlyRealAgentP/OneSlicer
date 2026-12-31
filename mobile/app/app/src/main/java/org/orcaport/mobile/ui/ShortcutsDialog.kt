@@ -51,8 +51,8 @@ fun ShortcutsDialog(app: AppState, context: String, onClose: () -> Unit) {
         val page = pages.optJSONObject(tab) ?: return@Dialog
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(0.9f).fillMaxHeight(0.88f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(s.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, Color.White))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = Color.White))
+                Text(s.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
+                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = FrameColors.text))
             }
             // TabCtrl
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -145,13 +145,13 @@ private fun CaptureDialog(app: AppState, shortcut: Int, onClose: () -> Unit) {
     val c = desk()
     val focus = remember { FocusRequester() }
     fun apply(chord: String) { onClose(); app.call("shortcuts.apply", jobj("shortcut" to shortcut, "chord" to chord)) }
-    Dialog(onClose) {
+    Dialog(onDismissRequest = onClose) {
         if (s == null) return@Dialog
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         Column(Modifier.width(480.dp).clip(RoundedCornerShape(6.dp)).background(c.panel).padding(20.dp)
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { ke ->
-                val e = ke.nativeKeyEvent
+                val e = systemKey(ke)
                 if (e.action != android.view.KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent true
                 val chord = keyChord(e) ?: return@onPreviewKeyEvent true
                 if (chord.second == 0 && chord.first == Wx.ESCAPE) { onClose(); return@onPreviewKeyEvent true }

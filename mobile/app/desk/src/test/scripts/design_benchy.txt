@@ -1,0 +1,48 @@
+# 3DBenchy, 225,154 triangles, as people download it: opening says what it does and can be left; then a hole, a box, print, slice
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+files /w/tmp/desk/benchy.stl
+tool Open
+until benchy
+until Cancel
+sleep 500
+shot /w/tmp/desk/benchy0.png
+# left while it is on its way
+press Cancel
+gone Cancel
+until Start with a shape
+files /w/tmp/desk/benchy.stl
+tool Open
+until Cancel
+until Back to the original
+until The whole part
+gone Cancel
+sleep 700
+seen 5 340 150 420 420
+shot /w/tmp/desk/benchy1.png
+# a hole down through the deck, beside the cargo box
+tool Hole
+sleep 500
+touch -22 -6 8.5
+until Diameter
+sleep 1500
+shot /w/tmp/desk/benchy2.png
+tool Box
+sleep 500
+touch 60 0 0
+until All 2 parts
+sleep 1000
+shot /w/tmp/desk/benchy3.png
+press Print this
+until Slice plate
+sleep 2000
+click Slice plate
+until Total estimation
+shot /w/tmp/desk/benchy4.png
+close
+sleep 1200
+maybe No
+sleep 1500

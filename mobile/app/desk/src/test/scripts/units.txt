@@ -1,0 +1,45 @@
+# mm and inches: typed in every way on the plate, the search, what stands beside grams and meters
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+press Sizes in inches
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+until Size: 2.953 x 1.969 x 0.551 in
+key S
+until Uniform scale
+sleep 500
+fill Size X = 1 1/2
+until Size: 1.5 x 1 x 0.28 in
+fill Size X = 50.8mm
+until Size: 2 x 1.333 x 0.373 in
+fill Size X = 3"
+until Size: 3 x 2 x 0.56 in
+# no length: the last good one comes back
+fill Size X = abc
+sleep 700
+until Size: 3 x 2 x 0.56 in
+press Sizes in mm
+until Size: 76.2 x 50.8 x 14.224 mm
+fill Size X = 2in
+until Size: 50.8 x 33.8667 x 9.48267 mm
+press Sizes in inches
+key ESCAPE
+sleep 500
+# the search knows the switch
+press Colors and layout
+until Layer heights, nozzles and speeds stay in mm
+click Back
+sleep 700
+# weights and lengths of filament have the other unit beside them, layers stay in mm
+click Slice plate
+until Total estimation
+sleep 700
+until ft, 
+until 0.20 mm
+close
+sleep 1200
+maybe No
+sleep 1200
+maybe No
+sleep 1200

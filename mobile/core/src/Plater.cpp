@@ -1,16 +1,22 @@
 #include "Plater.hpp"
 #include "Published.hpp"
+#include "CadView.hpp"
 
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 #include <cmath>
+#include <optional>
 
 #include "Core.hpp"
 #include "Host.hpp"
 #include "PrimeTower.hpp"
+#include "Slicer.hpp"
 #include "I18n.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "libslic3r/BeltTransform.hpp"
+#include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/Format/bbs_3mf.hpp"
 
 using namespace Slic3r;
 
@@ -87,39 +93,69 @@ void Plater::update_plates()
     Model &m = model();
     std::vector<std::set<std::pair<int, int>>> old(plates.size());
     for (size_t i = 0; i < plates.size(); ++i) old[i] = plates[i].instances, plates[i].instances.clear(), plates[i].outside.clear();
-    Polygons exclude;
-    if (auto *ex = printer_config().option<ConfigOptionPoints>("bed_exclude_area"); ex && ex->values.size() >= 3) {
-        Polygon p;
-        for (auto &v : ex->values) p.points.push_back(Point::new_scale(v.x(), v.y()));
-        exclude.push_back(p);
-    }
+    // the bed-level areas and shared toolhead volumes; volumes of a single nozzle are checked while slicing
+    const std::vector<std::vector<BedExcludeRegion>> regions_by_extruder = get_bed_excluded_regions_by_extruder(printer_config());
+    const BedExcludeVolumeMode exclude_mode = active_bed_exclude_volume_mode(printer_config());
+    // PartPlate::open_belt_edge: an infinite belt carries the part past this edge of the plate
+    const std::optional<BedOpenEdge> belt_edge = BeltTransformPipeline::infinite_axis_edge(printer_config());
+    auto open_plate_box = [&](int p) { BoundingBoxf3 box = plate_box(p); BuildVolume::open_edge(box, belt_edge); return box; };
     for (int oi = 0; oi < int(m.objects.size()); ++oi)
         for (int ii = 0; ii < int(m.objects[oi]->instances.size()); ++ii) {
             BoundingBoxf3 box = m.objects[oi]->instance_convex_hull_bounding_box(ii);
             int found = -1;
             for (size_t p = 0; p < plates.size() && found < 0; ++p)
-                if (old[p].count({oi, ii}) && plate_box(int(p)).intersects(box)) found = int(p);
+                if (old[p].count({oi, ii}) && open_plate_box(int(p)).intersects(box)) found = int(p);
             for (size_t p = 0; p < plates.size() && found < 0; ++p)
-                if (plate_box(int(p)).intersects(box)) found = int(p);
+                if (open_plate_box(int(p)).intersects(box)) found = int(p);
             if (found < 0) continue;
             Plate &plate = plates[found];
             plate.instances.insert({oi, ii});
-            BoundingBoxf3 pb = plate_box(found);
+            BoundingBoxf3 pb = open_plate_box(found);
             if (box.min.z() < 0) pb.min.z() = box.min.z();   // sinking objects: the part below the bed is not "outside"
             bool outside = !pb.contains(box);
-            if (!outside && !exclude.empty()) {
-                Vec3d o = plate_origin(found);
-                Polygon hull = m.objects[oi]->instances[ii]->convex_hull_2d();
-                hull.translate(Point::new_scale(-o.x(), -o.y()));
-                outside = !intersection(exclude, Polygons{hull}).empty();
+            if (!outside && !regions_by_extruder.empty()) {
+                const Vec3d o = plate_origin(found);
+                ModelInstance &instance = *m.objects[oi]->instances[ii];
+                std::optional<Polygon> hull;
+                for (BedExcludeRegion region : regions_by_extruder.front()) {
+                    if (exclude_mode != BedExcludeVolumeMode::Shared && region.is_collision_volume()) continue;
+                    region.polygon.translate(Point::new_scale(o.x(), o.y()));
+                    region.polygon.make_counter_clockwise();
+                    if (!hull) hull = instance.convex_hull_2d();
+                    if (intersection(Polygons{region.polygon}, Polygons{*hull}).empty()) continue;
+                    if (box.max.z() < region.z_min || box.min.z() > region.z_max) continue;
+                    if (instance.intersects_bed_exclude_region(region)) { outside = true; break; }
+                }
             }
             if (outside) plate.outside.insert({oi, ii});
         }
 }
 
+static const char *const TOWER_KEYS[] = {"wipe_tower_x", "wipe_tower_y"};
+
+Plater::Snapshot Plater::snapshot(const std::string &name)
+{
+    Snapshot s{name, Model::make_copy(model()), plates, current_plate, selection, {}};
+    for (size_t i = 0; i < s.towers.size(); ++i)
+        if (auto *o = Core::get().preset_bundle->project_config.option<ConfigOptionFloats>(TOWER_KEYS[i])) s.towers[i] = o->values;
+    return s;
+}
+
+void Plater::restore(Snapshot &&s)
+{
+    model().assign_copy(std::move(s.model));
+    plates = std::move(s.plates); current_plate = s.current_plate; selection = std::move(s.selection);
+    // Plater::priv::undo_redo_to: every plate's prime tower goes back too, deleting or moving a plate shifts them
+    for (size_t i = 0; i < s.towers.size(); ++i)
+        if (auto *o = Core::get().preset_bundle->project_config.option<ConfigOptionFloats>(TOWER_KEYS[i]); o && !s.towers[i].empty())
+            o->values = std::move(s.towers[i]);
+    Core::get().invalidate_full_config();
+    changed();
+}
+
 void Plater::take_snapshot(const std::string &name)
 {
-    m_undo.push_back({name, Model::make_copy(model()), plates, current_plate, selection});
+    m_undo.push_back(snapshot(name));
     if (m_undo.size() > MAX_UNDO) m_undo.erase(m_undo.begin());
     m_redo.clear();
 }
@@ -129,10 +165,8 @@ bool Plater::undo()
     if (m_undo.empty()) return false;
     Snapshot s = std::move(m_undo.back());
     m_undo.pop_back();
-    m_redo.push_back({s.name, Model::make_copy(model()), plates, current_plate, selection});
-    model().assign_copy(std::move(s.model));
-    plates = std::move(s.plates); current_plate = s.current_plate; selection = std::move(s.selection);
-    changed();
+    m_redo.push_back(snapshot(s.name));
+    restore(std::move(s));
     return true;
 }
 
@@ -141,10 +175,8 @@ bool Plater::redo()
     if (m_redo.empty()) return false;
     Snapshot s = std::move(m_redo.back());
     m_redo.pop_back();
-    m_undo.push_back({s.name, Model::make_copy(model()), plates, current_plate, selection});
-    model().assign_copy(std::move(s.model));
-    plates = std::move(s.plates); current_plate = s.current_plate; selection = std::move(s.selection);
-    changed();
+    m_undo.push_back(snapshot(s.name));
+    restore(std::move(s));
     return true;
 }
 
@@ -172,8 +204,11 @@ void Plater::resize_plates(size_t n)
 
 void Plater::reset_project()
 {
+    Slicer::get().cancel();   // Plater::priv::reset: a slice of the old project must not end up in the new one
     model().clear_objects();
     model().clear_materials();
+    model().cad_recipe.clear();
+    cad_view::project_closed();
     plates.assign(1, Plate());
     current_plate = 0;
     only_gcode = false;
@@ -186,6 +221,8 @@ void Plater::reset_project()
     pending_published() = {};
     changed();
     dirty = false;   // a new project has nothing to save (up_to_date)
+    // what was closed without saving is not offered again at the next start. The desktop drops it when it ends, but Android ends a program without asking
+    Slic3r::remove_backup(model(), false);
     Host::event("project", state());
 }
 
@@ -266,7 +303,8 @@ static json object_info(Plater &p)
     if (inst_idx < 0 || inst_idx >= int(model_object->instances.size())) return nullptr;
     const AppConfig *cfg = Core::get().app_config.get();
     const bool   imperial_units = cfg != nullptr && cfg->get("use_inches") == "1";
-    const double koef = imperial_units ? 0.0393700787 : 1.0;   // GizmoObjectManipulation::mm_to_in
+    const double koef = imperial_units ? 1. / 25.4 : 1.0;   // GizmoObjectManipulation::mm_to_in
+    auto inch = [](double v) { char b[48]; snprintf(b, sizeof b, "%.3f", v); std::string s = b; s.erase(s.find_last_not_of('0') + 1); if (s.back() == '.') s.pop_back(); return s; };
     const ModelVolume *vol = nullptr;
     Transform3d t;
     int   face_count;
@@ -284,7 +322,7 @@ static json object_info(Plater &p)
         size = model_object->instance_convex_hull_bounding_box(inst_idx).size();
     }
     if (imperial_units)
-        info_text += (boost::format(_u8L("Size: %1% x %2% x %3% in\n")) % (size(0) * koef) % (size(1) * koef) % (size(2) * koef)).str();
+        info_text += (boost::format(_u8L("Size: %1% x %2% x %3% in\n")) % inch(size(0) * koef) % inch(size(1) * koef) % inch(size(2) * koef)).str();
     else
         info_text += (boost::format(_u8L("Size: %1% x %2% x %3% mm\n")) % size(0) % size(1) % size(2)).str();
     const TriangleMeshStats &stats = vol ? vol->mesh().stats() : model_object->get_object_stl_stats();
@@ -292,7 +330,7 @@ static json object_info(Plater &p)
     if (vol) volume_val *= std::fabs(t.matrix().block(0, 0, 3, 3).determinant());
     volume_val = volume_val * std::pow(koef, 3);
     if (imperial_units)
-        info_text += (boost::format(_u8L("Volume: %1% in³\n")) % volume_val).str();
+        info_text += (boost::format(_u8L("Volume: %1% in³\n")) % inch(volume_val)).str();
     else
         info_text += (boost::format(_u8L("Volume: %1% mm³\n")) % volume_val).str();
     info_text += (boost::format(_u8L("Triangles: %1%\n")) % face_count).str();
@@ -323,7 +361,7 @@ json Plater::state()
             vols.push_back({{"name", v->name}, {"type", volume_type(v->type())}, {"extruder", v->extruder_id()},
                             {"settings", v->config.keys().size()}, {"categories", settings_categories(v->config.get())},
                             {"text", v->is_text()}, {"svg", v->is_svg()},
-                            {"errors", v->get_repaired_errors_count()}, {"open_edges", v->mesh().stats().open_edges}});
+                            {"errors", v->get_repaired_errors_count()}, {"open_edges", v->mesh().stats().open_edges}, {"facets", v->mesh().facets_count()}});
         for (int ii = 0; ii < int(o->instances.size()); ++ii) {
             const ModelInstance *in = o->instances[ii];
             int p = plate_of(oi, ii);
@@ -358,7 +396,7 @@ json Plater::state()
     json pl = json::array();
     for (size_t i = 0; i < plates.size(); ++i)
         pl.push_back({{"name", plates[i].name}, {"locked", plates[i].locked}, {"count", plates[i].instances.size()},
-                      {"outside", !plates[i].outside.empty()}, {"sliced", plates[i].slice_valid}});
+                      {"outside", !plates[i].outside.empty()}, {"sliced", bool(plates[i].slice_valid)}});
     json sel = json::array();
     for (auto &s : selection) sel.push_back({{"obj", s.obj}, {"inst", s.inst}, {"vol", s.vol}});
     return {{"objects", objects},
@@ -371,6 +409,7 @@ json Plater::state()
             {"undo_name", m_undo.empty() ? "" : m_undo.back().name},
             {"redo_name", m_redo.empty() ? "" : m_redo.back().name},
             {"project", project_name},
+            {"inches", Core::get().app_config && Core::get().app_config->get_bool("use_inches")},
             {"dirty", dirty}, {"only_gcode", only_gcode}};
 }
 

@@ -1,0 +1,24 @@
+# Rust on top of the core (liborcacore.so): the interface other Rust code uses, and the test tools.
+# Built with linux/rust.sh, in the same Debian 12 system as the core.
+[workspace]
+resolver = "3"
+members = ["core-api", "core-cli", "core-golden"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+core-api = { path = "core-api" }
+libloading = "0.9"
+png = "0.18"
+serde_json = { version = "1", features = ["preserve_order"] }
+zip = { version = "7", default-features = false, features = ["deflate"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[profile.release]
+debug = 1

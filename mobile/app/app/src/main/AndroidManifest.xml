@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- a print file goes on to the printer while another app is in front or the screen is off (printers/SendService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- the file manager that shows the configuration folder (AppState.showConfigFolder) -->
     <queries>
@@ -31,7 +36,12 @@
         android:usesCleartextTraffic="true"
         android:allowBackup="false"
         android:hardwareAccelerated="true">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+        <!-- the print station: only while the owner has switched it on -->
+        <service android:name=".printers.StationService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <service android:name=".printers.SendService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <activity android:name=".RestartActivity" android:exported="false" android:process=":restart" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:theme="@style/Theme.Orca.Start"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|smallestScreenSize|screenLayout|density|uiMode|fontScale|layoutDirection|locale"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

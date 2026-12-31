@@ -1,0 +1,36 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "coaster",
+  "line": "The cup stands on rings, so it does not stick",
+  "name": "Coaster",
+  "order": 10,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Diameter",
+      "max": 140.0,
+      "min": 70.0,
+      "name": "diameter",
+      "step": 1.0,
+      "value": 95.0
+    },
+    {
+      "label": "Height",
+      "max": 14.0,
+      "min": 4.4,
+      "name": "height",
+      "step": 0.2,
+      "value": 6.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "cup",
+    "glass",
+    "mug",
+    "table"
+  ]
+}

@@ -32,7 +32,7 @@ fun isShort() = LocalConfiguration.current.screenHeightDp < 480
 
 /** MainFrame: the title bar, the tab bar with the slice / export buttons, and the selected page. */
 @Composable
-fun MainScreen(app: AppState, activity: Activity) {
+fun MainScreen(app: AppState, activity: Activity, look: (@Composable () -> Unit)? = null) {
     if (!app.ready) { Startup(app); return }
     val compact = isCompact()
     val ctx = LocalContext.current
@@ -43,7 +43,7 @@ fun MainScreen(app: AppState, activity: Activity) {
         if (uris.isNotEmpty()) app.importUris(ctx, uris)
     }
     var pendingSave by remember { mutableStateOf<((android.net.Uri) -> Unit)?>(null) }
-    val creator = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val creator = rememberLauncherForActivityResult(remember { SaveDocument() }) { uri ->
         val then = pendingSave; pendingSave = null
         if (uri != null && then != null) then(uri) else app.saveCanceled?.invoke()
     }
@@ -83,17 +83,18 @@ fun MainScreen(app: AppState, activity: Activity) {
     // another tab leaves the Assembly view (its canvas is a panel of its own on the desktop)
     // files and links that came from other apps
     // after an open question (restore unsaved work?) and the first setup
-    val busy = asks.isNotEmpty() || app.wizard != null
+    val busy = asks.isNotEmpty() || app.wizard != null || app.menuDialog != null || !app.settled || app.arrived != null
     LaunchedEffect(app.ready, app.pendingOpen.size, busy) {
         if (!app.ready || busy || app.pendingOpen.isEmpty()) return@LaunchedEffect
-        val l = app.pendingOpen.toList(); app.pendingOpen.clear(); app.tab = MainTab.Prepare; app.importUris(activity, l)
+        val l = app.pendingOpen.toList(); app.pendingOpen.clear(); app.openArrived(activity, l)
     }
     LaunchedEffect(app.ready, app.pendingLink, busy) {
         val u = app.pendingLink
-        if (app.ready && !busy && u != null) { app.pendingLink = null; app.downloadModel(u) }
+        if (app.ready && !busy && u != null) { app.pendingLink = null; app.takeLink(u, null) }
     }
     LaunchedEffect(app.tab) { if (app.tab != MainTab.Prepare && app.assembleView) app.setAssembleView(false) }
     // the Device tab's page and the print actions follow the printer preset (MainFrame::load_printer_url / update_side_button_style)
+    LaunchedEffect(app.ready) { app.examples.load() }
     LaunchedEffect(app.presets, app.ready) { if (app.ready) app.call("device.state") { if (it is org.json.JSONObject) app.device = it } }
     LaunchedEffect(Unit) {
         app.openDocuments = { then -> pendingMany = then; many.launch(arrayOf("*/*")) }
@@ -103,16 +104,18 @@ fun MainScreen(app: AppState, activity: Activity) {
         app.saveDocument = { name, then -> pendingSave = then; creator.launch(name) }
     }
     Box(Modifier.fillMaxSize().background(desk().panel)) {
-        Column(Modifier.fillMaxSize()) {
-            TitleBar(app, compact, onFile = { fileMenu = true }, onMenu = { mainMenu = true })
+        // the new screens take the place of the page; pickers, dialogs and messages are the same for both
+        if (look != null) look() else Column(Modifier.fillMaxSize()) {
+            if (app.single == null) TitleBar(app, compact, onFile = { fileMenu = true }, onMenu = { mainMenu = true })
             Box {
                 FileMenu(app, fileMenu, { fileMenu = false })
                 MainMenu(app, mainMenu, { mainMenu = false })
             }
-            TabBar(app, compact,
+            if (app.single == null) TabBar(app, compact,
                 onSlice = { all -> app.slice(if (all) -1 else app.project.optInt("current_plate")); app.tab = MainTab.Preview },
                 onExport = { what ->
                     when (what) {
+                        "print" -> app.printPlate()
                         "gcode" -> app.exportGcode()
                         "plate_3mf", "all_3mf" -> {
                             val base = app.project.optString("project").ifEmpty { "Untitled" }
@@ -135,6 +138,9 @@ fun MainScreen(app: AppState, activity: Activity) {
                 }
             }
         }
+        org.orcaport.mobile.printers.StationQuestion(app.station)
+        app.arrived?.let { a -> org.orcaport.mobile.printers.AfterDownload(a.name, app.siteOfLast, { app.arrivedAs("plate", it) }, { app.arrivedAs("print", it) }, if (app.canEdit(a)) ({ app.arrivedAs("edit", it) }) else null, { app.arrivedAs(null, false) }) }
+        app.quick?.let { q -> if (q.closed) app.quick = null else org.orcaport.mobile.printers.QuickPrintDialog(q, app.printers, { app.showQuick(MainTab.Prepare) }, { app.showQuick(MainTab.Device) }, { app.exportGcode() }) }
         app.editing?.let { type -> SettingsEditor(app, type) { app.editing = null } }
         app.wizard?.let { page -> SetupWizard(app, page) { app.wizard = null } }
         org.orcaport.mobile.prepare.MenuDialogs(app)
@@ -150,8 +156,13 @@ fun MainScreen(app: AppState, activity: Activity) {
         if (app.about) AboutDialog(app) { app.about = false }
         if (app.networkTest) NetworkTestDialog(app) { app.networkTest = false }
         if (app.troubleshoot) TroubleshootDialog(app) { app.troubleshoot = false }
+        app.cardAsk?.let { org.orcaport.mobile.card.CardDialog(app, it) { app.cardAsk = null } }
+        if (app.doctor) DoctorDialog(app) { app.doctor = false }
+        if (app.colorAsk) org.orcaport.mobile.prepare.ColorChangeDialog(app) { app.colorAsk = false }
+        app.arrangeAsk?.let { org.orcaport.mobile.prepare.ArrangeDialog(app, it) { app.arrangeAsk = null } }
         app.benchmark?.let { b -> BenchmarkDialog(app, b) }
         app.updateAvailable?.let { u -> UpdateVersionDialog(app, u) { app.updateAvailable = null } }
+        org.orcaport.mobile.plugins.PluginLayer(app)
         for (d in app.webDialogs.toList()) key(d) { WebDialog(app, d) { app.webDialogs.remove(d) } }
         // OAuthDialog / TokenAuthDialog
         app.authorizing?.let { a ->
@@ -171,7 +182,8 @@ fun MainScreen(app: AppState, activity: Activity) {
             ?: asks.firstOrNull()?.takeIf { it.request.optString("kind") == "mixed_filament" }?.let { a -> MixedFilamentAsk(app, a) }
             ?: asks.firstOrNull()?.takeIf { it.request.optString("kind") == "color_decompose" }?.let { a -> ColorDecomposeAsk(a) }
             ?: asks.firstOrNull()?.takeIf { it.request.optString("kind") == "texture_import" }?.let { a -> TextureImportAsk(app, a) }
-            ?: AskHost(asks)
+            ?: asks.firstOrNull()?.takeIf { it.request.optString("kind") == "shape_size" }?.let { a -> ShapeSizeAsk(a) }
+            ?: AskHost(app, asks)
         app.toast?.let { msg ->
             LaunchedEffect(msg) { delay(3500); app.toast = null }
             Snackbar(Modifier.align(Alignment.BottomCenter).padding(16.dp).navigationBarsPadding()) { Text(msg) }
@@ -183,7 +195,9 @@ fun MainScreen(app: AppState, activity: Activity) {
 private fun Startup(app: AppState) {
     Column(Modifier.fillMaxSize().background(FrameColors.topbar).padding(32.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("OneSlicer", style = MaterialTheme.typography.headlineMedium, color = OrcaColors.accent)
+        bench.icons.AppMark(size = 96.dp, ink = androidx.compose.ui.graphics.Color(0xFFF6F7F9), lit = androidx.compose.ui.graphics.Color(0xFFFFD606))
+        Spacer(Modifier.height(20.dp))
+        Text("OneSlicer", style = MaterialTheme.typography.headlineMedium, color = FrameColors.text)
         Spacer(Modifier.height(24.dp))
         val err = app.startupError
         if (err != null) Text(err, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -297,16 +311,20 @@ private fun MainMenu(app: AppState, open: Boolean, onDismiss: () -> Unit) {
             check(tr("Show Selected Outline (beta)"), "show_outline", prepare, close)
         }
         MenuItem(tr("Preferences"), keys = app.keyOf("preferences")) { onDismiss(); app.preferences = true }
+        MenuItem("New look") { onDismiss(); app.useNewLook(true) }
         HorizontalDivider()
         MenuItem(tr("Open Speed Dial"), keys = app.keyOf("speed_dial")) { onDismiss(); app.openSpeedDial() }
         HorizontalDivider()
+        MenuItem(tr("Examples and useful objects")) { onDismiss(); app.examples.show() }
+        MenuItem(tr(bench.screens.STATION), keys = if (app.station.on) tr("On") else "") { onDismiss(); app.openStation() }
+        MenuItem(tr("What went wrong?")) { onDismiss(); app.doctor = true }
         MenuItem(tr("Preset Bundle")) { onDismiss(); app.webDialogs.add("preset_bundle") }
         // "Pull and apply the latest presets from OrcaCloud"
         MenuItem(tr("Sync Presets"), enabled = app.cloud.optBoolean("logged_in") && !app.cloud.optBoolean("stealth")) {
             onDismiss(); app.call("cloud.sync") { if (it is JSONObject) app.cloud = it }
         }
         HorizontalDivider()
-        MenuItem(tr("Plugins")) { onDismiss(); if ("plugins" !in app.webDialogs) app.webDialogs.add("plugins") }
+        MenuItem(tr("Plugins")) { onDismiss(); app.plugins.open = true }
         HorizontalDivider()
         // generate_help_menu
         SubMenu(tr("Help")) { close ->
@@ -350,3 +368,10 @@ fun MenuItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVecto
         leadingIcon = icon?.let { { Icon(it, null) } },
         // the menu accelerator (shortcut_label): the shortcut's current key
         trailingIcon = if (keys.isNotEmpty()) ({ Text(keys, style = deskText(13, color = desk().textDim)) }) else null)
+
+/** A second file of the same name gets its number before the ending ("part (1).svg") only when Android is told the type it knows
+ *  for that ending; told another one it writes "part.svg (1)", which no program opens. */
+private class SaveDocument : ActivityResultContracts.CreateDocument("application/octet-stream") {
+    override fun createIntent(context: android.content.Context, input: String): android.content.Intent = super.createIntent(context, input)
+        .setType(android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(input.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream")
+}

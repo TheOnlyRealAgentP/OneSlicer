@@ -1,0 +1,40 @@
+# A step that takes long: hollowing out a freely shaped vase says how far it is, can be left, and is done the second time
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+files /w/tmp/desk/waves.stl
+tool Open
+until Preparing it did not move
+sleep 1500
+tool Hollow
+until Touch a face that stays open
+sleep 500
+touch 0 0 36
+until Hollowing out
+shot /w/tmp/desk/long1.png
+maybe Cancel
+gone Hollowing out
+sleep 1000
+gone Wall
+shot /w/tmp/desk/long2.png
+tool Hollow
+until Touch a face that stays open
+sleep 500
+touch 0 0 36
+# (at once, if it was finished before it was left)
+until Wall
+gone Hollowing out
+until infill
+# the tool again goes on with that step: nothing is hollowed a second time
+tool Hollow
+sleep 1000
+until Wall
+gone Hollowing out
+sleep 500
+shot /w/tmp/desk/long3.png
+close
+sleep 1200
+maybe No
+sleep 1500

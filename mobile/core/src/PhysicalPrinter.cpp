@@ -26,6 +26,7 @@
 #include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/SimplyPrint.hpp"
 #include "CloudHosts.hpp"
+#include "PresetName.hpp"
 
 using namespace Slic3r;
 using namespace Slic3r::GUI;
@@ -180,6 +181,8 @@ struct PhysicalPrinterDialog
     void Layout() {}
 };
 
+using Slic3r::GUI::PresetNameStatus;
+using Slic3r::GUI::check_preset_name;
 #include "slic3r/GUI/PhysicalPrinterDialog.inc"
 
 std::unique_ptr<PhysicalPrinterDialog> g_dialog;
@@ -192,8 +195,12 @@ PhysicalPrinterDialog *open_dialog()
     auto  d    = std::make_unique<PhysicalPrinterDialog>();
     d->m_presets = &core.preset_bundle->printers;
     const Preset &sel_preset = d->m_presets->get_selected_preset();
-    std::string   suffix     = _u8L_CONTEXT(L_CONTEXT("Copy", "PresetName"), "PresetName");
-    d->input.value = sel_preset.is_default ? _u8L("Untitled") : sel_preset.is_system ? (boost::format(("%1% - %2%")) % sel_preset.name % suffix).str() : sel_preset.name;
+    std::string   preset_name = sel_preset.is_from_bundle() ? get_preset_bare_name(sel_preset.name) : sel_preset.name;
+    if (sel_preset.is_default)
+        preset_name = _u8L("Untitled");
+    else if (!sel_preset.can_overwrite())
+        preset_name = (boost::format("%1% - %2%") % preset_name % _u8L_CONTEXT(L_CONTEXT("Copy", "PresetName"), "PresetName")).str();
+    d->input.value = preset_name;
     d->m_config      = &core.preset_bundle->printers.get_edited_preset().config;
     d->group.config  = d->m_config;
     d->check_host_key_valid();

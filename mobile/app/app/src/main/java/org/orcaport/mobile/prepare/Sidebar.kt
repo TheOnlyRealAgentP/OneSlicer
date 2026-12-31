@@ -50,11 +50,18 @@ fun Sidebar(app: AppState, modifier: Modifier = Modifier) {
         PrinterCard(app, st.optJSONObject("printer") ?: JSONObject())
         // Filament
         FilamentSection(app, st)
+        // the new look in Easy and Intermediate: its own pages in the place of the process settings
+        val look = app.look?.takeIf { Skin.on }
+        if (look != null && look.mode != bench.model.Mode.Pro) {
+            if (look.mode == bench.model.Mode.Intermediate) SectionTitle("process", "Process") { DeskSwitch("Global", "Objects", app.objectsMode) { app.objectsMode = it } }
+            if (look.mode == bench.model.Mode.Easy || !app.objectsMode) { org.orcaport.mobile.look.LookSettings(app, look, if (short) fill.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth()); return@Column }
+            Column(if (short) fill else Modifier.weight(1f)) { Box(Modifier.weight(0.45f)) { ObjectList(app) }; ObjectSettings(app, Modifier.weight(0.55f)) }
+            return@Column
+        }
         // Process
         SectionTitle("process", "Process") {
             DeskSwitch("Global", "Objects", app.objectsMode) { app.objectsMode = it }
-            Spacer(Modifier.width(4.dp))
-            ModeSwitch(process)
+            if (look == null) { Spacer(Modifier.width(4.dp)); ModeSwitch(process) }
         }
         if (app.objectsMode) {
             Column(if (short) fill else Modifier.weight(1f)) {
@@ -63,6 +70,7 @@ fun Sidebar(app: AppState, modifier: Modifier = Modifier) {
             }
         } else {
             PresetRow(process)
+            if (look != null && process.searching) { org.orcaport.mobile.look.LookSearch(app, look, { process.searching = false }, (if (short) fill else Modifier.weight(1f)).fillMaxWidth()); return@Column }
             val pages = visiblePages(process)
             if (!process.searching) PageTabs(process, pages)
             HorizontalDivider(color = c.border)
@@ -176,18 +184,19 @@ private fun FilamentSection(app: AppState, st: JSONObject) {
         Spacer(Modifier.weight(0.01f))
         // Sidebar::enable_purge_mode_btn (TabPrinter::update)
         var purge by remember { mutableStateOf<JSONObject?>(null) }
-        if (area.optBoolean("purge_mode")) Text(tr("Purge mode"), Modifier.padding(end = 4.dp).clip(RoundedCornerShape(12.dp)).background(OrcaColors.accent)
+        if (area.optBoolean("purge_mode")) Text(tr("Purge mode"), Modifier.padding(end = 4.dp).clip(RoundedCornerShape(12.dp)).background(OrcaColors.fill)
             .clickable { app.call("purge_mode.get") { if (it is JSONObject) purge = it } }.padding(horizontal = 8.dp, vertical = 5.dp),
-            style = deskText(12, color = Color.White))
+            style = deskText(12, color = OrcaColors.onAccent))
         purge?.let { p -> PurgeModeDialog(app, p) { purge = null } }
-        if (multi) {
-            val modified = area.optBoolean("flush_modified")
+        val modified = area.optBoolean("flush_modified")
+        // in Easy and Intermediate "Color changes" below stands for the table of flushing volumes
+        if (multi && (!Skin.on || app.look?.mode == bench.model.Mode.Pro)) {
             Text(tr("Flushing volumes"), Modifier.padding(end = 4.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (modified) c.panel else OrcaColors.accent).border(1.dp, if (modified) Color(0xFFFF6F00) else OrcaColors.accent, RoundedCornerShape(12.dp))
+                .background(if (modified) c.panel else OrcaColors.fill).border(1.dp, if (modified) Color(0xFFFF6F00) else OrcaColors.fill, RoundedCornerShape(12.dp))
                 .clickable { if ("flushing" !in app.webDialogs) app.webDialogs.add("flushing") }.padding(horizontal = 8.dp, vertical = 5.dp),
-                style = deskText(12, color = if (modified) c.text else Color.White))
-            BoxedIcon("delete_filament", tr("Remove last filament")) { app.call("filaments.delete") { result(it) } }
+                style = deskText(12, color = if (modified) c.text else OrcaColors.onAccent))
         }
+        if (multi) BoxedIcon("delete_filament", tr("Remove last filament")) { app.call("filaments.delete") { result(it) } }
         if (semm) BoxedIcon("add_filament", tr("Add one filament"), enabled = !area.optBoolean("at_limit")) { app.call("filaments.add") { result(it) } }
         BoxedIcon("settings", tr("Set filaments to use")) { app.wizard = "filaments" }
     }
@@ -199,6 +208,20 @@ private fun FilamentSection(app: AppState, st: JSONObject) {
             if (row.size == 1 && physical.size > 1) Spacer(Modifier.weight(1f))
         }
         if (physical.size >= 2) MixedFilaments(app, area, fil, ::result)
+        if (multi) ColorChangeRow(app)
+    }
+}
+
+@Composable
+private fun ColorChangeRow(app: AppState) {
+    val c = desk()
+    LaunchedEffect(app.project, app.sliceResults[app.project.optInt("current_plate")]) { app.loadPurge() }
+    val p = app.purge ?: return
+    val name = when (p.optString("now")) { "clean" -> "Clean"; "thrifty" -> "Thrifty"; else -> "Own factor" }
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp))
+        .clickable { app.colorAsk = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Color changes"), Modifier.weight(1f), style = deskText(14))
+        Text(tr(name) + (p.optJSONObject(p.optString("now"))?.let { " · " + purgeAmount(it) } ?: ""), style = deskText(14, FontWeight.SemiBold), maxLines = 1)
     }
 }
 
@@ -208,13 +231,14 @@ private fun FilamentSlot(app: AppState, slot: Int, f: JSONObject, multi: Boolean
     val c = desk()
     var open by remember { mutableStateOf(false) }
     var list by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var more by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var color by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         FilamentSwatch(f.optString("color"), "${slot + 1}") { color = true }
         Spacer(Modifier.width(6.dp))
         DeskCombo(f.optString("label"), Modifier.weight(1f), textColor = if (f.optBoolean("compatible", true)) null else OrcaColors.error) {
-            app.presetList("filament") { a -> list = (0 until a.length()).map { a.getJSONObject(it) }; open = true }
+            app.presetLists("filament") { a, b -> list = a; more = b; open = true }
         }
         Spacer(Modifier.width(4.dp))
         Box {
@@ -237,10 +261,10 @@ private fun FilamentSlot(app: AppState, slot: Int, f: JSONObject, multi: Boolean
             }
         }
     }
-    if (open) PresetPicker(list, f.optString("name"), { open = false }, listOf(tr("Add/Remove filament") to { app.wizard = "filaments" })) {
+    if (open) PresetPicker(list, f.optString("name"), { open = false }, listOf(tr("Add/Remove filament") to { app.wizard = "filaments" }), more) {
         open = false; app.selectPreset("filament", it, slot)
     }
-    if (color) ColorPickerDialog(parseColor(f.optString("color")), onDismiss = { color = false }) { hex ->
+    if (color) ColorPickerDialog(parseColor(f.optString("color")), opacity = true, onDismiss = { color = false }) { hex ->
         color = false
         app.call("presets.filament_color", jobj("slot" to slot, "color" to hex)) { if (it is JSONObject) app.presets = it }
     }
@@ -396,8 +420,8 @@ private fun ObjectLayersPanel(app: AppState, obj: Int, modifier: Modifier) {
             val r = ranges.getJSONObject(k)
             val range = JSONArray().put(r.getDouble("min")).put(r.getDouble("max"))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                DeskInput(fmt(r.getDouble("min")), true, true, Modifier.weight(1f), sidetext = "mm") { s -> s.replace(',', '.').toDoubleOrNull()?.let { call("layers.edit", "range" to range, "min" to it) } }
-                DeskInput(fmt(r.getDouble("max")), true, true, Modifier.weight(1f), sidetext = "mm") { s -> s.replace(',', '.').toDoubleOrNull()?.let { call("layers.edit", "range" to range, "max" to it) } }
+                LengthInput(r.getDouble("min"), Modifier.weight(1f)) { call("layers.edit", "range" to range, "min" to it) }
+                LengthInput(r.getDouble("max"), Modifier.weight(1f)) { call("layers.edit", "range" to range, "max" to it) }
                 DeskInput(fmt(r.getDouble("layer_height")), true, true, Modifier.weight(1f), sidetext = "mm") { s -> s.replace(',', '.').toDoubleOrNull()?.let { call("layers.edit", "range" to range, "layer_height" to it) } }
                 BoxedIcon("delete", l.optString("delete"), size = 32.dp) { call("layers.delete", "range" to range) }
                 BoxedIcon("add", l.optString("add"), size = 32.dp) { call("layers.add_after", "range" to range) }

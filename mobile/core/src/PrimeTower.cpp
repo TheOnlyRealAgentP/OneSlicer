@@ -4,6 +4,8 @@
 #include <boost/format.hpp>
 
 #include "Core.hpp"
+#include "Host.hpp"
+#include "I18n.hpp"
 #include "Plater.hpp"
 #include "Slicer.hpp"
 #include "libslic3r/ClipperUtils.hpp"
@@ -11,11 +13,13 @@
 #include "libslic3r/GCode/WipeTower.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Print.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
 
 using namespace Slic3r;
 
 namespace orca {
 
+using GUI::wxGetApp;
 using arrangement::ArrangePolygon;
 using arrangement::ArrangePolygons;
 
@@ -26,7 +30,9 @@ static const float N9_WIPE_TOWER_DEFAULT_Y_POS = 160.;
 static const float I3_WIPE_TOWER_DEFAULT_X_POS = 0.;
 static const float I3_WIPE_TOWER_DEFAULT_Y_POS = 250.;   // Max y
 
+#include "slic3r/GUI/PlateTower.inc.fn"
 #include "slic3r/GUI/PlateTower.inc"
+#include "slic3r/GUI/Arrange.inc.tower"
 
 PlateTower::PlateTower(int plate)
 {
@@ -38,14 +44,46 @@ PlateTower::PlateTower(int plate)
     m_width = int(bed.size().x());
     m_depth = int(bed.size().y());
     if (plate >= 0 && plate < int(p.plates.size())) {
-        instances = p.plates[plate].instances;
-        outside   = p.plates[plate].outside;
+        obj_to_instance_set = p.plates[plate].instances;
+        outside             = p.plates[plate].outside;
+        m_bounding_box      = p.plate_box(plate);
+        m_origin            = p.plate_origin(plate);
+        m_config            = p.plates[plate].config;
     }
+    m_height = int(p.printable_height());
+    const Vec2d origin(m_origin.x(), m_origin.y());
+    m_shape = p.bed_shape();
+    for (Vec2d &v : m_shape) v += origin;
+    if (auto *areas = Core::get().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionPointsGroups>("extruder_printable_area"))
+        for (Pointfs area : areas->values) {
+            for (Vec2d &v : area) v += origin;
+            m_extruder_areas.push_back(std::move(area));
+        }
+}
+
+std::vector<BoundingBoxf3> exclude_boxes(const Vec3d &origin)
+{
+    std::vector<BoundingBoxf3> out;
+    auto *ex = Core::get().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionPoints>("bed_exclude_area");
+    if (!ex) return out;
+    for (size_t i = 0; i + 3 < ex->values.size(); i += 4) {
+        BoundingBoxf3 box;
+        for (size_t k = i; k < i + 4; ++k) box.merge(Vec3d(ex->values[k].x() + origin.x(), ex->values[k].y() + origin.y(), 0.));
+        out.push_back(box);
+    }
+    return out;
+}
+
+std::vector<BoundingBoxf3> PlateTower::get_exclude_areas() const { return exclude_boxes(m_origin); }
+
+bool PlateTower::valid_instance(int obj_id, int instance_id) const
+{
+    return obj_id >= 0 && obj_id < int(m_model->objects.size()) && instance_id >= 0 && instance_id < int(m_model->objects[obj_id]->instances.size());
 }
 
 bool PlateTower::contain_instance_totally(int obj_id, int instance_id) const
 {
-    return instances.count({obj_id, instance_id}) && !outside.count({obj_id, instance_id});
+    return obj_to_instance_set.count({obj_id, instance_id}) && !outside.count({obj_id, instance_id});
 }
 
 bool PlateTower::contain_any_instance_totally(int obj_id) const
@@ -204,7 +242,8 @@ std::vector<TowerVolume> wipe_tower_volumes()
         Vec3d wipe_tower_size(footprint.width, footprint.depth, footprint.height);
         {
             Vec3d clamped_pos, clamped_size;
-            part_plate.estimate_wipe_tower_polygon(config, plate_id, clamped_pos, clamped_size);
+            WipeTowerRelocation relocation;
+            part_plate.estimate_wipe_tower_polygon(config, plate_id, clamped_pos, clamped_size, 0, false, &relocation);
             if (std::abs(x - float(clamped_pos(0))) > EPSILON || std::abs(y - float(clamped_pos(1))) > EPSILON) {
                 x = float(clamped_pos(0));
                 y = float(clamped_pos(1));
@@ -212,6 +251,11 @@ std::vector<TowerVolume> wipe_tower_volumes()
                 proj_cfg.opt<ConfigOptionFloats>("wipe_tower_x")->set_at(&wt_x_opt, plate_id, 0);
                 proj_cfg.opt<ConfigOptionFloats>("wipe_tower_y")->set_at(&wt_y_opt, plate_id, 0);
                 clamped = true;
+                // the stored position changes once, so this is shown once per move
+                if (relocation.moved)
+                    Host::event("toast", {{"text", (boost::format(relocation.overlaps_objects ?
+                        translate("The prime tower on plate %1% no longer fits where it was placed. There is no free space left on the plate for it, so it was moved onto an object.") :
+                        translate("The prime tower on plate %1% no longer fits where it was placed, so it was moved to free space on the plate.")) % (plate_id + 1)).str()}});
             }
         }
         const Vec3d origin = p.plate_origin(plate_id);
@@ -268,7 +312,7 @@ std::vector<TowerVolume> wipe_tower_volumes()
 
 // ArrangeJob::prepare_wipe_tower (+ estimate_wipe_tower_info, GLCanvas3D::get_wipe_tower_info)
 void add_wipe_towers_for_arrange(ArrangePolygons &unselected, const ArrangePolygons &selected, bool only_plate, int cur_plate,
-                                 const arrangement::ArrangeParams &params)
+                                 arrangement::ArrangeParams &params)
 {
     Core &core = Core::get();
     Plater &p = Plater::get();
@@ -322,6 +366,7 @@ void add_wipe_towers_for_arrange(ArrangePolygons &unselected, const ArrangePolyg
                                           proj_cfg.opt<ConfigOptionFloats>("wipe_tower_y")->get_at(plate)));
             ap.rotation = 0;
             ++ap.priority;
+            grow_compacted_wipe_tower(ap, params, selected);
         } else if (need_wipe_tower) {
             std::set<int> ids = extruder_ids;
             if (only_plate) {
@@ -330,6 +375,7 @@ void add_wipe_towers_for_arrange(ArrangePolygons &unselected, const ArrangePolyg
             }
             Vec3d wt_size, wt_pos;
             ap = PlateTower(std::min(plate, plate_count - 1)).estimate_wipe_tower_polygon(full_config, plate, wt_pos, wt_size, int(ids.size()));
+            grow_compacted_wipe_tower(ap, params, selected);
         } else {
             ++bedid_unlocked;
             continue;
@@ -351,6 +397,7 @@ static json move(const json &a)
     const int plate = a.at("plate");
     if (plate < 0 || plate >= int(p.plates.size())) throw CommandError("bad plate");
     ensure_size(int(p.plates.size()));
+    p.take_snapshot("Move Object");   // GLCanvas3D::do_move
     DynamicPrintConfig &proj_cfg = project_config();
     auto *wx = proj_cfg.opt<ConfigOptionFloats>("wipe_tower_x");
     auto *wy = proj_cfg.opt<ConfigOptionFloats>("wipe_tower_y");

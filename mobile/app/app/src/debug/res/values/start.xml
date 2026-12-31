@@ -1,0 +1,4 @@
+<resources>
+    <!-- the test version: dark mark on yellow, as its icon -->
+    <color name="start">#FFD21F</color>
+</resources>

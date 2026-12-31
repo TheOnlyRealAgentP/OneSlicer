@@ -1,0 +1,74 @@
+# Drawings without any part: an SVG opened, looked at, saved as DXF, SVG and PDF, closed and touched again, then made 3D and
+# printed. After that a DXF that does not say its unit, taken as inches, and the DXF that was saved before.
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+files /w/tmp/desk/gasket.svg
+tool Open
+until Save the drawing
+until One thing without an outline
+sleep 900
+shot /w/tmp/desk/flat1.png
+files /w/tmp/desk/flat_out.dxf
+press DXF
+until gasket.dxf
+sleep 500
+files /w/tmp/desk/flat_out.svg
+press SVG
+sleep 1500
+files /w/tmp/desk/flat_out.pdf
+press PDF
+sleep 1500
+press Done
+until Touch the drawing to go on with it
+sleep 900
+shot /w/tmp/desk/flat2.png
+# inside of it, beside the holes
+touch -25 0 0
+until Drag points and lines
+sleep 500
+click Pull up
+until Height: 10 mm
+fill Height = 2
+# 29.4 cm² x 2 mm
+until 5.9
+sleep 700
+shot /w/tmp/desk/flat3.png
+click New part
+until Start with a shape
+files /w/tmp/desk/slot_no_unit.dxf
+tool Open
+until The file does not say its unit
+until It is in inches
+sleep 700
+shot /w/tmp/desk/flat4.png
+click It is in inches
+gone It is in inches
+sleep 700
+click Pull up
+until 76.2 × 50.8 × 10
+# 34.2 cm² x 10 mm
+until 34.2
+click New part
+until Start with a shape
+files /w/tmp/desk/flat_out.dxf
+tool Open
+until Save the drawing
+gone was left out
+sleep 700
+click Pull up
+# the same as at the beginning, now 10 mm high
+until 29.4
+sleep 700
+shot /w/tmp/desk/flat5.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

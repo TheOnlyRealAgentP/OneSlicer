@@ -1,0 +1,38 @@
+{
+  "colors": 1,
+  "group": "desk",
+  "id": "set_square",
+  "line": "A right angle, the angle you type, and ten centimeters",
+  "name": "Set square",
+  "order": 23,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Angle at the tip",
+      "max": 60.0,
+      "min": 30.0,
+      "name": "angle",
+      "step": 1.0,
+      "unit": "°",
+      "value": 45.0
+    },
+    {
+      "label": "Thickness",
+      "max": 4.0,
+      "min": 1.6,
+      "name": "thick",
+      "step": 0.2,
+      "value": 2.4
+    }
+  ],
+  "texts": [],
+  "words": [
+    "triangle",
+    "school",
+    "ruler",
+    "geometry",
+    "drawing"
+  ]
+}

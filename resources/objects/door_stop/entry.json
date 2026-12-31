@@ -1,0 +1,45 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "door_stop",
+  "line": "A wedge with grooves for a rubber band, so it stays",
+  "name": "Door stop",
+  "order": 17,
+  "settings": {
+    "enable_support": "0",
+    "sparse_infill_density": "25%",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Length",
+      "max": 180.0,
+      "min": 70.0,
+      "name": "length",
+      "step": 1.0,
+      "value": 110.0
+    },
+    {
+      "label": "Width",
+      "max": 80.0,
+      "min": 25.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 40.0
+    },
+    {
+      "label": "Height",
+      "max": 45.0,
+      "min": 15.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 28.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "wedge",
+    "door",
+    "holder"
+  ]
+}

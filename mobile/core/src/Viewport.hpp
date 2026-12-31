@@ -25,6 +25,13 @@ struct Camera
     double        fov{30};
     bool          ortho{true};      // Orthographic by default on mobile (app config use_perspective_camera)
     int           width{1}, height{1};
+    // the part of the picture no panel covers (pixels: left, top, right, bottom); what the camera looks at sits in its
+    // middle. All 0: the whole picture, the angle of view is the height's
+    double        free[4]{0, 0, 0, 0};
+    bool          has_free() const { return free[2] - free[0] > 8 && free[3] - free[1] > 8; }
+    double        span() const { return has_free() ? std::min(free[2] - free[0], free[3] - free[1]) : double(height); }   // pixels of the angle of view
+    double        cx() const { return has_free() ? (free[0] + free[2]) / 2 : width / 2.; }
+    double        cy() const { return has_free() ? (free[1] + free[3]) / 2 : height / 2.; }
 
     Eigen::Matrix4d view() const;
     Eigen::Matrix4d projection(double near_z, double far_z) const;
@@ -79,6 +86,9 @@ public:
     void zoom_to(const std::string &what);   // plate, selection, all
     void set_preview(bool on);
     nlohmann::json overlay();
+    void set_free(double l, double t, double r, double b);
+    // the design tool takes over the view (CadView.cpp), with a camera of its own
+    void set_design(bool on);
     void set_pressed_icon(int plate, int icon);
     bool preview() const { return m_preview; }
     // the canvas menu / View menu toggles (GLCanvas3D, Plater::priv: overhang slope, labels, wireframe, X-Ray; the rest
@@ -111,8 +121,8 @@ public:
 
 private:
     std::atomic<bool> m_zoom_to_bed{false};   // the bed's shape changed: the next frame zooms to it
-    bool              m_bed_stale{false};
-    bool              m_bed_model_bbl{false};  // a Bambu bed model (bbl-3dp-*.stl): offset as Bed3D does     // the frame could not read the bed (engine busy)
+    bool              m_bed_stale{false};     // the frame could not read the bed (engine busy)
+    bool              m_bed_model_bbl{false};  // a Bambu bed model (bbl-3dp-*.stl): offset as Bed3D does
     void snapshot();
     void upload();
     void draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
@@ -157,6 +167,7 @@ private:
     std::atomic<bool>         m_show_navigator{true}, m_show_outline{false};
     std::atomic<bool>         m_show_axes{true}, m_show_gridlines{true}, m_focus_mode{false}, m_auto_perspective{false};
     bool                      m_prevent_auto_type{false};
+    Camera                    m_cam_design;              // the design tool's camera while the plate is shown, and the other way round
     Camera                    m_cam_saved;               // the other view's camera (Assembly view <-> 3D view)
     bool                      m_assemble_first{true};   // Camera::m_prevent_auto_type (under m_cam_mutex)
     void                      set_type(bool ortho);         // under m_cam_mutex
@@ -166,8 +177,15 @@ private:
     Slic3r::Vec3f             m_up_direction{0.f, 0.f, 1.f};   // build_plate_tilt_up_direction, cached by update_view_presets
     bool                      m_preview{false};
     bool                      m_gl_ready{false};
+    Slic3r::Pointfs           m_fitted_shape;   // the bed the view was last fitted to (under the core lock)
     std::string               m_bed_key;
-    unsigned                  m_bed_texture{0};
+    // a picture on the plate: left, front, right, back from the plate's origin
+    struct BedPicture { unsigned texture{0}; float x0{0}, y0{0}, x1{0}, y1{0}; };
+    std::vector<BedPicture>   m_bed_pictures;             // on every plate: the maker's, or the names of the strips of one nozzle
+    std::map<int, std::vector<BedPicture>> m_bed_labels;  // Bambu's labels, by the kind of plate
+    std::vector<int>          m_plate_kinds;              // each plate's kind (BedType)
+    void forget_bed_pictures();
+    void draw_bed_picture(const BedPicture &p, const Slic3r::Vec3d &origin, const Eigen::Matrix4f &vp);
     std::shared_ptr<const Slic3r::TriangleMesh> m_bed_model;
     std::vector<bool>         m_plate_locked, m_plate_has_settings;
     std::pair<int, int>       m_pressed_icon{-1, -1};

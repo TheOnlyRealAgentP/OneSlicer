@@ -18,7 +18,7 @@ apk) ABI=$2; T=${3:-debug}; B=$W/engine-$ABI/mobile-core; Y=$W/deps/$ABI/usr/loc
   case $ABI in arm64-v8a) t=aarch64 F=Arm64;; x86_64) t=x86_64 F=X86;; esac
   for f in liborcacore libpython3_exe libuv_exe; do "$L/bin/llvm-strip" --strip-unneeded -o "$J/$f.so" "$B/$f.so"; done
   "$L/bin/llvm-strip" --strip-unneeded -o "$J/libc++_shared.so" "$L/sysroot/usr/lib/$t-linux-android/libc++_shared.so"
-  cp "$Y"/{libpython3.14,libcrypto_python,libssl_python,libsqlite3_python}.so "$J/"; rm -f "$ST/assets-$ABI/python-dynload.zip"; (cd "$Y/python3.14" && zip -qr "$ST/assets-$ABI/python-dynload.zip" lib-dynload)
+  cp "$Y"/{libpython3.14,libcrypto_python,libssl_python,libsqlite3_python}.so "$J/"; rm -f "$ST/assets-$ABI"/python-dynload*.zip; (cd "$Y/python3.14" && zip -qr "$ST/assets-$ABI/python-dynload-$ABI.zip" lib-dynload _sysconfigdata*.py)
   cd "$M/app"; ./gradlew --no-daemon -q "assemble$F${T^}"; find app/build/outputs/apk -name '*.apk' -printf '%TT %s %p\n' ;;
 *) echo "usage: $0 assets | apk ABI [debug|release]"; exit 2 ;;
 esac

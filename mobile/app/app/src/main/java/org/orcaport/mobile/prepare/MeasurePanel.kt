@@ -71,7 +71,7 @@ fun MeasurePanel(app: AppState, modifier: Modifier) {
             }
             if (a.has("parallel_distance")) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(labels.optString("parallel_distance"), Modifier.width(170.dp), style = deskText(13))
-                NumberBox(a.optDouble("parallel_distance"), Modifier.width(110.dp)) { cmd("parallel_distance", "value" to it) }
+                LengthInput(a.optDouble("parallel_distance"), Modifier.width(120.dp)) { cmd("parallel_distance", "value" to it) }
             }
             if (a.optBoolean("rotate_around_center")) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(labels.optString("rotate_around_center"), Modifier.width(170.dp), style = deskText(13))
@@ -80,7 +80,10 @@ fun MeasurePanel(app: AppState, modifier: Modifier) {
             }
         }
         // show_distance_xyz_ui
-        if (!assembly) Text(labels.optString("measure"), style = deskText(13))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (assembly) "" else labels.optString("measure"), Modifier.weight(1f), style = deskText(13))
+            UnitChip(app)
+        }
         val rows = st.optJSONArray("rows")
         for (i in 0 until (rows?.length() ?: 0)) {
             val r = rows!!.getJSONObject(i)
@@ -97,7 +100,7 @@ fun MeasurePanel(app: AppState, modifier: Modifier) {
             val enabled = x.getJSONArray("enabled")
             for (axis in 0..2) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(listOf("X:", "Y:", "Z:")[axis], Modifier.width(40.dp), style = deskText(13, color = listOf(Color(0xFFE53935), Color(0xFF43A047), Color(0xFF1E88E5))[axis]))
-                NumberBox(values.getDouble(axis), Modifier.width(120.dp), enabled = enabled.getBoolean(axis)) { cmd("distance", "axis" to axis, "value" to it) }
+                LengthInput(values.getDouble(axis), Modifier.width(120.dp), enabled = enabled.getBoolean(axis)) { cmd("distance", "axis" to axis, "value" to it) }
             }
         }
         if (!assembly) Row(verticalAlignment = Alignment.CenterVertically) {   // Shift + left click on the desktop
@@ -129,7 +132,7 @@ fun MeasureLabels(app: AppState) {
     editing?.let { l ->
         var value by remember(l) { mutableStateOf(l.optDouble("value")) }
         AlertDialog(onDismissRequest = { editing = null }, containerColor = c.panel,
-            text = { NumberBox(value, Modifier.width(160.dp)) { value = it } },
+            text = { LengthInput(value, Modifier.width(160.dp), places = 3) { value = it } },
             confirmButton = {
                 PanelButton(tr("Scale all"), primary = true) {
                     app.call("measure.command", jobj("what" to "scale", "value" to value, "old" to l.optDouble("value"))) { app.gizmoRevision++; app.redraw() }

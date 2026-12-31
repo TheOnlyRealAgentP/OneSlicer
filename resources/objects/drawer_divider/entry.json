@@ -1,0 +1,68 @@
+{
+  "colors": 1,
+  "group": "home",
+  "id": "drawer_divider",
+  "line": "Four compartments, as wide as you like",
+  "name": "Drawer divider",
+  "order": 13,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 210.0,
+      "min": 95.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 150.0
+    },
+    {
+      "label": "Depth",
+      "max": 210.0,
+      "min": 65.0,
+      "name": "depth",
+      "step": 1.0,
+      "value": 100.0
+    },
+    {
+      "label": "Height",
+      "max": 120.0,
+      "min": 20.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 45.0
+    },
+    {
+      "label": "Left column",
+      "max": 65.0,
+      "min": 20.0,
+      "name": "left",
+      "step": 1.0,
+      "value": 50.0
+    },
+    {
+      "label": "Front row",
+      "max": 40.0,
+      "min": 20.0,
+      "name": "front",
+      "step": 1.0,
+      "value": 35.0
+    },
+    {
+      "label": "Wall",
+      "max": 2.4,
+      "min": 0.8,
+      "name": "wall",
+      "step": 0.4,
+      "value": 1.2
+    }
+  ],
+  "texts": [],
+  "words": [
+    "insert",
+    "organizer",
+    "kitchen",
+    "cutlery"
+  ]
+}

@@ -1,0 +1,24 @@
+# The print doctor's view of the settings, and that what it writes can be taken back
+printer {"name": "Creality K1C 0.4 nozzle"}
+look.doctor {"keys": {"print": ["layer_height", "brim_type", "enable_support"], "filament": ["nozzle_temperature", "nozzle_temperature_range_low", "nozzle_temperature_range_high", "filament_retraction_length"], "printer": ["retraction_length", "extruder_type", "max_layer_height"]}}
+expect {"at": "/values/nozzle_temperature_range_high", "exists": true}
+expect {"at": "/bed", "has": "plate_temp"}
+expect {"at": "/values/filament_retraction_length", "exists": true}
+expect {"at": "/values/retraction_length", "exists": true}
+expect {"at": "/values/extruder_type", "is": "Direct Drive"}
+keep {"name": "temp", "at": "/values/nozzle_temperature"}
+# what the doctor writes is taken back exactly; an override can be "nil", as the printer
+keep {"name": "ret", "at": "/values/filament_retraction_length"}
+config.set {"type": "filament", "key": "filament_retraction_length", "value": "1.4", "index": 0}
+config.set {"type": "filament", "key": "nozzle_temperature", "value": "215", "index": 0}
+look.doctor {"keys": {"filament": ["filament_retraction_length", "nozzle_temperature"]}}
+expect {"at": "/values/filament_retraction_length", "is": "1.4"}
+expect {"at": "/values/nozzle_temperature", "is": "215"}
+config.set {"type": "filament", "key": "filament_retraction_length", "value": "nil", "index": 0}
+look.doctor {"keys": {"filament": ["filament_retraction_length"]}}
+expect {"at": "/values/filament_retraction_length", "is": "nil"}
+config.set {"type": "filament", "key": "filament_retraction_length", "value": "${ret}", "index": 0}
+config.set {"type": "filament", "key": "nozzle_temperature", "value": "${temp}", "index": 0}
+look.doctor {"keys": {"filament": ["filament_retraction_length", "nozzle_temperature"]}}
+expect {"at": "/values/filament_retraction_length", "is": "${ret}"}
+expect {"at": "/values/nozzle_temperature", "is": "${temp}"}

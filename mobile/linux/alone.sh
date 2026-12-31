@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Runs a job without a watch over its memory: where the script HEAVY is missing. usage: alone.sh GB NAME command...
+shift 2; exec "$@"

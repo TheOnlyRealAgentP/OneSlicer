@@ -1,0 +1,46 @@
+# The lesson "A first part", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A first part
+click A first part
+until Start with a box
+tool Box
+until Type a size
+sleep 700
+# as the text says: on the size in the picture, with the keys
+click Width: 20 mm
+sleep 500
+click 6
+click 0
+shot /w/tmp/desk/keys.png
+click Set
+until Drag a size
+sleep 1000
+pull 0 0 20 0 0 8
+until Choose the hole
+tool Hole
+until Put it on the top face
+sleep 500
+touch -15 0 8
+until Set its distance
+fill From the left edge = 10
+until Onto the plate
+sleep 700
+shot /w/tmp/desk/lesson_first_part.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

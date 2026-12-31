@@ -1,0 +1,34 @@
+# A text from the plate is a part of its own in the design tool. As long as nobody changes it there, it stays a text one can
+# type again; changed, it is a plain shape, and the page says so before.
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+selection.set {"items": [{"obj": 0}]}
+text.open {"type": "part"}
+text.set {"text": "Hallo 123", "final": true}
+project.state
+expect {"at": "/objects/0/volumes", "count": 2}
+expect {"at": "/objects/0/volumes/1/text", "is": true}
+keep {"name": "facets", "at": "/objects/0/volumes/1/facets"}
+cad.view {"on": true}
+cad.edit {"obj": 0, "sheet": 2}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/parts", "is": 2}
+# a hole through a corner of the cube only
+cad.call {"do": "arm", "kind": "hole"}
+cad.call {"do": "touch", "phase": 4, "ray": [0, -7, 200, 0, 0, -1, 0.05, 180]}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects/0/volumes", "count": 2}
+expect {"at": "/objects/0/volumes/1/text", "is": true}
+expect {"at": "/objects/0/volumes/1/facets", "is": "${facets}"}
+expect {"at": "/objects/0/volumes/0/facets", "min": 40}
+# once more: it still is a text
+cad.edit {"obj": 0, "sheet": 3}
+cad.call {"do": "settle", "seconds": 90}
+cad.call {"do": "arm", "kind": "hole"}
+cad.call {"do": "touch", "phase": 4, "ray": [0, 7, 200, 0, 0, -1, 0.05, 180]}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+expect {"at": "/objects/0/volumes/1/text", "is": true}
+slice
+cad.view {"on": false}

@@ -1,0 +1,45 @@
+{
+  "colors": 1,
+  "group": "printer",
+  "id": "first_layer_test",
+  "line": "Five squares show where the plate is too high or low",
+  "name": "First layer test",
+  "order": 12,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Square",
+      "max": 45.0,
+      "min": 15.0,
+      "name": "square",
+      "step": 1.0,
+      "value": 30.0
+    },
+    {
+      "label": "From middle to middle",
+      "max": 85.0,
+      "min": 50.0,
+      "name": "apart",
+      "step": 1.0,
+      "value": 75.0
+    },
+    {
+      "label": "Height of the layer",
+      "max": 0.4,
+      "min": 0.1,
+      "name": "layer",
+      "step": 0.05,
+      "value": 0.2
+    }
+  ],
+  "texts": [],
+  "words": [
+    "bed",
+    "level",
+    "calibration",
+    "adhesion",
+    "z offset"
+  ]
+}

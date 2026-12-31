@@ -7,6 +7,7 @@ class wxNumberFormatter
 {
 public:
     enum Style { Style_None = 0, Style_WithThousandsSep = 1, Style_NoTrailingZeroes = 2 };
+    static char GetDecimalSeparator() { return '.'; }
     static wxString ToString(double val, int precision, int = Style_None)
     {
         char buf[64];

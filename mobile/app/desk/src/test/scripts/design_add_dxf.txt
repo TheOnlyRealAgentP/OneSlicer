@@ -1,0 +1,27 @@
+# A DXF that is added on the plate, or comes from another program, is opened by the design tool on a new sheet. The part that
+# was open there is one step of undo away
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Cone
+until Height: 20 mm
+sleep 500
+click Prepare
+until Slice plate
+sleep 800
+files /w/tmp/desk/slot_no_unit.dxf
+clickat 465 115
+until The file does not say its unit
+until Save the drawing
+sleep 700
+shot /w/tmp/desk/add_dxf.png
+click It is in inches
+gone It is in inches
+click Pull up
+until 76.2 × 50.8 × 10
+close
+sleep 1200
+maybe No
+sleep 1500

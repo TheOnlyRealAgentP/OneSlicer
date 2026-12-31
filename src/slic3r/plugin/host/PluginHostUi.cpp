@@ -5,7 +5,7 @@
 #include <pybind11/cast.h>
 #include "slic3r/plugin/PluginAuditManager.hpp"
 #include "slic3r/plugin/PythonInterpreter.hpp" // PythonGILState
-#include "slic3r/plugin/PluginFsUtils.hpp"   // json_to_py / py_to_json
+#include "slic3r/plugin/PluginJsonPy.hpp"
 
 #include <functional>
 #include <exception>
@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <future>
 #include <memory>
@@ -61,6 +62,9 @@ namespace {
 struct GilSafeCallable
 {
     py::object fn;
+    // The plugin the callable belongs to: a callback runs in its audit context like any other step into the plugin,
+    // which also makes orca.host.plugin.storage() work there.
+    std::string plugin_key{PluginAuditManager::instance().current_plugin()};
     std::atomic_bool active{true};
     explicit GilSafeCallable(py::object f) : fn(std::move(f)) {}
     void disable()
@@ -97,6 +101,7 @@ GUI::WebDialog::MessageHandler make_message_adapter(py::object on_message)
         PythonGILState gil;
         if (!gil)
             return;
+        ScopedPluginAuditContext audit_scope(holder->plugin_key);
         try {
             holder->fn(json_to_py(data));
         } catch (py::error_already_set& e) {
@@ -115,6 +120,7 @@ GUI::WebDialog::SubmitHandler make_submit_adapter(py::object on_submit)
         PythonGILState gil;
         if (!gil)
             return;
+        ScopedPluginAuditContext audit_scope(holder->plugin_key);
         try {
             holder->fn(json_to_py(data));
         } catch (py::error_already_set& e) {
@@ -134,6 +140,7 @@ std::function<void()> make_close_adapter(const CallablePtr& holder)
         PythonGILState gil;
         if (!gil)
             return;
+        ScopedPluginAuditContext audit_scope(holder->plugin_key);
         try {
             holder->fn();
         } catch (py::error_already_set& e) {
@@ -237,10 +244,22 @@ private:
     int                                  m_next_id{1};
 };
 
+// wxTheApp is rechecked because it goes null while a worker may still be waiting on the UI thread.
+bool app_closing() { return wxTheApp == nullptr || GUI::wxGetApp().is_closing(); }
+
+// State of a call queued by run_on_ui_blocking(). It is at namespace scope because MSVC does not
+// find a function-local enumerator from the default member initializer of a local class in a template.
+enum : int { UiCallPending, UiCallClaimed, UiCallAbandoned };
+
 // --------------------------------------------------------------------------
 // Run a (pure C++/wx) callable on the main/UI thread, blocking the caller until
 // it completes, with the GIL released across the wait. If already on the main
 // thread, run inline (also with the GIL released so other Python threads run).
+//
+// A worker thread gives up with a RuntimeError once the app is closing and the
+// UI thread has not picked the call up yet: the UI thread may be waiting for
+// that worker (a printer agent joining it in disconnect_printer()), or its event
+// loop may never run again.
 // --------------------------------------------------------------------------
 template<typename Fn>
 auto run_on_ui_blocking(Fn&& fn) -> std::invoke_result_t<Fn&>
@@ -254,22 +273,41 @@ auto run_on_ui_blocking(Fn&& fn) -> std::invoke_result_t<Fn&>
         return fn();
     }
 
-    std::promise<R> prom;
-    std::future<R>  fut = prom.get_future();
+    if (app_closing())
+        throw std::runtime_error("OrcaSlicer is closing");
+
+    // Shared with the queued task, which can outlive an abandoned wait. The task only touches fn
+    // after claiming the call, and a claimed call is always waited for, so fn is still alive then.
+    struct Call
+    {
+        std::promise<R>  prom;
+        std::atomic<int> state{UiCallPending};
+    };
+    auto           call = std::make_shared<Call>();
+    std::future<R> fut  = call->prom.get_future();
 
     py::gil_scoped_release nogil;
-    GUI::wxGetApp().CallAfter([&prom, &fn]() {
+    GUI::wxGetApp().CallAfter([call, &fn]() {
+        int expected = UiCallPending;
+        if (!call->state.compare_exchange_strong(expected, UiCallClaimed))
+            return;
         try {
             if constexpr (std::is_void_v<R>) {
                 fn();
-                prom.set_value();
+                call->prom.set_value();
             } else {
-                prom.set_value(fn());
+                call->prom.set_value(fn());
             }
         } catch (...) {
-            prom.set_exception(std::current_exception());
+            call->prom.set_exception(std::current_exception());
         }
     });
+    PluginCallPause waiting;
+    while (fut.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready) {
+        int expected = UiCallPending;
+        if (app_closing() && call->state.compare_exchange_strong(expected, UiCallAbandoned))
+            throw std::runtime_error("OrcaSlicer is closing");
+    }
     return fut.get();
 }
 
@@ -621,6 +659,7 @@ void plater_notification(GUI::NotificationManager::NotificationLevel notificatio
             PythonGILState gil;
             if (!gil)
                 return false;
+            ScopedPluginAuditContext audit_scope(holder->plugin_key);
             try {
                 py::object result = holder->fn();
                 return result.is_none() || result.cast<bool>();
@@ -659,7 +698,8 @@ void PluginHostUi::RegisterBindings(pybind11::module_& host)
         "thread (marshaled from the plugin thread). See the plugin docs for the window.orca bridge. "
         "Do not call these from a slicing pipeline hook (SlicingPipeline capability): that hook runs "
         "on the slicing worker thread, which the UI thread can itself be blocked waiting on, so a "
-        "marshaled UI call from there can deadlock the application.");
+        "marshaled UI call from there can deadlock the application. Once the application is closing, a "
+        "call from a background thread raises RuntimeError instead of waiting for the UI thread.");
 
     ui.def("message", &ui_message, py::arg("text"), py::arg("title") = "OrcaSlicer", py::arg("buttons") = "ok",
            py::arg("icon") = "info",

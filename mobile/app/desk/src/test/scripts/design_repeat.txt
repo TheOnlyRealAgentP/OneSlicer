@@ -1,0 +1,66 @@
+# A hole with a thread repeated in a row, a grid and a circle, and the part mirrored at its side; the first one changes and all follow
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Box
+until Width: 20 mm
+fill Width = 80
+fill Depth = 50
+fill Height = 8
+sleep 500
+tool Hole
+until Touch the face the hole goes into
+sleep 300
+touch -30 -15 8
+until From the left edge
+fill Diameter = 10
+fill From the left edge = 12
+fill From the front edge = 12
+sleep 800
+tool Repeat
+until Touch the hole or shape you want more of
+sleep 300
+touch -28 -8.4 5
+until How many
+sleep 800
+shot /w/tmp/desk/repeat1.png
+press Grid
+until Distance of the rows
+sleep 1000
+shot /w/tmp/desk/repeat2.png
+press Circle
+until Over an angle of
+sleep 1000
+shot /w/tmp/desk/repeat3.png
+press Grid
+until Distance of the rows
+sleep 600
+# a thread in the first one gets into all four
+tool Thread
+until Touch a round pin or a hole
+sleep 300
+touch -28 -8.4 5
+until M10
+sleep 1000
+shot /w/tmp/desk/repeat4.png
+tool Mirror
+until Touch the flat face
+sleep 300
+touch 0 -25 4
+until The mirrored half
+sleep 1000
+shot /w/tmp/desk/repeat5.png
+press Separate
+until All 2 parts
+sleep 800
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

@@ -1,0 +1,38 @@
+# The lesson "Change a downloaded model": a hole wider, another one gone, a side pulled
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until Change a downloaded model
+click Change a downloaded model
+until A model from a file
+click Next
+until Touch a hole
+touch -27.5 -15 8
+until Make it wider
+fill Diameter = 6
+until Remove another
+touch 32.5 15 8
+sleep 700
+click Remove
+until Pull a side
+touch 0 -25 4
+sleep 900
+pull 0 -28 4 0 -42 4
+until All of it can be undone
+sleep 700
+shot /w/tmp/desk/lesson_change_a_model.png
+click Next
+until The whole part
+until 
+seen 3 340 150 420 420
+close
+sleep 1200
+maybe No
+sleep 1500

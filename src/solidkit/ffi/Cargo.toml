@@ -1,0 +1,14 @@
+[package]
+name = "solidkit-ffi"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "C interface of solidkit"
+publish = false
+
+[lib]
+name = "solidkit_c"
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+solidkit = { path = ".." }

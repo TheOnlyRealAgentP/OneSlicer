@@ -46,6 +46,25 @@ void Preview::gl_created()
     m_pending = true;
 }
 
+std::map<int, ColorRGBA> look_paths();   // LookView.cpp
+
+static libvgcode::Color rgb8(const ColorRGBA &c)
+{
+    auto b = [](float v) { return uint8_t(std::lround(std::clamp(v, 0.f, 1.f) * 255.f)); };
+    return {b(c.r()), b(c.g()), b(c.b())};
+}
+
+void Preview::recolor()
+{
+    {
+        std::lock_guard<std::mutex> l(m_mutex);
+        if (!m_viewer || !m_has_data) return;
+        m_viewer->reset_default_extrusion_roles_colors();
+        for (auto &[role, c] : look_paths()) m_viewer->set_extrusion_role_color(libvgcode::EGCodeExtrusionRole(role), rgb8(c));
+    }
+    Host::event("preview", info());
+}
+
 // GCodeViewer::load: tool colors from the filaments, color print colors, then the converted result
 void Preview::load()
 {
@@ -71,6 +90,7 @@ void Preview::load()
         auto &pcg = Plater::get().model().plates_custom_gcodes;
         if (auto it = pcg.find(plate); it != pcg.end()) d.custom_gcodes = it->second.gcodes;   // get_curr_plate_custom_gcodes
         d.nozzles = int(Core::get().full_config().option<ConfigOptionFloats>("nozzle_diameter")->size());
+        apply_preferences(preferences());
     }
     {
         LegendData &d = m_legend;
@@ -84,6 +104,8 @@ void Preview::load()
         d.counts = ps->preview->counts;
         d.times = ps->preview->times;
         d.distances = ps->preview->distances;
+        m_belt = r.belt_tilt_angle > 0.f;
+        d.high_precision = ps->print && ps->print->config().high_precision_gcode.value;
         if (ps->print) {
             const PrintStatistics &st = ps->print->print_statistics();
             d.total_weight = st.total_weight;
@@ -95,10 +117,11 @@ void Preview::load()
     libvgcode::GCodeInputData data;
     data.vertices = ps->preview->vertices;   // shared, not copied
     data.spiral_vase_mode = ps->result.spiral_vase_mode;
-    for (const std::string &color : tool_colors) data.tools_colors.push_back(libvgcode::convert(color));
+    data.tools_colors = libvgcode::convert_filament_colors(tool_colors);
     data.color_print_colors = data.tools_colors;
     MEM_NOTE("preview: start", data.vertices.size());
     m_viewer->reset_default_extrusion_roles_colors();
+    for (auto &[role, c] : look_paths()) m_viewer->set_extrusion_role_color(libvgcode::EGCodeExtrusionRole(role), rgb8(c));
     m_viewer->load(std::move(data));
     MEM_NOTE("preview: loaded");
     m_show_marker = false;
@@ -109,6 +132,22 @@ void Preview::load()
     // all layers visible, like a fresh preview
     m_viewer->set_layers_view_range(0, std::max<size_t>(1, m_viewer->get_layers_count()) - 1);
     Host::event("preview", info());
+}
+
+json Preview::preferences()
+{
+    const AppConfig &cfg = *Core::get().app_config;
+    int brightness = 100;
+    try { brightness = std::stoi(cfg.get("preview_dim_previous_layers_brightness")); } catch (...) {}
+    return {{"dim", cfg.get_bool("preview_dim_previous_layers")}, {"dim_brightness", brightness}, {"translucent", cfg.get_bool("preview_translucent_filaments")}};
+}
+
+// GCodeViewer::load_as_gcode
+void Preview::apply_preferences(const json &p)
+{
+    m_viewer->set_dim_previous_layers(p["dim"].get<bool>());
+    m_viewer->set_dim_previous_layers_brightness(0.01f * p["dim_brightness"].get<int>());
+    m_viewer->set_translucent_filaments(p["translucent"].get<bool>());
 }
 
 bool Preview::update()
@@ -150,9 +189,12 @@ bool Preview::shadow_casters(BoundingBoxf3 &bb, size_t &signature)
     // Merged corner by corner: a single layer print has zero Z extent
     if ((mn.array() <= mx.array()).all()) { bb.merge(mn); bb.merge(mx); }
     const std::vector<float> zs = m_viewer->get_layers_zs();
-    if (!zs.empty()) {
-        const size_t top = std::min<size_t>(m_viewer->get_layers_view_range()[1], zs.size() - 1);
-        bb.max.z() = std::max(bb.min.z(), std::min(bb.max.z(), double(zs[top])));
+    if (!zs.empty() && !m_belt) {
+        const libvgcode::Interval &range = m_viewer->get_layers_view_range();
+        const size_t top = std::min<size_t>(range[1], zs.size() - 1), bottom = std::min<size_t>(range[0], top);
+        // the layer height drops back down for each object in a print by object: the highest shown layer
+        const double max_z = *std::max_element(zs.begin() + bottom, zs.begin() + top + 1);
+        bb.max.z() = std::max(bb.min.z(), std::min(bb.max.z(), max_z));
     }
     size_t hash = m_viewer->get_vertices_count();
     auto combine = [&hash](size_t v) { hash ^= v + 0x9e3779b9 + (hash << 6) + (hash >> 2); };
@@ -161,6 +203,7 @@ bool Preview::shadow_casters(BoundingBoxf3 &bb, size_t &signature)
     for (size_t v : {size_t(visible[0]), size_t(visible[1]), size_t(layers[0]), size_t(layers[1])}) combine(v);
     for (double v : {mn.x(), mn.y(), mn.z(), mx.x(), mx.y(), mx.z()}) combine(std::hash<double>()(v));
     combine(m_viewer->is_top_layer_only_view_range());
+    combine(m_viewer->is_translucent_filaments());
     for (size_t i = 0; i < libvgcode::GCODE_EXTRUSION_ROLES_COUNT; ++i) combine(m_viewer->is_extrusion_role_visible(libvgcode::EGCodeExtrusionRole(i)));
     combine(m_viewer->is_option_visible(libvgcode::EOptionType::Travels));
     combine(m_viewer->is_option_visible(libvgcode::EOptionType::Wipes));
@@ -204,13 +247,9 @@ bool Preview::render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
     Realistic &rv = Realistic::get();
     libvgcode::Mat4x4 lvp;
     std::memcpy(lvp.data(), rv.light_vp().data(), 64);
-    const bool receive = rv.shadow_valid() && rv.texture() != 0;
-    if (receive) {
-        glActiveTexture(GL_TEXTURE4);
-        glBindTexture(GL_TEXTURE_2D, rv.texture());
-        glActiveTexture(GL_TEXTURE0);
+    if (bind_shadow_map(true))
         m_viewer->set_shadow_map(4, lvp, 0.35f, rv.texel());
-    } else {
+    else {
         libvgcode::Mat4x4 id;
         const Eigen::Matrix4f e = Eigen::Matrix4f::Identity();
         std::memcpy(id.data(), e.data(), 64);
@@ -222,20 +261,42 @@ bool Preview::render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
     Vec3f light(-0.4574957f, 0.4574957f, 0.7624929f);
     rv.static_light_eye(true, view, light);
     m_viewer->set_light_top_dir({light.x(), light.y(), light.z()});
+    m_viewer->set_gloss(rv.gloss());
     libvgcode::Mat4x4 v, p;
     std::memcpy(v.data(), view.data(), 64);
     std::memcpy(p.data(), proj.data(), 64);
     m_viewer->render(v, p);
     m_show_marker = m_show_marker || m_viewer->get_view_visible_range()[1] != m_viewer->get_view_full_range()[1];
-    if (receive) {
-        glActiveTexture(GL_TEXTURE4);
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glActiveTexture(GL_TEXTURE0);
-    }
+    bind_shadow_map(false);
     return false;
 }
 
-static json position_window(const libvgcode::Viewer &viewer);
+bool Preview::bind_shadow_map(bool bind) const
+{
+    const Realistic &rv = Realistic::get();
+    if (!rv.shadow_valid() || rv.texture() == 0) return false;
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, bind ? rv.texture() : 0);
+    glActiveTexture(GL_TEXTURE0);
+    return true;
+}
+
+bool Preview::render_translucent(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
+{
+    std::lock_guard<std::mutex> l(m_mutex);
+    if (!m_viewer || !m_has_data || !m_viewer->has_translucent_toolpaths()) return false;
+    libvgcode::Mat4x4 v, p;
+    std::memcpy(v.data(), view.data(), 64);
+    std::memcpy(p.data(), proj.data(), 64);
+    bind_shadow_map(true);
+    m_viewer->render_translucent(v, p);
+    bind_shadow_map(false);
+    glEnable(GL_DEPTH_TEST);
+    return true;
+}
+
+static json position_window(const libvgcode::Viewer &viewer, bool high_precision);
+static std::string role_string(libvgcode::EGCodeExtrusionRole role);
 
 json Preview::info()
 {
@@ -245,11 +306,15 @@ json Preview::info()
     const auto &fr = m_viewer->get_view_full_range();
     json zs = json::array();
     for (float z : m_viewer->get_layers_zs()) zs.push_back(z);
+    auto grams = [this](libvgcode::EGCodeExtrusionRole r) {
+        auto it = m_legend.stats.used_filaments_per_role.find(libvgcode::convert(r));
+        return it == m_legend.stats.used_filaments_per_role.end() ? 0. : it->second.second;
+    };
     json roles = json::array();
     for (auto r : m_viewer->get_extrusion_roles()) {
         const auto &c = m_viewer->get_extrusion_role_color(r);
         roles.push_back({{"role", int(r)}, {"visible", m_viewer->is_extrusion_role_visible(r)}, {"color", {c[0], c[1], c[2]}},
-                         {"time", m_viewer->get_extrusion_role_estimated_time(r)}});
+                         {"time", m_viewer->get_extrusion_role_estimated_time(r)}, {"grams", grams(r)}});
     }
     json options = json::array();
     for (auto o : m_viewer->get_options()) options.push_back({{"option", int(o)}, {"visible", m_viewer->is_option_visible(o)}});
@@ -261,6 +326,10 @@ json Preview::info()
         for (float x : cr.get_values()) { values.push_back(x); auto c = cr.get_color_at(x); colors.push_back({c[0], c[1], c[2]}); }
         range = {{"min", cr.get_range()[0]}, {"max", cr.get_range()[1]}, {"values", values}, {"colors", colors}};
     }
+    // where the last shown line ends and how it is printed, for the mark in the new screens
+    json needle = nullptr;
+    if (const auto v = m_viewer->get_current_vertex(); v.is_extrusion())
+        needle = {{"at", {v.position[0], v.position[1], v.position[2]}}, {"name", role_string(v.role)}, {"speed", v.feedrate}, {"flow", v.volumetric_rate()}, {"heat", v.temperature}};
     json tools = json::array();
     for (auto &c : m_viewer->get_tool_colors()) tools.push_back({c[0], c[1], c[2]});
     json used = json::array();
@@ -283,7 +352,8 @@ json Preview::info()
             {"top_layer_only", m_viewer->is_top_layer_only_view_range()},
             {"current_line", m_viewer->get_current_vertex().gcode_id},
             // m_show_marker: once the moves slider leaves the end
-            {"position", vr[1] != fr[1] ? position_window(*m_viewer) : json(nullptr)},
+            {"position", vr[1] != fr[1] ? position_window(*m_viewer, m_legend.high_precision) : json(nullptr)},
+            {"needle", needle},
             {"legend", legend()}};
 }
 
@@ -336,6 +406,7 @@ static std::string view_type_string(libvgcode::EViewType view_type)
 }
 
 static json rgb(const libvgcode::Color &c) { return json::array({c[0], c[1], c[2]}); }
+static json rgb(const libvgcode::ColorWithAlpha &c) { return json::array({c[0], c[1], c[2]}); }
 
 
 // SequentialView::Marker::render_position_window: the current move's position, speed and the view's detail, and the
@@ -387,7 +458,7 @@ static std::string role_string(libvgcode::EGCodeExtrusionRole role)
     }
 }
 
-static json position_window(const libvgcode::Viewer &viewer)
+static json position_window(const libvgcode::Viewer &viewer, bool high_precision)
 {
     using V = libvgcode::EViewType;
     const std::string NA_TXT = _u8L("N/A");
@@ -452,10 +523,11 @@ static json position_window(const libvgcode::Viewer &viewer)
     snprintf(buff, sizeof buff, "%.4f", vertex.pressure_advance); add(_u8L("Pressure Advance"), buff);
     snprintf(buff, sizeof buff, "%s (%.3fs)", get_time_dhms(viewer.get_estimated_time_at(vertex_id)).c_str(), vertex.times[size_t(viewer.get_time_mode())]);
     add(_u8L("Time"), buff);
-    // the axes, with less precision on big prints
+    // the axes, with less precision on big prints and one more decimal with high_precision_gcode
     const auto &p = vertex.position;
     const int max_value = int(std::round(std::max(std::max(p[0], p[1]), p[2])));
-    const char *precision = max_value > 9999 ? "%.1f" : max_value > 999 ? "%.2f" : "%.3f";
+    const char *precision = high_precision ? (max_value > 9999 ? "%.2f" : max_value > 999 ? "%.3f" : "%.4f")
+                                           : (max_value > 9999 ? "%.1f" : max_value > 999 ? "%.2f" : "%.3f");
     char x[32], y[32], z[32];
     snprintf(x, sizeof x, precision, p[0]); snprintf(y, sizeof y, precision, p[1]); snprintf(z, sizeof z, precision, p[2]);
     char speed[64];
@@ -467,7 +539,13 @@ json Preview::legend()
 {
     using V = libvgcode::EViewType;
     const LegendData &d = m_legend;
-    const bool imperial_units = Core::get().app_config->get("use_inches") == "1";
+    // grams and meters are what spools and printers say, so they stay; the other units only stand beside the sums
+    const bool imperial_units = false, beside = Core::get().app_config->get_bool("use_inches");
+    auto also = [beside](double meters, double grams) {
+        char b[64] = "";
+        if (beside) ::sprintf(b, "  (%.1f ft, %.2f oz)", meters * 1000. / (12. * in_to_mm), grams / oz_to_g);
+        return std::string(b);
+    };
     const auto &time_mode = d.stats.modes[size_t(m_viewer->get_time_mode())];
     const V curr_view_type = m_viewer->get_view_type();
     const size_t current_time_mode = size_t(m_viewer->get_time_mode());
@@ -510,7 +588,7 @@ json Preview::legend()
         percent > 0.001f ? ::sprintf(buffer, "%.1f", percent * 100.0f) : ::sprintf(buffer, "<0.1");
         return std::string(buffer);
     };
-    auto format_distance = [imperial_units](float distance_mm) {
+    auto format_distance = [](float distance_mm) {
         char buffer[64];
         if (imperial_units) ::sprintf(buffer, "%.2fin", distance_mm / in_to_mm);
         else if (std::fabs(distance_mm) < 1000.0f) ::sprintf(buffer, "%.0fmm", distance_mm);
@@ -759,10 +837,10 @@ json Preview::legend()
     if (curr_view_type == V::FeatureType) {
         char buf[64];
         ::sprintf(buf, imperial_units ? "%.2f in" : "%.2f m", d.total_used_filament / koef);
-        pairs.push_back({_u8L("Total Filament") + ":", std::string(buf) + "  " + format_compact_weight(d.total_weight, imperial_units)});
+        pairs.push_back({_u8L("Total Filament") + ":", std::string(buf) + "  " + format_compact_weight(d.total_weight, imperial_units) + also(d.total_used_filament / koef, d.total_weight)});
         const double exclude_m = total_support_m + total_flushed_m + total_tower_m, exclude_g = total_support_g + total_flushed_g + total_tower_g;
         ::sprintf(buf, imperial_units ? "%.2f in" : "%.2f m", d.total_used_filament / koef - exclude_m);
-        pairs.push_back({_u8L("Model Filament") + ":", std::string(buf) + "  " + format_compact_weight(d.total_weight - exclude_g, imperial_units)});
+        pairs.push_back({_u8L("Model Filament") + ":", std::string(buf) + "  " + format_compact_weight(d.total_weight - exclude_g, imperial_units) + also(d.total_used_filament / koef - exclude_m, d.total_weight - exclude_g)});
         ::sprintf(buf, "%.2f", d.total_cost);
         pairs.push_back({_u8L("Cost") + ":", buf});
     }
@@ -846,6 +924,7 @@ void Preview::apply(const json &a)
     if (a.contains("toggle_option")) m_viewer->toggle_option_visibility(libvgcode::EOptionType(a["toggle_option"].get<int>()));
     if (a.contains("top_layer_only") && a["top_layer_only"].get<bool>() != m_viewer->is_top_layer_only_view_range())
         m_viewer->toggle_top_layer_only_view_range();
+    if (a.contains("preferences")) apply_preferences(a["preferences"]);
     if (a.contains("time_mode")) m_viewer->set_time_mode(libvgcode::ETimeMode(a["time_mode"].get<int>()));
     if (a.contains("view_type") && libvgcode::EViewType(a["view_type"].get<int>()) == libvgcode::EViewType::FeatureType)
         for (auto role : m_viewer->get_extrusion_roles())   // reset_visible

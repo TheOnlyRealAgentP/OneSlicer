@@ -1,0 +1,32 @@
+# The lesson "A spacer ring", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A spacer ring
+click A spacer ring
+until A tube
+tool Tube
+until For a screw of 8 mm
+fill Outer diameter = 16
+fill Inner diameter = 8.4
+until As high as you need it
+fill Height = 2 + 3
+until Print it
+sleep 700
+shot /w/tmp/desk/lesson_spacer.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

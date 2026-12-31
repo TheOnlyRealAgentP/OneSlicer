@@ -1,0 +1,41 @@
+# The lesson "Going back", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until Going back
+click Going back
+sleep 1500
+until Tap Box.
+tool Box
+until A ball on it
+tool Sphere
+sleep 700
+touch 0 0 20
+until Change the first shape
+sleep 700
+touch -3 -10 5
+sleep 700
+fill Width = 40
+sleep 700
+until Undo
+sleep 700
+clickat 198 24
+sleep 900
+until Every shape stays open
+click Next
+# the user's own cone is back
+until The whole part
+sleep 700
+seen 3 340 150 420 420
+shot /w/tmp/desk/lesson_back_and_forth.png
+close
+sleep 1200
+maybe No
+sleep 1500

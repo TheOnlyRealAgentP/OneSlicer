@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 70 x 50 mm, round corners of 6, a hole of 24 and four of 5; a dashed middle line and a text that are not cut out -->
+<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 80 60">
+  <g fill="none" stroke="black" stroke-width="0.2">
+    <rect x="5" y="5" width="70" height="50" rx="6"/>
+    <circle cx="40" cy="30" r="12"/>
+    <path d="M9.5 12a2.5 2.5 0 1 1 5 0a2.5 2.5 0 1 1-5 0ZM65.5 12a2.5 2.5 0 1 1 5 0a2.5 2.5 0 1 1-5 0Z"/>
+    <g id="low"><circle cx="12" cy="48" r="2.5"/></g><use href="#low" x="56"/>
+    <path d="M0 30H80" stroke-dasharray="3 1.5"/>
+  </g>
+  <text x="30" y="58" font-size="3">Gasket</text>
+</svg>

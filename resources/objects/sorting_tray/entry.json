@@ -1,0 +1,63 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "sorting_tray",
+  "line": "As many compartments as you need, for small parts",
+  "name": "Sorting tray",
+  "order": 20,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Width",
+      "max": 210.0,
+      "min": 60.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 180.0
+    },
+    {
+      "label": "Depth",
+      "max": 210.0,
+      "min": 60.0,
+      "name": "depth",
+      "step": 1.0,
+      "value": 120.0
+    },
+    {
+      "label": "Height",
+      "max": 60.0,
+      "min": 8.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 20.0
+    },
+    {
+      "label": "Compartments across",
+      "max": 8.0,
+      "min": 1.0,
+      "name": "across",
+      "step": 1.0,
+      "unit": "",
+      "value": 4.0
+    },
+    {
+      "label": "Compartments deep",
+      "max": 6.0,
+      "min": 1.0,
+      "name": "along",
+      "step": 1.0,
+      "unit": "",
+      "value": 3.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "screws",
+    "beads",
+    "parts",
+    "organizer",
+    "grid"
+  ]
+}

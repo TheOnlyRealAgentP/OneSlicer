@@ -1,0 +1,72 @@
+# A drawing seen from the side and straight again; half an outline turned around a line; a circle cut in half with "Take away"
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Draw
+until Draw a line, or touch its ends
+sleep 800
+tool Rectangle
+pull 10 0 0 16 20 0
+until Width: 6 mm
+tool Line
+pull 0 -5 0 0 25 0
+until Height: 30 mm
+gone Look straight at it
+# beside the drawing the finger turns the view, and one tap leads back
+tool Select
+sleep 500
+drag 420 660 620 520
+until Look straight at it
+sleep 500
+shot /w/tmp/desk/turn1.png
+click Look straight at it
+gone Look straight at it
+sleep 700
+shot /w/tmp/desk/turn2.png
+# nothing is picked: it asks for the line
+touch -20 10 0
+sleep 500
+click Turn around a line
+until Touch the line it turns around
+touch 0 12 0
+until Angle
+# 3.1416 x (16 x 16 - 10 x 10) x 20 = 9.8 cm³
+until 9.8
+sleep 700
+seen 5 340 150 420 420
+shot /w/tmp/desk/turn3.png
+fill Angle = 180
+until 4.9
+press New part
+until Start with a shape
+tool Draw
+until Draw a line, or touch its ends
+sleep 800
+tool Circle
+pull 0 0 0 10 0 0
+until Diameter: 20 mm
+tool Line
+pull -15 0 0 15 0 0
+until Width: 30 mm
+tool Take away
+until Touch what is too much
+touch 0 -10 0
+sleep 700
+touch -13 0 0
+sleep 700
+touch 13 0 0
+sleep 700
+shot /w/tmp/desk/turn4.png
+click Pull up
+until Height: 10 mm
+# half of 3.1416 x 10 x 10 x 10
+until 1.6
+until 20 × 10 × 10
+sleep 500
+shot /w/tmp/desk/turn5.png
+close
+sleep 1200
+maybe No
+sleep 1500

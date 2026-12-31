@@ -182,6 +182,8 @@ class GLView(ctx: Context, private val listener: Listener) : GLSurfaceView(ctx) 
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        // a plugin holds the engine: a gesture would wait for it here, on the screen's thread, where its stop button is
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && Native.pluginBusy()) return false
         if (isMouse(e) && (mouseButton != 0 || e.actionMasked == MotionEvent.ACTION_DOWN) && onMouseButton(e)) return true
         val navAction = when (e.actionMasked) { MotionEvent.ACTION_DOWN -> 0; MotionEvent.ACTION_MOVE -> 1; MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 2; else -> -1 }
         val wasNavigating = navigating

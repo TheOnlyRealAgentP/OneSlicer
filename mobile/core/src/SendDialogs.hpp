@@ -16,7 +16,7 @@ struct SendExtrasInput
 {
     int                                host_type{0};
     std::string                        model_id, curr_bed_type;
-    bool                               flashforge_local{false};
+    bool                               flashforge_local{false}, manual_filament_change{false}, flow_calibration{false};
     std::vector<std::string>           colors, types;
     std::vector<Slic3r::FilamentInfo>  project_filaments;
     std::map<std::string, std::string> recent;   // the "recent" app config keys of the dialogs

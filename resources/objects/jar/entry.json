@@ -1,0 +1,45 @@
+{
+  "colors": 1,
+  "group": "kitchen",
+  "id": "jar",
+  "line": "Closes with a real thread",
+  "name": "Jar with screw lid",
+  "order": 11,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Diameter",
+      "max": 95.0,
+      "min": 40.0,
+      "name": "diameter",
+      "step": 1.0,
+      "value": 70.0
+    },
+    {
+      "label": "Height",
+      "max": 180.0,
+      "min": 25.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 60.0
+    },
+    {
+      "label": "Play of the lid",
+      "max": 0.5,
+      "min": 0.2,
+      "name": "play",
+      "step": 0.05,
+      "value": 0.3
+    }
+  ],
+  "texts": [],
+  "words": [
+    "box",
+    "container",
+    "storage",
+    "can",
+    "thread"
+  ]
+}

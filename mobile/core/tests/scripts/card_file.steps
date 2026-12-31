@@ -1,0 +1,16 @@
+# "Save to card or stick": the file a printer gets
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+! slice.card_file
+slice
+slice.card_file
+expect {"at": "/cmd", "is": "slice.export_gcode"}
+expect {"at": "/name", "has": ".gcode"}
+# a Bambu printer gets the sliced 3MF
+project.new {"skip_confirm": true}
+printer {"name": "Bambu Lab A1 mini 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+slice
+slice.card_file
+expect {"at": "/cmd", "is": "project.export_sliced"}
+expect {"at": "/name", "has": ".gcode.3mf"}

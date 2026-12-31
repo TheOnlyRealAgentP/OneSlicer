@@ -1,0 +1,66 @@
+{
+  "name": "@NAME@",
+  "short_name": "@NAME@",
+  "description": "Slices models for 3D printers. Runs on your own device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "background_color": "#131416",
+  "theme_color": "#18191b",
+  "icons": [
+    {
+      "src": "@ICONS@icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "@ICONS@icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "@ICONS@icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "@ICONS@icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "@ICONS@icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "model/stl": [
+          ".stl"
+        ],
+        "model/3mf": [
+          ".3mf"
+        ],
+        "model/obj": [
+          ".obj"
+        ],
+        "application/x-amf": [
+          ".amf"
+        ],
+        "application/zip": [
+          ".zip"
+        ]
+      }
+    }
+  ]
+}

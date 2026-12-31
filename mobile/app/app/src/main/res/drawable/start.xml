@@ -1,0 +1,5 @@
+<!-- Android 9 to 11 have no start screen of their own -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/start"/>
+    <item android:width="288dp" android:height="288dp" android:gravity="center" android:drawable="@drawable/ic_launcher_foreground"/>
+</layer-list>

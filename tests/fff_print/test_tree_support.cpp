@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <utility>
+#include <vector>
 #include "libslic3r/Config.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Point.hpp"
@@ -10,11 +12,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_message.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "libslic3r/Layer.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 
 #include "test_helpers.hpp"
 #include "libslic3r/ExtrusionEntityCollection.hpp"
+#include "libslic3r/Model.hpp"
 #include "libslic3r/Print.hpp"
 
 using namespace Slic3r::Test;
@@ -167,6 +171,36 @@ TEST_CASE("A raft is still generated under tree support", "[TreeSupport]")
     REQUIRE(rafted_object->layers().front()->print_z > unrafted_object->layers().front()->print_z);
 }
 
+TEST_CASE("Organic tree support prints every layer under a low overhang", "[TreeSupport][Regression]")
+{
+    // Single interface tips hold the 0.5 mm overhang, a continuous interface holds the 2 mm one.
+    const double overhang = GENERATE(0.5, 2.0);
+    CAPTURE(overhang);
+    const double plate_size = 10. + 2. * overhang;
+    TriangleMesh mesh  = make_cube(10, 10, 1);
+    TriangleMesh plate = make_cube(plate_size, plate_size, 2);
+    plate.translate(float(-overhang), float(-overhang), 0.8f);
+    mesh.merge(plate);
+
+    Slic3r::Print print;
+    slice_with_tree_support(mesh, print, "organic", 30, 0, 0, {
+        { "initial_layer_print_height",           0.2 },
+        { "support_top_z_distance",               0.2 },
+        { "support_remove_small_overhang",        0 },
+        { "support_interface_top_layers",         2 },
+        { "tree_support_branch_diameter_organic", 2.0 },
+        { "tree_support_tip_diameter",            2.0 },
+    });
+
+    // The plate is 0.8 mm above the bed and the gap under it takes one layer of 0.2 mm, so three are left.
+    const auto &layers = print.objects().front()->support_layers();
+    REQUIRE(layers.size() == 3);
+    for (const SupportLayer *layer : layers) {
+        CAPTURE(layer->print_z);
+        CHECK_FALSE(layer->support_fills.empty());
+    }
+}
+
 // drop_nodes() decides the node merges and spawns the next layer's nodes in parallel. Every one of
 // those decisions has to be applied in a fixed order, or the same model gives different branches on
 // each slice.
@@ -197,4 +231,47 @@ TEST_CASE("Tree support toolpaths do not depend on the MST tie order", "[TreeSup
         { "tree_support_branch_angle",    40 },
         { "support_line_width",           0.4 },
     });
+}
+
+// Hybrid tree support grows its first layer by raft_first_layer_expansion after the support was clipped to
+// the bed, so the grown footprint must be clipped again.
+TEST_CASE("Hybrid tree support first layer expansion stays on the bed", "[TreeSupport][Regression]")
+{
+    const double bed_max_x = 56.;
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    config.set_deserialize_strict({
+        { "printable_area",             "0x0,56x0,56x100,0x100" },
+        { "enable_support",             1 },
+        { "support_type",               "tree(auto)" },
+        { "support_style",              "tree_hybrid" },
+        { "raft_layers",                0 },
+        { "raft_first_layer_expansion", 5 },
+        { "layer_height",               0.2 },
+        { "initial_layer_print_height", 0.2 },
+    });
+    // A block with a ledge that overhangs to 2 mm from the bed's right edge, closer than the expansion.
+    TriangleMesh block = make_cube(20, 40, 8);
+    TriangleMesh ledge = make_cube(9.1, 40, 1.9);
+    block.translate(25.f, 30.f, 0.f);
+    // The ledge overlaps the block rather than touching it; a coplanar join slices ambiguously.
+    ledge.translate(44.9f, 30.f, 6.f);
+    block.merge(ledge);
+
+    Slic3r::Print print;
+    Slic3r::Model model;
+    Slic3r::Test::init_print(std::vector<TriangleMesh>{ std::move(block) }, print, model, config, nullptr, false);
+    print.process();
+
+    const PrintObject *object = print.objects().front();
+    REQUIRE(!object->support_layers().empty());
+    Points first_layer;
+    object->support_layers().front()->support_fills.collect_points(first_layer);
+    REQUIRE(!first_layer.empty());
+    const Point shift = object->instances().front().shift;
+    double max_x = 0.;
+    for (const Point &pt : first_layer)
+        max_x = std::max(max_x, unscale<double>(pt.x() + shift.x()));
+    // Without the expansion the support stops near the ledge's edge at 54 mm, so this shows the expansion ran.
+    REQUIRE(max_x > 55.);
+    CHECK(max_x <= bed_max_x);
 }

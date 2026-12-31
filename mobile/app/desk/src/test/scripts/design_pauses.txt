@@ -1,0 +1,141 @@
+# A file that is still being read when "New part" is tapped does not land in the new part, and the one that is chosen for the
+# new part always comes. The time between the taps decides which call is faster inside: so with five different pauses.
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Box
+until Width: 20 mm
+# 0 ms
+press New part
+until Start with a shape
+sleep 1000
+# without a shape there is no button "New part", only the heading of that name
+tool Box
+until Width: 20 mm
+files /w/tmp/desk/vase.stl
+tool Open
+sleep 0
+press New part
+files /w/tmp/desk/bracket.stl
+tool Open
+until Back to the original
+until The whole part
+gone All 2 parts
+until bracket
+seen 5 340 150 420 420
+shot /w/tmp/desk/pause0.png
+# 150 ms
+press New part
+until Start with a shape
+sleep 1000
+# without a shape there is no button "New part", only the heading of that name
+tool Box
+until Width: 20 mm
+files /w/tmp/desk/vase.stl
+tool Open
+sleep 150
+press New part
+files /w/tmp/desk/bracket.stl
+tool Open
+until Back to the original
+until The whole part
+gone All 2 parts
+until bracket
+seen 5 340 150 420 420
+shot /w/tmp/desk/pause150.png
+# 400 ms
+press New part
+until Start with a shape
+sleep 1000
+# without a shape there is no button "New part", only the heading of that name
+tool Box
+until Width: 20 mm
+files /w/tmp/desk/vase.stl
+tool Open
+sleep 400
+press New part
+files /w/tmp/desk/bracket.stl
+tool Open
+until Back to the original
+until The whole part
+gone All 2 parts
+until bracket
+seen 5 340 150 420 420
+shot /w/tmp/desk/pause400.png
+# 700 ms
+press New part
+until Start with a shape
+sleep 1000
+# without a shape there is no button "New part", only the heading of that name
+tool Box
+until Width: 20 mm
+files /w/tmp/desk/vase.stl
+tool Open
+sleep 700
+press New part
+files /w/tmp/desk/bracket.stl
+tool Open
+until Back to the original
+until The whole part
+gone All 2 parts
+until bracket
+seen 5 340 150 420 420
+shot /w/tmp/desk/pause700.png
+# 1200 ms
+press New part
+until Start with a shape
+sleep 1000
+# without a shape there is no button "New part", only the heading of that name
+tool Box
+until Width: 20 mm
+files /w/tmp/desk/vase.stl
+tool Open
+sleep 1200
+press New part
+files /w/tmp/desk/bracket.stl
+tool Open
+until Back to the original
+until The whole part
+gone All 2 parts
+until bracket
+seen 5 340 150 420 420
+shot /w/tmp/desk/pause1200.png
+# nothing on the sheet yet: the wrong file can be left all the same
+press New part
+until Start with a shape
+sleep 1000
+files /w/tmp/desk/vase.stl
+tool Open
+sleep 250
+press New part
+files /w/tmp/desk/bracket.stl
+tool Open
+until Back to the original
+until The whole part
+gone All 2 parts
+# a lesson begins while a file is being read: it does not land in the lesson, and it is said
+press New part
+until Start with a shape
+sleep 1500
+tool Cone
+until Height: 20 mm
+sleep 700
+# (Benchy takes some seconds: a small file may be there before the lesson is)
+files /w/tmp/desk/benchy.stl
+tool Open
+sleep 50
+click Learn
+until A spacer ring
+click A spacer ring
+until was not opened, because a lesson began
+sleep 500
+shot /w/tmp/desk/pauselesson.png
+tool Tube
+until For a screw of 8 mm
+gone was not opened
+close
+sleep 1200
+maybe No
+sleep 1500

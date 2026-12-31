@@ -76,15 +76,17 @@ CloneDialog::CloneDialog(wxWindow *parent)
     // Keep pointer to OK button so we can trigger it manually on Enter.
     Button *ok_btn = dlg_btns->GetOK();
 
-    dlg_btns->GetFIRST()->SetToolTip(_L("Fill bed with copies"));
+    dlg_btns->GetFIRST()->SetToolTip(_L("Fill bed with instances"));
     dlg_btns->GetFIRST()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &e) {
         m_plater->fill_bed_with_instances();
         EndModal(wxID_OK);
     });
 
     dlg_btns->GetOK()->Bind(wxEVT_BUTTON, [this, dlg_btns, v_sizer](wxCommandEvent &e) {
+        // On macOS Disable() doesn't fire wxEVT_KILL_FOCUS, so commit the typed count here.
+        m_count_spin->SetValue(m_count_spin->GetTextCtrl()->GetValue());
 
-        m_count_spin->Disable(); // also ensures input box value applied with wxEVT_KILL_FOCUS
+        m_count_spin->Disable();
         m_arrange_cb->Disable();
 
         m_count = m_count_spin->GetValue();

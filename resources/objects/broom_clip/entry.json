@@ -1,0 +1,54 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "broom_clip",
+  "line": "A broom or a rake clicks in and stays at the wall",
+  "name": "Clip for a handle",
+  "order": 17,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "5"
+  },
+  "sizes": [
+    {
+      "label": "Handle",
+      "max": 38.0,
+      "min": 12.0,
+      "name": "handle",
+      "step": 0.5,
+      "value": 24.0
+    },
+    {
+      "label": "Width",
+      "max": 40.0,
+      "min": 12.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 20.0
+    },
+    {
+      "label": "Wall",
+      "max": 4.0,
+      "min": 2.4,
+      "name": "wall",
+      "step": 0.2,
+      "value": 3.0
+    },
+    {
+      "label": "Screw",
+      "max": 4.5,
+      "min": 3.0,
+      "name": "screw",
+      "step": 0.1,
+      "value": 4.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "broom",
+    "tool",
+    "holder",
+    "wall",
+    "garden"
+  ]
+}

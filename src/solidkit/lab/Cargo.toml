@@ -1,0 +1,17 @@
+[package]
+name = "solidkit-lab"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Stress tests, measurements and comparisons for solidkit. Not part of the product."
+publish = false
+
+[dependencies]
+solidkit = { path = ".." }
+rayon = "1.12"
+
+[features]
+watch = ["solidkit/watch"]
+
+[lints.rust]
+unsafe_code = "forbid"

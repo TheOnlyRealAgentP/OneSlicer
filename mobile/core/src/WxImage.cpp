@@ -98,14 +98,20 @@ static bool load_bmp(const std::vector<unsigned char> &b, int &w, int &h, std::v
     return true;
 }
 
-bool wxImage::LoadFile(const wxString &name, wxBitmapType)
+bool wxImage::LoadFile(const wxString &name, wxBitmapType type)
 {
+    std::ifstream f(name.ToUTF8(), std::ios::binary);
+    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    wxMemoryInputStream stream(bytes.data(), bytes.size());
+    return LoadFile(stream, type);
+}
+
+bool wxImage::LoadFile(wxMemoryInputStream &stream, wxBitmapType)
+{
+    const std::vector<unsigned char> &bytes = stream.data();
     m_w = m_h = 0;
     m_rgb.reset();
     m_alpha.reset();
-    std::ifstream f(name.ToUTF8(), std::ios::binary);
-    if (!f) return false;
-    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     if (bytes.size() < 4) return false;
     int w = 0, h = 0;
     std::vector<unsigned char> rgb, alpha;

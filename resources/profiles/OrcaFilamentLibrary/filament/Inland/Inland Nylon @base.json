@@ -1,0 +1,47 @@
+{
+	"type": "filament",
+	"name": "Inland Nylon @base",
+	"inherits": "fdm_filament_pa",
+	"from": "system",
+	"filament_id": "OFTSg200",
+	"instantiation": "false",
+	"filament_vendor": [
+		"Inland"
+	],
+	"nozzle_temperature": [
+		"270"
+	],
+	"nozzle_temperature_initial_layer": [
+		"270"
+	],
+	"nozzle_temperature_range_low": [
+		"260"
+	],
+	"nozzle_temperature_range_high": [
+		"300"
+	],
+	"hot_plate_temp": [
+		"50"
+	],
+	"hot_plate_temp_initial_layer": [
+		"50"
+	],
+	"textured_plate_temp": [
+		"50"
+	],
+	"textured_plate_temp_initial_layer": [
+		"50"
+	],
+	"eng_plate_temp": [
+		"50"
+	],
+	"eng_plate_temp_initial_layer": [
+		"50"
+	],
+	"required_nozzle_HRC": [
+		"3"
+	],
+	"filament_notes": [
+		"Temperatures from the product pages of Micro Center, December 2026: nozzle 260 to 300 C, bed 25 to 50 C. Dry it before printing. Flow and cooling are general values for this material; calibrate them for the best result."
+	]
+}

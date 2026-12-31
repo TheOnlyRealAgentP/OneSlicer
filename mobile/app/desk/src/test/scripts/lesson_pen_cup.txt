@@ -1,0 +1,42 @@
+# The lesson "A pen cup", done with mouse and keyboard as its texts say
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+# the user's own work: it has to be there again after the lesson
+tool Cone
+until Height: 20 mm
+sleep 500
+click Learn
+until A pen cup
+click A pen cup
+until The outside
+tool Cylinder
+until Diameter: 20 mm
+fill Diameter = 76
+fill Height = 100
+until The inside
+sleep 700
+tool Cylinder
+sleep 700
+touch 0 0 100
+until Let it cut
+click Cuts
+until 3 mm all around
+fill Diameter = 70
+fill Height = 97
+until Ready
+# 453.6 less 373.3 cm³
+until 80.
+sleep 700
+shot /w/tmp/desk/lesson_pen_cup.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

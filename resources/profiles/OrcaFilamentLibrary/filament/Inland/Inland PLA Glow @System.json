@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland PLA Glow @System",
+	"inherits": "Inland PLA Glow @base",
+	"from": "system",
+	"setting_id": "NBGGsHzfsSZVBDnB",
+	"instantiation": "true",
+	"compatible_printers": []
+}

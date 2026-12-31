@@ -1,0 +1,9 @@
+<resources>
+    <!-- while the app starts: the mark on the ground of the icon. The activity takes Theme.Orca as soon as it runs. -->
+    <color name="start">#17191C</color>
+    <style name="Theme.Orca.Start" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/start</item>
+        <item name="android:navigationBarColor">@color/start</item>
+        <item name="android:windowBackground">@drawable/start</item>
+    </style>
+</resources>

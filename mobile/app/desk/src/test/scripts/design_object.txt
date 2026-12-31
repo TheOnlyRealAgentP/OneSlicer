@@ -1,0 +1,30 @@
+# A useful object opened in the design tool, its named sizes changed, seen in inches and back; the part stays the same
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+engine cad.call {"do":"object","sheet":2,"path":"/w/build/resources-linux/objects/phone_stand/design.json","sizes":{"width":80}}
+until Length of the back
+sleep 1500
+shot /w/tmp/desk/units1.png
+engine cad.call {"do":"units","inches":true}
+until 3.15
+sleep 800
+shot /w/tmp/desk/units2.png
+fill Width = 2
+until × 2
+sleep 800
+engine cad.call {"do":"units","inches":false}
+until 50.8
+sleep 800
+shot /w/tmp/desk/units3.png
+click Print this
+until Slice plate
+sleep 1500
+click Slice plate
+until Total estimation
+close
+sleep 1200
+maybe No
+sleep 1500

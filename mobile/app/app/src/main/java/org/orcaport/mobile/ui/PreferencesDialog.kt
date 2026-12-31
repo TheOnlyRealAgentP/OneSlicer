@@ -39,8 +39,8 @@ fun PreferencesDialog(app: AppState, onClose: () -> Unit) {
         val compact = isCompact()
         Column((if (compact) Modifier.fillMaxSize().systemBarsPadding() else Modifier.fillMaxWidth(0.9f).fillMaxHeight(0.9f)).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(st.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, Color.White))
-                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = Color.White))
+                Text(st.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
+                Text("✕", Modifier.clickable(onClick = onClose).padding(6.dp), style = deskText(18, color = FrameColors.text))
             }
             @Composable fun TabLabel(i: Int, t: JSONObject, m: Modifier) {
                 val sel = i == tab
@@ -57,6 +57,7 @@ fun PreferencesDialog(app: AppState, onClose: () -> Unit) {
                 val items = tabs.getOrNull(tab)?.optJSONArray("items") ?: JSONArray()
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 14.dp else 20.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 6.dp)) {
+                    if (tab == 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("New look", Modifier.weight(1f), style = deskText(14)); Switch(app.newLook, { app.useNewLook(it); onClose() }) }
                     for (k in 0 until items.length()) PrefRow(items.getJSONObject(k), compact, ::set) { v ->
                         // the buttons that open another dialog: Keyboard shortcuts, 3D scene benchmark (closes Preferences), Network test
                         when (v) {

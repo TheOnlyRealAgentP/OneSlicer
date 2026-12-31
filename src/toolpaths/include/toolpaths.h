@@ -29,6 +29,10 @@ const uint32_t *toolpaths_marks_list(const toolpaths_marks *marks, uint32_t kind
 void            toolpaths_marks_drop_lists(toolpaths_marks *marks);
 /* How many rows below row are marked as kind: the place in the list where the rows from row on begin. SIZE_MAX for a wrong call. */
 size_t          toolpaths_marks_before(const toolpaths_marks *marks, const toolpaths_store *store, uint32_t kind, size_t row);
+/* does a part stand, and what of it hangs in the air (stands.rs): areas in mm2, heights in mm */
+typedef struct { double foot, hangs, from; } toolpaths_stands;
+void stands_add(toolpaths_stands *sum, const float *corners, size_t n_corners, const int32_t *triangles, size_t n_triangles, const double *matrix_3x4_rows, double angle);
+
 #ifdef __cplusplus
 }
 #endif

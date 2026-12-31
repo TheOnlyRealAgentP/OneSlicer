@@ -1,5 +1,8 @@
 package org.orcaport.mobile.prepare
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -108,9 +111,10 @@ fun LayerSlider(app: AppState, layers: JSONArray, lr: JSONArray, modifier: Modif
     val pad = with(d) { 22.dp.toPx() }
     fun yOf(layer: Int) = pad + (trackH - 2 * pad) * (1f - layer.toFloat() / (n - 1).coerceAtLeast(1))
     fun layerAt(y: Float) = ((1f - (y - pad) / (trackH - 2 * pad).coerceAtLeast(1f)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
-    Box(modifier.width(150.dp)) {
+    Box(modifier.width(if (Skin.on) 190.dp else 150.dp)) {
         // the track, the colored band between the handles and the ticks
-        Canvas(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(40.dp)
+        val ruler = Skin.on; val text = androidx.compose.ui.text.rememberTextMeasurer(); val small = deskText(11, color = c.textDim)
+        Canvas(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (ruler) 60.dp else 40.dp).then(if (ruler) Modifier.background(c.field, RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)) else Modifier)
             .onSizeChanged { trackH = it.height.toFloat() }
             .pointerInput(n) {
                 detectTapGestures(
@@ -129,6 +133,31 @@ fun LayerSlider(app: AppState, layers: JSONArray, lr: JSONArray, modifier: Modif
                     apply()
                 }
             }) {
+            if (ruler) {   // millimeters like on a caliper: each mark stands at the layer that ends at its height
+                val total = zs.optDouble(n - 1); val len = size.height - 2 * pad; val right = size.width - 1.dp.toPx()
+                val step = listOf(0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0).first { it / total * len >= 7.dp.toPx() || it == 50.0 }
+                val every = if (step in listOf(0.2, 1.0, 2.0, 10.0)) 5 else 4
+                var i = 1; var layer = 0
+                while (i * step <= total + 1e-6) {
+                    while (layer < n - 1 && zs.optDouble(layer) < i * step - 1e-6) layer++
+                    val y = yOf(layer); val long = i % every == 0
+                    val t = (if (long) 12.dp else 6.dp).toPx()
+                    drawLine(if (long) c.textDim else c.border, Offset(right - t, y), Offset(right, y), 1.dp.toPx())
+                    if (long && abs(y - yOf(hi)) > 9.dp.toPx() && (oneLayer || abs(y - yOf(lo)) > 9.dp.toPx())) { val l = text.measure(if (step * every < 1) "%.1f".format(i * step) else "${(i * step).roundToInt()}", small); drawText(l, topLeft = Offset(right - 18.dp.toPx() - l.size.width, y - l.size.height / 2f)) }
+                    i++
+                }
+                drawLine(OrcaColors.accent, Offset(right - 1.dp.toPx(), yOf(hi)), Offset(right - 1.dp.toPx(), yOf(lo)), 2.dp.toPx())
+                for (k in 0 until ticks.length()) {
+                    val t = ticks.getJSONObject(k); val y = yOf(t.optInt("layer"))
+                    drawLine(when (t.optInt("type")) { PAUSE -> OrcaColors.warning; CUSTOM, TEMPLATE -> c.textDim; else -> parseColor(t.optString("color")) ?: OrcaColors.accent }, Offset(1.dp.toPx(), y), Offset(size.width * 0.45f, y), 3.dp.toPx())
+                }
+                for ((l, sel) in if (oneLayer) listOf(hi to true) else listOf(lo to (active == 0), hi to (active == 1))) {
+                    val y = yOf(l); val k = 5.dp.toPx(); val ink = if (sel) OrcaColors.accent else c.textDim
+                    drawLine(ink, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, y - k); lineTo(0f, y + k); lineTo(k * 1.3f, y); close() }, ink)
+                }
+                return@Canvas
+            }
             val x = size.width / 2
             drawLine(c.border, Offset(x, pad), Offset(x, size.height - pad), strokeWidth = 4.dp.toPx())
             drawLine(OrcaColors.accent, Offset(x, yOf(hi)), Offset(x, yOf(lo)), strokeWidth = 4.dp.toPx())
@@ -150,11 +179,14 @@ fun LayerSlider(app: AppState, layers: JSONArray, lr: JSONArray, modifier: Modif
         for ((l, sel) in listOf(hi to (active == 1), lo to (active == 0))) {
             if (l == lo && lo == hi && !sel) continue
             val yDp = with(d) { yOf(l).toDp() }
-            Box(Modifier.offset(y = yDp - 18.dp).padding(end = 44.dp).align(Alignment.TopEnd)
-                .background(if (sel) OrcaColors.accent else c.panel, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("%.2f".format(zs.optDouble(l)), style = deskText(12, color = if (sel) Color.White else c.text))
-                    Text("${l + 1}", style = deskText(11, color = if (sel) Color.White else c.textDim))
+            Box(Modifier.offset(y = yDp - 18.dp).padding(end = if (ruler) 66.dp else 44.dp).align(Alignment.TopEnd)
+                .then(if (ruler) Modifier.background(c.panel, RoundedCornerShape(3.dp)).border(1.dp, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(3.dp)) else Modifier.background(if (sel) OrcaColors.accent else c.panel, RoundedCornerShape(4.dp))).padding(horizontal = if (ruler) 9.dp else 6.dp, vertical = if (ruler) 4.dp else 2.dp)) {
+                if (ruler) Column(horizontalAlignment = Alignment.End) {
+                    Text(androidx.compose.ui.text.buildAnnotatedString { append("${l + 1}"); pushStyle(androidx.compose.ui.text.SpanStyle(color = c.textDim, fontWeight = FontWeight.Normal)); append(" of $n") }, style = deskText(13, FontWeight.SemiBold), maxLines = 1)
+                    Text("%.2f mm".format(zs.optDouble(l)), style = deskText(12, color = c.textDim), maxLines = 1)
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("%.2f".format(zs.optDouble(l)), style = deskText(12, color = if (sel) OrcaColors.onAccent else c.text))
+                    Text("${l + 1}", style = deskText(11, color = if (sel) OrcaColors.onAccent else c.textDim))
                 }
             }
         }

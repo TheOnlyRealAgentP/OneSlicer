@@ -1,0 +1,39 @@
+# A project file on a plate in use: add its models, open it, or stop. Nothing is lost without a question
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/star.stl"]}
+config.set {"type": "print", "key": "sparse_infill_density", "value": "42%"}
+project.save {"path": "${out}/other.3mf"}
+# an empty plate: no question, it is the project
+project.load {"paths": ["${out}/other.3mf"], "new_project": true}
+expect {"at": "/project", "is": "other"}
+
+project.load {"paths": ["${models}/good/cube.stl"], "new_project": true}
+project.save {"path": "${out}/mine.3mf", "name": "mine.3mf"}
+answer {"if": "Add only its models", "button": "Cancel"}
+project.load {"paths": ["${out}/other.3mf"]}
+expect {"at": "/canceled", "is": true}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/project", "is": "mine"}
+expect {"at": "/dirty", "is": false}
+answer "forget"
+
+answer {"if": "Add only its models", "button": "Add the models"}
+project.load {"paths": ["${out}/other.3mf"]}
+expect {"at": "/objects", "count": 2}
+expect {"at": "/project", "is": "mine"}
+expect {"at": "/dirty", "is": true}
+answer "forget"
+
+# the open work is unsaved now: opening the other project asks for that too
+answer {"if": "Add only its models", "button": "Open as project"}
+answer {"if": "unsaved changes", "button": "No"}
+project.load {"paths": ["${out}/other.3mf"]}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/project", "is": "other"}
+expect {"at": "/opened_document", "is": true}
+answer "forget"
+
+# a plain 3MF from a CAD program has nothing to open: its model is added, without a question
+project.load {"paths": ["${models}/good/cube.3mf"]}
+expect {"at": "/objects", "count": 2}
+expect {"at": "/project", "is": "other"}

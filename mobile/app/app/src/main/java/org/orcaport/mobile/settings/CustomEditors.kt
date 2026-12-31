@@ -187,7 +187,8 @@ private fun BedShapeDialog(app: AppState, st: ConfigState, onSet: (String, Any) 
 private fun LabeledNumber(label: String, value: String, unit: String, onChange: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(100.dp))
-        CommitField(value, true, true, Modifier.weight(1f), unit) { onChange(it) }
+        if (unit == "mm") LengthInput(value.toDoubleOrNull() ?: 0.0, Modifier.weight(1f), short = true) { onChange(mmText(it)) }
+        else CommitField(value, true, true, Modifier.weight(1f), unit) { onChange(it) }
     }
 }
 
@@ -415,7 +416,7 @@ private fun RammingChart(buttons: MutableList<Pair<Float, Float>>, time: Float, 
             for ((bx, by) in buttons) {
                 if (bx > time) continue
                 val p = Offset(sx(bx), sy(by.coerceIn(0f, maxY)))
-                drawCircle(Color(0xFF009688), side / 2, p)
+                drawCircle(OrcaColors.accent, side / 2, p)
                 drawCircle(Color(0xFF363636), side / 2, p, style = Stroke(1f))
                 val t = measurer.measure(String.format(java.util.Locale.ROOT, "%.1f", by), labelStyle)
                 val ly = if (p.y - side - t.size.height - 8 < 0) p.y + side else p.y - side - t.size.height

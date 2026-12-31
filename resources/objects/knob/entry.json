@@ -1,0 +1,46 @@
+{
+  "colors": 1,
+  "group": "workshop",
+  "id": "knob",
+  "line": "Turns a bolt by hand: drop in its head or a nut",
+  "name": "Knob",
+  "order": 10,
+  "settings": {
+    "enable_support": "0",
+    "wall_loops": "4"
+  },
+  "sizes": [
+    {
+      "label": "Diameter",
+      "max": 80.0,
+      "min": 36.0,
+      "name": "diameter",
+      "step": 1.0,
+      "value": 42.0
+    },
+    {
+      "label": "Height",
+      "max": 40.0,
+      "min": 13.0,
+      "name": "height",
+      "step": 1.0,
+      "value": 18.0
+    },
+    {
+      "label": "Bolt M",
+      "max": 12.0,
+      "min": 4.0,
+      "name": "bolt",
+      "step": 1.0,
+      "value": 8.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "handle",
+    "grip",
+    "screw",
+    "jig",
+    "bolt"
+  ]
+}

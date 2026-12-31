@@ -1,0 +1,44 @@
+{
+  "colors": 1,
+  "group": "printer",
+  "id": "filament_clip",
+  "line": "Sits on the rim of a spool and holds the loose end",
+  "name": "Filament clip",
+  "order": 13,
+  "settings": {
+    "enable_support": "0"
+  },
+  "sizes": [
+    {
+      "label": "Rim of the spool",
+      "max": 10.0,
+      "min": 1.5,
+      "name": "rim",
+      "step": 0.1,
+      "value": 4.0
+    },
+    {
+      "label": "Filament",
+      "max": 2.85,
+      "min": 1.75,
+      "name": "filament",
+      "step": 0.05,
+      "value": 1.75
+    },
+    {
+      "label": "Width",
+      "max": 20.0,
+      "min": 7.0,
+      "name": "width",
+      "step": 1.0,
+      "value": 9.0
+    }
+  ],
+  "texts": [],
+  "words": [
+    "spool",
+    "end",
+    "tangle",
+    "holder"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Inland ABS High Speed @System",
+	"inherits": "Inland ABS High Speed @base",
+	"from": "system",
+	"setting_id": "s0FLTAgB5InGGq6A",
+	"instantiation": "true",
+	"compatible_printers": []
+}

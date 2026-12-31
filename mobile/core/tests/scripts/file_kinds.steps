@@ -1,0 +1,17 @@
+# Every kind of file: STL, OBJ, 3MF, STEP, DRC, a ZIP, names in any language
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube_text.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.obj"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.3mf"], "ask_multi": false}
+project.load {"paths": ["${models}/good/assembly.3mf"], "ask_multi": false}
+project.load {"paths": ["${models}/good/inches.3mf"], "ask_multi": false}
+project.load {"paths": ["${models}/orca/calicat.drc"], "ask_multi": false}
+project.load {"paths": ["${models}/orca/A.obj"], "ask_multi": false}
+project.load {"paths": ["${models}/good/names ü 立方 🐙 'quote\" $x.stl"], "ask_multi": false}
+expect {"at": "/objects/8/name", "has": "🐙"}
+zip.list {"path": "${models}/good/models.zip"}
+expect {"at": "/entries", "count": 2}
+arrange {}
+slice
+gcode "files.gcode"
+project.save {"path": "${out}/files.3mf"}

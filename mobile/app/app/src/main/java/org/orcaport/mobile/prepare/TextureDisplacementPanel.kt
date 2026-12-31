@@ -132,7 +132,7 @@ fun TextureDisplacementPanel(app: AppState, modifier: Modifier) {
             val full = layers.length() >= st.optInt("max_layers", 8)
             Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp))
                 .clickable(enabled = !busy && !full) { cmd("texdisp.add_layer") }, Alignment.Center) {
-                Text(if (full) st.optString("layers_full_text") else "+  " + tr("Add layer"),
+                Text("+  " + tr("Add layer"),
                     style = deskText(13, color = if (full) c.textDisabled else c.text))
             }
             if (st.optBoolean("pro")) { ProPrepare(st, busy, call); ProResult(st, call) }

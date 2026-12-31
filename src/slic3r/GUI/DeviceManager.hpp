@@ -119,6 +119,7 @@ private:
     std::string dev_name;
     std::string dev_ip;
     std::string access_code;
+    std::string ca_file;
     bool m_access_revoked = false;
 
     // type, time stamp, delay
@@ -202,6 +203,8 @@ public:
 
     std::string get_dev_ip() const { return dev_ip; }
     void set_dev_ip(std::string ip) { dev_ip = ip;  }
+    // The address of the printer's web interface, for when the printer preset has no print host.
+    std::string get_web_ui_host() const;
 
     std::string get_dev_id() const { return dev_id; }
     void set_dev_id(std::string val) { dev_id = val; }
@@ -234,9 +237,14 @@ public:
     void revoke_access();
     std::string get_access_code() const;
     void set_access_code(std::string code, bool only_refresh = true);
+    // CA certificate the user chose for this LAN printer (see BBLocalMachine::ca_file).
+    std::string get_ca_file() const { return ca_file; }
+    void set_ca_file(std::string path, bool only_refresh = true);
 
     //PRINTER_TYPE printer_type = PRINTER_3DPrinter_UKNOWN;
     std::string printer_type;       /* model_id */
+    // Firmware model code reported by /info at discovery ("F012"); see BBLocalMachine.
+    std::string model_code;
 
     // id of the IPrinterAgent that was used to discover or bind this device (IPrinterAgent::get_agent_info().id,
     // e.g. "bbl"), stamped at creation time — not derived from get_agent(), since m_agent is a single
@@ -405,7 +413,7 @@ public:
     bool upgrade_force_upgrade { false };
     bool upgrade_new_version { false };
     bool upgrade_consistency_request { false };
-    DevFirmwareUpgradingState upgrade_display_state;
+    DevFirmwareUpgradingState upgrade_display_state { DevFirmwareUpgradingState::UpgradingUnavaliable };
     int upgrade_display_hold_count = 0;
     PrinterFirmwareType       firmware_type; // engineer|production
     PrinterFirmwareType       lifecycle { PrinterFirmwareType::FIRMWARE_TYPE_PRODUCTION };

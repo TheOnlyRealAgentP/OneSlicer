@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +24,9 @@ enum class MainTab(val label: String) { Home("Home"), Prepare("Prepare"), Previe
 
 /** UI-side state shared by the screens; refreshed from engine events. */
 /** GLCanvas3D::highlight_gizmo: the hints' gizmo ids and the app's gizmo names */
+/** files that hold plain models; a 3MF can be a whole project */
+private val MODELS = listOf(".stl", ".obj", ".amf", ".step", ".stp")
+
 val TIP_GIZMOS = mapOf("Move" to "Move", "Rotate" to "Rotate", "Scale" to "Scale", "Flatten" to "Lay on face", "Cut" to "Cut",
     "FdmSupports" to "Support painting", "Seam" to "Seam painting", "MmuSegmentation" to "Color painting", "Text" to "Text shape",
     "MeshBoolean" to "Mesh boolean", "Measure" to "Measure", "Assembly" to "Assemble", "BrimEars" to "Brim ears", "FuzzySkin" to "Fuzzy skin painting",
@@ -31,6 +35,11 @@ val TIP_GIZMOS = mapOf("Move" to "Move", "Rotate" to "Rotate", "Scale" to "Scale
 class AppState(ctx: Context) {
     val engine = Engine(ctx.applicationContext)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val printers = org.orcaport.mobile.printers.Printers(engine, scope, org.orcaport.mobile.printers.KeystoreVault(ctx.applicationContext), org.orcaport.mobile.printers.WifiSearchLock(ctx.applicationContext),
+        org.orcaport.mobile.printers.SendService.Guard(ctx.applicationContext))
+    /** the slicer's web page prints through this device; off until somebody switches it on */
+    val station = org.orcaport.mobile.printers.Station(engine, scope, printers, org.orcaport.mobile.printers.KeystoreVault(ctx.applicationContext, "station"), org.orcaport.mobile.printers.StationService.Guard(ctx.applicationContext))
+        .also { org.orcaport.mobile.printers.StationService.station = it }
     init { org.orcaport.mobile.ui.OrcaAssets.resources = engine.resourcesDir }
 
     var starting = false
@@ -41,6 +50,41 @@ class AppState(ctx: Context) {
     var version by mutableStateOf("")
 
     var tab by mutableStateOf(MainTab.Prepare)
+    // ---- the new screens (look/): off until the switch in Preferences is on
+    private val lookPrefs = (ctx.applicationContext ?: ctx).getSharedPreferences("look", Context.MODE_PRIVATE)
+    var newLook by mutableStateOf(lookPrefs.getBoolean("on", true)); private set
+    fun useNewLook(on: Boolean) { lookPrefs.edit().putBoolean("on", on).apply(); newLook = on; classic = false; lookPlaced = false }
+    /** a present screen is open, for a tool the new ones do not have yet */
+    var classic by mutableStateOf(false)
+    /** a single page of the present screens (models, printer) without their bars; its title */
+    var single by mutableStateOf<String?>(null)
+    var look: org.orcaport.mobile.look.LookState? = null
+    var lookPlaced = false
+    fun leaveClassic() { gizmo = null; if (assembleView) setAssembleView(false); tab = if (look?.step == bench.model.Step.Preview) MainTab.Preview else MainTab.Prepare; classic = false; single = null }
+    /** "Print from the web page", from wherever one is; Back leads there again. */
+    fun openStation() {
+        val phone = newLook && look?.wide == false
+        if (station.page && (classic || !phone)) return
+        val (from, was, title) = Triple(tab, classic, single)
+        station.back = { station.page = false; if (phone && !was) leaveClassic() else { tab = from; single = title } }
+        station.page = true
+        if (phone) { if (!was) single = bench.screens.STATION; classic = true }
+        tab = MainTab.Device
+    }
+    private fun share(name: String, cmd: String, args: JSONObject) = scope.launch {
+        val ctx = appContext ?: return@launch
+        progress = tr("Exporting") + "…"
+        try {
+            val f = java.io.File(java.io.File(ctx.cacheDir, "export").apply { mkdirs() }, name)
+            engine.call(cmd, args.put("path", f.absolutePath).put("name", name))
+            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/octet-stream").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.startActivity(android.content.Intent.createChooser(i, name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) { toast = e.message }
+        progress = null
+    }
+    fun shareGcode() = scope.launch { val plate = project.optInt("current_plate"); val name = runCatching { engine.call("slice.gcode_name", jobj("plate" to plate)) as String }.getOrDefault("plate.gcode"); share(name, "slice.export_gcode", jobj("plate" to plate)) }
+    fun shareProject() = share(project.optString("project").ifEmpty { "Untitled" }.removeSuffix(".3mf") + ".3mf", "project.save", JSONObject())
     /** the settings editor being shown: "print", "filament", "printer" or null */
     var editing by mutableStateOf<String?>(null)
     /** the setup wizard's start page, null when closed */
@@ -55,6 +99,18 @@ class AppState(ctx: Context) {
 
     /** Plater state: objects, plates, selection, undo (Plater.cpp state()) */
     var project by mutableStateOf(JSONObject())
+    /** mm or inches for the size of things (use_inches); the engine writes some of the texts itself and is asked for new ones */
+    fun inches(on: Boolean) {
+        if (bench.model.Units.inches == on) return
+        unitIs(on)
+        call("prefs.set", jobj("key" to "use_inches", "value" to if (on) "1" else "0")); redraw()
+    }
+    private fun unitIs(on: Boolean) { if (bench.model.Units.inches != on) { bench.model.Units.inches = on; look?.design?.changed() } }
+    /** a new installation starts with the unit of the country; later only the switch changes it */
+    private fun firstUnit() {
+        val tag = listOf("LC_ALL", "LC_MEASUREMENT", "LANG").firstNotNullOfOrNull { n -> System.getenv(n)?.ifEmpty { null } } ?: java.util.Locale.getDefault(java.util.Locale.Category.FORMAT).toLanguageTag()
+        inches(bench.platform.Lookkit.ask("units", jobj("tag" to tag).toString())?.let { JSONObject(it).optBoolean("inches") } == true)
+    }
     /** loading progress text (null: idle) */
     var progress by mutableStateOf<String?>(null)
     /** the pure command a progress' Cancel calls (a job run by the engine, e.g. the texture bake), its percentage */
@@ -76,9 +132,13 @@ class AppState(ctx: Context) {
     var preview by mutableStateOf(JSONObject())
     /** MainFrame slice / print buttons */
     var sliceAll by mutableStateOf(false)
-    var exportAction by mutableStateOf("Export G-code file")
+    /** what the button beside Slice does; empty: Print as soon as a printer is known, else the file */
+    var exportAction by mutableStateOf("")
+    /** the sliced plate goes to a printer: its slots and the last tap are on the Device page */
+    fun printPlate() { printers.open(); printers.prepare(); tab = MainTab.Device }
     val hasObjects get() = (project.optJSONArray("objects")?.length() ?: 0) > 0
-    val canExport get() = sliceResults[project.optInt("current_plate")]?.optString("state") == "done"
+    /** the new look also knows when a result is older than the settings or the parts: then it is not given out */
+    val canExport get() = sliceResults[project.optInt("current_plate")]?.optString("state") == "done" && (!newLook || look?.sliced != false)
     /** the 3D view's overlay anchors (plate labels), refreshed after each frame */
     var overlay by mutableStateOf(JSONObject())
 
@@ -138,6 +198,30 @@ class AppState(ctx: Context) {
 
     /** Help > Troubleshoot Center */
     var troubleshoot by mutableStateOf(false)
+    /** "Clean or Thrifty": the panel is open, and what the choices cost (prepare/ColorChangeDialog.kt). */
+    var colorAsk by mutableStateOf(false)
+    /** the guided examples, and what their steps watch: finished slices and print files that left the program */
+    val examples = org.orcaport.mobile.examples.Examples(this)
+    var slices by mutableIntStateOf(0)
+    var saves by mutableIntStateOf(0)
+    /** The print doctor is open, and what it changed (ui/DoctorDialog.kt). */
+    var doctor by mutableStateOf(false)
+    val doctorSteps = androidx.compose.runtime.mutableStateListOf<org.orcaport.mobile.ui.DoctorStep>()
+    /** "Save to card or stick": what the system offers and what the panel says (card/CardSave.kt). */
+    var cards: org.orcaport.mobile.card.Cards? = null
+    var cardAsk by mutableStateOf<org.orcaport.mobile.card.CardState?>(null)
+    var purge by mutableStateOf<JSONObject?>(null)
+    /** The arrange panel is open: for this plate, or -1 for all. */
+    var arrangeAsk by mutableStateOf<Int?>(null)
+    /** "Arrange" was tapped: Easy mode arranges at once, the others ask for gap, turning and plates first. */
+    fun platesInUse() = project.optJSONArray("objects")?.let { o ->
+        (0 until o.length()).flatMap { i -> o.getJSONObject(i).optJSONArray("instances")?.let { l -> (0 until l.length()).map { l.getJSONObject(it).optInt("plate", -1) } }.orEmpty() }
+    }.orEmpty().filter { it >= 0 }.toSet().size
+    fun arrange(plate: Int = -1) {
+        // parts on several plates: arranging all of them moves what is on the others, so which ones is asked in every mode
+        if (newLook && look?.mode == bench.model.Mode.Easy && (plate >= 0 || platesInUse() < 2)) projectCall("arrange", if (plate < 0) JSONObject() else jobj("plate" to plate))
+        else arrangeAsk = plate
+    }
 
     /** Help > Show Configuration Folder (desktop_open_datadir_folder): the data folder in the system's file manager,
      *  served by DataFolderProvider */
@@ -162,9 +246,7 @@ class AppState(ctx: Context) {
     /** the Troubleshoot Center cleaned the system profiles: the app starts again (GUI_App restarts the executable) */
     private fun restartApp() {
         val ctx = appContext ?: return
-        val i = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return
-        ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        Runtime.getRuntime().exit(0)
+        org.orcaport.mobile.plugins.restartApp(ctx, "self")   // from outside: an exit in here can wait for a plugin for ever
     }
 
     /** the engine asks for the project to be saved (Plater::save_project inside another command): the document is
@@ -190,6 +272,8 @@ class AppState(ctx: Context) {
     var networkTest by mutableStateOf(false)
     /** keyboard shortcuts: KBShortcutsDialog open on a context's page; what each key matches per context; the menus' key labels */
     var shortcutsDialog by mutableStateOf<String?>(null)
+    /** the pages for plugins and the maker, and who runs right now (plugins/PluginLayer.kt) */
+    val plugins = org.orcaport.mobile.plugins.AppPlugins(this)
     /** the plugin system's UI (PluginsUi.cpp): HTML windows, docked panels, progress dialogs and notifications by id;
      *  the scripts the engine runs in a window, a panel or a web dialog go out through [pageScripts] */
     val pluginWindows = mutableStateMapOf<Int, JSONObject>()
@@ -243,6 +327,8 @@ class AppState(ctx: Context) {
     val dismissedUploads = mutableStateListOf<Int>()
     /** a dialog asked for by a menu action (rename, number of copies, clone, confirmation, tip) */
     var menuDialog by mutableStateOf<org.json.JSONObject?>(null)
+    /** the start is over, the question about unsaved work included: files from other apps may come in */
+    var settled by mutableStateOf(false)
 
     /** the active gizmo (GLGizmosManager), by its toolbar name */
     var gizmo by mutableStateOf<String?>(null)
@@ -427,7 +513,7 @@ class AppState(ctx: Context) {
             kotlinx.coroutines.withContext(Dispatchers.IO) {
                 ctx.contentResolver.openOutputStream(uri, "wt")?.use { o -> tmp.inputStream().use { it.copyTo(o) } } ?: error("cannot write $name")
             }
-            if (done.isNotEmpty()) toast = tr("Exported successfully") + "\n" + name
+            if (done.isNotEmpty()) { toast = tr("Exported successfully") + "\n" + name; saves++ }
             then()
         } catch (e: Exception) { toast = e.message }
         progress = null
@@ -472,7 +558,7 @@ class AppState(ctx: Context) {
         val name = project.optString("project").ifEmpty { "Untitled" }.removeSuffix(".3mf") + ".3mf"
         val target = projectUri
         if (!saveAs && target != null) exportInto(target, "project.save", JSONObject(), name, "")
-        else saveDocument(name) { uri -> exportInto(uri, "project.save", JSONObject(), name, "") { projectUri = uri } }
+        else saveDocument(name) { uri -> exportInto(uri, "project.save", JSONObject(), appContext?.let { displayName(it, uri) } ?: name, "") { projectUri = uri } }   // it is called what the user called it
     }
 
     /** asks the 3D view for a new frame */
@@ -492,34 +578,46 @@ class AppState(ctx: Context) {
             layout = Layout.load(ctx, lists)
             presets = engine.obj("presets.state")
             project = engine.obj("project.state")
+            unitIs(project.optBoolean("inches"))
+            if (firstRun) firstUnit()
             viewOptions = engine.obj("view.options")
             ready = true
+            station.begin()
             loadShortcuts()
             loadMousePrefs()
             loadPluginPages()
+            engine.host.forgetEvents()
             launch { engine.host.events.collect { onEvent(it.kind, it.data) } }
             // what the engine queued while starting (the plugin system's start, GUI_App::CallAfter) runs now
+            engine.call("maker.last_end", org.orcaport.mobile.plugins.lastEnd(ctx))
             call("core.call_after")
             // EVT_RESTORE_PROJECT: an unsaved project of an earlier session (Android may have ended it in the background)
             if (!firstRun) runCatching { engine.obj("project.restore_check") }.getOrNull()?.takeIf { it.optBoolean("available") }?.let {
                 menuDialog = JSONObject().put("ui", "restore").put("title", it.optString("title")).put("text", it.optString("message"))
             }
+            settled = true
             // GUI_App::on_init_inner: filament presets a profile update moved away from their printers (not after the wizard)
             if (!firstRun) call("presets.migrate_legacy", jobj("by_user" to false))
             checkUpdates(false)
             call("cloud.state") { if (it is JSONObject) cloud = it }
         } catch (e: Exception) {
             startupError = e.message ?: e.toString()
-        }
+        } finally { settled = true }
     }
 
-    private fun onEvent(kind: String, data: JSONObject) {
+    private suspend fun onEvent(kind: String, data: JSONObject) {
+        if (printers.onEvent(kind, data) || station.onEvent(kind, data)) return
+        plugins.heard(kind, data)
         when (kind) {
             "presets" -> { presets = data; redraw() }
             "toast" -> toast = data.optString("text")
+            "cad" -> look?.design?.changed()
             "redraw" -> redraw()
             "gizmo_changed" -> gizmoRevision++   // a click in the 3D view changed the open gizmo's state   // a result computed off the engine thread is ready to draw (the texture displacement preview)
-            "project" -> { project = data; redraw() }
+            "project" -> {
+                project = data; unitIs(data.optBoolean("inches", bench.model.Units.inches)); redraw()
+                if ((data.optJSONArray("objects")?.length() ?: 0) == 0) sliceWarnings.clear()   // they were about parts that are gone
+            }
             "progress" -> {
                 progress = data.optString("text").takeIf { it.isNotEmpty() && data.optInt("percent") < 100 }
                 progressCancel = data.optString("cancel").takeIf { it.isNotEmpty() && progress != null }
@@ -529,12 +627,12 @@ class AppState(ctx: Context) {
                 sliceEvent = data
                 val plate = data.optInt("plate")
                 when (data.optString("state")) {
-                    "done", "error", "empty", "canceled" -> sliceResults[plate] = data
+                    "done", "error", "empty", "canceled" -> { sliceResults[plate] = data; if (data.optString("state") == "done") slices++ }
                     "warning" -> data.optString("text").takeIf { it.isNotEmpty() && it !in sliceWarnings }?.let { sliceWarnings += it }
                 }
                 if (data.has("warnings")) { val w = data.getJSONArray("warnings"); for (i in 0 until w.length()) w.optString(i).takeIf { it !in sliceWarnings }?.let { sliceWarnings += it } }
             }
-            "slice_finished" -> { slicing = false; redraw() }
+            "slice_finished" -> { slicing = false; sliced?.complete(data); redraw() }
             "calib_prepare" -> tab = MainTab.Prepare
             "restart_app" -> restartApp()
             "call_after" -> call("core.call_after")
@@ -543,7 +641,7 @@ class AppState(ctx: Context) {
                 val map = if (kind == "plugin_window") pluginWindows else pluginDocks
                 val id = data.optInt("id")
                 when {
-                    data.has("script") && !data.has("html") -> pageScripts.tryEmit(JSONObject().put("target", kind).put("id", id).put("script", data.getString("script")))
+                    data.has("script") && !data.has("html") -> pageScripts.emit(JSONObject().put("target", kind).put("id", id).put("script", data.getString("script")))
                     data.has("open") && !data.optBoolean("open") -> map.remove(id)
                     data.optBoolean("open") -> map[id] = data
                     data.has("shown") -> map[id]?.let { map[id] = JSONObject(it.toString()).put("hidden", !data.optBoolean("shown")) }
@@ -555,8 +653,8 @@ class AppState(ctx: Context) {
             "mixed_filament_broken" -> mixedBroken = if (data.optBoolean("show")) data.optString("text") else null
             "plugin_pages" -> loadPluginPages()
             "plugin_page_select" -> { pluginPage = data.optString("id"); tab = MainTab.Plugin }
-            "plugin_page" -> pageScripts.tryEmit(JSONObject(data.toString()).put("target", "plugin_page"))
-            "webdialog_run" -> pageScripts.tryEmit(JSONObject(data.toString()).put("target", "webdialog"))
+            "plugin_page" -> pageScripts.emit(JSONObject(data.toString()).put("target", "plugin_page"))
+            "webdialog_run" -> pageScripts.emit(JSONObject(data.toString()).put("target", "webdialog"))
             "home_script" -> homeHandle?.run(data.optString("script"))
             // ZUserLogin: the app opens the login page, the loopback server closes it after a browser sign-in
             // a web dialog the engine opens (GUI_App::open_terminal_dialog); an open one stays
@@ -627,51 +725,153 @@ class AppState(ctx: Context) {
         val uris = mutableListOf<android.net.Uri>()
         intent.data?.let { d ->
             // an "open in slicer" button of a model site, in the tablet's own browser
-            if (d.scheme?.lowercase() in ModelLinks.SCHEMES) {
-                val f = ModelLinks.fileOf(d)
-                if (f != null) pendingLink = f else toast = "This link doesn't lead to a model on one of the sites"
-                return
-            }
+            if (d.scheme?.lowercase() in ModelLinks.SCHEMES) { pendingLink = d.toString(); return }
             uris += d
         }
         if (intent.action == android.content.Intent.ACTION_SEND)
             (intent.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM))?.let { uris += it }
         if (uris.isEmpty()) return
+        // for the tests: a file from the app's own folder, as if it had been downloaded in the Models tab
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("downloaded", false)) { val f = java.io.File(uris[0].path!!); scope.launch { arrive(ctx, f.copyTo(java.io.File(java.io.File(ctx.cacheDir, "models").apply { mkdirs() }, f.name), true), false) }; return }
         pendingOpen += uris
     }
 
-    /** a file from a link, downloaded once the engine is ready */
-    var pendingLink by mutableStateOf<android.net.Uri?>(null)
+    /** an "open in slicer" link from another app, taken once the engine is ready */
+    var pendingLink by mutableStateOf<String?>(null)
     /** counts up when the Models page has to start over */
     var modelsPage by mutableIntStateOf(0)
     private var downloading = false
 
-    /** a model from one of the sites: downloaded with the sign-in of the Models tab, then put on the plate */
-    fun downloadModel(from: android.net.Uri, page: String? = null, agent: String? = null, suggested: String? = null) {
+    /** What becomes of a model that comes in: "plate", "print", "edit", or "" to ask. */
+    var afterDownload by mutableStateOf("")
+        private set
+    init { printers.onPresets = { presets = it; redraw() } }
+    private fun modelPrefs() = appContext?.getSharedPreferences("models", Context.MODE_PRIVATE)
+    fun loadAfterDownload() { afterDownload = modelPrefs()?.getString("after_download", "").orEmpty() }
+    fun afterDownload(what: String) { afterDownload = what; modelPrefs()?.edit()?.putString("after_download", what)?.apply() }
+    /** A model that waits for the owner's choice. [temp]: the downloaded file, gone afterwards; none for a file of another app. */
+    class Arrived(val name: String, val uri: android.net.Uri, val temp: java.io.File?) { val several get() = name.endsWith(".zip", true) }
+    var arrived by mutableStateOf<Arrived?>(null)
+        private set
+    /** the design tool is there, and one file is one model */
+    fun canEdit(a: Arrived) = newLook && look != null && !a.several
+    var quick by mutableStateOf<org.orcaport.mobile.printers.QuickPrint?>(null)
+
+    /** A link tapped on a page of a model site, or one from another app ([page] null). True: the web view has nothing to do. */
+    fun takeLink(link: String, page: String?, agent: String? = null, go: (String) -> Unit = {}): Boolean {
+        val t = ModelLinks.take(link)
+        when (t.optString("do")) {
+            "stay" -> return false
+            "go" -> go(t.optString("url"))
+            "file" -> downloadModel(android.net.Uri.parse(t.optString("url")), page, agent)
+            "tell" -> toast = tr(t.optString("text"))
+        }
+        return true
+    }
+
+    /** The web view is at another page. True: it is one that only leads to another app, go back. */
+    fun visited(url: String): Boolean {
+        val t = ModelLinks.take(url)
+        t.optString("text").takeIf { it.isNotEmpty() }?.let { toast = tr(it) }
+        return t.optString("do") == "tell"
+    }
+
+    /** a model from one of the sites, downloaded with the sign-in of the Models tab. [print]: the button said "print" */
+    fun downloadModel(from: android.net.Uri, page: String? = null, agent: String? = null, suggested: String? = null, print: Boolean = false) {
         val ctx = appContext ?: return
         if (downloading) { toast = "A model is already being downloaded"; return }
-        downloading = true; progress = "Downloading…"
+        downloading = true; progress = "Downloading…"; lastPage = page.orEmpty()
         scope.launch {
-            var file: java.io.File? = null
-            try {
-                file = kotlinx.coroutines.withContext(Dispatchers.IO) { ModelDownload.fetch(java.io.File(ctx.cacheDir, "models"), from, page, agent, suggested) }
-                openDownloaded(ctx, file)
-            } catch (e: Exception) { toast = e.message ?: "The download failed" }
-            finally { file?.delete(); downloading = false; progress = null }
+            try { arrive(ctx, kotlinx.coroutines.withContext(Dispatchers.IO) { ModelDownload.fetch(java.io.File(ctx.cacheDir, "models"), from, page, agent, suggested) }, print) }
+            catch (e: Exception) { toast = if (e is java.net.UnknownHostException || e is java.net.ConnectException) "No connection to the site" else e.message ?: "The download failed" }
+            finally { downloading = false; progress = null }
         }
     }
 
-    /** a downloaded file goes onto the plate; its copy is temporary: Save asks for a place instead of writing into it */
-    private suspend fun openDownloaded(ctx: Context, file: java.io.File) {
-        tab = MainTab.Prepare
-        importUris(ctx, listOf(android.net.Uri.fromFile(file))).join()
-        if (projectUri?.path == file.path) projectUri = null
+    /** a file that a page of a model site put together itself (see ModelPageScript) */
+    fun openFromPage(file: java.io.File, page: String?, print: Boolean) { val ctx = appContext ?: return; lastPage = page.orEmpty(); scope.launch { arrive(ctx, file, print) } }
+
+    private suspend fun arrive(ctx: Context, file: java.io.File, print: Boolean) = arrive(ctx, Arrived(file.name, android.net.Uri.fromFile(file), file), print)
+    /** The one question about a model that comes in, unless it was answered for good. */
+    private suspend fun arrive(ctx: Context, a: Arrived, print: Boolean) {
+        loadAfterDownload()
+        val model = (MODELS + listOf(".3mf", ".zip")).any { a.name.endsWith(it, true) }
+        when {
+            !model || !print && afterDownload == "plate" -> bring(ctx, a)
+            print || afterDownload == "print" -> quickPrint(ctx, a)
+            afterDownload == "edit" && canEdit(a) -> bring(ctx, a, edit = true)
+            else -> { arrived?.temp?.delete(); arrived = a }
+        }
     }
 
-    /** a file that a page of a model site put together itself (see ModelPageScript) */
-    fun openFromPage(file: java.io.File) {
-        val ctx = appContext ?: return
-        scope.launch { try { openDownloaded(ctx, file) } catch (e: Exception) { toast = e.message ?: "The download failed" } finally { file.delete() } }
+    fun arrivedAs(what: String?, always: Boolean) {
+        val a = arrived ?: return; val ctx = appContext ?: return
+        arrived = null
+        if (what == null) { a.temp?.delete(); return }
+        if (always) afterDownload(what)
+        scope.launch { if (what == "print") quickPrint(ctx, a) else bring(ctx, a, edit = what == "edit") }
+    }
+
+    /** onto the plate, and into the design tool with [edit]; the copy of a download is temporary: Save asks for a place instead of writing into it */
+    private suspend fun bring(ctx: Context, a: Arrived, edit: Boolean = false) {
+        tab = MainTab.Prepare
+        if (look?.page == bench.model.Page.Design) look?.go(bench.model.Step.Model)   // the open design waits, "Edit" goes on with it
+        val before = project.optJSONArray("objects")?.length() ?: 0
+        try { importUris(ctx, listOf(a.uri)).join() } finally { a.temp?.delete() }
+        if (a.temp != null && projectUri?.path == a.temp.path) projectUri = null
+        if (!edit) return
+        val now = project.optJSONArray("objects")?.length() ?: 0
+        if (now == before + 1) look?.design?.edit(now - 1, lastPage)
+        else if (now > before) toast = tr("This file has several parts. Pick one, then tap \"Edit the shape\".")
+    }
+    /** Files another app sent. One plain model gets the same question as a download; a project or several files are opened as they are. */
+    fun openArrived(ctx: Context, uris: List<android.net.Uri>) = scope.launch {
+        lastPage = ""
+        val name = uris.singleOrNull()?.let { displayName(ctx, it) }.orEmpty()
+        if (MODELS.any { name.endsWith(it, true) }) return@launch arrive(ctx, Arrived(name, uris[0], null), print = false)
+        tab = MainTab.Prepare
+        if (look?.page == bench.model.Page.Design) look?.go(bench.model.Step.Model)
+        importUris(ctx, uris)
+    }
+    /** the page the last model came from; it stays with the design made from it */
+    var lastPage = ""
+    val siteOfLast get() = bench.screens.siteOf(lastPage)
+
+    /** a file from the picker, straight into the open design */
+    fun openInDesign(uri: android.net.Uri, sheet: org.orcaport.mobile.look.DesignHost.Ticket) = scope.launch {
+        val ctx = appContext ?: return@launch
+        val design = look?.design ?: return@launch
+        // it belongs to what was open when it was chosen, however long it takes to copy and read it
+        val name = displayName(ctx, uri).substringBeforeLast('.')
+        val f = design.reading(name, sheet) { copyToCache(ctx, uri) }
+        design.openFile(f, name, sheet)
+    }
+
+    private suspend fun quickPrint(ctx: Context, a: Arrived) {
+        if (look?.page == bench.model.Page.Design) look?.go(bench.model.Step.Model)
+        // it stays where the engine can read it again ("Reload from disk")
+        val kept = copyToCache(ctx, a.uri); a.temp?.delete()
+        quick?.close()
+        quick = org.orcaport.mobile.printers.QuickPrint(engine, scope, quickHost, printers, a.name, kept).also { it.start() }
+    }
+
+    fun showQuick(where: MainTab) { quick = null; val l = look; if (where == MainTab.Device && l != null) l.classic("device") else tab = where; redraw() }
+
+    private var sliced: kotlinx.coroutines.CompletableDeferred<JSONObject?>? = null
+    private val quickHost = object : org.orcaport.mobile.printers.QuickHost {
+        override fun opened(project: JSONObject, presets: JSONObject) { this@AppState.project = project; this@AppState.presets = presets; projectUri = null; redraw() }
+        override suspend fun slice(plate: Int): JSONObject? {
+            if (slicing) { engine.call("slice.cancel"); androidx.compose.runtime.snapshotFlow { slicing }.first { !it } }
+            val end = kotlinx.coroutines.CompletableDeferred<JSONObject?>()
+            sliceWarnings.clear(); sliceResults.remove(plate); sliced = end; slicing = true
+            try {
+                if (engine.call("slice.start", jobj("plate" to plate)) != true) { slicing = false; return null }   // stopped at a warning before slicing
+                return end.await()?.let { sliceResults[plate] }?.takeIf { it.optString("state") != "canceled" }
+            } catch (e: Exception) { slicing = false; throw e } finally { sliced = null }
+        }
+        override fun warnings() = sliceWarnings.toList()
+        override fun stopSlicing() { call("slice.cancel") }
+        override suspend fun supports() { presets = engine.obj("quick.supports") }
     }
 
     fun call(cmd: String, args: JSONObject = JSONObject(), then: (Any?) -> Unit = {}) = scope.launch {
@@ -695,6 +895,12 @@ class AppState(ctx: Context) {
             try { menuDialog = engine.obj("zip.list", jobj("path" to path)).put("ui", "zip").put("path", path) } catch (e: Exception) { toast = e.message }
             return@launch
         }
+        // a .dxf is a flat drawing: the plate can't do anything with it, the design tool can. So can it with an .svg while it is open
+        val l = look; val flat = uris.singleOrNull()?.let { displayName(ctx, it) }.orEmpty()
+        if (newLook && l != null && (flat.endsWith(".dxf", true) || flat.endsWith(".svg", true) && l.page == bench.model.Page.Design)) {
+            l.showDesign(); l.design.act("new", ""); openInDesign(uris[0], l.design.ticket())
+            return@launch
+        }
         // one .svg is embossed (Plater::emboss_svg), not loaded as a model
         if (uris.size == 1 && displayName(ctx, uris[0]).endsWith(".svg", true)) { openSvg(ctx, uris[0]); return@launch }
         progress = "Loading…"
@@ -714,7 +920,8 @@ class AppState(ctx: Context) {
             if (project.optBoolean("canceled")) { progress = null; return@launch }
             if (project.optBoolean("show_preview")) { tab = MainTab.Preview; sliceResults.clear() }   // a G-code: the viewer mode
             // a single opened 3MF becomes the project document (Save Project writes back to it)
-            if (uris.size == 1 && names.getString(0).endsWith(".3mf", true)) {
+            // and only one that was opened, not one added to a project that is already open
+            if (uris.size == 1 && project.optBoolean("opened_document")) {
                 projectUri = uris[0]
                 // the recent projects list reopens it later: keep the permission and remember the document
                 runCatching { ctx.contentResolver.takePersistableUriPermission(uris[0], android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
@@ -749,7 +956,11 @@ class AppState(ctx: Context) {
     }
 
     /** MainFrame's "Print" for third-party printers (Plater::send_gcode_legacy) */
-    fun sendGcode() = call("printhost.send_prepare", jobj("plate" to project.optInt("current_plate")))
+    /** The owner's own printers (Device tab); a print host set for the chosen printer keeps its dialog. */
+    fun sendGcode() {
+        if (device.optString("url").isEmpty()) { printers.open(); tab = MainTab.Device; printers.prepare(project.optInt("current_plate")) }
+        else call("printhost.send_prepare", jobj("plate" to project.optInt("current_plate")))
+    }
 
     fun displayName(ctx: Context, u: android.net.Uri): String {
         var name: String? = null
@@ -782,4 +993,11 @@ class AppState(ctx: Context) {
 
     fun presetList(type: String, all: Boolean = false, then: (JSONArray) -> Unit) =
         call("presets.list", jobj("type" to type, "all" to all)) { then(it as JSONArray) }
+
+    /** the presets that are switched on, and for filaments what else fits the printer (choosing one switches it on) */
+    fun presetLists(type: String, then: (List<JSONObject>, List<JSONObject>) -> Unit) = presetList(type) { a ->
+        val on = (0 until a.length()).map { a.getJSONObject(it) }
+        if (type != "filament") then(on, emptyList())
+        else call("presets.list", jobj("type" to type, "hidden" to true)) { b -> then(on, (b as? JSONArray)?.let { l -> (0 until l.length()).map { l.getJSONObject(it) } }.orEmpty()) }
+    }
 }
