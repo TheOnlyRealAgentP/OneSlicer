@@ -16,10 +16,8 @@ on:
     branches:
     - main
     - release/*
-  # Looks at every pending run: one not listed yet when the job above looked, and all of them when
-  # pull_request_target is blocked by an Actions event policy.
-  schedule:
-  - cron: '7,17,27,37,47,57 * * * *'
+  # OneSlicer: no schedule. OrcaSlicer looks every ten minutes; here the three workflows it looks
+  # for do not run, so each look failed.
   workflow_dispatch:
 
 permissions: {}
