@@ -4,7 +4,7 @@
 
 A free, open source 3D printing slicer for **Android, Linux and the browser**. It opens STL, 3MF, STEP and OBJ files and slices them on the device itself, with the engine of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) and presets for more than 450 printers. A design tool of its own is built in.
 
-**[Use it in the browser](https://theonlyrealagentp.github.io/OneSlicer/app/)** · **[Downloads](https://github.com/TheOnlyRealAgentP/OneSlicer/releases)** · **[Wiki](https://theonlyrealagentp.github.io/OneSlicer/wiki/)** · [More information](https://theonlyrealagentp.github.io/OneSlicer/)
+**[OneSlicer Lite in the browser](https://oneslicer3d.com/app/)** · **[Downloads](https://github.com/TheOnlyRealAgentP/OneSlicer/releases)** · **[Wiki](https://oneslicer3d.com/wiki/)** · [More information](https://oneslicer3d.com/)
 
 > **Test version.** It has not been used for a real print yet, and sending to printers was only tested with simulated ones. Check the preview, and stay with the printer for your first prints.
 
@@ -19,7 +19,7 @@ A free, open source 3D printing slicer for **Android, Linux and the browser**. I
 - **Python plugins**, with a maker for your own.
 - No accounts, no ads, no tracking.
 
-Android, Linux and the web page have the same version and nearly the same functions; [what each can do](https://theonlyrealagentp.github.io/OneSlicer/wiki/what-each-can-do.html).
+Android and Linux have the full version. **OneSlicer Lite** runs in the browser: the same engine, presets and version number, without Python plugins, and most printers need a [print station](https://oneslicer3d.com/wiki/print-station.html). See [what each can do](https://oneslicer3d.com/wiki/what-each-can-do.html).
 
 ## What is different from OrcaSlicer
 
