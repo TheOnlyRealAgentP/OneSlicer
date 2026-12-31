@@ -4,7 +4,7 @@
 
 A free, open source 3D printing slicer for **Android, Linux and the browser**. It opens STL, 3MF, STEP and OBJ files and slices them on the device itself, with the engine of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) and presets for more than 450 printers. A design tool of its own is built in.
 
-**[Use it in the browser](https://theonlyrealagentp.github.io/OneSlicer/app/)** · **[Downloads](https://github.com/TheOnlyRealAgentP/OneSlicer/releases)** · [More information](https://theonlyrealagentp.github.io/OneSlicer/)
+**[Use it in the browser](https://theonlyrealagentp.github.io/OneSlicer/app/)** · **[Downloads](https://github.com/TheOnlyRealAgentP/OneSlicer/releases)** · **[Wiki](https://theonlyrealagentp.github.io/OneSlicer/wiki/)** · [More information](https://theonlyrealagentp.github.io/OneSlicer/)
 
 > **Test version.** It has not been used for a real print yet, and sending to printers was only tested with simulated ones. Check the preview, and stay with the printer for your first prints.
 
@@ -12,13 +12,14 @@ A free, open source 3D printing slicer for **Android, Linux and the browser**. I
 
 - **Easy, Intermediate and Pro**: from a few pictures to choose from up to every setting of OrcaSlicer.
 - **Design tool**: shapes, sketches, drawings (DXF, SVG, PDF), rounding, hollowing, threads, gears, patterns and drawing sheets, in mm or inches. Downloaded models can be edited too. Its geometry engine is written from scratch in Rust (`src/solidkit`, `src/cadkit`), with guided lessons (`src/lessons`).
+- **What a print costs**: filament by brand with your own prices, supports and purging, electricity, wear and your time.
 - **81 useful objects** with sizes to set, and ten guided examples.
 - **Models** from Printables, MakerWorld, Thingiverse, Thangs and Creality Cloud. Some of them ask for an account.
 - **Printers in the local network**: Bambu Lab, Creality and Klipper, without any maker's cloud. The web page can print through OneSlicer on another device (`src/station`).
 - **Python plugins**, with a maker for your own.
 - No accounts, no ads, no tracking.
 
-The web page does not have everything yet: the design tool, STEP files, text on parts and some other tools are being added.
+Android, Linux and the web page have the same version and nearly the same functions; [what each can do](https://theonlyrealagentp.github.io/OneSlicer/wiki/what-each-can-do.html).
 
 ## What is different from OrcaSlicer
 
@@ -42,7 +43,7 @@ Use `x86_64` for Chromebooks with Intel or AMD processors. The assets step takes
 mkdir oneslicer && cd oneslicer && git clone --depth 1 https://github.com/TheOnlyRealAgentP/OneSlicer.git work/orca && cp -a work/orca/mobile app
 ```
 
-**Web page.** See `mobile/web/README.md`.
+**Web page.** See `mobile/web/README.md`. **Wiki.** `cargo run --release -- OUT` in `mobile/wiki/build`.
 
 ## License and credits
 
