@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change a downloaded model | OneSlicer wiki</title>
+<meta name="description" content="Edit STL, 3MF and STEP files in OneSlicer: make holes wider, pull sides, add text, close holes, and what works with free shapes like figures.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/design-models.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Change a downloaded model | OneSlicer wiki">
+<meta property="og:description" content="Edit STL, 3MF and STEP files in OneSlicer: make holes wider, pull sides, add text, close holes, and what works with free shapes like figures.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/design-models.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details open><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html" aria-current="page">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Design tool</p>
+<h1>Change a downloaded model</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#open">Open it</a></li><li class="h2"><a href="#change">What you can change</a></li><li class="h2"><a href="#free">Figures and other free shapes</a></li><li class="h2"><a href="#stays">What stays</a></li><li class="h2"><a href="#limits">Limits</a></li></ul></details>
+<article>
+<p>An STL file is only a skin of triangles. It doesn't know what a hole is. The design tool looks for flat faces, round holes and edges when it opens such a file, so that you can change them as if you had made the part yourself.</p>
+<h2 id="open">Open it<a class="here" href="#open" aria-label="Link to this place">#</a></h2>
+<ul>
+<li><em>From the plate:</em> choose the part and press <b>Edit the shape</b>.</li>
+<li><em>From a file:</em> <b>Open</b> in the design tool.</li>
+<li><em>From a model site:</em> choose <b>Edit it first</b> when the program asks.</li>
+</ul>
+<p>In Easy and Intermediate the preparation runs by itself. In Pro you can choose:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Choice</th><th>What it does</th></tr></thead><tbody>
+<tr><td><b>Prepare it automatically</b></td><td>closes gaps, finds flat faces, round holes and edges</td></tr>
+<tr><td><b>Choose what is done</b></td><td>you pick the steps</td></tr>
+<tr><td><b>Open it as it is</b></td><td>keeps every triangle</td></tr>
+</tbody></table>
+</div>
+<p>STEP files already know their faces and are exact. Take them when you have the choice.</p>
+<h2 id="change">What you can change<a class="here" href="#change" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>You want</th><th>Do this</th></tr></thead><tbody>
+<tr><td>a wider hole</td><td>touch the rim of the hole and type the diameter</td></tr>
+<tr><td>no hole</td><td>touch it and press <b>Remove</b>. The part closes over it</td></tr>
+<tr><td>a longer part</td><td>touch the side and pull the arrow</td></tr>
+<tr><td>a new hole</td><td><b>Hole</b>, then touch the face</td></tr>
+<tr><td>a name on it</td><td><b>Text</b>, then touch the face</td></tr>
+<tr><td>a softer edge</td><td><b>Round</b>, then touch the edge</td></tr>
+<tr><td>something added</td><td>any shape with <b>Adds</b></td></tr>
+<tr><td>a piece cut off</td><td>a box with <b>Cuts</b></td></tr>
+<tr><td>a hollow inside</td><td><a href="design-tools.html#hollow"><b>Hollow</b></a></td></tr>
+</tbody></table>
+</div>
+<p><b>Show the changes</b> colors what was added and what was taken away. <b>Back to the original</b> brings the model as it came.</p>
+<h2 id="free">Figures and other free shapes<a class="here" href="#free" aria-label="Link to this place">#</a></h2>
+<p>A figure has no flat sides that could be pulled. You can still drill it, cut it, hollow it out, write on it and join it with shapes. To put a base under a figure, add a cylinder and let it overlap by a millimeter.</p>
+<h2 id="stays">What stays<a class="here" href="#stays" aria-label="Link to this place">#</a></h2>
+<p>When the part came from the plate, its name, color, settings and place stay. Paint moves along with the surface. On faces you pull or take away, it goes, and the tool tells you before.</p>
+<h2 id="limits">Limits<a class="here" href="#limits" aria-label="Link to this place">#</a></h2>
+<ul>
+<li>Up to about 300,000 triangles were tried. Larger models take long and need much memory. <a href="measure-and-combine.html#simplify">Simplify</a> them first.</li>
+<li>Some models are so broken that a place can't be settled. The tool marks it and says so. Look at these places in the preview.</li>
+<li>The maker's license still counts. A model with "no changes" may be changed for yourself, but not passed on.</li>
+</ul>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="design-threads.html"><small>Previous</small>Threads, bolts and gears</a><a rel="next" href="design-paper.html"><small>Next</small>Drawing sheets</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/design-models.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#open">Open it</a></li><li class="h2"><a href="#change">What you can change</a></li><li class="h2"><a href="#free">Figures and other free shapes</a></li><li class="h2"><a href="#stays">What stays</a></li><li class="h2"><a href="#limits">Limits</a></li></ul></nav>
+</div>
+</body>
+</html>

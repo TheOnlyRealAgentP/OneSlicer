@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print with several filaments | OneSlicer wiki</title>
+<meta name="description" content="Use AMS, CFS or several nozzles in OneSlicer: add filaments, give parts and faces their color, take over the loaded spools, and set the purge tower.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/several-filaments.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Print with several filaments | OneSlicer wiki">
+<meta property="og:description" content="Use AMS, CFS or several nozzles in OneSlicer: add filaments, give parts and faces their color, take over the loaded spools, and set the purge tower.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/several-filaments.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details open><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html" aria-current="page">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Several colors</p>
+<h1>Print with several filaments</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#list">The list of filaments</a></li><li class="h3"><a href="#take">Take over what is in the printer</a></li><li class="h2"><a href="#assign">Give parts their filament</a></li><li class="h2"><a href="#tower">The purge tower</a></li><li class="h2"><a href="#send">Send it to the printer</a></li><li class="h2"><a href="#materials">Materials that go together</a></li></ul></details>
+<article>
+<p>With an AMS, a CFS or several nozzles one print can have several colors or materials. Without them, you can still <a href="at-a-height.html#two-colors">change the filament at a height</a>.</p>
+<h2 id="list">The list of filaments<a class="here" href="#list" aria-label="Link to this place">#</a></h2>
+<p>The column at the left has the filaments of your project, each with a number and a color.</p>
+<ul>
+<li><em>One more:</em> the plus beside <b>Project Filaments</b>.</li>
+<li><em>Another color or material:</em> press the color or the name.</li>
+<li><em>Its settings:</em> the pencil. With several filaments it is in the menu behind the three dots, as <b>Edit</b>.</li>
+</ul>
+<p>The number is only the place in this list. Which slot of the printer it comes from is chosen when you print.</p>
+<figure class="tall"><a class="zoom" href="pictures/filaments-whole.webp"><img src="pictures/filaments.webp" width="395" height="440" alt="Two filaments in the column at the left, with their numbers and colors" loading="lazy" decoding="async"></a><figcaption>Each filament of the project has a number, a color and a preset.</figcaption></figure>
+<h3 id="take">Take over what is in the printer<a class="here" href="#take" aria-label="Link to this place">#</a></h3>
+<p>If your printer is <a href="add-a-printer.html">connected</a>, open <b>Device</b> and press <b>Use these filaments in the project</b>. The list then has the same filaments and colors as the slots of the printer.</p>
+<h2 id="assign">Give parts their filament<a class="here" href="#assign" aria-label="Link to this place">#</a></h2>
+<ul>
+<li><em>A whole part:</em> choose it and press its number on the keyboard, or take <b>Change Filament</b> in its menu.</li>
+<li><em>A part of an object:</em> the same in the list of parts. <b>Split</b>, <b>To Parts</b> separates a file into its bodies first.</li>
+<li><em>Single faces:</em> <a href="painting.html#colors">paint them</a>.</li>
+<li><em>Letters:</em> give the <a href="text-and-svg.html">text</a> another number.</li>
+<li><em>Only walls, infill or supports:</em> in Pro under Multimaterial, <a href="settings-multimaterial.html">Filament for Features</a>.</li>
+</ul>
+<h2 id="tower">The purge tower<a class="here" href="#tower" aria-label="Link to this place">#</a></h2>
+<p>After each change there is still the old color in the nozzle. The purge tower cleans it. It stands beside your parts and is as high as the last change.</p>
+<ul>
+<li>Switch it on with <b>Purge tower</b> in Intermediate, under Special.</li>
+<li>Pull it to a free place on the plate.</li>
+<li>It needs the same layer height for all parts.</li>
+</ul>
+<p>Bambu Lab printers throw most of the old color out at the back and wipe the rest on the tower. Printers with one nozzle for each color purge very little.</p>
+<h2 id="send">Send it to the printer<a class="here" href="#send" aria-label="Link to this place">#</a></h2>
+<p>When you print over the network, the program shows each filament of the project beside the slots of the printer and proposes the slot with the same material and the nearest color. Check it before you press <b>Print</b>.</p>
+<div class="note note" role="note"><p class="what">Good to know</p>
+<p>On a Creality printer one print can't take filament from the CFS and from the spool holder at the same time.</p>
+</div>
+<p>With a memory card, printer and card have to find each other: Bambu Lab printers ask on their screen which slot holds what.</p>
+<h2 id="materials">Materials that go together<a class="here" href="#materials" aria-label="Link to this place">#</a></h2>
+<p>Different materials in one part have to stick to each other, and they have to like the same plate temperature. PLA with PLA is easy, PETG with PETG too. PLA and PETG don't hold together. That makes them a good pair for <a href="supports.html#second">part and support</a>, and a bad one for two colors.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="layer-heights.html"><small>Previous</small>Layers of different heights</a><a rel="next" href="less-waste.html"><small>Next</small>Less waste when the color changes</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/several-filaments.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#list">The list of filaments</a></li><li class="h3"><a href="#take">Take over what is in the printer</a></li><li class="h2"><a href="#assign">Give parts their filament</a></li><li class="h2"><a href="#tower">The purge tower</a></li><li class="h2"><a href="#send">Send it to the printer</a></li><li class="h2"><a href="#materials">Materials that go together</a></li></ul></nav>
+</div>
+</body>
+</html>

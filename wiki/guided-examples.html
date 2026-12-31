@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ten guided examples | OneSlicer wiki</title>
+<meta name="description" content="Learn OneSlicer with ten short guided examples: first print, supports, strength, two colors, smooth curves, vase, cutting, fit, brim and changing a model.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/guided-examples.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Ten guided examples | OneSlicer wiki">
+<meta property="og:description" content="Learn OneSlicer with ten short guided examples: first print, supports, strength, two colors, smooth curves, vase, cutting, fit, brim and changing a model.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/guided-examples.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details open><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html" aria-current="page">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Models</p>
+<h1>Ten guided examples</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#first-print">First print</a></li><li class="h2"><a href="#supports">Supports</a></li><li class="h2"><a href="#strength">Strong or fast</a></li><li class="h2"><a href="#colors">Two colors</a></li><li class="h2"><a href="#curves">Smooth curves</a></li><li class="h2"><a href="#vase">Vase</a></li><li class="h2"><a href="#large">Too large to print</a></li><li class="h2"><a href="#fit">Does it fit</a></li><li class="h2"><a href="#first-layer">First layer and plate</a></li><li class="h2"><a href="#change">Change a model</a></li><li class="h2"><a href="#design">In the design tool</a></li></ul></details>
+<article>
+<p>The examples show the program on a real part. A card tells you the next step and points at the button. It waits until you have done it. Your own plate and settings are put aside and come back at the end.</p>
+<p>Open <b>Models</b>, then <b>Examples and useful objects</b>, and press <b>Show me</b> on one of them. <b>Just open it</b> gives you only the part. In the browser the buttons are called <b>Start</b> and <b>Only the part</b>. You can leave at any time.</p>
+<figure><a class="zoom" href="pictures/examples-whole.webp"><img src="pictures/examples.webp" width="730" height="580" alt="The list of the guided examples" loading="lazy" decoding="async"></a><figcaption>Each takes three to six minutes.</figcaption></figure>
+<h2 id="first-print">First print<a class="here" href="#first-print" aria-label="Link to this place">#</a></h2>
+<p>A key tag, from the plate to the print file. About 3 minutes.</p>
+<ol>
+<li><em>Your part is on the plate.</em> Drag to look around it. Two fingers move and zoom the view.</li>
+<li><em>Slice it.</em> Slicing turns the shape into the lines the printer lays down.</li>
+<li><em>Look at the result.</em> The preview shows each layer, and tells the time and the grams of plastic.</li>
+<li><em>Save the print file.</em> Save it, or send it to your printer. Nothing starts by itself.</li>
+</ol>
+<p>What you know then: You know the way of every print: place, slice, check, save or send.</p>
+<h2 id="supports">Supports<a class="here" href="#supports" aria-label="Link to this place">#</a></h2>
+<p>A wall shelf with a board that hangs in the air. About 4 minutes.</p>
+<ol>
+<li><em>Slice it as it is.</em> The board has nothing under it. Look at what the slicer makes of that.</li>
+<li><em>Lines on nothing.</em> Drag the layer ruler down to where the board begins, at about 25 mm: its first lines are laid over air.</li>
+<li><em>Turn supports on.</em> Supports are thin helpers printed under what hangs.</li>
+<li><em>Slice again.</em> The preview now shows the supports in their own color.</li>
+<li><em>Break them off after the print.</em> Tree supports touch the part in few places. Normal supports hold wide flat undersides better.</li>
+</ol>
+<p>What you know then: Flat parts that hang need supports. Turning a part can often save them.</p>
+<h2 id="strength">Strong or fast<a class="here" href="#strength" aria-label="Link to this place">#</a></h2>
+<p>A wall hook: direction on the plate and walls. About 5 minutes.</p>
+<ol>
+<li><em>Slice it standing.</em> Note the time and the grams. The layers lie across the hook, where it would break.</li>
+<li><em>Lay it on its side.</em> In Prepare, choose Lay flat. If it asks for a face, take a large side face. Then the lines run along the hook.</li>
+<li><em>Give it four walls.</em> Choose Strong, or set four walls. Walls carry most of the load, more than infill does.</li>
+<li><em>Slice again.</em> Compare the time and the grams with the first result.</li>
+<li><em>Faster to print and harder to break.</em> The direction on the plate decides where a part is weak. It costs nothing to choose it well.</li>
+</ol>
+<p>What you know then: Lay a part so that the load runs along its layers, and add walls before infill.</p>
+<h2 id="colors">Two colors<a class="here" href="#colors" aria-label="Link to this place">#</a></h2>
+<p>A name sign: change the color at a height. About 5 minutes.</p>
+<ol>
+<li><em>Slice the sign.</em> The flat back of the sign is printed first, the letters on top of it.</li>
+<li><em>Change the color where the letters begin.</em> Drag the top handle of the layer ruler down until only the letters are left. Press and hold it, then choose Add pause or Change filament.</li>
+<li><em>The printer stops there.</em> The plate is sliced again with it. One filament is enough: swap it when the printer asks.</li>
+<li><em>Two colors with any printer.</em> With a filament changer you can also give whole parts their own color, or paint them.</li>
+</ol>
+<p>What you know then: A change at a height colors everything above it, on every printer.</p>
+<h2 id="curves">Smooth curves<a class="here" href="#curves" aria-label="Link to this place">#</a></h2>
+<p>A dome: thinner layers where it is flat. About 4 minutes.</p>
+<ol>
+<li><em>Slice the dome.</em> Look at the top: thick layers make steps where the surface is nearly flat.</li>
+<li><em>Vary the layer height.</em> In Prepare, select the dome, open Variable layer height and choose Adaptive.</li>
+<li><em>Slice again.</em> Thin layers on top, thick ones on the sides. Compare the time.</li>
+</ol>
+<p>What you know then: Variable layer height spends time only where it shows.</p>
+<h2 id="vase">Vase<a class="here" href="#vase" aria-label="Link to this place">#</a></h2>
+<p>One wall that spirals up without a seam. About 4 minutes.</p>
+<ol>
+<li><em>Slice it as a solid.</em> Note the time and the grams of this solid shape.</li>
+<li><em>Turn on spiral vase.</em> Choose Pro at the top, search for spiral and switch Spiral vase on. Accept what it changes.</li>
+<li><em>Slice again.</em> One wall and a bottom, drawn in one line from bottom to top.</li>
+<li><em>A vessel in a fraction of the time.</em> Vases and pots print this way. For water, use a material and a wall width that seal.</li>
+</ol>
+<p>What you know then: Spiral vase turns a solid shape into a thin vessel without a seam.</p>
+<h2 id="large">Too large to print<a class="here" href="#large" aria-label="Link to this place">#</a></h2>
+<p>A long rail: cut it in two and lay the halves down. About 5 minutes.</p>
+<ol>
+<li><em>It does not fit.</em> Standing, the rail is taller than most printers can go. It can be printed in two halves.</li>
+<li><em>Cut it in the middle.</em> In Prepare, choose Cut and keep both halves. Connectors are pins that line the halves up.</li>
+<li><em>Lay the halves down.</em> Press Auto orient. Flat on the plate they print quickly and stand firm.</li>
+<li><em>Put both on the plate.</em> The note says they reach over the edge: press Move it onto the plate. It arranges this plate only.</li>
+<li><em>Slice them.</em> Glue or push the halves together after printing.</li>
+</ol>
+<p>What you know then: Cut what is too large, with pins or a dovetail to line the halves up.</p>
+<h2 id="fit">Does it fit<a class="here" href="#fit" aria-label="Link to this place">#</a></h2>
+<p>Pins in holes with different gaps. About 3 minutes.</p>
+<ol>
+<li><em>Slice the test.</em> Each pin has its own gap to its hole. Print the test as it is: do not arrange it.</li>
+<li><em>Try the pins.</em> After printing, push out each pin. The smallest gap that moves freely is your printer's clearance.</li>
+<li><em>Save the print file.</em> Keep the number you find: use it for parts that must fit into each other.</li>
+</ol>
+<p>What you know then: Parts that fit need a gap. Yours is the one this test shows.</p>
+<h2 id="first-layer">First layer and plate<a class="here" href="#first-layer" aria-label="Link to this place">#</a></h2>
+<p>A thin post: a brim holds it down. About 4 minutes.</p>
+<ol>
+<li><em>Choose your filament first.</em> Its preset brings the temperatures. To find a brand, open the material list and type the name.</li>
+<li><em>Hold it with a brim.</em> Under Hold on the plate choose Always, or pick a brim type in the settings.</li>
+<li><em>Slice it.</em> The brim is a flat rim that comes off after printing.</li>
+<li><em>Plate and temperature.</em> Choose the plate that is in your printer: each has its own temperature. Wipe it clean before printing.</li>
+</ol>
+<p>What you know then: A clean plate, the right temperature and, for thin parts, a brim.</p>
+<h2 id="change">Change a model<a class="here" href="#change" aria-label="Link to this place">#</a></h2>
+<p>A shelf bracket, open in the design tool. About 6 minutes.</p>
+<ol>
+<li><em>Open its design.</em> Open Examples and useful objects, in Models or in the menu, and press Change it on Shelf bracket.</li>
+<li><em>Its steps and sizes.</em> Change a size and the whole part follows. The lessons of the design tool go further: the cap at the top.</li>
+</ol>
+<p>What you know then: Every object on the shelf is a design you can change.</p>
+<h2 id="design">In the design tool<a class="here" href="#design" aria-label="Link to this place">#</a></h2>
+<p>The design tool has <a href="design-lessons.html">16 lessons of its own</a>.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="useful-objects.html"><small>Previous</small>81 useful objects</a><a rel="next" href="design-start.html"><small>Next</small>The design tool</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/guided-examples.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#first-print">First print</a></li><li class="h2"><a href="#supports">Supports</a></li><li class="h2"><a href="#strength">Strong or fast</a></li><li class="h2"><a href="#colors">Two colors</a></li><li class="h2"><a href="#curves">Smooth curves</a></li><li class="h2"><a href="#vase">Vase</a></li><li class="h2"><a href="#large">Too large to print</a></li><li class="h2"><a href="#fit">Does it fit</a></li><li class="h2"><a href="#first-layer">First layer and plate</a></li><li class="h2"><a href="#change">Change a model</a></li><li class="h2"><a href="#design">In the design tool</a></li></ul></nav>
+</div>
+</body>
+</html>

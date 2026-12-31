@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make a plugin | OneSlicer wiki</title>
+<meta name="description" content="Make your own OneSlicer plugin in Python: start from a template, change values without programming, and a complete example that was run and works.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/make-a-plugin.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Make a plugin | OneSlicer wiki">
+<meta property="og:description" content="Make your own OneSlicer plugin in Python: start from a template, change values without programming, and a complete example that was run and works.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/make-a-plugin.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details open><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html" aria-current="page">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Plugins</p>
+<h1>Make a plugin</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#template">From a template</a></li><li class="h2"><a href="#example">A complete example</a></li><li class="h2"><a href="#help">Help while you write</a></li><li class="h2"><a href="#kinds">The kinds</a></li><li class="h2"><a href="#packages">Packages from others</a></li></ul></details>
+<article>
+<p>You don't have to know programming to begin. Nine templates work as they are, and their values can be changed in a form.</p>
+<h2 id="template">From a template<a class="here" href="#template" aria-label="Link to this place">#</a></h2>
+<ol>
+<li>Open the main menu, <b>Plugins</b>, <b>Make a plugin</b>.</li>
+<li>Choose one:</li>
+</ol>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Template</th><th>What it does</th><th>You need</th></tr></thead><tbody>
+<tr><td>Pause at a height</td><td>stops the print to change the color or put something in</td><td>only values</td></tr>
+<tr><td>Wavy or twisted walls</td><td>bends straight walls into waves or twists the part</td><td>only values</td></tr>
+<tr><td>Stamp the print file</td><td>writes your text, date and settings into every print file</td><td>only values</td></tr>
+<tr><td>Count and report</td><td>counts the parts, tells size, weight and price</td><td>a little text</td></tr>
+<tr><td>Look before you print</td><td>warns about parts that may fall over or have holes</td><td>a little text</td></tr>
+<tr><td>A page for notes</td><td>a page that keeps what you write</td><td>a little text</td></tr>
+<tr><td>A page that calculates</td><td>works out what a print costs</td><td>a little text</td></tr>
+<tr><td>Your own textures</td><td>draws waves, dots and bricks for the texture tool</td><td>some Python</td></tr>
+<tr><td>Almost empty</td><td>a button that says hello</td><td>Python</td></tr>
+</tbody></table>
+</div>
+<figure><a class="zoom" href="pictures/maker.webp"><img src="pictures/maker.webp" width="1438" height="440" alt="The nine templates of the plugin maker" loading="lazy" decoding="async"></a><figcaption>Each template works as it is.</figcaption></figure>
+<ol start="3" style="counter-reset:step 2">
+<li>Change the fields under <b>Values</b>.</li>
+<li>Press <b>Try</b>. The program shows what the plugin did. For plugins that change the slicing it compares time, filament and layers with and without it.</li>
+<li>Press <b>Keep using it</b>, or <b>Take it back</b>.</li>
+</ol>
+<p>Every save is kept as a version, so you can always go back. <b>Share as a file</b> gives the plugin to others.</p>
+<h2 id="example">A complete example<a class="here" href="#example" aria-label="Link to this place">#</a></h2>
+<p>This plugin lists parts that are much taller than wide, because those need a brim. It was run with the engine of this version, with a cube and with a thin post.</p>
+<pre tabindex="0" data-kind="python"><code># /// script
+# requires-python = "&gt;=3.12"
+#
+# [tool.orcaslicer.plugin]
+# name = "Tall parts"
+# description = "Lists the parts that are much taller than they are wide."
+# author = "Kim"
+# version = "1.0"
+# type = "script"
+# icon = "list"
+# ///
+import orca
+
+LIMIT = 3.0  # tell about parts that are this many times taller than wide (1 to 20)
+
+
+class TallParts(orca.script.ScriptPluginCapabilityBase):
+    def get_name(self):
+        return "Tall parts"
+
+    def execute(self):
+        found = []
+        for part in orca.host.model().objects():
+            x, y, z = part.instance(0).bounding_box().size
+            if z &gt; LIMIT * min(x, y):
+                found.append(f"{part.name}: {z:.0f} mm high, only {min(x, y):.0f} mm wide")
+
+        if found:
+            text = "\n".join(found) + "\nGive them a brim."
+        else:
+            text = "No part is that tall."
+        orca.host.ui.message(text, "Tall parts")
+        return orca.ExecutionResult.success(f"{len(found)} found")
+
+
+@orca.plugin
+class Package(orca.base):
+    def register_capabilities(self):
+        orca.register_capability(TallParts)
+</code></pre>
+<p>What the pieces mean:</p>
+<ul>
+<li><em>The head</em> between <code># /// script</code> and <code># ///</code> says what it is called and who made it. <code>name</code> has to be there.</li>
+<li><em><code>LIMIT</code></em> at the top is a value people can change. Because of the note behind it, the program shows it as a field, and allows 1 to 20.</li>
+<li><em><code>orca.script.ScriptPluginCapabilityBase</code></em> makes it a plugin that starts with a button.</li>
+<li><em><code>execute</code></em> does the work. <code>orca.host</code> gives it the parts on the plate, <code>orca.host.ui.message</code> shows a box.</li>
+<li><em><code>@orca.plugin</code></em> tells the program what is in the file.</li>
+</ul>
+<p>To try it: <b>Make a plugin</b>, take "Almost empty", put this text in place of the old one under <b>Code</b>, and press <b>Try</b>.</p>
+<h2 id="help">Help while you write<a class="here" href="#help" aria-label="Link to this place">#</a></h2>
+<ul>
+<li><b>Check</b> looks for mistakes before anything runs, and a tap goes to the line.</li>
+<li><b>Help</b> has a search over all functions, with what they take and give. One tap puts them into the text.</li>
+<li>When something goes wrong, the message says in plain words what it was and in which line.</li>
+</ul>
+<h2 id="kinds">The kinds<a class="here" href="#kinds" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th><code>type</code></th><th>When it runs</th><th>What it gets</th></tr></thead><tbody>
+<tr><td><code>script</code></td><td>when you press <b>Run</b></td><td>model, plates and settings; it can show boxes</td></tr>
+<tr><td><code>slicing-pipeline</code></td><td>after each step of slicing, and once on the finished print file</td><td>the layers, and it can change them</td></tr>
+<tr><td><code>pages</code></td><td>when its page is opened</td><td>a page of its own in HTML</td></tr>
+<tr><td><code>resource-texture</code></td><td>when it is turned on</td><td>up to 64 pictures from its own folder</td></tr>
+</tbody></table>
+</div>
+<p>Plugins for printer connections load, but nothing in OneSlicer asks them yet.</p>
+<h2 id="packages">Packages from others<a class="here" href="#packages" aria-label="Link to this place">#</a></h2>
+<p>A plugin can ask for Python packages, for example <code>numpy</code>, in its head under <code>dependencies</code>. They are fetched once and then work offline. Only packages that come ready-made for your device can be used.</p>
+<p>Plugins made for OrcaSlicer usually work without a change. What is different: a few events for projects and plates don't come, and commands of a computer don't exist on Android.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="plugins.html"><small>Previous</small>Use plugins</a><a rel="next" href="print-problems.html"><small>Next</small>Problems with the print</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/make-a-plugin.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#template">From a template</a></li><li class="h2"><a href="#example">A complete example</a></li><li class="h2"><a href="#help">Help while you write</a></li><li class="h2"><a href="#kinds">The kinds</a></li><li class="h2"><a href="#packages">Packages from others</a></li></ul></nav>
+</div>
+</body>
+</html>

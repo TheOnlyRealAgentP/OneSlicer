@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Process settings: Multimaterial | OneSlicer wiki</title>
+<meta name="description" content="Every setting on the page &quot;Multimaterial&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-multimaterial.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Process settings: Multimaterial | OneSlicer wiki">
+<meta property="og:description" content="Every setting on the page &quot;Multimaterial&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-multimaterial.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details open><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html" aria-current="page">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">All settings</p>
+<h1>Process settings: Multimaterial</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#prime-tower">Prime tower</a></li><li class="h2"><a href="#filament-for-features">Filament for Features</a></li><li class="h2"><a href="#ooze-prevention">Ooze prevention</a></li><li class="h2"><a href="#flush-options">Flush options</a></li><li class="h2"><a href="#advanced">Advanced</a></li></ul></details>
+<article>
+<p>These settings belong to the process: how the part is printed. In Pro they stand on the page <b>Multimaterial</b>. The names here are those of Pro; where a setting is in Intermediate too, its place there is given. How to use them is in the pages under "Settings explained".</p>
+<p>The default is what the engine starts from. The presets of your printer and filament usually bring another value, so look at the program for the one that counts for you.</p>
+<h2 id="prime-tower">Prime tower</h2>
+<section class="opt" id="enable_prime_tower"><h3><a href="#enable_prime_tower">Enable</a></h3> <code>enable_prime_tower</code>
+<p>The wiping tower can be used to clean up residue on the nozzle and stabilize the chamber pressure inside the nozzle in order to avoid appearance defects when printing objects.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div><div><dt>In Intermediate</dt><dd>Special, Purge tower</dd></div></dl></section>
+<section class="opt" id="prime_tower_skip_points"><h3><a href="#prime_tower_skip_points">Skip points</a></h3> <code>prime_tower_skip_points</code>
+<p>The wall of prime tower will skip the start points of wipe path.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="enable_tower_interface_features"><h3><a href="#enable_tower_interface_features">Enable tower interface features</a></h3> <code>enable_tower_interface_features</code>
+<p>Enable optimized prime tower interface behavior when different materials meet.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="enable_tower_interface_cooldown_during_tower"><h3><a href="#enable_tower_interface_cooldown_during_tower">Cool down from interface boost during prime tower</a></h3> <code>enable_tower_interface_cooldown_during_tower</code>
+<p>When interface-layer temperature boost is active, set the nozzle back to print temperature at the start of the prime tower so it cools down during the tower.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="prime_tower_enable_framework"><h3><a href="#prime_tower_enable_framework">Internal ribs</a></h3> <code>prime_tower_enable_framework</code>
+<p>Enable internal ribs to increase the stability of the prime tower.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="prime_tower_width"><h3><a href="#prime_tower_width">Width</a></h3> <code>prime_tower_width</code>
+<p>This is the width of prime towers.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>60</dd></div><div><dt>At least</dt><dd>2</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="belt_purge_tower_width"><h3><a href="#belt_purge_tower_width">Belt purge tower width</a></h3> <code>belt_purge_tower_width</code>
+<p>Width (machine X, across the belt) of the purge prism that is automatically generated on belt printers when the belt purge tower is enabled and multiple filaments are used. Filament-change purging is routed into this prism's extrusions instead of a classic wipe tower. Its height is computed automatically from the worst-case purge volume per layer: a wider prism results in a shorter one.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>35</dd></div><div><dt>At least</dt><dd>1</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="prime_volume"><h3><a href="#prime_volume">Prime volume</a></h3> <code>prime_volume</code>
+<p>This is the volume of material to prime the extruder with on the tower.</p><dl><div><dt>Unit</dt><dd>mm³</dd></div><div><dt>Default</dt><dd>45</dd></div><div><dt>At least</dt><dd>1</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="prime_tower_brim_width"><h3><a href="#prime_tower_brim_width">Brim width</a></h3> <code>prime_tower_brim_width</code>
+<p>Brim width of prime tower, negative number means auto calculated width based on the height of prime tower.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>3</dd></div><div><dt>At least</dt><dd>-1</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="prime_tower_infill_gap"><h3><a href="#prime_tower_infill_gap">Infill gap</a></h3> <code>prime_tower_infill_gap</code>
+<p>Infill gap.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>150%</dd></div><div><dt>At least</dt><dd>100</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_rotation_angle"><h3><a href="#wipe_tower_rotation_angle">Wipe tower rotation angle</a></h3> <code>wipe_tower_rotation_angle</code>
+<p>Wipe tower rotation angle with respect to X axis.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_bridging"><h3><a href="#wipe_tower_bridging">Maximal bridging distance</a></h3> <code>wipe_tower_bridging</code>
+<p>Maximal distance between supports on sparse infill sections.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>10</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_extra_spacing"><h3><a href="#wipe_tower_extra_spacing">Wipe tower purge lines spacing</a></h3> <code>wipe_tower_extra_spacing</code>
+<p>Spacing of purge lines on the wipe tower.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>100%</dd></div><div><dt>Range</dt><dd>100 to 300</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_extra_flow"><h3><a href="#wipe_tower_extra_flow">Extra flow for purging</a></h3> <code>wipe_tower_extra_flow</code>
+<p>Extra flow used for the purging lines on the wipe tower. This makes the purging lines thicker than they normally would be. The spacing is adjusted automatically.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>100%</dd></div><div><dt>Range</dt><dd>100 to 300</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_max_purge_speed"><h3><a href="#wipe_tower_max_purge_speed">Maximum wipe tower print speed</a></h3> <code>wipe_tower_max_purge_speed</code>
+<p>The maximum print speed when purging in the wipe tower and printing the wipe tower sparse layers. When purging, if the sparse infill speed or calculated speed from the filament max volumetric speed is lower, the lowest will be used instead.</p><p>When printing the sparse layers, if the sparse infill speed or calculated speed from the filament max volumetric speed is lower, the lowest will be used instead.</p><p>Increasing this speed may affect the tower's stability as well as increase the force with which the nozzle collides with any blobs that may have formed on the wipe tower.</p><p>Before increasing this parameter beyond the default of 90 mm/s, make sure your printer can reliably bridge at the increased speeds and that ooze when tool changing is well controlled.</p><p>For the wipe tower external perimeters the internal perimeter speed is used, also limited by this setting.</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>90</dd></div><div><dt>At least</dt><dd>10</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_wall_type"><h3><a href="#wipe_tower_wall_type">Wall type</a></h3> <code>wipe_tower_wall_type</code>
+<p>Wipe tower outer wall type.</p><p>1. Rectangle: A rectangle with fixed width and height.</p><p>2. Cone: A cone with a fillet at the bottom to help stabilize the wipe tower.</p><p>3. Rib: The default wall type, which adds four ribs to the tower wall for enhanced stability.</p><p class="choices"><span>Choices</span> Rectangle · Cone · Rib</p><dl><div><dt>Default</dt><dd>Rib</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_cone_angle"><h3><a href="#wipe_tower_cone_angle">Stabilization cone apex angle</a></h3> <code>wipe_tower_cone_angle</code>
+<p>Angle at the apex of the cone that is used to stabilize the wipe tower. Larger angle means wider base.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>30</dd></div><div><dt>Range</dt><dd>0 to 90</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_extra_rib_length"><h3><a href="#wipe_tower_extra_rib_length">Extra rib length</a></h3> <code>wipe_tower_extra_rib_length</code>
+<p>Positive values can increase the size of the rib wall, while negative values can reduce the size. However, the size of the rib wall can not be smaller than that determined by the cleaning volume.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At most</dt><dd>300</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_rib_width"><h3><a href="#wipe_tower_rib_width">Rib width</a></h3> <code>wipe_tower_rib_width</code>
+<p>Rib width is always less than half the prime tower side length.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>8</dd></div><div><dt>Range</dt><dd>0 to 300</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_fillet_wall"><h3><a href="#wipe_tower_fillet_wall">Fillet wall</a></h3> <code>wipe_tower_fillet_wall</code>
+<p>The wall of prime tower will fillet.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_no_sparse_layers"><h3><a href="#wipe_tower_no_sparse_layers">No sparse layers (beta)</a></h3> <code>wipe_tower_no_sparse_layers</code>
+<p>If enabled, the wipe tower will not be printed on layers with no tool changes. On layers with a tool change, extruder will travel downward to print the wipe tower, so the tower ends up below the model and the toolhead has to reach down to it. Layouts where that would collide with an already printed object are rejected. Has no effect with smooth timelapse or clumping detection, which need a tower on every layer.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="wipe_tower_sparse_layers_combination"><h3><a href="#wipe_tower_sparse_layers_combination">Combine sparse layers</a></h3> <code>wipe_tower_sparse_layers_combination</code>
+<p>If enabled, consecutive layers on which the prime tower has no filament change are printed as a single thicker tower layer instead of one thin layer each, the same way infill combination merges sparse infill. The merged layer is printed at the top of the run, at the height of everything it covers.</p><p>Only whole layers are merged, and never past the maximum layer height of the nozzle printing the tower (three quarters of the nozzle diameter when that is left at 0). Two or more layers therefore have to fit under that limit before anything changes at all: at a 0.2 mm layer height under a 0.3 mm maximum nothing is merged, while at 0.1 mm three layers become one.</p><p>Unlike &quot;No sparse layers&quot; the tower keeps following the model, so the toolhead never has to reach down to it. Has no effect with &quot;No sparse layers&quot;, smooth timelapse or clumping detection, which need a tower on every layer.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="single_extruder_multi_material_priming"><h3><a href="#single_extruder_multi_material_priming">Prime all printing extruders</a></h3> <code>single_extruder_multi_material_priming</code>
+<p>If enabled, all printing extruders will be primed at the front edge of the print bed at the start of the print.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<h2 id="filament-for-features">Filament for Features</h2>
+<section class="opt" id="outer_wall_filament_id"><h3><a href="#outer_wall_filament_id">Outer walls</a></h3> <code>outer_wall_filament_id</code>
+<p>Filament to print outer walls.</p><p>&quot;Default&quot; uses the active object/part filament.</p><dl><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Filament for Features</dd></div></dl></section>
+<section class="opt" id="inner_wall_filament_id"><h3><a href="#inner_wall_filament_id">Inner walls</a></h3> <code>inner_wall_filament_id</code>
+<p>Filament to print inner walls.</p><p>&quot;Default&quot; uses the active object/part filament.</p><dl><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Filament for Features</dd></div></dl></section>
+<section class="opt" id="sparse_infill_filament_id"><h3><a href="#sparse_infill_filament_id">Infill</a></h3> <code>sparse_infill_filament_id</code>
+<p>Filament to print internal sparse infill.</p><p>&quot;Default&quot; uses the active object/part filament.</p><dl><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Filament for Features</dd></div></dl></section>
+<section class="opt" id="internal_solid_filament_id"><h3><a href="#internal_solid_filament_id">Internal solid infill</a></h3> <code>internal_solid_filament_id</code>
+<p>Filament to print internal solid infill.</p><p>&quot;Default&quot; uses the active object/part filament.</p><dl><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Filament for Features</dd></div></dl></section>
+<section class="opt" id="top_surface_filament_id"><h3><a href="#top_surface_filament_id">Top surface</a></h3> <code>top_surface_filament_id</code>
+<p>Filament to print top surface.</p><p>&quot;Default&quot; uses the active object/part filament.</p><dl><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Filament for Features</dd></div></dl></section>
+<section class="opt" id="bottom_surface_filament_id"><h3><a href="#bottom_surface_filament_id">Bottom surface</a></h3> <code>bottom_surface_filament_id</code>
+<p>Filament to print bottom surface.</p><p>&quot;Default&quot; uses the active object/part filament.</p><dl><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Filament for Features</dd></div></dl></section>
+<section class="opt" id="wipe_tower_filament"><h3><a href="#wipe_tower_filament">Wipe tower</a></h3> <code>wipe_tower_filament</code>
+<p>The extruder to use when printing perimeter of the wipe tower. Set to 0 to use the one that is available (non-soluble would be preferred).</p><dl><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Filament for Features</dd></div></dl></section>
+<h2 id="ooze-prevention">Ooze prevention</h2>
+<section class="opt" id="ooze_prevention"><h3><a href="#ooze_prevention">Enable</a></h3> <code>ooze_prevention</code>
+<p>This option will drop the temperature of the inactive extruders to prevent oozing.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Ooze prevention</dd></div></dl></section>
+<section class="opt" id="standby_temperature_delta"><h3><a href="#standby_temperature_delta">Temperature variation</a></h3> <code>standby_temperature_delta</code>
+<p>Temperature difference to be applied when an extruder is not active. The value is not used when 'idle_temperature' in filament settings is set to non-zero value.</p><dl><div><dt>Unit</dt><dd>∆°C</dd></div><div><dt>Default</dt><dd>-5</dd></div><div><dt>Range</dt><dd>-1500 to 1500</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Ooze prevention</dd></div></dl></section>
+<section class="opt" id="preheat_time"><h3><a href="#preheat_time">Preheat time</a></h3> <code>preheat_time</code>
+<p>To reduce the waiting time after tool change, OneSlicer can preheat the next tool while the current tool is still in use. This setting specifies the time in seconds to preheat the next tool. OneSlicer will insert a M104 command to preheat the tool in advance.</p><dl><div><dt>Unit</dt><dd>s</dd></div><div><dt>Default</dt><dd>30</dd></div><div><dt>Range</dt><dd>0 to 120</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Ooze prevention</dd></div></dl></section>
+<section class="opt" id="preheat_steps"><h3><a href="#preheat_steps">Preheat steps</a></h3> <code>preheat_steps</code>
+<p>Insert multiple preheat commands (e.g. M104.1). Only useful for Prusa XL. For other printers, please set it to 1.</p><dl><div><dt>Default</dt><dd>1</dd></div><div><dt>Range</dt><dd>1 to 10</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Ooze prevention</dd></div></dl></section>
+<h2 id="flush-options">Flush options</h2>
+<section class="opt" id="flush_into_infill"><h3><a href="#flush_into_infill">Flush into objects' infill</a></h3> <code>flush_into_infill</code>
+<p>Purging after filament change will be done inside objects' infills. This may lower the amount of waste and decrease the print time. If the walls are printed with transparent filament, the mixed color infill will be visible. It will not take effect unless the prime tower is enabled.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Flush options</dd></div></dl></section>
+<section class="opt" id="flush_into_objects"><h3><a href="#flush_into_objects">Flush into this object</a></h3> <code>flush_into_objects</code>
+<p>This object will be used to purge the nozzle after a filament change to save filament and decrease the print time. Colors of the objects will be mixed as a result. It will not take effect unless the prime tower is enabled.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Flush options</dd></div></dl></section>
+<section class="opt" id="flush_into_support"><h3><a href="#flush_into_support">Flush into objects' support</a></h3> <code>flush_into_support</code>
+<p>Purging after filament change will be done inside objects' support. This may lower the amount of waste and decrease the print time. It will not take effect unless a prime tower is enabled.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Flush options</dd></div></dl></section>
+<h2 id="advanced">Advanced</h2>
+<section class="opt" id="interlocking_beam"><h3><a href="#interlocking_beam">Use beam interlocking</a></h3> <code>interlocking_beam</code>
+<p>Generate interlocking beam structure at the locations where different filaments touch. This improves the adhesion between filaments, especially models printed in different materials.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="toolchange_ordering"><h3><a href="#toolchange_ordering">Toolchange ordering</a></h3> <code>toolchange_ordering</code>
+<p>Determines the order of tool changes on each layer.</p><ul><li>Default: Starts with the last used extruder to minimize tool changes.</li><li>Cyclic: Uses a fixed tool sequence each layer. This sacrifices speed for better surface quality, as the extra toolchanges allow layers more time to cool.</li></ul><p class="choices"><span>Choices</span> Default · Cyclic</p><dl><div><dt>Default</dt><dd>Default</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="toolchange_cyclic_order"><h3><a href="#toolchange_cyclic_order">Cyclic order</a></h3> <code>toolchange_cyclic_order</code>
+<p>Custom filament sequence used by the cyclic toolchange ordering, as filament numbers separated by commas (e.g. &quot;3,2,1,4&quot;).</p><p>Each layer prints its filaments following this sequence; filaments not listed are printed last, in ascending order.</p><p>Leave empty to cycle through the filaments in ascending order.</p><dl><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="toolchange_cyclic_first_layer"><h3><a href="#toolchange_cyclic_first_layer">Apply cyclic order to first layer</a></h3> <code>toolchange_cyclic_first_layer</code>
+<p>Applies the cyclic toolchange order to the first layer as well.</p><p>By default this is disabled, because the first layer is instead ordered for the best bed adhesion: filaments that print small, fragile first-layer features are printed last, so the following tool changes and travel moves are less likely to knock those weakly anchored parts loose. This first-layer order also honors a custom first layer filament sequence when one is set. The cyclic order's benefit (extra tool changes give each layer more time to cool) does not apply to the first layer, which is printed slowly and hot for adhesion.</p><p>Enable this only if you need the exact same tool sequence on every layer, including the first, at the cost of that adhesion optimization.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="interface_shells"><h3><a href="#interface_shells">Interface shells</a></h3> <code>interface_shells</code>
+<p>Force the generation of solid shells between adjacent materials/volumes. Useful for multi-extruder prints with translucent materials or manual soluble support material.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="mmu_segmented_region_max_width"><h3><a href="#mmu_segmented_region_max_width">Maximum width of a segmented region</a></h3> <code>mmu_segmented_region_max_width</code>
+<p>Maximum width of a segmented region. A value of 0 disables this feature.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="mmu_segmented_region_interlocking_depth"><h3><a href="#mmu_segmented_region_interlocking_depth">Interlocking depth of a segmented region</a></h3> <code>mmu_segmented_region_interlocking_depth</code>
+<p>Interlocking depth of a segmented region. On every other layer, the segmented region is limited to this depth. It will be ignored if &quot;interlocking_beam&quot; is enabled. Zero disables this feature.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="interlocking_beam_width"><h3><a href="#interlocking_beam_width">Interlocking beam width</a></h3> <code>interlocking_beam_width</code>
+<p>The width of the interlocking structure beams.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0.8</dd></div><div><dt>At least</dt><dd>0.01</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="interlocking_orientation"><h3><a href="#interlocking_orientation">Interlocking direction</a></h3> <code>interlocking_orientation</code>
+<p>Orientation of interlock beams.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>22.5</dd></div><div><dt>Range</dt><dd>0 to 360</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="interlocking_beam_layer_count"><h3><a href="#interlocking_beam_layer_count">Interlocking beam layers</a></h3> <code>interlocking_beam_layer_count</code>
+<p>The height of the beams of the interlocking structure, measured in number of layers. Less layers is stronger, but more prone to defects.</p><dl><div><dt>Default</dt><dd>2</dd></div><div><dt>At least</dt><dd>1</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="interlocking_depth"><h3><a href="#interlocking_depth">Interlocking depth</a></h3> <code>interlocking_depth</code>
+<p>The distance from the boundary between filaments to generate interlocking structure, measured in cells. Too few cells will result in poor adhesion.</p><dl><div><dt>Default</dt><dd>2</dd></div><div><dt>At least</dt><dd>1</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="interlocking_boundary_avoidance"><h3><a href="#interlocking_boundary_avoidance">Interlocking boundary avoidance</a></h3> <code>interlocking_boundary_avoidance</code>
+<p>The distance from the outside of a model where interlocking structures will not be generated, measured in cells.</p><dl><div><dt>Default</dt><dd>2</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="settings-support.html"><small>Previous</small>Process settings: Support</a><a rel="next" href="settings-others.html"><small>Next</small>Process settings: Others</a></nav>
+<footer><p>Made from the engine's own descriptions of its settings, version 0.13.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.13.0/mobile/wiki">Source</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#prime-tower">Prime tower</a></li><li class="h2"><a href="#filament-for-features">Filament for Features</a></li><li class="h2"><a href="#ooze-prevention">Ooze prevention</a></li><li class="h2"><a href="#flush-options">Flush options</a></li><li class="h2"><a href="#advanced">Advanced</a></li></ul></nav>
+</div>
+</body>
+</html>

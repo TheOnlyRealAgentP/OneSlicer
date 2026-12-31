@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calibration: when and in which order | OneSlicer wiki</title>
+<meta name="description" content="Which test prints are worth it, in which order, how to start them in OneSlicer and where the values go: temperature, flow, pressure advance and more.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/calibration.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Calibration: when and in which order | OneSlicer wiki">
+<meta property="og:description" content="Which test prints are worth it, in which order, how to start them in OneSlicer and where the values go: temperature, flow, pressure advance and more.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/calibration.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details open><summary>Calibration</summary><ul>
+<li><a href="calibration.html" aria-current="page">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Calibration</p>
+<h1>Calibration: when and in which order</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#need">Do I need this?</a></li><li class="h2"><a href="#order">The order</a></li><li class="h2"><a href="#start">Start a test</a></li><li class="h2"><a href="#enter">Enter the result</a></li><li class="h2"><a href="#automatic">Printers that calibrate themselves</a></li></ul></details>
+<article>
+<p>A test print finds one value for your printer and your filament. The presets of the makers are good, so most people need two or three of the tests, not all nine.</p>
+<h2 id="need">Do I need this?<a class="here" href="#need" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Situation</th><th>Tests</th></tr></thead><tbody>
+<tr><td>New printer with its maker's filament</td><td>none at first. Print, and look</td></tr>
+<tr><td>A filament without a preset of its own</td><td>temperature, then flow ratio</td></tr>
+<tr><td>Strings</td><td>temperature, then retraction</td></tr>
+<tr><td>Gaps or ridges on top</td><td>flow ratio</td></tr>
+<tr><td>Bulging corners</td><td>pressure advance</td></tr>
+<tr><td>You want to print faster</td><td>highest flow</td></tr>
+<tr><td>Ripples behind corners</td><td>input shaping, if your printer doesn't measure it itself</td></tr>
+</tbody></table>
+</div>
+<p>Before any test: clean the plate, dry the filament, and tighten what is loose. No test can find a good value on a printer that wobbles.</p>
+<h2 id="order">The order<a class="here" href="#order" aria-label="Link to this place">#</a></h2>
+<p>Each test builds on the one before. Go from top to bottom, and leave out what you don't need:</p>
+<ol>
+<li><a href="calibration-tests.html#temperature">Temperature</a></li>
+<li><a href="calibration-tests.html#max-flow">Highest flow</a></li>
+<li><a href="calibration-tests.html#pressure-advance">Pressure advance</a></li>
+<li><a href="calibration-tests.html#flow-ratio">Flow ratio</a></li>
+<li><a href="calibration-tests.html#retraction">Retraction</a></li>
+<li><a href="calibration-tests.html#cornering">Cornering</a></li>
+<li><a href="calibration-tests.html#input-shaping">Input shaping, frequency</a></li>
+<li><a href="calibration-tests.html#input-shaping-damping">Input shaping, damping</a></li>
+<li><a href="calibration-tests.html#vfa">Fine upright lines (VFA)</a></li>
+</ol>
+<p>The first five belong to the filament. Do them again for every new kind of filament, not for every color. The other four belong to the printer. Do them once, and again when you change something on it.</p>
+<h2 id="start">Start a test<a class="here" href="#start" aria-label="Link to this place">#</a></h2>
+<ol>
+<li>Choose your printer and the filament you want to test. The test uses their settings.</li>
+<li>Press <b>Calibration</b> in the title bar and choose the test. In the browser the tests are on the page <b>Models</b>, under <b>Calibration</b>.</li>
+<li>The values that are filled in are a good start. Press <b>OK</b>, in the browser <b>Put the test on the plate</b>.</li>
+<li>Slice and print it.</li>
+</ol>
+<figure class="tall"><a class="zoom" href="pictures/calibration-whole.webp"><img src="pictures/calibration.webp" width="428" height="500" alt="The menu Calibration with all test prints" loading="lazy" decoding="async"></a><figcaption>All tests are in the menu Calibration.</figcaption></figure>
+<div class="note note" role="note"><p class="what">Good to know</p>
+<p>A test takes the place of what is on the plate, so save your project first. The program asks when something isn't saved.</p>
+</div>
+<h2 id="enter">Enter the result<a class="here" href="#enter" aria-label="Link to this place">#</a></h2>
+<ol>
+<li>Open a new project or go back to yours. In the browser press <b>Done, back to my settings</b>.</li>
+<li>Open the settings of the filament with the pencil, or the process for cornering and VFA.</li>
+<li>Type the value and save the filament under a name of its own, such as "Inland PLA+, my K1C".</li>
+</ol>
+<p>A value that isn't saved is lost with the next change of the preset.</p>
+<h2 id="automatic">Printers that calibrate themselves<a class="here" href="#automatic" aria-label="Link to this place">#</a></h2>
+<p>Newer printers measure some things on their own: Bambu Lab printers their input shaping, and depending on the model the flow; the K1 and K2 from Creality their input shaping. Use the printer's own way for that. A test here is then only a check.</p>
+<div class="note important" role="note"><p class="what">Important</p>
+<p>The test prints are those of OrcaSlicer, made by its engine. In OneSlicer they were sliced and looked at, but not printed yet.</p>
+</div>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="design-lessons.html"><small>Previous</small>The 16 lessons</a><a rel="next" href="calibration-tests.html"><small>Next</small>The nine test prints</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/calibration.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#need">Do I need this?</a></li><li class="h2"><a href="#order">The order</a></li><li class="h2"><a href="#start">Start a test</a></li><li class="h2"><a href="#enter">Enter the result</a></li><li class="h2"><a href="#automatic">Printers that calibrate themselves</a></li></ul></nav>
+</div>
+</body>
+</html>

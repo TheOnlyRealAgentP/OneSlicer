@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings without a page | OneSlicer wiki</title>
+<meta name="description" content="Values the slicing engine keeps in its files without showing them on a settings page, with their names in the project and preset files.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-rest.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Settings without a page | OneSlicer wiki">
+<meta property="og:description" content="Values the slicing engine keeps in its files without showing them on a settings page, with their names in the project and preset files.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-rest.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details open><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html" aria-current="page">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">All settings</p>
+<h1>Settings without a page</h1>
+<article>
+<p>The engine keeps more values than the settings pages show: facts about the printer, choices made with a button of their own (the kind of plate, the amounts to purge), values the program works out by itself, and those of resin printers, which OneSlicer doesn't use. You meet these names when you open a preset or a project file in an editor.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Name in the file</th><th>What it is</th><th>Default</th></tr></thead><tbody>
+<tr id="absolute_correction"><td><code>absolute_correction</code></td><td></td><td>0 </td></tr>
+<tr id="additional_fan_full_speed_layer"><td><code>additional_fan_full_speed_layer</code></td><td>Full fan speed at layer: Auxiliary fan speed will be ramped up linearly from layer &quot;For the first&quot; to maximum at layer &quot;Full fan speed at layer&quot;.
+&quot;Full fan speed at layer&quot; will be ignored if lower than &quot;For the first&quot;, in which case the fan will run at maximum allowed speed at layer &quot;For the first&quot; + 1.</td><td>0 </td></tr>
+<tr id="area_fill"><td><code>area_fill</code></td><td></td><td>50 </td></tr>
+<tr id="bbl_calib_mark_logo"><td><code>bbl_calib_mark_logo</code></td><td>Show auto-calibration marks</td><td>on </td></tr>
+<tr id="bed_custom_model"><td><code>bed_custom_model</code></td><td>Bed custom model</td><td> </td></tr>
+<tr id="bed_custom_texture"><td><code>bed_custom_texture</code></td><td>Bed custom texture</td><td> </td></tr>
+<tr id="belt_purge_tower_object"><td><code>belt_purge_tower_object</code></td><td>Belt purge tower object: Marks the auto-generated belt purge prism. Managed automatically; do not set manually.</td><td>off </td></tr>
+<tr id="bottle_cost"><td><code>bottle_cost</code></td><td></td><td>0 </td></tr>
+<tr id="bottle_volume"><td><code>bottle_volume</code></td><td></td><td>1000 </td></tr>
+<tr id="bottle_weight"><td><code>bottle_weight</code></td><td></td><td>1 </td></tr>
+<tr id="brim_ears"><td><code>brim_ears</code></td><td>Brim ears: Only draw brim over the sharp edges of the model.</td><td>off </td></tr>
+<tr id="calib_flowrate_topinfill_special_order"><td><code>calib_flowrate_topinfill_special_order</code></td><td></td><td>off </td></tr>
+<tr id="close_additional_fan_first_x_layers"><td><code>close_additional_fan_first_x_layers</code></td><td>For the first: Set special auxiliary cooling fan for the first certain layers.</td><td>1 layers</td></tr>
+<tr id="compatible_machine_expression_group"><td><code>compatible_machine_expression_group</code></td><td></td><td> </td></tr>
+<tr id="compatible_process_expression_group"><td><code>compatible_process_expression_group</code></td><td></td><td> </td></tr>
+<tr id="curr_bed_type"><td><code>curr_bed_type</code></td><td>Bed type: Plate types supported by the printer</td><td>Smooth Cool Plate </td></tr>
+<tr id="default_bed_type"><td><code>default_bed_type</code></td><td>Default bed type: Default bed type for the printer (supports both numeric and string format).</td><td> </td></tr>
+<tr id="default_filament_profile"><td><code>default_filament_profile</code></td><td>Default filament profile: Default filament profile when switching to this machine profile.</td><td> </td></tr>
+<tr id="default_nozzle_volume_type"><td><code>default_nozzle_volume_type</code></td><td>Default Nozzle Volume Type.: Default Nozzle volume type for extruders in this printer.</td><td> </td></tr>
+<tr id="default_print_profile"><td><code>default_print_profile</code></td><td>Default process profile: Default process profile when switching to this machine profile.</td><td> </td></tr>
+<tr id="default_sla_material_profile"><td><code>default_sla_material_profile</code></td><td></td><td> </td></tr>
+<tr id="default_sla_print_profile"><td><code>default_sla_print_profile</code></td><td></td><td> </td></tr>
+<tr id="deretract_speed_extruder_change"><td><code>deretract_speed_extruder_change</code></td><td>Deretraction speed (extruder change): Speed for reloading filament into the nozzle when switching extruder.</td><td>0 mm/s</td></tr>
+<tr id="different_settings_to_system"><td><code>different_settings_to_system</code></td><td></td><td> </td></tr>
+<tr id="display_height"><td><code>display_height</code></td><td></td><td>68 </td></tr>
+<tr id="display_mirror_x"><td><code>display_mirror_x</code></td><td></td><td>on </td></tr>
+<tr id="display_mirror_y"><td><code>display_mirror_y</code></td><td></td><td>off </td></tr>
+<tr id="display_orientation"><td><code>display_orientation</code></td><td></td><td> </td></tr>
+<tr id="display_pixels_x"><td><code>display_pixels_x</code></td><td>X</td><td>2560 </td></tr>
+<tr id="display_pixels_y"><td><code>display_pixels_y</code></td><td>Y</td><td>1440 </td></tr>
+<tr id="display_width"><td><code>display_width</code></td><td></td><td>120 </td></tr>
+<tr id="elefant_foot_min_width"><td><code>elefant_foot_min_width</code></td><td></td><td>0.2 </td></tr>
+<tr id="enable_filament_dynamic_map"><td><code>enable_filament_dynamic_map</code></td><td>Enable filament dynamic map: Enable dynamic filament mapping during print.</td><td>off </td></tr>
+<tr id="enable_long_retraction_when_cut"><td><code>enable_long_retraction_when_cut</code></td><td></td><td>0 </td></tr>
+<tr id="enable_pre_heating"><td><code>enable_pre_heating</code></td><td></td><td>off </td></tr>
+<tr id="enforce_support_layers"><td><code>enforce_support_layers</code></td><td></td><td>0 layers</td></tr>
+<tr id="exposure_time"><td><code>exposure_time</code></td><td></td><td>10 </td></tr>
+<tr id="extruder"><td><code>extruder</code></td><td>Extruder</td><td> </td></tr>
+<tr id="extruder_ams_count"><td><code>extruder_ams_count</code></td><td>Extruder AMS count: AMS counts per extruder.</td><td> </td></tr>
+<tr id="extruder_colour"><td><code>extruder_colour</code></td><td>Extruder Color: Only used as a visual help on UI.</td><td> </td></tr>
+<tr id="extruder_max_nozzle_count"><td><code>extruder_max_nozzle_count</code></td><td></td><td>1 </td></tr>
+<tr id="extruder_nozzle_count"><td><code>extruder_nozzle_count</code></td><td>extruder nozzle count: extruder nozzle count</td><td>1 </td></tr>
+<tr id="extruder_nozzle_stats"><td><code>extruder_nozzle_stats</code></td><td>Extruder nozzle stats: Physical nozzle counts per extruder, keyed by nozzle volume type.</td><td> </td></tr>
+<tr id="extruder_nozzle_volume_type"><td><code>extruder_nozzle_volume_type</code></td><td>Extruder nozzle volume type: Nozzle volume type per physical nozzle of an extruder.</td><td> </td></tr>
+<tr id="extruder_type"><td><code>extruder_type</code></td><td>Type: This setting is only used for initial value of manual calibration of pressure advance. Bowden extruder usually has larger PA value. This setting doesn't influence normal slicing.</td><td> </td></tr>
+<tr id="extruder_variant_list"><td><code>extruder_variant_list</code></td><td>Extruder variant list: Extruder variant list.</td><td>Direct Drive Standard </td></tr>
+<tr id="faded_layers"><td><code>faded_layers</code></td><td></td><td>10 </td></tr>
+<tr id="farthest_point_timelapse"><td><code>farthest_point_timelapse</code></td><td>Farthest point timelapse: When enabled, the timelapse snapshot is taken at the farthest point from camera instead of traveling to the wipe tower or excess chute. Only effective in traditional timelapse mode on non-I3 printers.</td><td>off </td></tr>
+<tr id="fast_tilt_time"><td><code>fast_tilt_time</code></td><td></td><td>5 </td></tr>
+<tr id="filament_change_length_nc"><td><code>filament_change_length_nc</code></td><td>Hotend change: When changing the hotend, it is recommended to extrude a certain length of filament from the original nozzle. This helps minimize nozzle oozing.</td><td>10 mm</td></tr>
+<tr id="filament_colour"><td><code>filament_colour</code></td><td>Color: Only used as a visual help on UI.</td><td>#F2754E </td></tr>
+<tr id="filament_colour_type"><td><code>filament_colour_type</code></td><td></td><td>1 </td></tr>
+<tr id="filament_cooling_before_tower"><td><code>filament_cooling_before_tower</code></td><td>Wipe tower cooling: Temperature drop before entering the wipe tower.</td><td>10 °C</td></tr>
+<tr id="filament_dev_ams_drying_ams_limitations"><td><code>filament_dev_ams_drying_ams_limitations</code></td><td></td><td> </td></tr>
+<tr id="filament_dev_ams_drying_heat_distortion_temperature"><td><code>filament_dev_ams_drying_heat_distortion_temperature</code></td><td></td><td>0 </td></tr>
+<tr id="filament_dev_ams_drying_temperature"><td><code>filament_dev_ams_drying_temperature</code></td><td></td><td>0 </td></tr>
+<tr id="filament_dev_ams_drying_time"><td><code>filament_dev_ams_drying_time</code></td><td></td><td>0 </td></tr>
+<tr id="filament_dev_chamber_drying_bed_temperature"><td><code>filament_dev_chamber_drying_bed_temperature</code></td><td></td><td>0 </td></tr>
+<tr id="filament_dev_chamber_drying_time"><td><code>filament_dev_chamber_drying_time</code></td><td></td><td>0 </td></tr>
+<tr id="filament_dev_drying_cooling_temperature"><td><code>filament_dev_drying_cooling_temperature</code></td><td></td><td>0 </td></tr>
+<tr id="filament_dev_drying_softening_temperature"><td><code>filament_dev_drying_softening_temperature</code></td><td></td><td>0 </td></tr>
+<tr id="filament_dev_value_count"><td><code>filament_dev_value_count</code></td><td>Filament device value count: Filament device value count</td><td> </td></tr>
+<tr id="filament_extruder_compatibility"><td><code>filament_extruder_compatibility</code></td><td>Filament-extruder compatibility: A single 32-bit int encoding the compatibility level of a filament across all extruders (up to 10). Every 3 bits represent one extruder (bits [3*i, 3*i+2] for extruder i). 0: printable, 1: error, 2: critical warning, 3: warning, 4-7: reserved.</td><td>0 </td></tr>
+<tr id="filament_extruder_variant"><td><code>filament_extruder_variant</code></td><td>Filament's extruder variant: Filament's extruder variant.</td><td>Direct Drive Standard </td></tr>
+<tr id="filament_flush_temp"><td><code>filament_flush_temp</code></td><td>Flush temperature: Temperature when flushing filament. 0 indicates the upper bound of the recommended nozzle temperature range.</td><td>0 °C</td></tr>
+<tr id="filament_flush_temp_fast"><td><code>filament_flush_temp_fast</code></td><td>Flush temperature: Flush temperature used in fast purge mode.</td><td>0 °C</td></tr>
+<tr id="filament_flush_volumetric_speed"><td><code>filament_flush_volumetric_speed</code></td><td>Flush volumetric speed: Volumetric speed when flushing filament. 0 indicates the max volumetric speed.</td><td>0 mm³/s</td></tr>
+<tr id="filament_ids"><td><code>filament_ids</code></td><td></td><td> </td></tr>
+<tr id="filament_ironing_flow"><td><code>filament_ironing_flow</code></td><td>Ironing flow: Filament-specific override for ironing flow. This allows you to customize the ironing flow for each filament type. Too high value results in overextrusion on the surface.</td><td>not set, the printer's value counts %</td></tr>
+<tr id="filament_ironing_inset"><td><code>filament_ironing_inset</code></td><td>Ironing inset: Filament-specific override for ironing inset. This allows you to customize the distance to keep from the edges when ironing for each filament type.</td><td>not set, the printer's value counts mm</td></tr>
+<tr id="filament_ironing_spacing"><td><code>filament_ironing_spacing</code></td><td>Ironing line spacing: Filament-specific override for ironing line spacing. This allows you to customize the spacing between ironing lines for each filament type.</td><td>not set, the printer's value counts mm</td></tr>
+<tr id="filament_ironing_speed"><td><code>filament_ironing_speed</code></td><td>Ironing speed: Filament-specific override for ironing speed. This allows you to customize the print speed of ironing lines for each filament type.</td><td>not set, the printer's value counts mm/s</td></tr>
+<tr id="filament_is_mixed"><td><code>filament_is_mixed</code></td><td>Is mixed filament: Whether this filament slot is a mixed filament composed of multiple physical filaments</td><td>off </td></tr>
+<tr id="filament_map"><td><code>filament_map</code></td><td>Filament map to extruder: Filament map to extruder.</td><td>1 </td></tr>
+<tr id="filament_map_2"><td><code>filament_map_2</code></td><td>Filament map plus for multi nozzle: Filament map to the index identified by extruder and nozzle_volume_type</td><td>1 </td></tr>
+<tr id="filament_map_mode"><td><code>filament_map_mode</code></td><td>filament mapping mode: Filament mapping mode used as plate param.</td><td>Auto For Flush </td></tr>
+<tr id="filament_max_temperature_drop_when_ec"><td><code>filament_max_temperature_drop_when_ec</code></td><td></td><td>0 </td></tr>
+<tr id="filament_mixed_components"><td><code>filament_mixed_components</code></td><td>Mixed filament components: Comma-separated 1-based indices of component filaments, e.g. &quot;1,3&quot;</td><td> </td></tr>
+<tr id="filament_mixed_gradient"><td><code>filament_mixed_gradient</code></td><td>Mixed filament gradient: Enable Z-direction gradient mode for mixed filament sub-layers. When enabled, the sub-layer ratios vary linearly across layers.</td><td>off </td></tr>
+<tr id="filament_mixed_gradient_curve"><td><code>filament_mixed_gradient_curve</code></td><td>Mixed filament gradient curve: Optional Photoshop-style custom curve mapping Z progress to the first component ratio. Encoded as pipe-separated control points, either &quot;x,y&quot; (legacy) or &quot;x,y,m_in,m_out&quot; when a tangent override is needed (empty token or &quot;nan&quot; means use PCHIP default). x in [0,1]; y is clamped to the configured ratio range, e.g. &quot;0,0.15|0.5,0.50|1,0.85&quot;. When empty, the linear gradient_range is used instead.</td><td> </td></tr>
+<tr id="filament_mixed_gradient_per_part"><td><code>filament_mixed_gradient_per_part</code></td><td>Mixed filament per-part gradient: When gradient mode is enabled, apply the gradient to each part of an assembly independently rather than treating the whole assembly as one Z range.</td><td>off </td></tr>
+<tr id="filament_mixed_gradient_range"><td><code>filament_mixed_gradient_range</code></td><td>Mixed filament gradient range: Start and end ratios for the first component in gradient mode. Comma-separated pair, e.g. &quot;0.10,0.90&quot; means 10% to 90%.</td><td> </td></tr>
+<tr id="filament_mixed_sublayer_ratios"><td><code>filament_mixed_sublayer_ratios</code></td><td>Mixed filament sublayer ratios: Comma-separated ratio values summing to 1.0, e.g. &quot;0.7,0.3&quot;</td><td> </td></tr>
+<tr id="filament_multi_colour"><td><code>filament_multi_colour</code></td><td></td><td> </td></tr>
+<tr id="filament_nozzle_map"><td><code>filament_nozzle_map</code></td><td></td><td>1 </td></tr>
+<tr id="filament_pre_cooling_temperature"><td><code>filament_pre_cooling_temperature</code></td><td>Extruder change: To prevent oozing, the nozzle temperature will be cooled during ramming. Therefore, the ramming time must be greater than the cooldown time. 0 means disabled.</td><td>0 °C</td></tr>
+<tr id="filament_pre_cooling_temperature_nc"><td><code>filament_pre_cooling_temperature_nc</code></td><td>Hotend change: To prevent oozing, the nozzle temperature will be cooled during ramming. 0 means disabled.
+
+Note: only a cooldown command and fan activation are triggered, reaching the target temperature is not guaranteed.</td><td>0 °C</td></tr>
+<tr id="filament_preheat_temperature_delta"><td><code>filament_preheat_temperature_delta</code></td><td>Preheat temperature delta: Temperature delta applied during pre-heating before tool change.</td><td>0 °C</td></tr>
+<tr id="filament_printable"><td><code>filament_printable</code></td><td>Filament printable: The filament is printable in extruder.</td><td>3 </td></tr>
+<tr id="filament_ramming_travel_time"><td><code>filament_ramming_travel_time</code></td><td>Extruder change: To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is complete. The setting define the travel time.</td><td>0 s</td></tr>
+<tr id="filament_ramming_travel_time_nc"><td><code>filament_ramming_travel_time_nc</code></td><td>Hotend change: To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is complete. The setting define the travel time.</td><td>0 s</td></tr>
+<tr id="filament_ramming_volumetric_speed"><td><code>filament_ramming_volumetric_speed</code></td><td>Extruder change: The maximum volumetric speed for ramming before extruder change, where -1 means using the maximum volumetric speed.</td><td>-1 mm³/s</td></tr>
+<tr id="filament_ramming_volumetric_speed_nc"><td><code>filament_ramming_volumetric_speed_nc</code></td><td>Hotend change: The maximum volumetric speed for ramming before a hotend change, where -1 means using the maximum volumetric speed.</td><td>-1 mm³/s</td></tr>
+<tr id="filament_retract_length_nc"><td><code>filament_retract_length_nc</code></td><td>length when change hotend: When this retraction value is modified, it will be used as the amount of filament retracted inside the hotend before changing hotends.</td><td>10 mm</td></tr>
+<tr id="filament_self_index"><td><code>filament_self_index</code></td><td>Filament self index: Filament self index.</td><td>1 </td></tr>
+<tr id="filament_settings_id"><td><code>filament_settings_id</code></td><td></td><td> </td></tr>
+<tr id="filament_volume_map"><td><code>filament_volume_map</code></td><td></td><td>0 </td></tr>
+<tr id="first_layer_print_sequence"><td><code>first_layer_print_sequence</code></td><td>First layer print sequence</td><td>0 </td></tr>
+<tr id="first_layer_sequence_choice"><td><code>first_layer_sequence_choice</code></td><td>First layer filament sequence</td><td>Auto </td></tr>
+<tr id="first_x_layer_fan_speed"><td><code>first_x_layer_fan_speed</code></td><td>Fan speed: Special auxiliary cooling fan speed, effective only for the first x layers.</td><td>0 %</td></tr>
+<tr id="flashforge_serial_number"><td><code>flashforge_serial_number</code></td><td>Serial Number: Flashforge local API requires the printer serial number.</td><td> </td></tr>
+<tr id="flush_multiplier"><td><code>flush_multiplier</code></td><td>Flush multiplier: The actual flushing volumes is equal to the flush multiplier value multiplied by the flushing volumes in the table.</td><td>0.3 </td></tr>
+<tr id="flush_multiplier_fast"><td><code>flush_multiplier_fast</code></td><td>Flush multiplier (Fast mode): The flush multiplier used in fast purge mode.</td><td>1.2 </td></tr>
+<tr id="flush_volumes_matrix"><td><code>flush_volumes_matrix</code></td><td>Purging volumes</td><td>0 </td></tr>
+<tr id="flush_volumes_vector"><td><code>flush_volumes_vector</code></td><td>Purging volumes - load/unload volumes</td><td>140 </td></tr>
+<tr id="gamma_correction"><td><code>gamma_correction</code></td><td></td><td>1 </td></tr>
+<tr id="grab_length"><td><code>grab_length</code></td><td>Grab length</td><td>0 mm</td></tr>
+<tr id="group_algo_with_time"><td><code>group_algo_with_time</code></td><td></td><td>off </td></tr>
+<tr id="handle_hotend_as_extruder"><td><code>handle_hotend_as_extruder</code></td><td></td><td>off </td></tr>
+<tr id="has_filament_switcher"><td><code>has_filament_switcher</code></td><td>Has filament switcher: Printer has a filament switcher hardware (e.g., AMS).</td><td>off </td></tr>
+<tr id="has_scarf_joint_seam"><td><code>has_scarf_joint_seam</code></td><td></td><td>off </td></tr>
+<tr id="head_wrap_detect_zone"><td><code>head_wrap_detect_zone</code></td><td>Head wrap detect zone</td><td> </td></tr>
+<tr id="hollowing_closing_distance"><td><code>hollowing_closing_distance</code></td><td></td><td>2 mm</td></tr>
+<tr id="hollowing_enable"><td><code>hollowing_enable</code></td><td></td><td>off </td></tr>
+<tr id="hollowing_min_thickness"><td><code>hollowing_min_thickness</code></td><td></td><td>3 </td></tr>
+<tr id="hollowing_quality"><td><code>hollowing_quality</code></td><td></td><td>0.5 </td></tr>
+<tr id="host_type"><td><code>host_type</code></td><td>Host Type: OneSlicer can upload G-code files to a printer host. This field must contain the kind of the host.</td><td>Octo/Klipper </td></tr>
+<tr id="hotend_cooling_rate"><td><code>hotend_cooling_rate</code></td><td></td><td>2 </td></tr>
+<tr id="hotend_heating_rate"><td><code>hotend_heating_rate</code></td><td></td><td>2 </td></tr>
+<tr id="imex_head_filament_map"><td><code>imex_head_filament_map</code></td><td>IDEX/IQEX head filament map: Per-plate override mapping physical heads to filament slots (1-based). Empty means each head uses the first filament that the printer's physical extruder map routes to it.</td><td> </td></tr>
+<tr id="imex_mode_active_tools"><td><code>imex_mode_active_tools</code></td><td>IDEX/IQEX Mode Active Tools: Tool role assignments for each mode. Format: &quot;idx:P,idx:C,idx:M&quot; where P=Primary, C=Copy, M=Mirror (e.g. &quot;0:P,1:C,2:M,3:M&quot;). Managed by the IDEX/IQEX Modes editor in the Printer preset.</td><td> </td></tr>
+<tr id="imex_mode_gcodes"><td><code>imex_mode_gcodes</code></td><td>IDEX/IQEX Mode G-codes: G-code or macro call to inject at print start for each mode.</td><td> </td></tr>
+<tr id="imex_mode_names"><td><code>imex_mode_names</code></td><td>IDEX/IQEX Mode Names: Display names for each user-defined IDEX/IQEX parallel print mode.</td><td> </td></tr>
+<tr id="imex_parallel_mode"><td><code>imex_parallel_mode</code></td><td>IDEX/IQEX Print Mode: Name of the active IDEX/IQEX parallel print mode, or &quot;primary&quot; for single-carriage printing. Requires IDEX/IQEX Printer enabled in the Printer preset (Printer → Multimaterial → IDEX/IQEX Configuration).</td><td>primary </td></tr>
+<tr id="inherits"><td><code>inherits</code></td><td>Inherits profile: Name of parent profile.</td><td> </td></tr>
+<tr id="inherits_group"><td><code>inherits_group</code></td><td></td><td> </td></tr>
+<tr id="initial_exposure_time"><td><code>initial_exposure_time</code></td><td></td><td>15 </td></tr>
+<tr id="initial_layer_height"><td><code>initial_layer_height</code></td><td></td><td>0.3 </td></tr>
+<tr id="ironing_expansion"><td><code>ironing_expansion</code></td><td>Ironing expansion: Expand or contract the ironing area.</td><td>0 mm</td></tr>
+<tr id="machine_bed_mass_Y"><td><code>machine_bed_mass_Y</code></td><td>Bed mass of the Y axis: The machine bed mass load of Y axis</td><td>0 g</td></tr>
+<tr id="machine_hotend_change_time"><td><code>machine_hotend_change_time</code></td><td>Hotend change time: Time to change hotend.</td><td>0 s</td></tr>
+<tr id="machine_max_force_Y"><td><code>machine_max_force_Y</code></td><td>Maximum force of the Y axis: The allowed maximum output force of Y axis</td><td>0 N</td></tr>
+<tr id="machine_max_printed_mass"><td><code>machine_max_printed_mass</code></td><td>The allowed max printed mass: The allowed max printed mass on a plate</td><td>0 g</td></tr>
+<tr id="machine_min_extruding_rate"><td><code>machine_min_extruding_rate</code></td><td>Minimum speed for extruding: Minimum speed for extruding (M205 S)</td><td>0 mm/s</td></tr>
+<tr id="machine_min_travel_rate"><td><code>machine_min_travel_rate</code></td><td>Minimum travel speed: Minimum travel speed (M205 T)</td><td>0 mm/s</td></tr>
+<tr id="machine_prepare_compensation_time"><td><code>machine_prepare_compensation_time</code></td><td></td><td>260 </td></tr>
+<tr id="master_extruder_id"><td><code>master_extruder_id</code></td><td>Master extruder id: Default extruder id to place filament.</td><td>1 </td></tr>
+<tr id="material_colour"><td><code>material_colour</code></td><td></td><td>#29B2B2 </td></tr>
+<tr id="material_correction"><td><code>material_correction</code></td><td></td><td>1 </td></tr>
+<tr id="material_correction_x"><td><code>material_correction_x</code></td><td></td><td>1 </td></tr>
+<tr id="material_correction_y"><td><code>material_correction_y</code></td><td></td><td>1 </td></tr>
+<tr id="material_correction_z"><td><code>material_correction_z</code></td><td></td><td>1 </td></tr>
+<tr id="material_density"><td><code>material_density</code></td><td></td><td>1 </td></tr>
+<tr id="material_print_speed"><td><code>material_print_speed</code></td><td></td><td> </td></tr>
+<tr id="material_type"><td><code>material_type</code></td><td></td><td>Tough </td></tr>
+<tr id="material_vendor"><td><code>material_vendor</code></td><td></td><td> </td></tr>
+<tr id="max_exposure_time"><td><code>max_exposure_time</code></td><td></td><td>100 </td></tr>
+<tr id="max_initial_exposure_time"><td><code>max_initial_exposure_time</code></td><td></td><td>150 </td></tr>
+<tr id="min_exposure_time"><td><code>min_exposure_time</code></td><td></td><td>0 </td></tr>
+<tr id="min_initial_exposure_time"><td><code>min_initial_exposure_time</code></td><td></td><td>0 </td></tr>
+<tr id="nozzle_flush_dataset"><td><code>nozzle_flush_dataset</code></td><td></td><td>0 </td></tr>
+<tr id="nozzle_height"><td><code>nozzle_height</code></td><td>Nozzle height: The height of nozzle tip.</td><td>2.5 mm</td></tr>
+<tr id="nozzle_volume_type"><td><code>nozzle_volume_type</code></td><td>Nozzle Volume Type: Nozzle volume type for extruders.</td><td> </td></tr>
+<tr id="other_layers_print_sequence"><td><code>other_layers_print_sequence</code></td><td>Other layers print sequence</td><td>0 </td></tr>
+<tr id="other_layers_print_sequence_nums"><td><code>other_layers_print_sequence_nums</code></td><td>The number of other layers print sequence</td><td>0 </td></tr>
+<tr id="other_layers_sequence_choice"><td><code>other_layers_sequence_choice</code></td><td>Other layers filament sequence</td><td>Auto </td></tr>
+<tr id="pad_around_object"><td><code>pad_around_object</code></td><td></td><td>off </td></tr>
+<tr id="pad_around_object_everywhere"><td><code>pad_around_object_everywhere</code></td><td></td><td>off </td></tr>
+<tr id="pad_brim_size"><td><code>pad_brim_size</code></td><td></td><td>1.6 </td></tr>
+<tr id="pad_enable"><td><code>pad_enable</code></td><td></td><td>on </td></tr>
+<tr id="pad_max_merge_distance"><td><code>pad_max_merge_distance</code></td><td></td><td>50 </td></tr>
+<tr id="pad_object_connector_penetration"><td><code>pad_object_connector_penetration</code></td><td></td><td>0.3 </td></tr>
+<tr id="pad_object_connector_stride"><td><code>pad_object_connector_stride</code></td><td></td><td>10 </td></tr>
+<tr id="pad_object_connector_width"><td><code>pad_object_connector_width</code></td><td></td><td>0.5 </td></tr>
+<tr id="pad_object_gap"><td><code>pad_object_gap</code></td><td></td><td>1 </td></tr>
+<tr id="pad_wall_height"><td><code>pad_wall_height</code></td><td></td><td>0 </td></tr>
+<tr id="pad_wall_slope"><td><code>pad_wall_slope</code></td><td></td><td>90 </td></tr>
+<tr id="pad_wall_thickness"><td><code>pad_wall_thickness</code></td><td></td><td>2 </td></tr>
+<tr id="parallel_printheads_bed_exclude_areas"><td><code>parallel_printheads_bed_exclude_areas</code></td><td>Parallel printheads bed exclude areas: Ordered list of bed exclude areas by parallel printhead count. Item 1 applies to one printhead, item 2 to two printheads, and so on. Leave an item empty for no excluded area.</td><td> </td></tr>
+<tr id="physical_extruder_map"><td><code>physical_extruder_map</code></td><td>Map the logical extruder to physical extruder: Map the logical extruder to physical extruder.</td><td>0 </td></tr>
+<tr id="plugins"><td><code>plugins</code></td><td>Plugins Used: Plugin capabilities referenced by this preset, stored as name;uuid;capability.</td><td> </td></tr>
+<tr id="preset_name"><td><code>preset_name</code></td><td></td><td> </td></tr>
+<tr id="preset_names"><td><code>preset_names</code></td><td>Printer preset names: Names of presets related to the physical printer.</td><td> </td></tr>
+<tr id="prime_tower_flat_ironing"><td><code>prime_tower_flat_ironing</code></td><td></td><td>off </td></tr>
+<tr id="prime_volume_mode"><td><code>prime_volume_mode</code></td><td>Prime volume mode: Selects how the wipe-tower prime and flush volumes are computed on multi-extruder printers.</td><td>Default </td></tr>
+<tr id="print_compatible_printers"><td><code>print_compatible_printers</code></td><td></td><td> </td></tr>
+<tr id="print_extruder_id"><td><code>print_extruder_id</code></td><td>Print extruder id: Print extruder id.</td><td>1 </td></tr>
+<tr id="print_extruder_variant"><td><code>print_extruder_variant</code></td><td>Print's extruder variant: Print's extruder variant.</td><td>Direct Drive Standard </td></tr>
+<tr id="print_host"><td><code>print_host</code></td><td>Hostname, IP or URL: OneSlicer can upload G-code files to a printer host. This field should contain the hostname, IP address or URL of the printer host instance. Print host behind HAProxy with basic auth enabled can be accessed by putting the user name and password into the URL in the following format: https://username:password@your-octopi-address/</td><td> </td></tr>
+<tr id="print_host_webui"><td><code>print_host_webui</code></td><td>Device UI: Specify the URL of your device user interface if it's not same as print_host.</td><td> </td></tr>
+<tr id="print_settings_id"><td><code>print_settings_id</code></td><td></td><td> </td></tr>
+<tr id="printer_agent"><td><code>printer_agent</code></td><td>Printer Agent: Select the network agent implementation for printer communication.</td><td> </td></tr>
+<tr id="printer_extruder_id"><td><code>printer_extruder_id</code></td><td>Printer extruder id: Printer extruder id.</td><td>1 </td></tr>
+<tr id="printer_extruder_variant"><td><code>printer_extruder_variant</code></td><td>Printer's extruder variant: Printer's extruder variant.</td><td>Direct Drive Standard </td></tr>
+<tr id="printer_model"><td><code>printer_model</code></td><td>Printer type: Type of the printer.</td><td> </td></tr>
+<tr id="printer_settings_id"><td><code>printer_settings_id</code></td><td></td><td> </td></tr>
+<tr id="printer_technology"><td><code>printer_technology</code></td><td>Printer technology</td><td>FFF </td></tr>
+<tr id="printer_variant"><td><code>printer_variant</code></td><td>Printer variant</td><td> </td></tr>
+<tr id="printhost_apikey"><td><code>printhost_apikey</code></td><td>API Key / Password: OneSlicer can upload G-code files to a printer host. This field should contain the API Key or the password required for authentication.</td><td> </td></tr>
+<tr id="printhost_authorization_type"><td><code>printhost_authorization_type</code></td><td>Authorization Type</td><td>API key </td></tr>
+<tr id="printhost_cafile"><td><code>printhost_cafile</code></td><td>HTTPS CA File: Custom CA certificate file can be specified for HTTPS OctoPrint connections, in crt/pem format. If left blank, the default OS CA certificate repository is used.</td><td> </td></tr>
+<tr id="printhost_password"><td><code>printhost_password</code></td><td>Password</td><td> </td></tr>
+<tr id="printhost_port"><td><code>printhost_port</code></td><td>Printer: Name of the printer.</td><td> </td></tr>
+<tr id="printhost_ssl_ignore_revoke"><td><code>printhost_ssl_ignore_revoke</code></td><td>Ignore HTTPS certificate revocation checks: Ignore HTTPS certificate revocation checks in the case of missing or offline distribution points. One may want to enable this option for self signed certificates if connection fails.</td><td>off </td></tr>
+<tr id="printhost_user"><td><code>printhost_user</code></td><td>User</td><td> </td></tr>
+<tr id="relative_correction"><td><code>relative_correction</code></td><td></td><td>1 </td></tr>
+<tr id="relative_correction_x"><td><code>relative_correction_x</code></td><td></td><td>1 </td></tr>
+<tr id="relative_correction_y"><td><code>relative_correction_y</code></td><td></td><td>1 </td></tr>
+<tr id="relative_correction_z"><td><code>relative_correction_z</code></td><td></td><td>1 </td></tr>
+<tr id="sla_material_settings_id"><td><code>sla_material_settings_id</code></td><td></td><td> </td></tr>
+<tr id="sla_print_settings_id"><td><code>sla_print_settings_id</code></td><td></td><td> </td></tr>
+<tr id="slow_tilt_time"><td><code>slow_tilt_time</code></td><td></td><td>8 </td></tr>
+<tr id="start_end_points"><td><code>start_end_points</code></td><td>Start end points: The start and end points which are from the cutter area to the excess chute.</td><td>30x-3,54x245 </td></tr>
+<tr id="support_base_diameter"><td><code>support_base_diameter</code></td><td></td><td>4 </td></tr>
+<tr id="support_base_height"><td><code>support_base_height</code></td><td></td><td>1 </td></tr>
+<tr id="support_base_safety_distance"><td><code>support_base_safety_distance</code></td><td></td><td>1 </td></tr>
+<tr id="support_buildplate_only"><td><code>support_buildplate_only</code></td><td></td><td>off </td></tr>
+<tr id="support_cooling_filter"><td><code>support_cooling_filter</code></td><td></td><td>off </td></tr>
+<tr id="support_critical_angle"><td><code>support_critical_angle</code></td><td></td><td>45 </td></tr>
+<tr id="support_fast_purge_mode"><td><code>support_fast_purge_mode</code></td><td>Support fast purge mode: Whether this printer supports fast purge mode with optimized temperature and multiplier.</td><td>off </td></tr>
+<tr id="support_head_front_diameter"><td><code>support_head_front_diameter</code></td><td></td><td>0.4 </td></tr>
+<tr id="support_head_penetration"><td><code>support_head_penetration</code></td><td></td><td>0.2 </td></tr>
+<tr id="support_head_width"><td><code>support_head_width</code></td><td></td><td>1 </td></tr>
+<tr id="support_interface_loop_pattern"><td><code>support_interface_loop_pattern</code></td><td>Loop pattern interface: This covers the top contact layer of the supports with loops. It is disabled by default.</td><td>off </td></tr>
+<tr id="support_max_bridge_length"><td><code>support_max_bridge_length</code></td><td></td><td>15 </td></tr>
+<tr id="support_max_bridges_on_pillar"><td><code>support_max_bridges_on_pillar</code></td><td></td><td>3 </td></tr>
+<tr id="support_max_pillar_link_distance"><td><code>support_max_pillar_link_distance</code></td><td></td><td>10 </td></tr>
+<tr id="support_object_elevation"><td><code>support_object_elevation</code></td><td></td><td>5 </td></tr>
+<tr id="support_object_skip_flush"><td><code>support_object_skip_flush</code></td><td></td><td>off </td></tr>
+<tr id="support_parallel_printheads"><td><code>support_parallel_printheads</code></td><td>Support parallel printheads: Enable printer settings for machines that can use multiple printheads in parallel.</td><td>off </td></tr>
+<tr id="support_pillar_connection_mode"><td><code>support_pillar_connection_mode</code></td><td></td><td> </td></tr>
+<tr id="support_pillar_diameter"><td><code>support_pillar_diameter</code></td><td></td><td>1 </td></tr>
+<tr id="support_pillar_widening_factor"><td><code>support_pillar_widening_factor</code></td><td></td><td>0 </td></tr>
+<tr id="support_points_density_relative"><td><code>support_points_density_relative</code></td><td></td><td>100 </td></tr>
+<tr id="support_points_minimal_distance"><td><code>support_points_minimal_distance</code></td><td></td><td>1 mm</td></tr>
+<tr id="support_small_pillar_diameter_percent"><td><code>support_small_pillar_diameter_percent</code></td><td></td><td>50% </td></tr>
+<tr id="supports_enable"><td><code>supports_enable</code></td><td></td><td>on </td></tr>
+<tr id="thumbnails_format"><td><code>thumbnails_format</code></td><td>Format of G-code thumbnails: Format of G-code thumbnails: PNG for best quality, JPG for smallest size, QOI for low memory firmware.</td><td>PNG </td></tr>
+<tr id="travel_speed_z"><td><code>travel_speed_z</code></td><td></td><td>0 mm/s</td></tr>
+<tr id="tree_support_with_infill"><td><code>tree_support_with_infill</code></td><td>Tree support with infill: This setting specifies whether to add infill inside large hollows of tree support.</td><td>off </td></tr>
+<tr id="upward_compatible_machine"><td><code>upward_compatible_machine</code></td><td>upward compatible machine</td><td> </td></tr>
+<tr id="volumetric_speed_coefficients"><td><code>volumetric_speed_coefficients</code></td><td>Max volumetric speed multinomial coefficients</td><td> </td></tr>
+<tr id="wipe_tower_x"><td><code>wipe_tower_x</code></td><td></td><td>15 </td></tr>
+<tr id="wipe_tower_y"><td><code>wipe_tower_y</code></td><td></td><td>220 </td></tr>
+<tr id="wiping_volumes_extruders"><td><code>wiping_volumes_extruders</code></td><td>Purging volumes - load/unload volumes: This vector saves required volumes to change from/to each tool used on the wipe tower. These values are used to simplify creation of the full purging volumes below.</td><td>70 </td></tr>
+<tr id="wrapping_detection_layers"><td><code>wrapping_detection_layers</code></td><td>Clumping detection layers: Clumping detection layers.</td><td>20 </td></tr>
+<tr id="wrapping_exclude_area"><td><code>wrapping_exclude_area</code></td><td>Probing exclude area of clumping: Probing exclude area of clumping.</td><td> </td></tr>
+</tbody></table></div>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="settings-printer.html"><small>Previous</small>Printer settings</a><span></span></nav>
+<footer><p>Made from the engine's own descriptions of its settings, version 0.13.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.13.0/mobile/wiki">Source</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printer settings | OneSlicer wiki</title>
+<meta name="description" content="Every printer setting of OneSlicer: plate, limits, extruder, start and end code, with unit, range and default.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-printer.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Printer settings | OneSlicer wiki">
+<meta property="og:description" content="Every printer setting of OneSlicer: plate, limits, extruder, start and end code, with unit, range and default.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-printer.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details open><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html" aria-current="page">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">All settings</p>
+<h1>Printer settings</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#page-basic-information">Basic information</a></li><li class="h3"><a href="#printable-space">Printable space</a></li><li class="h3"><a href="#advanced">Advanced</a></li><li class="h3"><a href="#belt-printer">Belt printer</a></li><li class="h3"><a href="#machine-frame-transforms">Machine frame transforms</a></li><li class="h3"><a href="#plugin-configuration">Plugin Configuration</a></li><li class="h3"><a href="#cooling-fan">Cooling Fan</a></li><li class="h3"><a href="#extruder-clearance">Extruder Clearance</a></li><li class="h3"><a href="#adaptive-bed-mesh">Adaptive bed mesh</a></li><li class="h3"><a href="#accessory">Accessory</a></li><li class="h2"><a href="#page-machine-g-code">Machine G-code</a></li><li class="h3"><a href="#file-header-g-code">File header G-code</a></li><li class="h3"><a href="#machine-start-g-code">Machine start G-code</a></li><li class="h3"><a href="#machine-end-g-code">Machine end G-code</a></li><li class="h3"><a href="#printing-by-object-g-code">Printing by object G-code</a></li><li class="h3"><a href="#before-layer-change-g-code">Before layer change G-code</a></li><li class="h3"><a href="#layer-change-g-code">Layer change G-code</a></li><li class="h3"><a href="#timelapse-g-code">Timelapse G-code</a></li><li class="h3"><a href="#clumping-detection-g-code">Clumping Detection G-code</a></li><li class="h3"><a href="#change-filament-g-code">Change filament G-code</a></li><li class="h3"><a href="#change-extrusion-role-g-code">Change extrusion role G-code</a></li><li class="h3"><a href="#pause-g-code">Pause G-code</a></li><li class="h3"><a href="#template-custom-g-code">Template Custom G-code</a></li><li class="h2"><a href="#page-multimaterial">Multimaterial</a></li><li class="h3"><a href="#single-extruder-multi-material-setup">Single extruder multi-material setup</a></li><li class="h3"><a href="#wipe-tower">Wipe tower</a></li><li class="h3"><a href="#belt-purge-tower">Belt purge tower</a></li><li class="h3"><a href="#single-extruder-multi-material-parameters">Single extruder multi-material parameters</a></li><li class="h3"><a href="#multimaterial-advanced">Advanced</a></li><li class="h3"><a href="#idex-iqex-configuration">IDEX/IQEX Configuration</a></li><li class="h2"><a href="#page-extruder">Extruder</a></li><li class="h3"><a href="#basic-information">Basic information</a></li><li class="h3"><a href="#layer-height-limits">Layer height limits</a></li><li class="h3"><a href="#position">Position</a></li><li class="h3"><a href="#retraction">Retraction</a></li><li class="h3"><a href="#z-hop">Z-Hop</a></li><li class="h3"><a href="#retraction-when-switching-material">Retraction when switching material</a></li><li class="h2"><a href="#page-motion-ability">Motion ability</a></li><li class="h3"><a href="#motion-ability-advanced">Advanced</a></li><li class="h3"><a href="#resonance-compensation">Resonance Compensation</a></li><li class="h3"><a href="#speed-limitation">Speed limitation</a></li><li class="h3"><a href="#acceleration-limitation">Acceleration limitation</a></li><li class="h3"><a href="#jerk-limitation">Jerk limitation</a></li><li class="h2"><a href="#page-notes">Notes</a></li></ul></details>
+<article>
+<p>These settings belong to the printer. Its preset brings the right values, so most people never change them.</p>
+<p>The default is what the engine starts from. The presets of your printer and filament usually bring another value, so look at the program for the one that counts for you.</p>
+<h2 id="page-basic-information">Basic information</h2>
+<h3 id="printable-space">Printable space</h3>
+<section class="opt" id="printable_area"><h4><a href="#printable_area">Printable area</a></h4> <code>printable_area</code>
+<dl><div><dt>Default</dt><dd>0x0,200x0,200x200,0x200</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="parallel_printheads_count"><h4><a href="#parallel_printheads_count">Parallel printheads count</a></h4> <code>parallel_printheads_count</code>
+<p>Set the number of parallel printheads for machines like OrangeStorm Giga printer.</p><dl><div><dt>Default</dt><dd>1</dd></div><div><dt>Range</dt><dd>1 to 4</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="bed_exclude_area"><h4><a href="#bed_exclude_area">Excluded bed area</a></h4> <code>bed_exclude_area</code>
+<p>Unprintable area in XY plane. For example, X1 Series printers use the front left corner to cut filament during filament change. The area is expressed as a polygon in the format &quot;XxY, XxY, ...&quot;. It constrains material and model placement, but allows machine travel. Configure toolhead collision volumes separately for G-code checking and travel avoidance.</p><dl><div><dt>Default</dt><dd>0x0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="bed_exclude_volumes"><h4><a href="#bed_exclude_volumes">Toolhead collision volumes</a></h4> <code>bed_exclude_volumes</code>
+<p>Collision volumes used for model and generated-material exclusion, G-code checking, and travel avoidance. Use &quot;XxY, XxY, ...&quot; for a full-height polygon or &quot;ZMIN..ZMAX;XxY, XxY, ...&quot; for a Z-limited volume. Separate multiple volumes with &quot;|&quot;. These volumes are additional to the excluded bed area. Automatic arrangement conservatively uses the bounding box of a non-convex volume.</p><dl><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="bed_exclude_volume_mode"><h4><a href="#bed_exclude_volume_mode">Collision volume behavior</a></h4> <code>bed_exclude_volume_mode</code>
+<p>Choose whether all nozzles use the same collision volumes, derive toolhead-relative volumes from each nozzle's XY offset, or configure independent volumes for every extruder. In individual mode, select each extruder on the Extruder page to configure its volumes.</p><p class="choices"><span>Choices</span> Shared by all nozzles · Toolhead-relative (nozzle offsets) · Individual per extruder</p><dl><div><dt>Default</dt><dd>Shared by all nozzles</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="printable_height"><h4><a href="#printable_height">Printable height</a></h4> <code>printable_height</code>
+<p>This is the maximum printable height which is limited by the height of the build area.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>100</dd></div><div><dt>Range</dt><dd>0 to 214700</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="support_multi_bed_types"><h4><a href="#support_multi_bed_types">Support multi bed types</a></h4> <code>support_multi_bed_types</code>
+<p>Enable this option if you want to use multiple bed types.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="best_object_pos"><h4><a href="#best_object_pos">Best object position</a></h4> <code>best_object_pos</code>
+<p>Best auto arranging position in range [0,1] w.r.t. bed shape.</p><dl><div><dt>Default</dt><dd>0.5,0.5</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="z_offset"><h4><a href="#z_offset">Z offset</a></h4> <code>z_offset</code>
+<p>This value will be added (or subtracted) from all the Z coordinates in the output G-code. It is used to compensate for bad Z endstop position: for example, if your endstop zero actually leaves the nozzle 0.3mm far from the print bed, set this to -0.3 (or fix your endstop).</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<section class="opt" id="preferred_orientation"><h4><a href="#preferred_orientation">Preferred orientation</a></h4> <code>preferred_orientation</code>
+<p>Automatically orient STL files on the Z axis upon initial import.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>-360 to 360</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Printable space</dd></div></dl></section>
+<h3 id="advanced">Advanced</h3>
+<section class="opt" id="printer_structure"><h4><a href="#printer_structure">Printer structure</a></h4> <code>printer_structure</code>
+<p>The physical arrangement and components of a printing device.</p><p class="choices"><span>Choices</span> Undefined · CoreXY · I3 · Hbot · Delta</p><dl><div><dt>Default</dt><dd>Undefined</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="gcode_flavor"><h4><a href="#gcode_flavor">G-code flavor</a></h4> <code>gcode_flavor</code>
+<p>What kind of G-code the printer is compatible with.</p><p class="choices"><span>Choices</span> Marlin (legacy) · Klipper · RepRapFirmware · Repetier · Marlin 2</p><dl><div><dt>Default</dt><dd>Marlin (legacy)</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="gcode_skip_config_block"><h4><a href="#gcode_skip_config_block">Skip G-code config block</a></h4> <code>gcode_skip_config_block</code>
+<p>Do not write the CONFIG_BLOCK (slicer configuration key/value pairs) into the G-code file. This can help with printers whose firmware crashes when parsing these comment lines (e.g. Anycubic go-klipper).</p><p>Note: the G-code file will no longer contain slicer settings, so importing it back into OneSlicer will not restore the configuration.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="pellet_modded_printer"><h4><a href="#pellet_modded_printer">Pellet Modded Printer</a></h4> <code>pellet_modded_printer</code>
+<p>Enable this option if your printer uses pellets instead of filaments.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="bbl_use_printhost"><h4><a href="#bbl_use_printhost">Use 3rd-party print host</a></h4> <code>bbl_use_printhost</code>
+<p>Allow controlling BambuLab's printer through 3rd party print hosts.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="use_3mf"><h4><a href="#use_3mf">Use 3MF instead of G-code</a></h4> <code>use_3mf</code>
+<p>Enable this if the printer accepts a 3MF file as the print job. When enabled, OneSlicer sends the sliced file as a .gcode.3mf, instead of a plain .gcode file.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="scan_first_layer"><h4><a href="#scan_first_layer">Scan first layer</a></h4> <code>scan_first_layer</code>
+<p>Enable this to allow the camera on the printer to check the quality of the first layer.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="enable_power_loss_recovery"><h4><a href="#enable_power_loss_recovery">Power Loss Recovery</a></h4> <code>enable_power_loss_recovery</code>
+<p>Choose how to control power loss recovery. When set to Printer configuration, the slicer will not emit power loss recovery G-code and will leave the printer's configuration unchanged. Applicable to Bambu Lab or Marlin 2 firmware based printers.</p><p class="choices"><span>Choices</span> Printer configuration · Enable · Disable</p><dl><div><dt>Default</dt><dd>Printer configuration</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="disable_m73"><h4><a href="#disable_m73">Disable set remaining print time</a></h4> <code>disable_m73</code>
+<p>Disable generating of the M73: Set remaining print time in the final G-code.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="thumbnails"><h4><a href="#thumbnails">G-code thumbnails</a></h4> <code>thumbnails</code>
+<p>Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: &quot;XxY, XxY, ...&quot;</p><dl><div><dt>Default</dt><dd>48x48/PNG,300x300/PNG</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="use_relative_e_distances"><h4><a href="#use_relative_e_distances">Use relative E distances</a></h4> <code>use_relative_e_distances</code>
+<p>Relative extrusion is recommended when using &quot;label_objects&quot; option. Some extruders work better with this option unchecked (absolute extrusion mode). Wipe tower is only compatible with relative mode. It is recommended on most printers. Default is checked.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="use_firmware_retraction"><h4><a href="#use_firmware_retraction">Use firmware retraction</a></h4> <code>use_firmware_retraction</code>
+<p>This experimental setting uses G10 and G11 commands to have the firmware handle the retraction. This is only supported in recent Marlin.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="time_cost"><h4><a href="#time_cost">Time cost</a></h4> <code>time_cost</code>
+<p>The printer cost per hour.</p><dl><div><dt>Unit</dt><dd>money/h</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="build_plate_tilt_x"><h4><a href="#build_plate_tilt_x">Build plate tilt X</a></h4> <code>build_plate_tilt_x</code>
+<p>Tilt angle of the build plate along the X axis. A positive value tilts the plate so the +X side is higher, shifting gravity toward -X and increasing overhangs on the +X side. A negative value tilts the -X side higher. Set to 0 for no X-axis tilt. In belt printer mode, this is automatically synced to the belt angle.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>-89 to 89</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<section class="opt" id="build_plate_tilt_y"><h4><a href="#build_plate_tilt_y">Build plate tilt Y</a></h4> <code>build_plate_tilt_y</code>
+<p>Tilt angle of the build plate along the Y axis. A positive value tilts the plate so the +Y side is higher, shifting gravity toward -Y and increasing overhangs on the +Y side. A negative value tilts the -Y side higher. Set to 0 for no Y-axis tilt.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>-89 to 89</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Advanced</dd></div></dl></section>
+<h3 id="belt-printer">Belt printer</h3>
+<section class="opt" id="belt_printer"><h4><a href="#belt_printer">Enable belt printing</a></h4> <code>belt_printer</code>
+<p>Enable belt printer mode. Belt printers use a conveyor belt as the build surface, tilted at an angle (typically 45 degrees). The slicer will rotate the slicing plane and transform G-code coordinates for the tilted build surface.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Belt printer</dd></div></dl></section>
+<section class="opt" id="belt_printer_infinite_y"><h4><a href="#belt_printer_infinite_y">Infinite Y axis</a></h4> <code>belt_printer_infinite_y</code>
+<p>Lets parts run past the end of the bed along the belt, so they can be longer than the bed. The edge where printing starts and the bed width are still checked.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Belt printer</dd></div></dl></section>
+<section class="opt" id="belt_slice_rotation_angle"><h4><a href="#belt_slice_rotation_angle">Belt tilt angle</a></h4> <code>belt_slice_rotation_angle</code>
+<p>Tilt angle of the belt surface, in degrees. Most belt printers use 45°. Positive values rotate counter-clockwise looking down the positive tilt axis; the magnitude is also the physical belt tilt used for bed rendering and support gravity.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>45</dd></div><div><dt>Range</dt><dd>-180 to 180</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Belt printer</dd></div></dl></section>
+<section class="opt" id="belt_slice_rotation"><h4><a href="#belt_slice_rotation">Belt tilt axis</a></h4> <code>belt_slice_rotation</code>
+<p>Axis the mesh is rotated about before slicing. This is the belt printer's tilt: an isometric (no distortion) rotation that also drives bed rendering and support gravity tilt, and that the G-code back-transform inverts before the machine-frame shear/scale and remap. X is the typical gantry tilt (belt travels along Y).</p><p class="choices"><span>Choices</span> None · X · Y · Z</p><dl><div><dt>Default</dt><dd>X</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Belt printer</dd></div></dl></section>
+<section class="opt" id="belt_support_floor_offset"><h4><a href="#belt_support_floor_offset">Support Floor Z offset</a></h4> <code>belt_support_floor_offset</code>
+<p>Shifts the computed belt floor up or down (mm). Negative values lower the floor, allowing more supports to survive. Use this to diagnose belt floor formula issues.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>-500 to 500</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Belt printer</dd></div></dl></section>
+<h3 id="machine-frame-transforms">Machine frame transforms</h3>
+<section class="opt" id="gcode_remap_x"><h4><a href="#gcode_remap_x">G-code remap X</a></h4> <code>gcode_remap_x</code>
+<p>Which slicing axis maps to machine X in G-code output. Applied AFTER slicing, during G-code generation.</p><p class="choices"><span>Choices</span> +X · +Y · +Z · -X · -Y · -Z · Rev X · Rev Y · Rev Z</p><dl><div><dt>Default</dt><dd>+X</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Machine frame transforms</dd></div></dl></section>
+<section class="opt" id="gcode_remap_y"><h4><a href="#gcode_remap_y">G-code remap Y</a></h4> <code>gcode_remap_y</code>
+<p>Which slicing axis maps to machine Y in G-code output. Applied AFTER slicing, during G-code generation.</p><p class="choices"><span>Choices</span> +X · +Y · +Z · -X · -Y · -Z · Rev X · Rev Y · Rev Z</p><dl><div><dt>Default</dt><dd>+Y</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Machine frame transforms</dd></div></dl></section>
+<section class="opt" id="gcode_remap_z"><h4><a href="#gcode_remap_z">G-code remap Z</a></h4> <code>gcode_remap_z</code>
+<p>Which slicing axis maps to machine Z in G-code output. Applied AFTER slicing, during G-code generation.</p><p class="choices"><span>Choices</span> +X · +Y · +Z · -X · -Y · -Z · Rev X · Rev Y · Rev Z</p><dl><div><dt>Default</dt><dd>+Z</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Machine frame transforms</dd></div></dl></section>
+<section class="opt" id="belt_frame_tilt_decouple"><h4><a href="#belt_frame_tilt_decouple">Decouple machine-frame tilt</a></h4> <code>belt_frame_tilt_decouple</code>
+<p>Expert override: set the machine-frame (G-code shear/scale) tilt angle independently of the pre-slice rotation angle. When disabled, the machine-frame transform is derived from the belt tilt angle, so a single angle drives both stages. Enable only to compensate for a machine whose physical gantry tilt differs from the slicing rotation.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Machine frame transforms</dd></div></dl></section>
+<section class="opt" id="belt_frame_tilt_angle"><h4><a href="#belt_frame_tilt_angle">Machine-frame tilt angle</a></h4> <code>belt_frame_tilt_angle</code>
+<p>Tilt angle (degrees) used to derive the machine-frame shear (cot) and scale (1/|sin|) applied to G-code. Only used when 'Decouple machine-frame tilt' is enabled; otherwise the belt tilt angle is used.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>45</dd></div><div><dt>Range</dt><dd>-89.9 to 89.9</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Machine frame transforms</dd></div></dl></section>
+<h3 id="plugin-configuration">Plugin Configuration</h3>
+<section class="opt" id="printer_plugin_config_overrides"><h4><a href="#printer_plugin_config_overrides">Capabilities</a></h4> <code>printer_plugin_config_overrides</code>
+<p>Configuration for the plugin capabilities this preset uses, overriding the global Capabilities configuration. Stored as a raw JSON array and edited through the dialog behind the button, never typed in directly.</p><dl><div><dt>In Pro</dt><dd>Printer, Basic information, Plugin Configuration</dd></div></dl></section>
+<h3 id="cooling-fan">Cooling Fan</h3>
+<section class="opt" id="fan_speedup_time"><h4><a href="#fan_speedup_time">Fan speed-up time</a></h4> <code>fan_speedup_time</code>
+<p>Start the fan this number of seconds earlier than its target start time (you can use fractional seconds). It assumes infinite acceleration for this time estimation, and will only take into account G1 and G0 moves (arc fitting is unsupported).</p><p>It won't move fan commands from custom G-code (they act as a sort of 'barrier').</p><p>It won't move fan commands into the start G-code if the 'only custom start G-code' is activated.</p><p>Use 0 to deactivate.</p><dl><div><dt>Unit</dt><dd>s</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Cooling Fan</dd></div></dl></section>
+<section class="opt" id="fan_speedup_overhangs"><h4><a href="#fan_speedup_overhangs">Fan speed-up time: Only overhangs</a></h4> <code>fan_speedup_overhangs</code>
+<p>Will only take into account the delay for the cooling of overhangs.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Cooling Fan</dd></div></dl></section>
+<section class="opt" id="fan_kickstart"><h4><a href="#fan_kickstart">Fan kick-start time</a></h4> <code>fan_kickstart</code>
+<p>Emit a max fan speed command for this amount of seconds before reducing to target speed to kick-start the cooling fan.</p><p>This is useful for fans where a low PWM/power may be insufficient to get the fan started spinning from a stop, or to get the fan up to speed faster.</p><p>Set to 0 to deactivate.</p><dl><div><dt>Unit</dt><dd>s</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Cooling Fan</dd></div></dl></section>
+<section class="opt" id="part_cooling_fan_min_pwm"><h4><a href="#part_cooling_fan_min_pwm">Minimum non-zero part cooling fan speed</a></h4> <code>part_cooling_fan_min_pwm</code>
+<p>Some part-cooling fans cannot start spinning when commanded below a certain PWM duty cycle. When set above 0, any non-zero part-cooling fan command will be raised to at least this percentage so the fan reliably starts. A fan command of 0 (fan off) is always honoured exactly. This clamp is applied after every other fan calculation (first-layer ramp, layer-time interpolation, overhang/bridge/support-interface/ironing overrides), so scaling still operates within the range [this value, 100%].</p><p>If your firmware already disables the fan below a threshold (for example Klipper's [fan] off_below: 0.10 shuts the fan off whenever the commanded duty cycle is below 10%), this option and the firmware threshold should ideally be set to the same value. Matching them (e.g. off_below: 0.10 in Klipper and 10% here) guarantees the slicer never emits a non-zero value that the firmware would silently drop, and the fan never receives a value below the one you know it can actually spool at.</p><p>Set to 0 to deactivate.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>0 to 100</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Cooling Fan</dd></div></dl></section>
+<h3 id="extruder-clearance">Extruder Clearance</h3>
+<section class="opt" id="extruder_clearance_radius"><h4><a href="#extruder_clearance_radius">Radius</a></h4> <code>extruder_clearance_radius</code>
+<p>Clearance radius around extruder: used for collision avoidance in by-object printing.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>40</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Extruder Clearance</dd></div></dl></section>
+<section class="opt" id="extruder_clearance_dist_to_rod"><h4><a href="#extruder_clearance_dist_to_rod">Distance to rod</a></h4> <code>extruder_clearance_dist_to_rod</code>
+<p>Horizontal distance of the nozzle tip to the rod's farther edge. Used for collision avoidance in by-object printing.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>40</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Extruder Clearance</dd></div></dl></section>
+<section class="opt" id="extruder_clearance_height_to_rod"><h4><a href="#extruder_clearance_height_to_rod">Height to rod</a></h4> <code>extruder_clearance_height_to_rod</code>
+<p>Distance from the nozzle tip to the lower rod. Used for collision avoidance in by-object printing.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>40</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Extruder Clearance</dd></div></dl></section>
+<section class="opt" id="extruder_clearance_height_to_lid"><h4><a href="#extruder_clearance_height_to_lid">Height to lid</a></h4> <code>extruder_clearance_height_to_lid</code>
+<p>Distance from the nozzle tip to the lid. Used for collision avoidance in by-object printing.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>120</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Extruder Clearance</dd></div></dl></section>
+<h3 id="adaptive-bed-mesh">Adaptive bed mesh</h3>
+<section class="opt" id="bed_mesh_min"><h4><a href="#bed_mesh_min">Bed mesh min</a></h4> <code>bed_mesh_min</code>
+<p>This option sets the min point for the allowed bed mesh area. Due to the probe's XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. OneSlicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.</p><p>The default setting is (-99999, -99999), which means there are no limits, thus allowing probing across the entire bed.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>-99999,-99999</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Adaptive bed mesh</dd></div></dl></section>
+<section class="opt" id="bed_mesh_max"><h4><a href="#bed_mesh_max">Bed mesh max</a></h4> <code>bed_mesh_max</code>
+<p>This option sets the max point for the allowed bed mesh area. Due to the probe's XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. OneSlicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.</p><p>The default setting is (99999, 99999), which means there are no limits, thus allowing probing across the entire bed.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>99999,99999</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Adaptive bed mesh</dd></div></dl></section>
+<section class="opt" id="bed_mesh_probe_distance"><h4><a href="#bed_mesh_probe_distance">Probe point distance</a></h4> <code>bed_mesh_probe_distance</code>
+<p>This option sets the preferred distance between probe points (grid size) for the X and Y directions, with the default being 50mm for both X and Y.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>50,50</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Adaptive bed mesh</dd></div></dl></section>
+<section class="opt" id="adaptive_bed_mesh_margin"><h4><a href="#adaptive_bed_mesh_margin">Mesh margin</a></h4> <code>adaptive_bed_mesh_margin</code>
+<p>This option determines the additional distance by which the adaptive bed mesh area should be expanded in the XY directions.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Adaptive bed mesh</dd></div></dl></section>
+<h3 id="accessory">Accessory</h3>
+<section class="opt" id="nozzle_hrc"><h4><a href="#nozzle_hrc">Nozzle HRC</a></h4> <code>nozzle_hrc</code>
+<p>The nozzle's hardness. Zero means no checking for nozzle hardness during slicing.</p><dl><div><dt>Unit</dt><dd>HRC</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>0 to 500</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Accessory</dd></div></dl></section>
+<section class="opt" id="auxiliary_fan"><h4><a href="#auxiliary_fan">Auxiliary part cooling fan</a></h4> <code>auxiliary_fan</code>
+<p>Enable this option if machine has auxiliary part cooling fan.</p><p>G-code command: M106 P2 S(0-255).</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Accessory</dd></div></dl></section>
+<section class="opt" id="fan_direction"><h4><a href="#fan_direction">Fan direction</a></h4> <code>fan_direction</code>
+<p>Cooling fan direction of the printer</p><p class="choices"><span>Choices</span> Undefined · Left · Right · Both</p><dl><div><dt>Default</dt><dd>Undefined</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Accessory</dd></div></dl></section>
+<section class="opt" id="support_chamber_temp_control"><h4><a href="#support_chamber_temp_control">Support controlling chamber temperature</a></h4> <code>support_chamber_temp_control</code>
+<p>This option is enabled if the machine supports controlling the chamber temperature</p><p>G-code command: M141 S(0-255)</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Accessory</dd></div></dl></section>
+<section class="opt" id="support_air_filtration"><h4><a href="#support_air_filtration">Support air filtration</a></h4> <code>support_air_filtration</code>
+<p>Enable this if the printer supports air filtration</p><p>G-code command: M106 P3 S(0-255)</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Accessory</dd></div></dl></section>
+<section class="opt" id="cooling_filter_enabled"><h4><a href="#cooling_filter_enabled">Use cooling filter</a></h4> <code>cooling_filter_enabled</code>
+<p>Enable this if the printer supports a cooling filter</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Basic information, Accessory</dd></div></dl></section>
+<h2 id="page-machine-g-code">Machine G-code</h2>
+<h3 id="file-header-g-code">File header G-code</h3>
+<section class="opt" id="file_start_gcode"><h4><a href="#file_start_gcode">File header G-code</a></h4> <code>file_start_gcode</code>
+<p>G-code written at the very top of the output file, before any other content. Useful for adding metadata that printer firmware reads from the first lines of the file (e.g. estimated print time, filament usage). Supports placeholders like {print_time_total_sec}, {print_time_day}, {print_time_hour}, {print_time_minute}, {print_time_sec} and {used_filament_length}.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, File header G-code</dd></div></dl></section>
+<h3 id="machine-start-g-code">Machine start G-code</h3>
+<section class="opt" id="machine_start_gcode"><h4><a href="#machine_start_gcode">Start G-code</a></h4> <code>machine_start_gcode</code>
+<p>G-code added when starting a print.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Machine start G-code</dd></div></dl></section>
+<h3 id="machine-end-g-code">Machine end G-code</h3>
+<section class="opt" id="machine_end_gcode"><h4><a href="#machine_end_gcode">End G-code</a></h4> <code>machine_end_gcode</code>
+<p>Add end G-code when finishing the entire print.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Machine end G-code</dd></div></dl></section>
+<h3 id="printing-by-object-g-code">Printing by object G-code</h3>
+<section class="opt" id="printing_by_object_gcode"><h4><a href="#printing_by_object_gcode">Between Object G-code</a></h4> <code>printing_by_object_gcode</code>
+<p>Insert G-code between objects. This parameter will only come into effect when you print your models object by object.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Printing by object G-code</dd></div></dl></section>
+<h3 id="before-layer-change-g-code">Before layer change G-code</h3>
+<section class="opt" id="before_layer_change_gcode"><h4><a href="#before_layer_change_gcode">Before layer change G-code</a></h4> <code>before_layer_change_gcode</code>
+<p>This G-code is inserted at every layer change before the Z lift.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Before layer change G-code</dd></div></dl></section>
+<h3 id="layer-change-g-code">Layer change G-code</h3>
+<section class="opt" id="layer_change_gcode"><h4><a href="#layer_change_gcode">Layer change G-code</a></h4> <code>layer_change_gcode</code>
+<p>This G-code is inserted at every layer change after the Z lift.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Layer change G-code</dd></div></dl></section>
+<h3 id="timelapse-g-code">Timelapse G-code</h3>
+<section class="opt" id="time_lapse_gcode"><h4><a href="#time_lapse_gcode">Timelapse G-code</a></h4> <code>time_lapse_gcode</code>
+<dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Timelapse G-code</dd></div></dl></section>
+<h3 id="clumping-detection-g-code">Clumping Detection G-code</h3>
+<section class="opt" id="wrapping_detection_gcode"><h4><a href="#wrapping_detection_gcode">Clumping detection G-code</a></h4> <code>wrapping_detection_gcode</code>
+<dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Clumping Detection G-code</dd></div></dl></section>
+<h3 id="change-filament-g-code">Change filament G-code</h3>
+<section class="opt" id="change_filament_gcode"><h4><a href="#change_filament_gcode">Change filament G-code</a></h4> <code>change_filament_gcode</code>
+<p>This G-code is inserted when filament is changed, including T commands to trigger tool change.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Change filament G-code</dd></div></dl></section>
+<h3 id="change-extrusion-role-g-code">Change extrusion role G-code</h3>
+<section class="opt" id="change_extrusion_role_gcode"><h4><a href="#change_extrusion_role_gcode">Change extrusion role G-code</a></h4> <code>change_extrusion_role_gcode</code>
+<p>This G-code is inserted when the extrusion role is changed.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Change extrusion role G-code</dd></div></dl></section>
+<h3 id="pause-g-code">Pause G-code</h3>
+<section class="opt" id="machine_pause_gcode"><h4><a href="#machine_pause_gcode">Pause G-code</a></h4> <code>machine_pause_gcode</code>
+<p>This G-code will be used as a code for the pause print. Users can insert pause G-code in the G-code viewer.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Pause G-code</dd></div></dl></section>
+<h3 id="template-custom-g-code">Template Custom G-code</h3>
+<section class="opt" id="template_custom_gcode"><h4><a href="#template_custom_gcode">Custom G-code</a></h4> <code>template_custom_gcode</code>
+<p>This G-code will be used as a custom code.</p><dl><div><dt>In Pro</dt><dd>Printer, Machine G-code, Template Custom G-code</dd></div></dl></section>
+<h2 id="page-multimaterial">Multimaterial</h2>
+<h3 id="single-extruder-multi-material-setup">Single extruder multi-material setup</h3>
+<section class="opt" id="single_extruder_multi_material"><h4><a href="#single_extruder_multi_material">Single Extruder Multi Material</a></h4> <code>single_extruder_multi_material</code>
+<p>Use single nozzle to print multi filament.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material setup</dd></div></dl></section>
+<section class="opt" id="extruders_count"><h4><a href="#extruders_count">Extruders</a></h4> <code>extruders_count</code>
+<p>Number of extruders of the printer.</p><dl><div><dt>Range</dt><dd>1 to 64</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material setup</dd></div></dl></section>
+<section class="opt" id="manual_filament_change"><h4><a href="#manual_filament_change">Manual Filament Change</a></h4> <code>manual_filament_change</code>
+<p>Enable this option to omit the custom Change filament G-code only at the beginning of the print. The tool change command (e.g., T0) will be skipped throughout the entire print. This is useful for manual multi-material printing, where we use M600/PAUSE to trigger the manual filament change action.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material setup</dd></div></dl></section>
+<section class="opt" id="bed_temperature_formula"><h4><a href="#bed_temperature_formula">Bed temperature type</a></h4> <code>bed_temperature_formula</code>
+<p>This option determines how the bed temperature is set during slicing: based on the temperature of the first filament or the highest temperature of the printed filaments.</p><p class="choices"><span>Choices</span> By First filament · By Highest Temp</p><dl><div><dt>Default</dt><dd>By Highest Temp</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material setup</dd></div></dl></section>
+<h3 id="wipe-tower">Wipe tower</h3>
+<section class="opt" id="wipe_tower_type"><h4><a href="#wipe_tower_type">Wipe tower type</a></h4> <code>wipe_tower_type</code>
+<p>Choose the wipe tower implementation for multi-material prints. Type 1 is recommended for Bambu and Qidi printers with a filament cutter. Type 2 offers better compatibility with multi-tool and MMU printers and provide overall better compatibility.</p><p class="choices"><span>Choices</span> Type 1 · Type 2</p><dl><div><dt>Default</dt><dd>Type 2</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Wipe tower</dd></div></dl></section>
+<section class="opt" id="purge_in_prime_tower"><h4><a href="#purge_in_prime_tower">Purge in prime tower</a></h4> <code>purge_in_prime_tower</code>
+<p>Purge remaining filament into prime tower.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Wipe tower</dd></div></dl></section>
+<section class="opt" id="enable_filament_ramming"><h4><a href="#enable_filament_ramming">Enable filament ramming</a></h4> <code>enable_filament_ramming</code>
+<p>Enable filament ramming</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Wipe tower</dd></div></dl></section>
+<section class="opt" id="tool_change_on_wipe_tower"><h4><a href="#tool_change_on_wipe_tower">Tool change on wipe tower</a></h4> <code>tool_change_on_wipe_tower</code>
+<p>Force the toolhead to travel to the wipe tower before issuing the tool change command (Tx).</p><p>Only relevant for multi-extruder (multi-toolhead) printers using a Type 2 wipe tower. By default OneSlicer skips the travel on multi-toolhead machines because the firmware handles the head swap, which can result in the Tx command being issued above the printed part. Enable this option if you want the tool change to always be issued above the wipe tower instead.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Wipe tower</dd></div></dl></section>
+<section class="opt" id="wait_for_temp_on_wipe_tower"><h4><a href="#wait_for_temp_on_wipe_tower">Wait for temperature on wipe tower</a></h4> <code>wait_for_temp_on_wipe_tower</code>
+<p>Pick up the new tool without waiting for it to reach printing temperature, travel to the wipe tower, and wait for the temperature there, right before purging. Ooze from the heat-up lands on the tower instead of the model, and the travel overlaps with the heating.</p><p>Only relevant for multi-extruder (multi-toolhead) printers using a Type 2 wipe tower. The firmware or tool change macro must not wait for the temperature itself. When disabled, the temperature wait is issued right after the tool change command.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Wipe tower</dd></div></dl></section>
+<h3 id="belt-purge-tower">Belt purge tower</h3>
+<section class="opt" id="enable_belt_purge_tower"><h4><a href="#enable_belt_purge_tower">Enable belt purge tower</a></h4> <code>enable_belt_purge_tower</code>
+<p>Belt-printer replacement for the wipe/prime tower. When enabled on a belt printer, a purge prism is automatically generated next to the printed parts and filament-change purging is routed into it (the classic wipe tower cannot be used on belt printers because its G-code bypasses the belt transform). Only available on belt printers.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Belt purge tower</dd></div></dl></section>
+<h3 id="single-extruder-multi-material-parameters">Single extruder multi-material parameters</h3>
+<section class="opt" id="cooling_tube_retraction"><h4><a href="#cooling_tube_retraction">Cooling tube position</a></h4> <code>cooling_tube_retraction</code>
+<p>Distance of the center-point of the cooling tube from the extruder tip.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>91.5</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material parameters</dd></div></dl></section>
+<section class="opt" id="cooling_tube_length"><h4><a href="#cooling_tube_length">Cooling tube length</a></h4> <code>cooling_tube_length</code>
+<p>Length of the cooling tube to limit space for cooling moves inside it.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>5</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material parameters</dd></div></dl></section>
+<section class="opt" id="parking_pos_retraction"><h4><a href="#parking_pos_retraction">Filament parking position</a></h4> <code>parking_pos_retraction</code>
+<p>Distance of the extruder tip from the position where the filament is parked when unloaded. This should match the value in printer firmware.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>92</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material parameters</dd></div></dl></section>
+<section class="opt" id="extra_loading_move"><h4><a href="#extra_loading_move">Extra loading distance</a></h4> <code>extra_loading_move</code>
+<p>When set to zero, the distance the filament is moved from parking position during load is exactly the same as it was moved back during unload. When positive, it is loaded further, if negative, the loading move is shorter than unloading.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>-2</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material parameters</dd></div></dl></section>
+<section class="opt" id="high_current_on_filament_swap"><h4><a href="#high_current_on_filament_swap">High extruder current on filament swap</a></h4> <code>high_current_on_filament_swap</code>
+<p>It may be beneficial to increase the extruder motor current during the filament exchange sequence to allow for rapid ramming feed rates and to overcome resistance when loading a filament with an ugly shaped tip.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Single extruder multi-material parameters</dd></div></dl></section>
+<h3 id="multimaterial-advanced">Advanced</h3>
+<section class="opt" id="machine_load_filament_time"><h4><a href="#machine_load_filament_time">Filament load time</a></h4> <code>machine_load_filament_time</code>
+<p>Time to load new filament when switch filament. It's usually applicable for single-extruder multi-material machines. For tool changers or multi-tool machines, it's typically 0. For statistics only.</p><dl><div><dt>Unit</dt><dd>s</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="machine_unload_filament_time"><h4><a href="#machine_unload_filament_time">Filament unload time</a></h4> <code>machine_unload_filament_time</code>
+<p>Time to unload old filament when switch filament. It's usually applicable for single-extruder multi-material machines. For tool changers or multi-tool machines, it's typically 0. For statistics only.</p><dl><div><dt>Unit</dt><dd>s</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Advanced</dd></div></dl></section>
+<section class="opt" id="machine_tool_change_time"><h4><a href="#machine_tool_change_time">Tool change time</a></h4> <code>machine_tool_change_time</code>
+<p>Time taken to switch tools. It's usually applicable for tool changers or multi-tool machines. For single-extruder multi-material machines, it's typically 0. For statistics only.</p><dl><div><dt>Unit</dt><dd>s</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, Advanced</dd></div></dl></section>
+<h3 id="idex-iqex-configuration">IDEX/IQEX Configuration</h3>
+<section class="opt" id="is_imex"><h4><a href="#is_imex">IDEX/IQEX Printer</a></h4> <code>is_imex</code>
+<p>Enable parallel printing for printers with multiple independent carriages (IDEX, IQEX, and similar).</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_firmware_managed_zones"><h4><a href="#imex_firmware_managed_zones">Firmware-managed zones</a></h4> <code>imex_firmware_managed_zones</code>
+<p>When enabled, the slicer emits G-code with the primary zone's contents centered on bed origin (0,0). The printer firmware is responsible for placing copies/mirrors at each physical zone position. Enable only on printers whose firmware applies its own zone offsets in copy/mirror mode (e.g. RepRapFirmware IDEX duplication mode). Has no effect in Primary mode.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_gantry_count"><h4><a href="#imex_gantry_count">Gantry Count</a></h4> <code>imex_gantry_count</code>
+<p>Number of independent Y-axis gantries. 1 for IDEX/single-rail IQEX. 2 for dual-gantry systems (divides bed into rows).</p><dl><div><dt>Default</dt><dd>1</dd></div><div><dt>Range</dt><dd>1 to 2</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_tools_per_gantry"><h4><a href="#imex_tools_per_gantry">Tools per Gantry</a></h4> <code>imex_tools_per_gantry</code>
+<p>Number of independent toolheads per gantry along X. 2 for IDEX-style.</p><dl><div><dt>Default</dt><dd>2</dd></div><div><dt>Range</dt><dd>1 to 4</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_tool_layout"><h4><a href="#imex_tool_layout">Tool 1 Position</a></h4> <code>imex_tool_layout</code>
+<p>Physical position on the bed where tool T1 is located. Determines how tool indices map to bed zones. For single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are selectable (front = lower Y / near the operator, rear = higher Y / back of machine).</p><p class="choices"><span>Choices</span> Front-left · Front-right · Rear-left · Rear-right</p><dl><div><dt>Default</dt><dd>Front-left</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_nozzle_clearance_x"><h4><a href="#imex_nozzle_clearance_x">Nozzle Clearance X</a></h4> <code>imex_nozzle_clearance_x</code>
+<p>Distance (mm) from the nozzle to the collision-side carriage edge in X. Used to calculate the width of the collision exclusion strip at each X boundary.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>30</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_nozzle_clearance_y"><h4><a href="#imex_nozzle_clearance_y">Nozzle Clearance Y</a></h4> <code>imex_nozzle_clearance_y</code>
+<p>Distance (mm) from the nozzle to the collision-side carriage edge in Y. Used to calculate the width of the collision exclusion strip at each Y boundary.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>30</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_carriage_margin"><h4><a href="#imex_carriage_margin">Safety Margin</a></h4> <code>imex_carriage_margin</code>
+<p>Non-blocking advisory clearance strip (mm) drawn inside the primary zone at each carriage boundary. Parts placed within this strip will still slice; it is a visual reminder to leave extra clearance near the zone edge.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>0 to 200</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_pre_slice_warnings"><h4><a href="#imex_pre_slice_warnings">Pre-slice warnings</a></h4> <code>imex_pre_slice_warnings</code>
+<p>Show a warning dialog before slicing if IDEX/IQEX parallel mode concerns are detected (bed temperature conflicts, filament type mismatches, multi-material conflicts). Can be suppressed from the dialog itself. Re-enable here if suppressed accidentally.</p><dl><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<section class="opt" id="imex_viz_theme"><h4><a href="#imex_viz_theme">Visualization Theme</a></h4> <code>imex_viz_theme</code>
+<p>Color theme for IDEX/IQEX bed zone visualization. Choose a colorblind-friendly theme if needed.</p><p class="choices"><span>Choices</span> Standard · Deuteranopia / Protanopia (red-green) · Tritanopia (blue-yellow) · High Contrast</p><dl><div><dt>Default</dt><dd>Standard</dd></div><div><dt>In Pro</dt><dd>Printer, Multimaterial, IDEX/IQEX Configuration</dd></div></dl></section>
+<h2 id="page-extruder">Extruder</h2>
+<h3 id="basic-information">Basic information</h3>
+<section class="opt" id="nozzle_diameter"><h4><a href="#nozzle_diameter">Nozzle diameter</a></h4> <code>nozzle_diameter</code>
+<p>The diameter of nozzle.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0.4</dd></div><div><dt>At most</dt><dd>100</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Basic information</dd></div></dl></section>
+<section class="opt" id="nozzle_type"><h4><a href="#nozzle_type">Nozzle type</a></h4> <code>nozzle_type</code>
+<p>The metallic material of the nozzle: This determines the abrasive resistance of the nozzle and what kind of filament can be printed.</p><p class="choices"><span>Choices</span> Undefined · Hardened steel · Stainless steel · Tungsten carbide · Brass</p><dl><div><dt>In Pro</dt><dd>Printer, Extruder, Basic information</dd></div></dl></section>
+<section class="opt" id="nozzle_volume"><h4><a href="#nozzle_volume">Nozzle volume</a></h4> <code>nozzle_volume</code>
+<p>Volume of nozzle between the filament cutter and the end of the nozzle</p><dl><div><dt>Unit</dt><dd>mm³</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Basic information</dd></div></dl></section>
+<section class="opt" id="extruder_printable_height"><h4><a href="#extruder_printable_height">Extruder printable height</a></h4> <code>extruder_printable_height</code>
+<p>Maximum printable height of this extruder which is limited by mechanism of printer.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>0 to 214700</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Basic information</dd></div></dl></section>
+<section class="opt" id="extruder_printable_area"><h4><a href="#extruder_printable_area">Extruder printable area</a></h4> <code>extruder_printable_area</code>
+<dl><div><dt>In Pro</dt><dd>Printer, Extruder, Basic information</dd></div></dl></section>
+<section class="opt" id="extruder_bed_exclude_volumes"><h4><a href="#extruder_bed_exclude_volumes">Extruder collision volumes</a></h4> <code>extruder_bed_exclude_volumes</code>
+<p>Collision volumes used only by this extruder in individual mode. Use the same polygon and optional Z-range format as the shared collision volumes. Leave empty for no collision volumes on this extruder. Automatic arrangement conservatively uses the bounding box of a non-convex volume.</p><dl><div><dt>In Pro</dt><dd>Printer, Extruder, Basic information</dd></div></dl></section>
+<h3 id="layer-height-limits">Layer height limits</h3>
+<section class="opt" id="min_layer_height"><h4><a href="#min_layer_height">Min</a></h4> <code>min_layer_height</code>
+<p>The lowest printable layer height for the extruder. Used to limit the minimum layer height when enable adaptive layer height.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0.07</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Layer height limits</dd></div></dl></section>
+<section class="opt" id="max_layer_height"><h4><a href="#max_layer_height">Max</a></h4> <code>max_layer_height</code>
+<p>The highest printable layer height for the extruder. Used to limit the maximum layer height when enable adaptive layer height.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Layer height limits</dd></div></dl></section>
+<h3 id="position">Position</h3>
+<section class="opt" id="extruder_offset"><h4><a href="#extruder_offset">Extruder offset</a></h4> <code>extruder_offset</code>
+<dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0x0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Position</dd></div></dl></section>
+<h3 id="retraction">Retraction</h3>
+<section class="opt" id="retraction_length"><h4><a href="#retraction_length">Length</a></h4> <code>retraction_length</code>
+<p>Some amount of material in extruder is pulled back to avoid ooze during long travel. Set zero to disable retraction.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0.8</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="retract_restart_extra"><h4><a href="#retract_restart_extra">Extra length on restart</a></h4> <code>retract_restart_extra</code>
+<p>When the retraction is compensated after the travel move, the extruder will push this additional amount of filament. This setting is rarely needed.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="retraction_speed"><h4><a href="#retraction_speed">Retraction speed</a></h4> <code>retraction_speed</code>
+<p>Speed for retracting filament from the nozzle.</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>30</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="deretraction_speed"><h4><a href="#deretraction_speed">Deretraction speed</a></h4> <code>deretraction_speed</code>
+<p>Speed for reloading filament into the nozzle. Zero means same speed of retraction.</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="retraction_minimum_travel"><h4><a href="#retraction_minimum_travel">Travel distance threshold</a></h4> <code>retraction_minimum_travel</code>
+<p>Only trigger retraction when the travel distance is longer than this threshold.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>2</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="retract_when_changing_layer"><h4><a href="#retract_when_changing_layer">Retract on layer change</a></h4> <code>retract_when_changing_layer</code>
+<p>This forces a retraction on layer changes.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="wipe"><h4><a href="#wipe">Wipe while retracting</a></h4> <code>wipe</code>
+<p>This moves the nozzle along the last extrusion path when retracting to clean any leaked material on the nozzle. This can minimize blobs when printing a new part after traveling.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="wipe_distance"><h4><a href="#wipe_distance">Wipe distance</a></h4> <code>wipe_distance</code>
+<p>Describe how long the nozzle will move along the last path when retracting.</p><p>Depending on how long the wipe operation lasts, how fast and long the extruder/filament retraction settings are, a retraction move may be needed to retract the remaining filament.</p><p>Setting a value in the retract amount before wipe setting below will perform any excess retraction before the wipe, else it will be performed after.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>1</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="retract_before_wipe"><h4><a href="#retract_before_wipe">Retract amount before wipe</a></h4> <code>retract_before_wipe</code>
+<p>This is the length of fast retraction before a wipe, relative to retraction length.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>100%</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<section class="opt" id="retract_after_wipe"><h4><a href="#retract_after_wipe">Retract amount after wipe</a></h4> <code>retract_after_wipe</code>
+<p>This is the length of fast retraction after wipe, relative to retraction length.</p><p>The value will be clamped by 100% minus the retract amount before the wipe value.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>0%</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction</dd></div></dl></section>
+<h3 id="z-hop">Z-Hop</h3>
+<section class="opt" id="retract_lift_enforce"><h4><a href="#retract_lift_enforce">On surfaces</a></h4> <code>retract_lift_enforce</code>
+<p>Enforce Z-Hop behavior. This setting is impacted by the above settings (Only lift Z above/below).</p><p class="choices"><span>Choices</span> All Surfaces · Top Only · Bottom Only · Top and Bottom</p><dl><div><dt>In Pro</dt><dd>Printer, Extruder, Z-Hop</dd></div></dl></section>
+<section class="opt" id="z_hop_types"><h4><a href="#z_hop_types">Z-hop type</a></h4> <code>z_hop_types</code>
+<p>Type of Z-hop.</p><p class="choices"><span>Choices</span> Auto · Normal · Slope · Spiral</p><dl><div><dt>In Pro</dt><dd>Printer, Extruder, Z-Hop</dd></div></dl></section>
+<section class="opt" id="z_hop"><h4><a href="#z_hop">Z-hop height</a></h4> <code>z_hop</code>
+<p>Whenever there is a retraction, the nozzle is lifted a little to create clearance between the nozzle and the print. This prevents the nozzle from hitting the print when traveling more. Using spiral lines to lift Z can prevent stringing.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0.4</dd></div><div><dt>Range</dt><dd>0 to 5</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Z-Hop</dd></div></dl></section>
+<section class="opt" id="travel_slope"><h4><a href="#travel_slope">Traveling angle</a></h4> <code>travel_slope</code>
+<p>Traveling angle for Slope and Spiral Z-hop type. Setting it to 90° results in Normal Lift.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>3</dd></div><div><dt>Range</dt><dd>1 to 90</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Z-Hop</dd></div></dl></section>
+<section class="opt" id="retract_lift_above"><h4><a href="#retract_lift_above">Only lift Z above</a></h4> <code>retract_lift_above</code>
+<p>If you set this to a positive value, Z lift will only take place above the specified absolute Z.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Z-Hop</dd></div></dl></section>
+<section class="opt" id="retract_lift_below"><h4><a href="#retract_lift_below">Only lift Z below</a></h4> <code>retract_lift_below</code>
+<p>If you set this to a positive value, Z lift will only take place below the specified absolute Z.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Z-Hop</dd></div></dl></section>
+<h3 id="retraction-when-switching-material">Retraction when switching material</h3>
+<section class="opt" id="retract_length_toolchange"><h4><a href="#retract_length_toolchange">Retraction Length (Toolchange)</a></h4> <code>retract_length_toolchange</code>
+<p>When retraction is triggered before changing tool, filament is pulled back by the specified amount (the length is measured on raw filament, before it enters the extruder).</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>10</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction when switching material</dd></div></dl></section>
+<section class="opt" id="retract_restart_extra_toolchange"><h4><a href="#retract_restart_extra_toolchange">Extra length on restart (Toolchange)</a></h4> <code>retract_restart_extra_toolchange</code>
+<p>When the retraction is compensated after changing tool, the extruder will push this additional amount of filament.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction when switching material</dd></div></dl></section>
+<section class="opt" id="long_retractions_when_cut"><h4><a href="#long_retractions_when_cut">Long retraction when cut (beta)</a></h4> <code>long_retractions_when_cut</code>
+<p>Experimental feature: Retracting and cutting off the filament at a longer distance during changes to minimize purge. While this reduces flush significantly, it may also raise the risk of nozzle clogs or other printing problems.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction when switching material</dd></div></dl></section>
+<section class="opt" id="retraction_distances_when_cut"><h4><a href="#retraction_distances_when_cut">Retraction distance when cut</a></h4> <code>retraction_distances_when_cut</code>
+<p>Experimental feature: Retraction length before cutting off during filament change.</p><dl><div><dt>Default</dt><dd>18</dd></div><div><dt>Range</dt><dd>0 to 100</dd></div><div><dt>In Pro</dt><dd>Printer, Extruder, Retraction when switching material</dd></div></dl></section>
+<h2 id="page-motion-ability">Motion ability</h2>
+<h3 id="motion-ability-advanced">Advanced</h3>
+<section class="opt" id="emit_machine_limits_to_gcode"><h4><a href="#emit_machine_limits_to_gcode">Emit limits to G-code</a></h4> <code>emit_machine_limits_to_gcode</code>
+<p>If enabled, the machine limits will be emitted to G-code file.</p><p>This option will be ignored if the G-code flavor is set to Klipper.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Advanced</dd></div></dl></section>
+<h3 id="resonance-compensation">Resonance Compensation</h3>
+<section class="opt" id="resonance_avoidance"><h4><a href="#resonance_avoidance">Resonance avoidance</a></h4> <code>resonance_avoidance</code>
+<p>By reducing the speed of the outer wall to avoid the resonance zone of the printer, ringing on the surface of the model are avoided.</p><p>Please turn this option off when testing ringing.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<section class="opt" id="min_resonance_avoidance_speed"><h4><a href="#min_resonance_avoidance_speed">Resonance Avoidance Speed: Min</a></h4> <code>min_resonance_avoidance_speed</code>
+<p>Minimum speed of resonance avoidance.</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>70</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<section class="opt" id="max_resonance_avoidance_speed"><h4><a href="#max_resonance_avoidance_speed">Resonance Avoidance Speed: Max</a></h4> <code>max_resonance_avoidance_speed</code>
+<p>Maximum speed of resonance avoidance.</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>120</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<section class="opt" id="input_shaping_emit"><h4><a href="#input_shaping_emit">Emit input shaping</a></h4> <code>input_shaping_emit</code>
+<p>Override firmware input shaping settings.</p><p>If disabled, firmware settings are used.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<section class="opt" id="input_shaping_type"><h4><a href="#input_shaping_type">Input shaper type</a></h4> <code>input_shaping_type</code>
+<p>Choose the input shaper algorithm.</p><p>Default uses the firmware default settings.</p><p>Disable turns off input shaping in the firmware.</p><p class="choices"><span>Choices</span> Default · MZV · ZV · ZVD · ZVDD · ZVDDD · EI · EI2 · 2HUMP_EI · EI3 · 3HUMP_EI · DAA · Disable</p><dl><div><dt>Default</dt><dd>Default</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<section class="opt" id="input_shaping_freq_x"><h4><a href="#input_shaping_freq_x">Frequency: X</a></h4> <code>input_shaping_freq_x</code>
+<p>Resonant frequency for the X axis input shaper.</p><p>Zero will use the firmware frequency.</p><p>To disable input shaping, use the Disable type.</p><p>RRF: X and Y values are equal.</p><dl><div><dt>Unit</dt><dd>Hz</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>0 to 1000</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<section class="opt" id="input_shaping_freq_y"><h4><a href="#input_shaping_freq_y">Frequency: Y</a></h4> <code>input_shaping_freq_y</code>
+<p>Resonant frequency for the Y axis input shaper.</p><p>Zero will use the firmware frequency.</p><p>To disable input shaping, use the Disable type.</p><dl><div><dt>Unit</dt><dd>Hz</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>Range</dt><dd>0 to 1000</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<section class="opt" id="input_shaping_damp_x"><h4><a href="#input_shaping_damp_x">Damping: X</a></h4> <code>input_shaping_damp_x</code>
+<p>Damping ratio for the X axis input shaper.</p><p>Zero will use the firmware damping ratio.</p><p>To disable input shaping, use the Disable type.</p><p>RRF: X and Y values are equal.</p><dl><div><dt>Default</dt><dd>0.1</dd></div><div><dt>Range</dt><dd>0 to 1</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<section class="opt" id="input_shaping_damp_y"><h4><a href="#input_shaping_damp_y">Damping: Y</a></h4> <code>input_shaping_damp_y</code>
+<p>Damping ratio for the Y axis input shaper.</p><p>Zero will use the firmware damping ratio.</p><p>To disable input shaping, use the Disable type.</p><dl><div><dt>Default</dt><dd>0.1</dd></div><div><dt>Range</dt><dd>0 to 1</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Resonance Compensation</dd></div></dl></section>
+<h3 id="speed-limitation">Speed limitation</h3>
+<section class="opt" id="machine_max_speed_x"><h4><a href="#machine_max_speed_x">Maximum speed X</a></h4> <code>machine_max_speed_x</code>
+<p>Maximum speed of the X axis</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>500</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Speed limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_speed_y"><h4><a href="#machine_max_speed_y">Maximum speed Y</a></h4> <code>machine_max_speed_y</code>
+<p>Maximum speed of the Y axis</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>500</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Speed limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_speed_z"><h4><a href="#machine_max_speed_z">Maximum speed Z</a></h4> <code>machine_max_speed_z</code>
+<p>Maximum speed of the Z axis</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>12</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Speed limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_speed_e"><h4><a href="#machine_max_speed_e">Maximum speed E</a></h4> <code>machine_max_speed_e</code>
+<p>Maximum speed of the E axis</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>120</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Speed limitation</dd></div></dl></section>
+<h3 id="acceleration-limitation">Acceleration limitation</h3>
+<section class="opt" id="machine_max_acceleration_x"><h4><a href="#machine_max_acceleration_x">Maximum acceleration X</a></h4> <code>machine_max_acceleration_x</code>
+<p>Maximum acceleration of the X axis</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>1000</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Acceleration limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_acceleration_y"><h4><a href="#machine_max_acceleration_y">Maximum acceleration Y</a></h4> <code>machine_max_acceleration_y</code>
+<p>Maximum acceleration of the Y axis</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>1000</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Acceleration limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_acceleration_z"><h4><a href="#machine_max_acceleration_z">Maximum acceleration Z</a></h4> <code>machine_max_acceleration_z</code>
+<p>Maximum acceleration of the Z axis</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>500</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Acceleration limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_acceleration_e"><h4><a href="#machine_max_acceleration_e">Maximum acceleration E</a></h4> <code>machine_max_acceleration_e</code>
+<p>Maximum acceleration of the E axis</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>5000</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Acceleration limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_acceleration_extruding"><h4><a href="#machine_max_acceleration_extruding">Maximum acceleration for extruding</a></h4> <code>machine_max_acceleration_extruding</code>
+<p>Maximum acceleration for extruding (M204 P)</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>1500</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Acceleration limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_acceleration_retracting"><h4><a href="#machine_max_acceleration_retracting">Maximum acceleration for retracting</a></h4> <code>machine_max_acceleration_retracting</code>
+<p>Maximum acceleration for retracting (M204 R)</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>1500</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Acceleration limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_acceleration_travel"><h4><a href="#machine_max_acceleration_travel">Maximum acceleration for travel</a></h4> <code>machine_max_acceleration_travel</code>
+<p>Maximum acceleration for travel (M204 T), it only applies to Marlin 2.</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Acceleration limitation</dd></div></dl></section>
+<h3 id="jerk-limitation">Jerk limitation</h3>
+<section class="opt" id="machine_max_junction_deviation"><h4><a href="#machine_max_junction_deviation">Maximum Junction Deviation</a></h4> <code>machine_max_junction_deviation</code>
+<p>Maximum junction deviation (M205 J, only apply if JD &gt; 0 for Marlin Firmware</p><p>If your Marlin 2 printer uses Classic Jerk set this value to 0.)</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0.01</dd></div><div><dt>Range</dt><dd>0 to 0.3</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Jerk limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_jerk_x"><h4><a href="#machine_max_jerk_x">Maximum jerk X</a></h4> <code>machine_max_jerk_x</code>
+<p>Maximum jerk of the X axis</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>10</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Jerk limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_jerk_y"><h4><a href="#machine_max_jerk_y">Maximum jerk Y</a></h4> <code>machine_max_jerk_y</code>
+<p>Maximum jerk of the Y axis</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>10</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Jerk limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_jerk_z"><h4><a href="#machine_max_jerk_z">Maximum jerk Z</a></h4> <code>machine_max_jerk_z</code>
+<p>Maximum jerk of the Z axis</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>0.2</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Jerk limitation</dd></div></dl></section>
+<section class="opt" id="machine_max_jerk_e"><h4><a href="#machine_max_jerk_e">Maximum jerk E</a></h4> <code>machine_max_jerk_e</code>
+<p>Maximum jerk of the E axis</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>2.5</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Printer, Motion ability, Jerk limitation</dd></div></dl></section>
+<h2 id="page-notes">Notes</h2>
+<section class="opt" id="printer_notes"><h4><a href="#printer_notes">Printer notes</a></h4> <code>printer_notes</code>
+<p>You can put your notes regarding the printer here.</p><dl><div><dt>In Pro</dt><dd>Printer, Notes, Notes</dd></div></dl></section>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="settings-filament.html"><small>Previous</small>Filament settings</a><a rel="next" href="settings-rest.html"><small>Next</small>Settings without a page</a></nav>
+<footer><p>Made from the engine's own descriptions of its settings, version 0.13.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.13.0/mobile/wiki">Source</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#page-basic-information">Basic information</a></li><li class="h3"><a href="#printable-space">Printable space</a></li><li class="h3"><a href="#advanced">Advanced</a></li><li class="h3"><a href="#belt-printer">Belt printer</a></li><li class="h3"><a href="#machine-frame-transforms">Machine frame transforms</a></li><li class="h3"><a href="#plugin-configuration">Plugin Configuration</a></li><li class="h3"><a href="#cooling-fan">Cooling Fan</a></li><li class="h3"><a href="#extruder-clearance">Extruder Clearance</a></li><li class="h3"><a href="#adaptive-bed-mesh">Adaptive bed mesh</a></li><li class="h3"><a href="#accessory">Accessory</a></li><li class="h2"><a href="#page-machine-g-code">Machine G-code</a></li><li class="h3"><a href="#file-header-g-code">File header G-code</a></li><li class="h3"><a href="#machine-start-g-code">Machine start G-code</a></li><li class="h3"><a href="#machine-end-g-code">Machine end G-code</a></li><li class="h3"><a href="#printing-by-object-g-code">Printing by object G-code</a></li><li class="h3"><a href="#before-layer-change-g-code">Before layer change G-code</a></li><li class="h3"><a href="#layer-change-g-code">Layer change G-code</a></li><li class="h3"><a href="#timelapse-g-code">Timelapse G-code</a></li><li class="h3"><a href="#clumping-detection-g-code">Clumping Detection G-code</a></li><li class="h3"><a href="#change-filament-g-code">Change filament G-code</a></li><li class="h3"><a href="#change-extrusion-role-g-code">Change extrusion role G-code</a></li><li class="h3"><a href="#pause-g-code">Pause G-code</a></li><li class="h3"><a href="#template-custom-g-code">Template Custom G-code</a></li><li class="h2"><a href="#page-multimaterial">Multimaterial</a></li><li class="h3"><a href="#single-extruder-multi-material-setup">Single extruder multi-material setup</a></li><li class="h3"><a href="#wipe-tower">Wipe tower</a></li><li class="h3"><a href="#belt-purge-tower">Belt purge tower</a></li><li class="h3"><a href="#single-extruder-multi-material-parameters">Single extruder multi-material parameters</a></li><li class="h3"><a href="#multimaterial-advanced">Advanced</a></li><li class="h3"><a href="#idex-iqex-configuration">IDEX/IQEX Configuration</a></li><li class="h2"><a href="#page-extruder">Extruder</a></li><li class="h3"><a href="#basic-information">Basic information</a></li><li class="h3"><a href="#layer-height-limits">Layer height limits</a></li><li class="h3"><a href="#position">Position</a></li><li class="h3"><a href="#retraction">Retraction</a></li><li class="h3"><a href="#z-hop">Z-Hop</a></li><li class="h3"><a href="#retraction-when-switching-material">Retraction when switching material</a></li><li class="h2"><a href="#page-motion-ability">Motion ability</a></li><li class="h3"><a href="#motion-ability-advanced">Advanced</a></li><li class="h3"><a href="#resonance-compensation">Resonance Compensation</a></li><li class="h3"><a href="#speed-limitation">Speed limitation</a></li><li class="h3"><a href="#acceleration-limitation">Acceleration limitation</a></li><li class="h3"><a href="#jerk-limitation">Jerk limitation</a></li><li class="h2"><a href="#page-notes">Notes</a></li></ul></nav>
+</div>
+</body>
+</html>

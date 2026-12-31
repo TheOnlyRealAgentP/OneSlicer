@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Temperature and drying | OneSlicer wiki</title>
+<meta name="description" content="Nozzle and plate temperatures of common materials as OneSlicer sets them, how to tell damp filament, and drying temperatures with their source.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/temperature-and-drying.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Temperature and drying | OneSlicer wiki">
+<meta property="og:description" content="Nozzle and plate temperatures of common materials as OneSlicer sets them, how to tell damp filament, and drying temperatures with their source.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/temperature-and-drying.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details open><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html" aria-current="page">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Filaments</p>
+<h1>Temperature and drying</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#temperatures">Usual temperatures</a></li><li class="h3"><a href="#signs">Too hot or too cold?</a></li><li class="h2"><a href="#damp">Is it damp?</a></li><li class="h2"><a href="#dry">Dry it</a></li></ul></details>
+<article>
+<p>Two things decide about most filament problems: is it hot enough, and is it dry?</p>
+<h2 id="temperatures">Usual temperatures<a class="here" href="#temperatures" aria-label="Link to this place">#</a></h2>
+<p>These are the values of the plain presets in the program. The label on your spool counts more.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Material</th><th>Nozzle</th><th>Range</th><th>Plate</th><th>Fan</th></tr></thead><tbody>
+<tr><td>PLA</td><td>220 °C</td><td>190 to 240 °C</td><td>55 °C</td><td>full</td></tr>
+<tr><td>PETG</td><td>255 °C</td><td>220 to 260 °C</td><td>80 °C</td><td>some</td></tr>
+<tr><td>ABS, ASA</td><td>260 °C</td><td>240 to 280 °C</td><td>100 °C</td><td>little</td></tr>
+<tr><td>TPU</td><td>240 °C</td><td>200 to 250 °C</td><td>35 °C</td><td>full</td></tr>
+<tr><td>PC</td><td>280 °C</td><td>260 to 290 °C</td><td>110 °C</td><td>little</td></tr>
+<tr><td>PA (nylon)</td><td>280 °C</td><td>260 to 300 °C</td><td>100 °C</td><td>little</td></tr>
+</tbody></table>
+</div>
+<p>The plate values are for PEI plates. Some materials can't be printed on every kind of plate.</p>
+<h3 id="signs">Too hot or too cold?<a class="here" href="#signs" aria-label="Link to this place">#</a></h3>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Too cold</th><th>Too hot</th></tr></thead><tbody>
+<tr><td>layers can be pulled apart</td><td>strings and small drops</td></tr>
+<tr><td>matte surface, gaps in fast lines</td><td>overhangs droop, edges look melted</td></tr>
+<tr><td>the feeder clicks</td><td>shiny spots, fine details run together</td></tr>
+</tbody></table>
+</div>
+<p>Change in steps of 5 °C. The <a href="calibration-tests.html#temperature">temperature tower</a> shows it all in one print.</p>
+<div class="note warning" role="note"><p class="what">Careful</p>
+<p>Look up what your nozzle can take before you go above 240 °C. In many older printers a PTFE tube reaches down into the hot part. It breaks down when it gets too hot; <a href="https://ftc-docs.firstinspires.org/manufacturing/3d_printing/filament_choice/advanced_filaments/advanced_filaments.html">the guide for FIRST robotics teams</a> says not to print at 250 °C or more with such a nozzle. ABS, ASA and nylon also need fresh air in the room.</p>
+</div>
+<h2 id="damp">Is it damp?<a class="here" href="#damp" aria-label="Link to this place">#</a></h2>
+<p>Filament takes up water from the air, nylon and TPU quickly, PLA more slowly. In the nozzle the water turns to steam. You notice it by</p>
+<ul>
+<li>fine strings everywhere, although the settings were good before,</li>
+<li>crackling and popping at the nozzle,</li>
+<li>a rough or foamy surface,</li>
+<li>PLA that breaks when you bend it.</li>
+</ul>
+<p>No setting helps against this. The filament has to be dried.</p>
+<h2 id="dry">Dry it<a class="here" href="#dry" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Material</th><th>Temperature</th><th>Time</th></tr></thead><tbody>
+<tr><td>PLA</td><td>45 °C</td><td>6 hours</td></tr>
+<tr><td>PETG</td><td>55 °C</td><td>6 hours</td></tr>
+<tr><td>TPU</td><td>60 °C</td><td>4 to 6 hours</td></tr>
+<tr><td>ASA</td><td>80 °C</td><td>4 hours</td></tr>
+<tr><td>PC blend</td><td>85 °C</td><td>5 hours</td></tr>
+</tbody></table>
+</div>
+<p>These numbers are from <a href="https://help.prusa3d.com/article/drying-filament_332086">Prusa's page on drying filament</a>, for Prusa's own materials. Other makers give other numbers; theirs count for their filament.</p>
+<p>A filament dryer is made for this. A kitchen oven is risky: many can't be set low enough, and their temperature goes up and down. PLA gets soft and sticks together on the spool. Always check with a second thermometer.</p>
+<p>Afterwards keep the spool in a closed box or bag with drying agent.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="filaments.html"><small>Previous</small>Filaments and brands</a><a rel="next" href="model-sites.html"><small>Next</small>Find models</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/temperature-and-drying.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#temperatures">Usual temperatures</a></li><li class="h3"><a href="#signs">Too hot or too cold?</a></li><li class="h2"><a href="#damp">Is it damp?</a></li><li class="h2"><a href="#dry">Dry it</a></li></ul></nav>
+</div>
+</body>
+</html>

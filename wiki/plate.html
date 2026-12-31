@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The plate | OneSlicer wiki</title>
+<meta name="description" content="Put models on the build plate, choose the right plate type, arrange parts, work with several plates, and give a plate settings of its own.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/plate.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="The plate | OneSlicer wiki">
+<meta property="og:description" content="Put models on the build plate, choose the right plate type, arrange parts, work with several plates, and give a plate settings of its own.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/plate.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details open><summary>Preparing</summary><ul>
+<li><a href="plate.html" aria-current="page">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Preparing</p>
+<h1>The plate</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#add">Put a model on it</a></li><li class="h2"><a href="#type">Choose the plate type</a></li><li class="h2"><a href="#arrange">Arrange</a></li><li class="h2"><a href="#several">Several plates</a></li><li class="h2"><a href="#sequence">Part by part instead of layer by layer</a></li><li class="h2"><a href="#edge">When a part reaches over the edge</a></li></ul></details>
+<article>
+<p>The plate you see is the one of your printer, in its real size. What stands on it is printed. What reaches over the edge is not.</p>
+<h2 id="add">Put a model on it<a class="here" href="#add" aria-label="Link to this place">#</a></h2>
+<p>Press <b>Add</b> (the plus), press <kbd>Ctrl</kbd> <kbd>I</kbd>, or drag a file onto the window. You can choose several files at once. Each new part gets a free place.</p>
+<p>STL, 3MF, STEP, OBJ, AMF and ZIP files can be opened; the <a href="file-formats.html">list of formats</a> says more.</p>
+<p>A 3MF file can be a whole project with settings of its own. Then the program asks whether you want the settings too, or only the models.</p>
+<p>Simple shapes are in the menu of the plate: right button or long press on an empty place, then <b>Add Primitive</b>. Test models are under <b>Add Handy models</b>.</p>
+<h2 id="type">Choose the plate type<a class="here" href="#type" aria-label="Link to this place">#</a></h2>
+<p><b>Plate Type</b> is the surface that lies in your printer. Each surface has a temperature of its own in the filament's settings, so a wrong choice here means a wrong temperature.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Plate type</th><th>What it looks like</th></tr></thead><tbody>
+<tr><td><b>Textured PEI Plate</b></td><td>rough, often gold or black</td></tr>
+<tr><td><b>Smooth High Temp Plate</b></td><td>smooth, shiny or matte PEI</td></tr>
+<tr><td><b>Smooth Cool Plate</b>, <b>Textured Cool Plate</b></td><td>for PLA at a low plate temperature</td></tr>
+<tr><td><b>Engineering Plate</b></td><td>for materials that need a hot plate, like ABS and nylon</td></tr>
+<tr><td><b>Cool Plate (SuperTack)</b></td><td>a cool plate of Bambu Lab that holds without glue</td></tr>
+</tbody></table>
+</div>
+<p>Your printer's preset begins with the plate the printer is sold with. Printers that know only one kind of plate don't let you choose.</p>
+<div class="note note" role="note"><p class="what">Good to know</p>
+<p>If the temperature of a plate type is 0 for your filament, the maker says that this filament is not for this plate. The program warns you then.</p>
+</div>
+<h2 id="arrange">Arrange<a class="here" href="#arrange" aria-label="Link to this place">#</a></h2>
+<p><b>Arrange all objects</b> in the row of tools gives every part a good place. You can set the <b>Gap between parts</b>, whether <b>Parts may be turned</b>, and <b>One plate per color</b>. With several plates you choose between <b>This plate</b> and <b>All plates</b>.</p>
+<p><b>Auto orient</b> turns parts so that they stand well and need few supports.</p>
+<h2 id="several">Several plates<a class="here" href="#several" aria-label="Link to this place">#</a></h2>
+<p>A project can have several plates. They are sliced one by one or all together, and each gives a print file of its own.</p>
+<ul>
+<li><em>A new plate:</em> <b>Add plate</b> in the row of tools.</li>
+<li><em>Go to a plate:</em> press its number.</li>
+<li><em>Slice them all:</em> the arrow beside <b>Slice plate</b> offers <b>Slice all</b>.</li>
+</ul>
+<p>The number of a plate, for example <b>Plate 1</b>, opens its menu:</p>
+<figure class="tall"><a class="zoom" href="pictures/plate-menu-whole.webp"><img src="pictures/plate-menu.webp" width="198" height="270" alt="The menu of a plate with Plate Settings, Arrange, Auto orient and Lock" loading="lazy" decoding="async"></a><figcaption>A press on the number of the plate.</figcaption></figure>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Entry</th><th>What it does</th></tr></thead><tbody>
+<tr><td><b>Plate Settings</b></td><td>name, plate type, print sequence and vase only for this plate</td></tr>
+<tr><td><b>Arrange</b></td><td>arranges this plate</td></tr>
+<tr><td><b>Auto orient</b></td><td>turns the parts of this plate</td></tr>
+<tr><td><b>Lock</b></td><td>nothing on this plate is moved by arranging</td></tr>
+<tr><td><b>Order By</b></td><td>sorts the parts of the list by name, filament, height or size</td></tr>
+<tr><td><b>Move the current plate to the front</b></td><td>makes it the first one</td></tr>
+<tr><td><b>Delete Plate</b></td><td>removes the plate; its parts stay beside the others</td></tr>
+</tbody></table>
+</div>
+<h2 id="sequence">Part by part instead of layer by layer<a class="here" href="#sequence" aria-label="Link to this place">#</a></h2>
+<p>Usually all parts of a plate grow together. With <b>Order of the parts</b> in Intermediate, under Special, they are printed one after the other. If something goes wrong, the finished parts are safe, and there are no threads between the parts.</p>
+<p>It needs room: the head must be able to pass the finished parts. The program checks this and says when parts stand too close or are too tall.</p>
+<h2 id="edge">When a part reaches over the edge<a class="here" href="#edge" aria-label="Link to this place">#</a></h2>
+<p>A notice says so and offers to move the part onto the plate. If it is too large, make it smaller under <b>Size</b>, or <a href="cut.html">cut it in two</a>.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="modes.html"><small>Previous</small>Easy, Intermediate and Pro</a><a rel="next" href="move-turn-size.html"><small>Next</small>Move, turn, change the size</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/plate.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#add">Put a model on it</a></li><li class="h2"><a href="#type">Choose the plate type</a></li><li class="h2"><a href="#arrange">Arrange</a></li><li class="h2"><a href="#several">Several plates</a></li><li class="h2"><a href="#sequence">Part by part instead of layer by layer</a></li><li class="h2"><a href="#edge">When a part reaches over the edge</a></li></ul></nav>
+</div>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pause, new color or own code at a height | OneSlicer wiki</title>
+<meta name="description" content="Change the filament at a layer, pause the print to put in a magnet or a nut, or add print code at a height in OneSlicer.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/at-a-height.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Pause, new color or own code at a height | OneSlicer wiki">
+<meta property="og:description" content="Change the filament at a layer, pause the print to put in a magnet or a nut, or add print code at a height in OneSlicer.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/at-a-height.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details open><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html" aria-current="page">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Preview and heights</p>
+<h1>Pause, new color or own code at a height</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#how">Do it</a></li><li class="h2"><a href="#two-colors">Letters in a second color with one nozzle</a></li><li class="h2"><a href="#insert">Put something in</a></li><li class="h2"><a href="#no-pause">When there is no pause</a></li></ul></details>
+<article>
+<p>Something can happen at a certain layer: another color, a pause, or a line of print code of your own. It works with every printer that has a command for it, also without a filament changer.</p>
+<h2 id="how">Do it<a class="here" href="#how" aria-label="Link to this place">#</a></h2>
+<ol>
+<li>Slice the plate. The preview opens.</li>
+<li>Pull the upper mark of the layer ruler down, until the layer where it shall happen is the top one you see.</li>
+<li>Press and hold the mark, or click it with the right button.</li>
+<li>Choose:</li>
+</ol>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Entry</th><th>What happens before this layer</th></tr></thead><tbody>
+<tr><td><b>Add Pause</b></td><td>the printer stops and waits for you</td></tr>
+<tr><td><b>Change Filament</b></td><td>everything from here on up is printed with another filament</td></tr>
+<tr><td><b>Add Custom G-code</b></td><td>your own print code</td></tr>
+<tr><td><b>Add Custom Template</b></td><td>the code that your printer's settings keep for this</td></tr>
+</tbody></table>
+</div>
+<ol start="5" style="counter-reset:step 4">
+<li>The plate is sliced again with it. If it isn't, press <b>Slice plate</b>. The mark stays on the ruler, and you can press it to change it or take it away.</li>
+</ol>
+<p>In the browser, press the plus beside the upper mark of the ruler.</p>
+<h2 id="two-colors">Letters in a second color with one nozzle<a class="here" href="#two-colors" aria-label="Link to this place">#</a></h2>
+<p>A sign with raised letters needs no filament changer:</p>
+<ol>
+<li>Slice the sign.</li>
+<li>Pull the ruler down until only the letters are left above. The layer you want is the first one of the letters.</li>
+<li>Choose <b>Add Pause</b>, or <b>Change Filament</b> if your printer does that.</li>
+<li>When the printer stops, take out the old filament, put in the new one, and push until its color comes out clean.</li>
+<li>Let it go on.</li>
+</ol>
+<p>The <a href="guided-examples.html">guided example "Two colors"</a> does this with you.</p>
+<h2 id="insert">Put something in<a class="here" href="#insert" aria-label="Link to this place">#</a></h2>
+<p>For a magnet or a nut:</p>
+<ol>
+<li>In the design, make a pocket a little deeper than the part you put in: about one layer more.</li>
+<li>Add the pause at the first layer that closes the pocket.</li>
+<li>When the printer stops, put the part in. It must not stick out, or the nozzle hits it.</li>
+</ol>
+<div class="note warning" role="note"><p class="what">Careful</p>
+<p>The nozzle and the plate stay hot during a pause. Keep your fingers away from both.</p>
+</div>
+<h2 id="no-pause">When there is no pause<a class="here" href="#no-pause" aria-label="Link to this place">#</a></h2>
+<p>If <b>Add Pause</b> can't be chosen, the settings of your printer have no command for it. If you know the command, for example from the manual, put it into <a href="settings-printer.html#machine_pause_gcode">Pause G-code</a> in the printer settings.</p>
+<p>Two more cases in which it doesn't work:</p>
+<ul>
+<li>When parts are printed one after the other, they share no height. Set the order of the parts to layer by layer.</li>
+<li>With <b>Vase</b> the wall is one long line, so there is no change of filament.</li>
+</ul>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="preview.html"><small>Previous</small>Read the preview</a><a rel="next" href="layer-heights.html"><small>Next</small>Layers of different heights</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/at-a-height.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#how">Do it</a></li><li class="h2"><a href="#two-colors">Letters in a second color with one nozzle</a></li><li class="h2"><a href="#insert">Put something in</a></li><li class="h2"><a href="#no-pause">When there is no pause</a></li></ul></nav>
+</div>
+</body>
+</html>

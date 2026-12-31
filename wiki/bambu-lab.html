@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bambu Lab printers | OneSlicer wiki</title>
+<meta name="description" content="Print on Bambu Lab A1, P1, X1, H2 and other models over your own network with LAN Only Mode and Developer Mode, and what you give up for it.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/bambu-lab.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Bambu Lab printers | OneSlicer wiki">
+<meta property="og:description" content="Print on Bambu Lab A1, P1, X1, H2 and other models over your own network with LAN Only Mode and Developer Mode, and what you give up for it.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/bambu-lab.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details open><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html" aria-current="page">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Printers</p>
+<h1>Bambu Lab printers</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#give-up">What you give up</a></li><li class="h2"><a href="#on-the-printer">On the printer</a></li><li class="h2"><a href="#in-the-program">In OneSlicer</a></li><li class="h2"><a href="#ams">AMS</a></li><li class="h2"><a href="#problems">When it doesn't work</a></li><li class="h2"><a href="#calibration">Calibration</a></li></ul></details>
+<article>
+<p>OneSlicer talks to Bambu Lab printers inside your network, without Bambu's cloud. For that the printer needs two switches: LAN Only Mode and Developer Mode. This is the way the maker leaves open for other programs.</p>
+<h2 id="give-up">What you give up<a class="here" href="#give-up" aria-label="Link to this place">#</a></h2>
+<div class="note important" role="note"><p class="what">Important</p>
+<p>With these modes on, the printer is no longer connected to Bambu's cloud. The phone app Bambu Handy and printing from far away stop working. Bambu Lab gives no support for Developer Mode. You can switch both off again at any time.</p>
+</div>
+<p>Bambu Lab explains this in its <a href="https://blog.bambulab.com/updates-and-third-party-integration-with-bambu-connect">announcement</a> and on the wiki page <a href="https://wiki.bambulab.com/en/knowledge-sharing/enable-developer-mode">Enable Developer Mode</a>.</p>
+<p>If you don't want that, save the print file to the <a href="card-and-usb.html#bambu">memory card</a>. This works with every Bambu Lab printer that has a card slot, and changes nothing on the printer.</p>
+<h2 id="on-the-printer">On the printer<a class="here" href="#on-the-printer" aria-label="Link to this place">#</a></h2>
+<ol>
+<li>Open the network settings on the screen of the printer.</li>
+<li>Switch on LAN Only Mode.</li>
+<li>Switch on Developer Mode. It only shows up when LAN Only Mode is on.</li>
+<li>Write down the access code, 8 letters and digits, and the address of the printer.</li>
+</ol>
+<p>Names and places of these entries differ from model to model. If there is no Developer Mode, the printer needs newer firmware.</p>
+<h2 id="in-the-program">In OneSlicer<a class="here" href="#in-the-program" aria-label="Link to this place">#</a></h2>
+<ol>
+<li>Open <b>Device</b>, <b>Add printer</b>, <b>Search in the Wi-Fi</b>. The printer calls out every few seconds, so give the search a moment.</li>
+<li>Choose the printer and type the <b>Access code</b>.</li>
+<li>Press <b>Add</b>.</li>
+</ol>
+<figure><a class="zoom" href="pictures/add-bambu.webp"><img src="pictures/add-bambu.webp" width="580" height="405" alt="Adding a Bambu Lab A1: a sentence on LAN Only Mode and Developer Mode, a field for a name and one for the access code" loading="lazy" decoding="async"></a><figcaption>The program says where the code is.</figcaption></figure>
+<p>At the first connection the program remembers the certificate of the printer. If it changes later, for example after a reset of the printer, the program asks you before it goes on.</p>
+<h2 id="ams">AMS<a class="here" href="#ams" aria-label="Link to this place">#</a></h2>
+<p>The slots of the AMS are shown with material and color. When you print, each filament of the project gets a slot. The program proposes the same material with the nearest color.</p>
+<h2 id="problems">When it doesn't work<a class="here" href="#problems" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>What you see</th><th>Why, and what to do</th></tr></thead><tbody>
+<tr><td>The printer is not found</td><td>It is in another network, for example the guest network. Type the address by hand</td></tr>
+<tr><td>The code is refused</td><td>It changes when LAN Only Mode is switched off and on. Read it again</td></tr>
+<tr><td>It connects, but refuses to print</td><td>Developer Mode is off. Some models only say this when an order comes</td></tr>
+<tr><td>The print file is refused</td><td>It was sliced for another model. Choose the right printer and slice again</td></tr>
+</tbody></table>
+</div>
+<h2 id="calibration">Calibration<a class="here" href="#calibration" aria-label="Link to this place">#</a></h2>
+<p>Bambu Lab printers measure their input shaping themselves, so the two tests for it are not offered. Start the calibration on the printer. Temperature, flow and pressure advance can be <a href="calibration-tests.html">tested</a> as with other printers.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="add-a-printer.html"><small>Previous</small>Add a printer</a><a rel="next" href="creality.html"><small>Next</small>Creality printers</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/bambu-lab.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#give-up">What you give up</a></li><li class="h2"><a href="#on-the-printer">On the printer</a></li><li class="h2"><a href="#in-the-program">In OneSlicer</a></li><li class="h2"><a href="#ams">AMS</a></li><li class="h2"><a href="#problems">When it doesn't work</a></li><li class="h2"><a href="#calibration">Calibration</a></li></ul></nav>
+</div>
+</body>
+</html>

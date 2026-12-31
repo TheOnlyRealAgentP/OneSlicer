@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infill | OneSlicer wiki</title>
+<meta name="description" content="How much infill a print needs and which pattern to take, with time and weight calculated for each pattern and amount.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/infill.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Infill | OneSlicer wiki">
+<meta property="og:description" content="How much infill a print needs and which pattern to take, with time and weight calculated for each pattern and amount.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/infill.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details open><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html" aria-current="page">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Settings explained</p>
+<h1>Infill</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#amount">How much?</a></li><li class="h2"><a href="#pattern">Which pattern?</a></li><li class="h2"><a href="#where">Only where it is needed</a></li><li class="h2"><a href="#sagging">The top sags into the infill</a></li></ul></details>
+<article>
+<p>Infill is the grid inside a part. It holds up the top and keeps the walls apart. Most parts need far less than people think.</p>
+<h2 id="amount">How much?<a class="here" href="#amount" aria-label="Link to this place">#</a></h2>
+<p><b>Amount of infill</b> in Intermediate, <a href="settings-strength.html#sparse_infill_density">Sparse infill density</a> in Pro.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Amount</th><th>For</th></tr></thead><tbody>
+<tr><td>0 %</td><td>open vessels, test pieces without a top</td></tr>
+<tr><td>10 %</td><td>models to look at</td></tr>
+<tr><td>15 %</td><td>nearly everything</td></tr>
+<tr><td>25 to 40 %</td><td>parts that carry something</td></tr>
+<tr><td>more than 50 %</td><td>rarely worth it: walls help more</td></tr>
+<tr><td>100 %</td><td>small solid parts, washers</td></tr>
+</tbody></table>
+</div>
+<p>Calculated for a bracket of 75 × 50 × 14 mm on a Creality K1C with 2 walls:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Amount</th><th>Time</th><th>Filament</th></tr></thead><tbody>
+<tr><td>0 %</td><td>25 min</td><td>9.9 g</td></tr>
+<tr><td>10 %</td><td>28 min</td><td>13.0 g</td></tr>
+<tr><td>15 %</td><td>30 min</td><td>14.5 g</td></tr>
+<tr><td>30 %</td><td>34 min</td><td>18.6 g</td></tr>
+<tr><td>50 %</td><td>39 min</td><td>24.1 g</td></tr>
+<tr><td>100 %</td><td>53 min</td><td>38.2 g</td></tr>
+</tbody></table>
+</div>
+<h2 id="pattern">Which pattern?<a class="here" href="#pattern" aria-label="Link to this place">#</a></h2>
+<p>The same bracket with 15 %:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Pattern</th><th>Time</th><th>Filament</th><th>Good for</th></tr></thead><tbody>
+<tr><td>Grid</td><td>30 min</td><td>14.5 g</td><td>quick and simple. Its lines cross in each layer, so the nozzle can brush over them</td></tr>
+<tr><td>Cubic</td><td>29 min</td><td>14.4 g</td><td>equally strong in all directions</td></tr>
+<tr><td>Gyroid</td><td>33 min</td><td>14.2 g</td><td>equally strong in all directions, lines never cross in a layer</td></tr>
+<tr><td>Cross Hatch</td><td>31 min</td><td>14.4 g</td><td>like gyroid, printed a little faster</td></tr>
+<tr><td>Honeycomb</td><td>35 min</td><td>15.7 g</td><td>strong from above, slow</td></tr>
+<tr><td>Lightning</td><td>28 min</td><td>11.8 g</td><td>only holds up the top. Saves the most, adds no strength</td></tr>
+<tr><td>Concentric</td><td>31 min</td><td>14.6 g</td><td>follows the outline: bendable parts</td></tr>
+<tr><td>Adaptive Cubic</td><td>28 min</td><td>13.4 g</td><td>dense near the walls, open in the middle. Best for large parts</td></tr>
+</tbody></table>
+</div>
+<p>In doubt take <b>Gyroid</b> or <b>Cubic</b>. For figures and decoration <b>Lightning</b> saves filament.</p>
+<h2 id="where">Only where it is needed<a class="here" href="#where" aria-label="Link to this place">#</a></h2>
+<ul>
+<li><a href="own-settings.html#modifier">A modifier</a> gives one area more infill, for example around a screw hole.</li>
+<li><a href="settings-strength.html#infill_combination">Infill combination</a> prints the infill of several layers at once. The walls stay fine.</li>
+<li>The <a href="design-tools.html#hollow">design tool</a> can hollow out a part. For large parts that saves a lot; for small ones it doesn't, because the new inner walls need filament as well. The program tells you which one it is.</li>
+</ul>
+<h2 id="sagging">The top sags into the infill<a class="here" href="#sagging" aria-label="Link to this place">#</a></h2>
+<p>Give one or two more <b>Layers on top</b>, or a little more infill. The first layer above the infill is printed as small bridges, and those need something to rest on.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="walls.html"><small>Previous</small>Walls</a><a rel="next" href="strength-and-time.html"><small>Next</small>Strength against time</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/infill.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#amount">How much?</a></li><li class="h2"><a href="#pattern">Which pattern?</a></li><li class="h2"><a href="#where">Only where it is needed</a></li><li class="h2"><a href="#sagging">The top sags into the infill</a></li></ul></nav>
+</div>
+</body>
+</html>

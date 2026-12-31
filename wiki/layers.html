@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layers and quality | OneSlicer wiki</title>
+<meta name="description" content="How layer height changes the look, the time and the strength of a print, with measured times, and how to get smooth surfaces and clean first layers.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/layers.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Layers and quality | OneSlicer wiki">
+<meta property="og:description" content="How layer height changes the look, the time and the strength of a print, with measured times, and how to get smooth surfaces and clean first layers.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/layers.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details open><summary>Settings explained</summary><ul>
+<li><a href="layers.html" aria-current="page">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Settings explained</p>
+<h1>Layers and quality</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#height">Layer height</a></li><li class="h2"><a href="#first">The first layer</a></li><li class="h2"><a href="#top">Surfaces on top</a></li><li class="h2"><a href="#seam">The seam</a></li></ul></details>
+<article>
+<p>The layer height decides more than any other setting how a print looks and how long it takes.</p>
+<h2 id="height">Layer height<a class="here" href="#height" aria-label="Link to this place">#</a></h2>
+<p>A slope is printed as steps. Thin layers make small steps, so round and slanted surfaces look smoother. Upright walls look nearly the same at any layer height.</p>
+<p>This is what the program calculates for the 3DBenchy, a boat 60 mm long, on a Creality K1C with PLA and the presets of the maker:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Layer height</th><th>Layers</th><th>Time</th><th>Filament</th></tr></thead><tbody>
+<tr><td>0.08 mm</td><td>599</td><td>1 h 51 min</td><td>11.5 g</td></tr>
+<tr><td>0.12 mm</td><td>400</td><td>1 h 16 min</td><td>11.6 g</td></tr>
+<tr><td>0.16 mm</td><td>300</td><td>59 min</td><td>11.4 g</td></tr>
+<tr><td>0.20 mm</td><td>240</td><td>49 min</td><td>11.3 g</td></tr>
+<tr><td>0.24 mm</td><td>200</td><td>42 min</td><td>11.8 g</td></tr>
+</tbody></table>
+</div>
+<p>The filament stays the same. You pay for thin layers with time only.</p>
+<p>Which one to take, with a 0.4 mm nozzle:</p>
+<ul>
+<li><em>0.20 mm</em> for nearly everything.</li>
+<li><em>0.12 mm</em> for figures, letters and round tops.</li>
+<li><em>0.24 mm or 0.28 mm</em> for large boxes and test prints.</li>
+</ul>
+<p>The layer height should stay below 80 % of the nozzle, or the lines are no longer pressed onto each other. For a 0.4 mm nozzle that is 0.32 mm. The presets of your printer keep to its limits.</p>
+<div class="note tip" role="note"><p class="what">Tip</p>
+<p>If only the top of a part is round, let the program <a href="layer-heights.html">vary the layer height</a>: thin layers there, thick ones everywhere else.</p>
+</div>
+<h2 id="first">The first layer<a class="here" href="#first" aria-label="Link to this place">#</a></h2>
+<p><a href="settings-quality.html#initial_layer_print_height">First layer height</a> is a setting of its own. A thicker first layer forgives a plate that is not quite level. 0.2 to 0.28 mm is usual for a 0.4 mm nozzle.</p>
+<p>The first layer is pressed wide and can stick out at the bottom, the so-called elephant foot. <a href="settings-quality.html#elefant_foot_compensation">Edge of the first layer</a> in Intermediate draws it in by a little. 0.1 to 0.2 mm is enough for most printers. This matters for parts that slide into each other.</p>
+<h2 id="top">Surfaces on top<a class="here" href="#top" aria-label="Link to this place">#</a></h2>
+<ul>
+<li><em>Holes or a pattern on top:</em> give more <b>Layers on top</b>. The thinner the layers, the more you need, because together they should be about 0.8 to 1 mm thick.</li>
+<li><em>Ironing:</em> the hot nozzle goes over the upper surface once more, with very little filament. Flat tops get smooth. It takes a good while longer, and it does nothing for round surfaces. Switch it on with <b>Ironing</b> in Intermediate, or see <a href="settings-quality.html#ironing_type">all its settings</a>.</li>
+<li><em>The pattern on top</em> under <b>Lines on top</b> is a matter of taste. <b>Rings</b> follow the outline of the part.</li>
+</ul>
+<h2 id="seam">The seam<a class="here" href="#seam" aria-label="Link to this place">#</a></h2>
+<p>Each layer starts and ends somewhere, which leaves a small mark. <b>Seam</b> in Intermediate says where:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Choice</th><th>Result</th></tr></thead><tbody>
+<tr><td><b>In one line</b></td><td>one line, hidden in a corner when there is one</td></tr>
+<tr><td><b>At the back</b></td><td>one line at the back of the plate</td></tr>
+<tr><td><b>Nearest point</b></td><td>short ways for the head, marks here and there</td></tr>
+<tr><td><b>Spread out</b></td><td>no line, but small dots everywhere</td></tr>
+</tbody></table>
+</div>
+<p>On a round part no corner can hide it. There, <a href="painting.html#seam">paint it</a> where nobody looks, or try <a href="settings-quality.html#seam_slope_type">Scarf joint seam</a> in Pro, which lets the end of the line run out softly over its beginning.</p>
+<p>A vase has no seam at all with <b>Vase</b>: the wall goes up in one long spiral. It works for open shapes with one wall. The <a href="guided-examples.html">guided example "Vase"</a> shows it.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="own-settings.html"><small>Previous</small>One part, own settings</a><a rel="next" href="walls.html"><small>Next</small>Walls</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/layers.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#height">Layer height</a></li><li class="h2"><a href="#first">The first layer</a></li><li class="h2"><a href="#top">Surfaces on top</a></li><li class="h2"><a href="#seam">The seam</a></li></ul></nav>
+</div>
+</body>
+</html>

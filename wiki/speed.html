@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speed | OneSlicer wiki</title>
+<meta name="description" content="Why a higher number often doesn't print faster: maximum flow, acceleration and cooling, and which speeds change the look of a print.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/speed.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Speed | OneSlicer wiki">
+<meta property="og:description" content="Why a higher number often doesn't print faster: maximum flow, acceleration and cooling, and which speeds change the look of a print.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/speed.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details open><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html" aria-current="page">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Settings explained</p>
+<h1>Speed</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#limits">What limits the speed</a></li><li class="h2"><a href="#which">Which speed matters for what</a></li><li class="h2"><a href="#slower">Printing slower on purpose</a></li><li class="h2"><a href="#test">Find the limits of your printer</a></li></ul></details>
+<article>
+<p>The settings have many speeds, one for each kind of line. The number you type is only the highest speed that is allowed. Three things can hold it back.</p>
+<h2 id="limits">What limits the speed<a class="here" href="#limits" aria-label="Link to this place">#</a></h2>
+<p><em>The filament has to melt.</em> A nozzle can melt only so much in a second. The setting for it is <b>Most the nozzle melts</b> in Intermediate, <a href="settings-filament.html#filament_max_volumetric_speed">Max volumetric speed</a> in Pro, in cubic millimeters per second.</p>
+<p>You can work it out: line width × layer height × speed. With 0.42 mm × 0.2 mm × 200 mm/s the nozzle has to melt about 17 mm³ in a second. If the filament allows only 12, the program slows the line down to 143 mm/s, whatever you typed.</p>
+<p><em>The head has to speed up.</em> On a wall of 20 mm the head reaches 200 mm/s only for a moment. The acceleration decides then, not the speed.</p>
+<p><em>The layer has to cool down.</em> When a layer takes only a few seconds, the next one would be printed on soft plastic. The program slows down for it: <a href="settings-filament.html#slow_down_for_layer_cooling">Slow printing down for better layer cooling</a> and <a href="settings-filament.html#slow_down_layer_time">Layer time</a>. Print two copies at once, and each has more time to cool.</p>
+<p>In the preview you see what is left of your numbers: choose <b>Speed</b> or <b>Flow</b> instead of <b>Line Type</b>.</p>
+<h2 id="which">Which speed matters for what<a class="here" href="#which" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting in Intermediate</th><th>Slower gives</th><th>Faster gives</th></tr></thead><tbody>
+<tr><td><b>Outer wall</b></td><td>a smoother surface</td><td>ripples behind corners, matte and shiny bands</td></tr>
+<tr><td><b>Inner walls</b></td><td>little</td><td>time, and nobody sees them</td></tr>
+<tr><td><b>Infill</b></td><td>little</td><td>time</td></tr>
+<tr><td><b>First layer</b></td><td>better hold on the plate</td><td>lines that come loose</td></tr>
+<tr><td><b>Moves without printing</b></td><td>little</td><td>fewer strings; too fast can shift layers</td></tr>
+</tbody></table>
+</div>
+<p>So leave the outer wall alone and give the infill and the inner walls the speed.</p>
+<h2 id="slower">Printing slower on purpose<a class="here" href="#slower" aria-label="Link to this place">#</a></h2>
+<ul>
+<li><em>Overhangs:</em> <a href="settings-speed.html#enable_overhang_speed">Slow down for overhangs</a> is on in most presets. Leave it on.</li>
+<li><em>Small towers and tips:</em> a second copy on the plate helps more than a lower speed.</li>
+<li><em>TPU:</em> soft filament can't be pushed quickly. Its presets have a low maximum flow for this reason.</li>
+</ul>
+<h2 id="test">Find the limits of your printer<a class="here" href="#test" aria-label="Link to this place">#</a></h2>
+<p>Three of the <a href="calibration-tests.html">test prints</a> belong to speed: <b>Max flowrate</b> finds what your nozzle melts, <b>Cornering</b> how fast it may take a corner, and <b>VFA</b> at which speeds the outer wall looks best.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="strength-and-time.html"><small>Previous</small>Strength against time</a><a rel="next" href="supports.html"><small>Next</small>Supports</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/speed.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#limits">What limits the speed</a></li><li class="h2"><a href="#which">Which speed matters for what</a></li><li class="h2"><a href="#slower">Printing slower on purpose</a></li><li class="h2"><a href="#test">Find the limits of your printer</a></li></ul></nav>
+</div>
+</body>
+</html>

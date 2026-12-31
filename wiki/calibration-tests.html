@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The nine test prints | OneSlicer wiki</title>
+<meta name="description" content="All nine calibration prints in OneSlicer: temperature, max flow, pressure advance, flow ratio, retraction, cornering, input shaping and VFA, how to read them.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/calibration-tests.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="The nine test prints | OneSlicer wiki">
+<meta property="og:description" content="All nine calibration prints in OneSlicer: temperature, max flow, pressure advance, flow ratio, retraction, cornering, input shaping and VFA, how to read them.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/calibration-tests.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details open><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html" aria-current="page">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Calibration</p>
+<h1>The nine test prints</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#temperature">Temperature</a></li><li class="h2"><a href="#max-flow">Highest flow</a></li><li class="h2"><a href="#pressure-advance">Pressure advance</a></li><li class="h2"><a href="#flow-ratio">Flow ratio</a></li><li class="h2"><a href="#retraction">Retraction</a></li><li class="h2"><a href="#cornering">Cornering</a></li><li class="h2"><a href="#input-shaping">Input shaping, frequency</a></li><li class="h2"><a href="#input-shaping-damping">Input shaping, damping</a></li><li class="h2"><a href="#vfa">Fine upright lines (VFA)</a></li></ul></details>
+<article>
+<p>How to start a test and in which order is on the page <a href="calibration.html">Calibration</a>. Here is what each one does, how to read it, and where its value goes.</p>
+<h2 id="temperature">Temperature<a class="here" href="#temperature" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> Temperature.</p>
+<p>A tower whose floors are printed at different temperatures. Each floor is 10 mm high and has its temperature beside it. It begins with the hottest one at the bottom and gets 5 °C cooler with each floor.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Material</th><th>From</th><th>To</th></tr></thead><tbody>
+<tr><td>PLA</td><td>230 °C</td><td>190 °C</td></tr>
+<tr><td>PETG</td><td>250 °C</td><td>230 °C</td></tr>
+<tr><td>ABS, ASA</td><td>270 °C</td><td>230 °C</td></tr>
+<tr><td>PCTG</td><td>280 °C</td><td>240 °C</td></tr>
+<tr><td>TPU</td><td>240 °C</td><td>210 °C</td></tr>
+<tr><td>PA-CF, PET-CF</td><td>320 °C</td><td>280 °C</td></tr>
+</tbody></table>
+</div>
+<p><em>Read it:</em> Look for clean overhangs, few strings, and sharp letters. Then try to break the tower: floors that snap easily were too cold. Take the lowest temperature that is still firm, or 5 °C more.</p>
+<p><em>The value goes to:</em> <a href="settings-filament.html#nozzle_temperature">Nozzle temperature</a> of the filament. Give the first layer the same or 5 °C more.</p>
+<div class="note warning" role="note"><p class="what">Careful</p>
+<p>The top values for PA-CF and PET-CF are more than many nozzles can take. Set the highest temperature to what your printer allows.</p>
+</div>
+<h2 id="max-flow">Highest flow<a class="here" href="#max-flow" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> Max flowrate.</p>
+<p>A thin wall that is printed faster and faster. At some height the nozzle can't melt enough filament any more.</p>
+<p><em>Read it:</em> Look for the height where the wall gets dull, thin or full of holes. Measure it from the plate in millimeters. Then:</p>
+<blockquote>
+<p>flow = start + height × step</p>
+</blockquote>
+<p>With the values that are filled in, 5 and 0.5: if the wall gets bad at 20 mm, the flow there was 5 + 20 × 0.5 = 15 mm³/s. The preview shows it, too: choose <b>Flow</b> and look at that height.</p>
+<p><em>The value goes to:</em> <a href="settings-filament.html#filament_max_volumetric_speed">Max volumetric speed</a> of the filament. Take 10 to 20 % less than what you found.</p>
+<h2 id="pressure-advance">Pressure advance<a class="here" href="#pressure-advance" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> Pressure advance.</p>
+<p>When the head brakes before a corner, the pressure in the nozzle would push out too much. Pressure advance takes it off in time. Three kinds of test find the value:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Method</th><th>What you see</th><th>Read it</th></tr></thead><tbody>
+<tr><td><b>PA Tower</b></td><td>a tower with sharp corners. The value grows by one step with each millimeter of height</td><td>find the height with the best corners: value = start + height × step</td></tr>
+<tr><td><b>PA Line</b></td><td>lines on the plate, each with another value, and numbers beside them</td><td>take the line that is equally wide everywhere</td></tr>
+<tr><td><b>PA Pattern</b></td><td>a pattern of corners with numbers</td><td>take the one with sharp corners and no gap</td></tr>
+</tbody></table>
+</div>
+<p>The lines take a minute, but need a perfect first layer. The tower takes longer and works on every plate.</p>
+<p>Choose <b>DDE</b> for an extruder that sits on the head (direct drive) and <b>Bowden</b> when a tube leads to the head. The usual range is 0 to 0.1 for direct drive and 0 to 1 for a tube.</p>
+<p><em>The value goes to:</em> switch on <a href="settings-filament.html#enable_pressure_advance">Enable pressure advance</a> in the filament and type it into <a href="settings-filament.html#pressure_advance">Pressure advance</a>.</p>
+<p>If your printer measures it before each print, you don't need this test.</p>
+<h2 id="flow-ratio">Flow ratio<a class="here" href="#flow-ratio" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> Flow ratio.</p>
+<p>Small plates with different amounts of filament. On top you see and feel which one is right.</p>
+<p><em>Read it:</em> Stroke the tops with a finger. Too much makes ridges, too little leaves gaps between the lines. The best one is smooth and closed.</p>
+<p>Each plate has a number. What you do with it depends on the kind of test:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Test</th><th>New flow ratio</th></tr></thead><tbody>
+<tr><td><b>YOLO (Recommended)</b> and <b>YOLO (Perfectionist)</b></td><td>old value + number. Example: 0.98 and the plate "+0.01" give 0.99</td></tr>
+<tr><td><b>Pass 1 (Coarse)</b> and <b>Pass 2 (Fine)</b></td><td>old value × (100 + number) ÷ 100. Example: 0.98 and the plate "5" give 0.98 × 1.05 = 1.03</td></tr>
+</tbody></table>
+</div>
+<p>YOLO needs one print and is right for most people. With the two passes you enter the result of the first one, then print the second.</p>
+<p><em>The value goes to:</em> <a href="settings-filament.html#filament_flow_ratio">Flow ratio</a> of the filament. It is nearly always between 0.95 and 1.05. If you find something far away from that, look for another reason first: a wrong nozzle in the settings, or a worn one.</p>
+<h2 id="retraction">Retraction<a class="here" href="#retraction" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> Retraction.</p>
+<p>Two towers with a gap between them. With every millimeter of height the filament is pulled back a little farther.</p>
+<p><em>Read it:</em> Find the lowest height from which on no threads hang between the towers. The first 0.4 mm don't count:</p>
+<blockquote>
+<p>length = start + whole millimeters above 0.4 × step</p>
+</blockquote>
+<p>With 0 and 0.1: clean from 8.4 mm on means 0.8 mm.</p>
+<p><em>The value goes to:</em> <a href="settings-printer.html#retraction_length">Length</a> in the printer settings, under Extruder, or only for this filament under Setting Overrides. More than about 2 mm is only right with a tube to the head.</p>
+<p>If there are strings at every height, the filament is damp or too hot.</p>
+<h2 id="cornering">Cornering<a class="here" href="#cornering" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> Cornering.</p>
+<p>A tower that takes its corners faster with every layer. It finds how sharply the head may change its direction. Depending on the firmware this is called jerk or junction deviation; the program picks the right one.</p>
+<p><em>Read it:</em> Look for the height from which on ripples stand behind the corners, or the corners get round. The value grows evenly from the bottom to the top, so the height tells it: at half the height it is in the middle between start and end.</p>
+<p><em>The value goes to:</em> <a href="settings-speed.html">Junction Deviation</a> or Jerk in the process settings under Speed. Stay below what you found.</p>
+<h2 id="input-shaping">Input shaping, frequency<a class="here" href="#input-shaping" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> Input Shaping, Input Shaping Frequency.</p>
+<p>Fast changes of direction make the printer swing. You see it as ripples behind edges and letters. Klipper and new versions of Marlin and RepRapFirmware can work against it, when they know the frequency.</p>
+<p><em>Read it:</em> The frequency grows evenly from bottom to top. Find the height with the fewest ripples, once for the X side and once for the Y side.</p>
+<blockquote>
+<p>frequency = start + (end − start) × height ÷ whole height</p>
+</blockquote>
+<p><em>The value goes to:</em> the firmware of the printer, not to OneSlicer. In Klipper that is <code>shaper_freq_x</code> and <code>shaper_freq_y</code> under <code>[input_shaper]</code>.</p>
+<p>A sensor on the head measures this better than any print. If your printer has one, use it. For Bambu Lab printers the test isn't offered; they measure it themselves.</p>
+<h2 id="input-shaping-damping">Input shaping, damping<a class="here" href="#input-shaping-damping" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> Input Shaping, Input Shaping Damping/zeta factor.</p>
+<p>The same tower, with the frequencies you just found. Now the damping changes with the height.</p>
+<p><em>Read it:</em> the height with the fewest ripples, as before.</p>
+<p><em>The value goes to:</em> the firmware, <code>damping_ratio_x</code> and <code>damping_ratio_y</code> in Klipper.</p>
+<h2 id="vfa">Fine upright lines (VFA)<a class="here" href="#vfa" aria-label="Link to this place">#</a></h2>
+<p><em>In the menu:</em> VFA.</p>
+<p>VFA are fine upright lines on smooth walls. They come from the motors and belts, and they depend on the speed. The tower is printed faster from floor to floor, from 40 to 200 mm/s in steps of 10.</p>
+<p><em>Read it:</em> Hold the tower against the light and turn it. Some floors show lines, others are smooth.</p>
+<p><em>The value goes to:</em> <a href="settings-speed.html#outer_wall_speed">Outer wall</a> speed of the process. Take a speed from a smooth floor, and stay away from the ones with lines.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="calibration.html"><small>Previous</small>Calibration: when and in which order</a><a rel="next" href="plugins.html"><small>Next</small>Use plugins</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/calibration-tests.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#temperature">Temperature</a></li><li class="h2"><a href="#max-flow">Highest flow</a></li><li class="h2"><a href="#pressure-advance">Pressure advance</a></li><li class="h2"><a href="#flow-ratio">Flow ratio</a></li><li class="h2"><a href="#retraction">Retraction</a></li><li class="h2"><a href="#cornering">Cornering</a></li><li class="h2"><a href="#input-shaping">Input shaping, frequency</a></li><li class="h2"><a href="#input-shaping-damping">Input shaping, damping</a></li><li class="h2"><a href="#vfa">Fine upright lines (VFA)</a></li></ul></nav>
+</div>
+</body>
+</html>

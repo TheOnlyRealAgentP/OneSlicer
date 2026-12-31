@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Problems with the print | OneSlicer wiki</title>
+<meta name="description" content="20 common 3D printing problems with likely causes and what to change in OneSlicer: strings, warping, gaps, weak layers, blobs, shifted layers and more.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/print-problems.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Problems with the print | OneSlicer wiki">
+<meta property="og:description" content="20 common 3D printing problems with likely causes and what to change in OneSlicer: strings, warping, gaps, weak layers, blobs, shifted layers and more.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/print-problems.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details open><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html" aria-current="page">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">When something goes wrong</p>
+<h1>Problems with the print</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#first">The first layer</a></li><li class="h3"><a href="#first-layer">It doesn't stick</a></li><li class="h3"><a href="#warping">Corners lift</a></li><li class="h3"><a href="#too-close">The first layer is rough or scraped</a></li><li class="h3"><a href="#elephant-foot">The part is wider at the bottom</a></li><li class="h2"><a href="#surface">The surface</a></li><li class="h3"><a href="#strings">Strings between parts</a></li><li class="h3"><a href="#blobs">Blobs and pimples on the wall</a></li><li class="h3"><a href="#gaps-on-top">Gaps or a pattern on top</a></li><li class="h3"><a href="#ringing">Ripples behind corners</a></li><li class="h3"><a href="#bands">Bands with different shine</a></li><li class="h3"><a href="#z-wobble">Layers that stand out in regular distances</a></li><li class="h3"><a href="#overhangs">Undersides droop</a></li><li class="h3"><a href="#bridges">Bridges sag</a></li><li class="h2"><a href="#strength">Strength and size</a></li><li class="h3"><a href="#weak">The part breaks between layers</a></li><li class="h3"><a href="#holes">Holes are too small</a></li><li class="h3"><a href="#fit">Parts don't fit into each other</a></li><li class="h3"><a href="#size">The whole part has the wrong size</a></li><li class="h2"><a href="#fails">The print fails</a></li><li class="h3"><a href="#shifted">Layers are shifted sideways</a></li><li class="h3"><a href="#clog">No filament comes out</a></li><li class="h3"><a href="#under-extrusion">Lines get thin in the middle of the print</a></li><li class="h3"><a href="#tips">A thin or tall part falls over</a></li><li class="h3"><a href="#supports-stuck">Supports can't be removed</a></li><li class="h3"><a href="#missing">Something is missing in the print</a></li></ul></details>
+<article>
+<p>Find what your print looks like. The causes are in the order in which they are likely. Change one thing at a time, or you won't know what helped.</p>
+<p>The program has a helper for the most common ones: <b>What went wrong?</b> in the main menu. It names the causes, and one press on <b>Apply</b> changes the setting by a sensible step. <b>Undo</b> takes it back.</p>
+<figure class="tall"><a class="zoom" href="pictures/doctor.webp"><img src="pictures/doctor.webp" width="566" height="626" alt="The helper What went wrong? with the common problems to choose from" loading="lazy" decoding="async"></a><figcaption>The helper knows the values of your filament and never goes beyond its limits.</figcaption></figure>
+<h2 id="first">The first layer<a class="here" href="#first" aria-label="Link to this place">#</a></h2>
+<h3 id="first-layer">It doesn't stick<a class="here" href="#first-layer" aria-label="Link to this place">#</a></h3>
+<p>The trade word is bed adhesion.</p>
+<ol>
+<li><em>The plate is dirty.</em> Grease from a finger is enough. Wash it with warm water and dish soap.</li>
+<li><em>The nozzle is too far away.</em> The lines lie side by side like cords. Level the plate, or lower the nozzle a little at the printer (Z offset).</li>
+<li><em>The wrong</em> <b>Plate Type</b> <em>is chosen,</em> so the plate is too cold.</li>
+<li><em>Too fast.</em> Set <b>First layer</b> speed to 30 to 50 mm/s.</li>
+<li><em>The fan is on too early.</em> <a href="settings-filament.html#close_fan_the_first_x_layers">Layers without fan</a>: 1 to 3.</li>
+</ol>
+<h3 id="warping">Corners lift<a class="here" href="#warping" aria-label="Link to this place">#</a></h3>
+<p>Also called warping.</p>
+<ol>
+<li>Clean the plate.</li>
+<li>Give a <a href="adhesion.html#brim">brim</a> of 5 mm, or <a href="adhesion.html#ears">ears</a> on the corners.</li>
+<li>Plate 5 °C warmer.</li>
+<li>Less fan. For ABS and ASA a closed printer, too.</li>
+<li>Turn the part, so that no long straight edge lies on the plate.</li>
+</ol>
+<h3 id="too-close">The first layer is rough or scraped<a class="here" href="#too-close" aria-label="Link to this place">#</a></h3>
+<p>The nozzle is too close. The lines are pressed so flat that filament swells up between them. Raise the nozzle a little at the printer. If it only happens in one corner, the plate isn't level.</p>
+<h3 id="elephant-foot">The part is wider at the bottom<a class="here" href="#elephant-foot" aria-label="Link to this place">#</a></h3>
+<p>The first layers are pressed wide by the weight above. Raise <a href="settings-quality.html#elefant_foot_compensation">Edge of the first layer</a> to 0.1 or 0.2 mm, and lower the plate temperature by 5 °C.</p>
+<h2 id="surface">The surface<a class="here" href="#surface" aria-label="Link to this place">#</a></h2>
+<h3 id="strings">Strings between parts<a class="here" href="#strings" aria-label="Link to this place">#</a></h3>
+<p>Also called stringing or oozing.</p>
+<ol>
+<li><em>Damp filament.</em> The most common cause. <a href="temperature-and-drying.html#dry">Dry it</a>.</li>
+<li><em>Too hot.</em> 5 °C less.</li>
+<li><em>Too little is pulled back.</em> Raise <b>Pull back before a move</b> by 0.2 mm.</li>
+<li><em>The head crosses open space.</em> Switch on <a href="settings-quality.html#reduce_crossing_wall">Avoid crossing walls</a>.</li>
+</ol>
+<p>Fine hairs can be removed with a lighter: pass by quickly.</p>
+<h3 id="blobs">Blobs and pimples on the wall<a class="here" href="#blobs" aria-label="Link to this place">#</a></h3>
+<ol>
+<li><em>They stand in one line.</em> That is the seam. <a href="layers.html#seam">Put it</a> at the back or into a corner.</li>
+<li><em>They are everywhere.</em> Damp filament, or 5 °C too hot.</li>
+<li><em>Corners bulge.</em> <a href="calibration-tests.html#pressure-advance">Pressure advance</a> is too low.</li>
+<li><em>A little too much filament.</em> Lower <b>Amount of material</b> by 0.02.</li>
+</ol>
+<h3 id="gaps-on-top">Gaps or a pattern on top<a class="here" href="#gaps-on-top" aria-label="Link to this place">#</a></h3>
+<ol>
+<li>One or two more <b>Layers on top</b>.</li>
+<li>More infill, at least 15 %.</li>
+<li>The <a href="calibration-tests.html#flow-ratio">flow ratio</a> is too low.</li>
+<li>The top is printed too fast. Lower <a href="settings-speed.html#top_surface_speed">Top surface</a> speed.</li>
+</ol>
+<h3 id="ringing">Ripples behind corners<a class="here" href="#ringing" aria-label="Link to this place">#</a></h3>
+<p>Also called ringing or ghosting. The printer swings after each sharp turn.</p>
+<ol>
+<li>Tighten the belts, and put the printer on something heavy and firm.</li>
+<li>Lower the speed or the acceleration of the outer wall.</li>
+<li>Test <a href="calibration-tests.html#input-shaping">input shaping</a>, if your printer has it.</li>
+</ol>
+<h3 id="bands">Bands with different shine<a class="here" href="#bands" aria-label="Link to this place">#</a></h3>
+<p>Parts of the wall are printed at different speeds. Short layers are slowed down for cooling, and slow lines are shinier. Print a second part beside it, or lower the speed of the outer wall, so that all layers are equally fast.</p>
+<h3 id="z-wobble">Layers that stand out in regular distances<a class="here" href="#z-wobble" aria-label="Link to this place">#</a></h3>
+<p>Also called Z-wobble or Z-banding. This comes from the printer: a bent spindle, or a loose wheel. No setting helps. Clean and grease the spindles.</p>
+<h3 id="overhangs">Undersides droop<a class="here" href="#overhangs" aria-label="Link to this place">#</a></h3>
+<ol>
+<li><a href="settings-speed.html#enable_overhang_speed">Slow down for overhangs</a> has to be on.</li>
+<li>More fan for overhangs, except for ABS and ASA.</li>
+<li>5 °C cooler.</li>
+<li>Thinner layers: each one reaches less far over the one below.</li>
+<li>Flatter than 45 degrees needs <a href="supports.html">supports</a>.</li>
+</ol>
+<h3 id="bridges">Bridges sag<a class="here" href="#bridges" aria-label="Link to this place">#</a></h3>
+<ol>
+<li>More fan for bridges.</li>
+<li>Slower: <a href="settings-speed.html#bridge_speed">Bridge</a> speed around 30 mm/s or less.</li>
+<li>Turn the part so that the bridge gets shorter.</li>
+</ol>
+<h2 id="strength">Strength and size<a class="here" href="#strength" aria-label="Link to this place">#</a></h2>
+<h3 id="weak">The part breaks between layers<a class="here" href="#weak" aria-label="Link to this place">#</a></h3>
+<ol>
+<li>5 to 10 °C hotter, within the range of the filament.</li>
+<li>Less fan.</li>
+<li><a href="strength-and-time.html#direction">Turn the part</a>, so that the load runs along the layers.</li>
+<li>More walls.</li>
+<li>Damp filament makes weak layers, too.</li>
+</ol>
+<h3 id="holes">Holes are too small<a class="here" href="#holes" aria-label="Link to this place">#</a></h3>
+<p>That is normal. Raise <a href="walls.html#fit"><b>Size of holes</b></a> by 0.05 to 0.1 mm, or make the hole larger in the <a href="design-models.html">design tool</a>.</p>
+<h3 id="fit">Parts don't fit into each other<a class="here" href="#fit" aria-label="Link to this place">#</a></h3>
+<ol>
+<li>Leave 0.2 mm on each side in the design.</li>
+<li>The first layer is wider: see <a href="#elephant-foot">above</a>.</li>
+<li>The flow ratio is too high.</li>
+</ol>
+<h3 id="size">The whole part has the wrong size<a class="here" href="#size" aria-label="Link to this place">#</a></h3>
+<p>If everything is off by the same share, the filament shrinks. ABS and nylon do it most. <a href="settings-filament.html#filament_shrink">Shrinkage</a> in the filament settings makes up for it. If a part is 25.4 times too small, it was drawn in <a href="move-turn-size.html#units">inches</a>.</p>
+<h2 id="fails">The print fails<a class="here" href="#fails" aria-label="Link to this place">#</a></h2>
+<h3 id="shifted">Layers are shifted sideways<a class="here" href="#shifted" aria-label="Link to this place">#</a></h3>
+<p>The trade word is layer shift.</p>
+<ol>
+<li>A belt or a pulley is loose. Check with the power off.</li>
+<li>The nozzle hit the part. Set a small <a href="settings-printer.html#z_hop">Z-hop</a>, and look for corners that curl up.</li>
+<li>Too sharp moves. Lower the acceleration and the speed of moves without printing.</li>
+</ol>
+<h3 id="clog">No filament comes out<a class="here" href="#clog" aria-label="Link to this place">#</a></h3>
+<ol>
+<li>The spool is tangled, or the filament broke in the tube.</li>
+<li>The nozzle is too cold for this filament.</li>
+<li>The nozzle is clogged. Heat it 10 to 20 °C above the usual temperature and push by hand, or do the cold pull that the maker of the printer describes.</li>
+<li>PLA in a closed, hot printer gets soft before it reaches the nozzle. Open the door.</li>
+</ol>
+<h3 id="under-extrusion">Lines get thin in the middle of the print<a class="here" href="#under-extrusion" aria-label="Link to this place">#</a></h3>
+<p>Also called under-extrusion: too little filament comes out.</p>
+<ol>
+<li>The nozzle can't melt that much. Lower <b>Most the nozzle melts</b> by a fifth.</li>
+<li>The feeder grinds. Clean its wheel.</li>
+<li>A partly clogged nozzle.</li>
+</ol>
+<h3 id="tips">A thin or tall part falls over<a class="here" href="#tips" aria-label="Link to this place">#</a></h3>
+<ol>
+<li>A brim of 8 to 10 mm, or a raft.</li>
+<li><a href="supports.html#kind">Tree supports</a> hold it at the side.</li>
+<li>Lay it down, or <a href="cut.html">cut it</a>.</li>
+<li>Slower moves without printing, and Z-hop.</li>
+</ol>
+<h3 id="supports-stuck">Supports can't be removed<a class="here" href="#supports-stuck" aria-label="Link to this place">#</a></h3>
+<ol>
+<li>Raise <b>Gap to the part</b> by one step, for example from 0.2 to 0.25 mm.</li>
+<li>Fewer <b>Dense layers under the part</b>.</li>
+<li>Tree supports touch in fewer places.</li>
+<li>Next time, let <a href="supports.html#second">another filament</a> separate them.</li>
+</ol>
+<h3 id="missing">Something is missing in the print<a class="here" href="#missing" aria-label="Link to this place">#</a></h3>
+<p>Look into the preview: if it is missing there, too, it isn't the printer.</p>
+<ol>
+<li>The detail is thinner than one line. Take <b>Width that fits</b> under <b>Thin places</b>, or a smaller nozzle.</li>
+<li>The model is broken. <a href="measure-and-combine.html#repair">Repair it</a>.</li>
+<li>The part reaches over the edge of the plate.</li>
+</ol>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="make-a-plugin.html"><small>Previous</small>Make a plugin</a><a rel="next" href="program-problems.html"><small>Next</small>Problems with the program</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/print-problems.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#first">The first layer</a></li><li class="h3"><a href="#first-layer">It doesn't stick</a></li><li class="h3"><a href="#warping">Corners lift</a></li><li class="h3"><a href="#too-close">The first layer is rough or scraped</a></li><li class="h3"><a href="#elephant-foot">The part is wider at the bottom</a></li><li class="h2"><a href="#surface">The surface</a></li><li class="h3"><a href="#strings">Strings between parts</a></li><li class="h3"><a href="#blobs">Blobs and pimples on the wall</a></li><li class="h3"><a href="#gaps-on-top">Gaps or a pattern on top</a></li><li class="h3"><a href="#ringing">Ripples behind corners</a></li><li class="h3"><a href="#bands">Bands with different shine</a></li><li class="h3"><a href="#z-wobble">Layers that stand out in regular distances</a></li><li class="h3"><a href="#overhangs">Undersides droop</a></li><li class="h3"><a href="#bridges">Bridges sag</a></li><li class="h2"><a href="#strength">Strength and size</a></li><li class="h3"><a href="#weak">The part breaks between layers</a></li><li class="h3"><a href="#holes">Holes are too small</a></li><li class="h3"><a href="#fit">Parts don't fit into each other</a></li><li class="h3"><a href="#size">The whole part has the wrong size</a></li><li class="h2"><a href="#fails">The print fails</a></li><li class="h3"><a href="#shifted">Layers are shifted sideways</a></li><li class="h3"><a href="#clog">No filament comes out</a></li><li class="h3"><a href="#under-extrusion">Lines get thin in the middle of the print</a></li><li class="h3"><a href="#tips">A thin or tall part falls over</a></li><li class="h3"><a href="#supports-stuck">Supports can't be removed</a></li><li class="h3"><a href="#missing">Something is missing in the print</a></li></ul></nav>
+</div>
+</body>
+</html>

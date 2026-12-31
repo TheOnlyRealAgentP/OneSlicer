@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One part, own settings | OneSlicer wiki</title>
+<meta name="description" content="Give one part, one area or one range of heights settings of its own in OneSlicer: more walls here, denser infill there, a hole without changing the model.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/own-settings.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="One part, own settings | OneSlicer wiki">
+<meta property="og:description" content="Give one part, one area or one range of heights settings of its own in OneSlicer: more walls here, denser infill there, a hole without changing the model.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/own-settings.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details open><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html" aria-current="page">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Preparing</p>
+<h1>One part, own settings</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#part">A whole part</a></li><li class="h2"><a href="#modifier">Only an area</a></li><li class="h2"><a href="#height">Only some heights</a></li><li class="h2"><a href="#types">Cut something away or keep supports off</a></li></ul></details>
+<article>
+<p>Not everything on a plate has to be printed the same way. A hook needs more walls than the sign beside it, and only the screw hole of a bracket needs dense infill.</p>
+<h2 id="part">A whole part<a class="here" href="#part" aria-label="Link to this place">#</a></h2>
+<p>In <b>Intermediate</b> or <b>Pro</b>:</p>
+<ol>
+<li>Press <b>Objects</b> beside <b>Global</b>. You see the list of parts.</li>
+<li>Choose a part.</li>
+<li>Change a setting. It now counts for this part only, and the list shows that the part has settings of its own.</li>
+</ol>
+<p>Everything you don't change follows the settings of the plate. <b>Copy Process Settings</b> and <b>Paste Process Settings</b> in the menu of a part take its settings to another one. <b>Edit in Parameter Table</b> shows all parts in one table.</p>
+<h2 id="modifier">Only an area<a class="here" href="#modifier" aria-label="Link to this place">#</a></h2>
+<p>A modifier is a shape that is not printed. Where it overlaps with the part, its settings count.</p>
+<ol>
+<li>Open the menu of the part (right button or long press).</li>
+<li>Choose <b>Add Modifier</b> and a shape.</li>
+<li>Move and scale it to the place that needs something else.</li>
+<li>In the list of parts, choose the modifier and change its settings, for example <b>Wall loops</b> or <b>Sparse infill density</b>.</li>
+</ol>
+<p>This is the way to make a screw hole strong without filling the whole part.</p>
+<h2 id="height">Only some heights<a class="here" href="#height" aria-label="Link to this place">#</a></h2>
+<p><b>Height Range Modifier</b> in the menu of a part gives a range of heights its own settings, for example a finer layer height for the letters on top.</p>
+<p>To have thin layers only where the shape needs them, there is a <a href="layer-heights.html">tool that does it by itself</a>.</p>
+<h2 id="types">Cut something away or keep supports off<a class="here" href="#types" aria-label="Link to this place">#</a></h2>
+<p>A second body can also be something else than a part. <b>Change Type</b> in its menu offers:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Type</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Part</td><td>is printed</td></tr>
+<tr><td>Negative Part</td><td>takes its shape out of the part</td></tr>
+<tr><td>Modifier</td><td>changes settings where it overlaps</td></tr>
+<tr><td>Support Blocker</td><td>no supports here</td></tr>
+<tr><td>Support Enforcer</td><td>supports here</td></tr>
+</tbody></table>
+</div>
+<p>For supports, <a href="painting.html#supports">painting</a> is usually quicker.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="measure-and-combine.html"><small>Previous</small>Measure, combine, simplify</a><a rel="next" href="layers.html"><small>Next</small>Layers and quality</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/own-settings.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#part">A whole part</a></li><li class="h2"><a href="#modifier">Only an area</a></li><li class="h2"><a href="#height">Only some heights</a></li><li class="h2"><a href="#types">Cut something away or keep supports off</a></li></ul></nav>
+</div>
+</body>
+</html>

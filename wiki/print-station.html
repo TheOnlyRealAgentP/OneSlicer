@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print from the web page through a print station | OneSlicer wiki</title>
+<meta name="description" content="Print from OneSlicer in the browser on Bambu Lab, Creality and Klipper printers: set up a print station on a tablet, phone or computer, step by step.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/print-station.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="Print from the web page through a print station | OneSlicer wiki">
+<meta property="og:description" content="Print from OneSlicer in the browser on Bambu Lab, Creality and Klipper printers: set up a print station on a tablet, phone or computer, step by step.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/print-station.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details open><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html" aria-current="page">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Printers</p>
+<h1>Print from the web page through a print station</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#need">What you need</a></li><li class="h2"><a href="#switch-on">1. Switch the station on</a></li><li class="h2"><a href="#connect">2. Connect the web page</a></li><li class="h2"><a href="#print">3. Print</a></li><li class="h2"><a href="#settings">Settings of the station</a></li><li class="h2"><a href="#safety">How safe is it?</a></li><li class="h2"><a href="#problems">If it doesn't connect</a></li><li class="h2"><a href="#raspberry">A station without a screen</a></li></ul></details>
+<article>
+<p>A web page can't talk to most printers: browsers don't allow it. So OneSlicer in the browser uses a helper, the print station. That is the OneSlicer app on another device in your network which already knows your printers.</p>
+<p>The way of a print: <em>web page</em> → <em>print station</em> → <em>printer</em>. All of it stays inside your network.</p>
+<h2 id="need">What you need<a class="here" href="#need" aria-label="Link to this place">#</a></h2>
+<ul>
+<li>The Android app or the Linux program, on a device in the same network as the printer. It can be a phone.</li>
+<li>A printer that is <a href="add-a-printer.html#connection">set up</a> there.</li>
+<li>Chrome or Edge, version 147 or newer, for the web page, on a computer, a Chromebook or Android. Firefox, Safari and every browser on an iPhone or iPad don't allow it yet.</li>
+</ul>
+<h2 id="switch-on">1. Switch the station on<a class="here" href="#switch-on" aria-label="Link to this place">#</a></h2>
+<p>On the device with the app:</p>
+<ol>
+<li>Open <b>Device</b> and press <b>Print from the web page</b>.</li>
+<li>Switch on <b>Print station</b>.</li>
+<li>Press <b>Connect the web page</b>. You see an address and a code of six digits, and the same as a picture code.</li>
+</ol>
+<figure><a class="zoom" href="pictures/station.webp"><img src="pictures/station.webp" width="750" height="650" alt="The page of the print station: its switch, when it asks before a print, and what it needs" loading="lazy" decoding="async"></a><figcaption>The station is off until you switch it on.</figcaption></figure>
+<p>The code is good for five minutes and for one web page.</p>
+<h2 id="connect">2. Connect the web page<a class="here" href="#connect" aria-label="Link to this place">#</a></h2>
+<p>On the device with the browser:</p>
+<ol>
+<li>Slice your plate.</li>
+<li>Press <b>Print over the network</b> in the preview.</li>
+<li>Choose <b>Through a print station</b>, type the address and the code, and press <b>Connect</b>.</li>
+<li>The browser asks whether this page may use devices in your network. Allow it.</li>
+</ol>
+<p>With a phone you can point the camera at the picture code instead of typing.</p>
+<p>You do this once for each browser. After that the page finds the station by itself.</p>
+<h2 id="print">3. Print<a class="here" href="#print" aria-label="Link to this place">#</a></h2>
+<ol>
+<li>Choose the printer and a slot for each filament.</li>
+<li>Press <b>Print</b>. The page asks whether the plate is empty.</li>
+<li>At the first print of each browser, the station asks too: <b>Print</b> or <b>No</b>. So nobody else in your network can start your printer.</li>
+</ol>
+<p>The page shows the progress. You can close it; the print goes on. Only the browser that started a print can pause or stop it. The printer's own buttons always work.</p>
+<h2 id="settings">Settings of the station<a class="here" href="#settings" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>What it does</th></tr></thead><tbody>
+<tr><td><b>At the first print of each web page</b></td><td>asks once for each connected browser. The default</td></tr>
+<tr><td><b>Always</b></td><td>asks before every print</td></tr>
+<tr><td><b>Never</b></td><td>prints without asking on this device</td></tr>
+<tr><td><b>Keep it on: switch it on by itself when this program starts</b></td><td>the station is there after every start</td></tr>
+<tr><td><b>Remove</b> beside a web page</td><td>this browser can't print here any more</td></tr>
+</tbody></table>
+</div>
+<p>On Android a notification shows while the station is on. The app may be in the background. If Android ends it after some time, take OneSlicer out of the battery saver.</p>
+<h2 id="safety">How safe is it?<a class="here" href="#safety" aria-label="Link to this place">#</a></h2>
+<ul>
+<li>The station only listens inside your network, and only to the page of this project.</li>
+<li>The code is never sent as it is. After five wrong tries it is worth nothing.</li>
+<li>The connection is encrypted.</li>
+<li>The page gets names, models and slots of your printers. It doesn't get addresses, serial numbers or access codes.</li>
+<li>A print file is deleted from the station when it is on the printer.</li>
+</ul>
+<p>One part of the encryption is a library that has not been checked by independent experts, as far as we know.</p>
+<h2 id="problems">If it doesn't connect<a class="here" href="#problems" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody>
+<tr><td>The browser doesn't ask, and nothing happens</td><td>Is it Chrome or Edge 147 or newer?</td></tr>
+<tr><td>The page may not use devices in your network</td><td>Press the sign before the address, allow <b>Local network</b>, try again</td></tr>
+<tr><td>No answer</td><td>Are both devices in the same network? Guest networks often keep devices apart</td></tr>
+<tr><td>The code is wrong</td><td>It is older than five minutes. Make a new one</td></tr>
+<tr><td>It worked yesterday</td><td>The router gave the station a new address. Press <b>New address</b> and type it</td></tr>
+<tr><td>On a computer of a school or company</td><td>It may be forbidden there. Save the file instead</td></tr>
+</tbody></table>
+</div>
+<h2 id="raspberry">A station without a screen<a class="here" href="#raspberry" aria-label="Link to this place">#</a></h2>
+<p>For a home server or a Raspberry Pi there is a small program without a window, <code>print-station</code>. It is part of the <a href="license-and-source.html#build">source</a> and has to be built. It was tested on a PC. The version for the Raspberry Pi was built, but never run.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="card-and-usb.html"><small>Previous</small>Print with a memory card or USB stick</a><a rel="next" href="not-tested.html"><small>Next</small>Not tested yet</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/print-station.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#need">What you need</a></li><li class="h2"><a href="#switch-on">1. Switch the station on</a></li><li class="h2"><a href="#connect">2. Connect the web page</a></li><li class="h2"><a href="#print">3. Print</a></li><li class="h2"><a href="#settings">Settings of the station</a></li><li class="h2"><a href="#safety">How safe is it?</a></li><li class="h2"><a href="#problems">If it doesn't connect</a></li><li class="h2"><a href="#raspberry">A station without a screen</a></li></ul></nav>
+</div>
+</body>
+</html>

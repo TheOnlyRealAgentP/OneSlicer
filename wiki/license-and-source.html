@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>License, source, and building it | OneSlicer wiki</title>
+<meta name="description" content="OneSlicer is free software under the AGPL 3.0: what that allows, where the source is, how to build Android, Linux and web versions, and who made the parts.">
+<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/license-and-source.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="License, source, and building it | OneSlicer wiki">
+<meta property="og:description" content="OneSlicer is free software under the AGPL 3.0: what that allows, where the source is, how to build Android, Linux and web versions, and who made the parts.">
+<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/license-and-source.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+</ul></details>
+<details><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details open><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html" aria-current="page">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Look it up</p>
+<h1>License, source, and building it</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#license">The license</a></li><li class="h2"><a href="#source">The source</a></li><li class="h2"><a href="#build">Build it</a></li><li class="h2"><a href="#thanks">Built on</a></li><li class="h2"><a href="#names">Names</a></li></ul></details>
+<article>
+<h2 id="license">The license<a class="here" href="#license" aria-label="Link to this place">#</a></h2>
+<p>OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU Affero General Public License, version 3</a>. You may use it for anything, also for money, pass it on and change it. If you pass on a changed version, or let others use it over a network, they have to get its source under the same license. There is no warranty.</p>
+<p>What you make with it is yours: models, print files and prints.</p>
+<p>This wiki is under the same license.</p>
+<h2 id="source">The source<a class="here" href="#source" aria-label="Link to this place">#</a></h2>
+<p>Everything is on <a href="https://github.com/TheOnlyRealAgentP/OneSlicer">GitHub</a>. Each version has a tag, for example <code>v0.12.3</code>.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Folder</th><th>What is in it</th></tr></thead><tbody>
+<tr><td><code>src/libslic3r</code></td><td>the slicing engine of OrcaSlicer</td></tr>
+<tr><td><code>src/solidkit</code>, <code>src/cadkit</code>, <code>src/lessons</code></td><td>geometry, design tool, lessons (Rust)</td></tr>
+<tr><td><code>src/printers</code>, <code>src/station</code></td><td>printers and print station (Rust)</td></tr>
+<tr><td><code>src/toolpaths</code>, <code>src/platekit</code>, <code>src/modelsites</code>, <code>src/pluginkit</code>, <code>src/examples</code></td><td>preview, plates, model sites, plugins, examples (Rust)</td></tr>
+<tr><td><code>mobile/app</code></td><td>the screens for Android and Linux (Kotlin)</td></tr>
+<tr><td><code>mobile/core</code></td><td>what connects screens and engine (C++)</td></tr>
+<tr><td><code>mobile/web</code></td><td>the version for the browser (Rust, a little JavaScript)</td></tr>
+<tr><td><code>mobile/wiki</code></td><td>this wiki</td></tr>
+</tbody></table>
+</div>
+<h2 id="build">Build it<a class="here" href="#build" aria-label="Link to this place">#</a></h2>
+<p>You need Linux, much patience and about 12 GB of space for each version. The libraries alone take one to several hours. The exact commands are in the source, where they are kept up to date:</p>
+<ul>
+<li><em>Android:</em> the <a href="https://github.com/TheOnlyRealAgentP/OneSlicer#building">README</a>. Needs the Android SDK with NDK 28.2.13676358, JDK 21, Rust, CMake and Ninja.</li>
+<li><em>Linux:</em> <code>mobile/linux/README.md</code>. Everything is built inside a small Debian system in a folder, so nothing is installed on yours.</li>
+<li><em>Browser:</em> <code>mobile/web/README.md</code>.</li>
+<li><em>Wiki:</em> <code>mobile/wiki/README.md</code>. Takes a minute.</li>
+</ul>
+<h2 id="thanks">Built on<a class="here" href="#thanks" aria-label="Link to this place">#</a></h2>
+<p>OneSlicer stands on the work of many people:</p>
+<ul>
+<li><a href="https://github.com/OrcaSlicer/OrcaSlicer">OrcaSlicer</a>, which goes back to Bambu Studio, PrusaSlicer and Slic3r. The engine and the presets come from there.</li>
+<li><a href="https://github.com/LucasCoraca/orcaslicer-android">orcaslicer-android</a> by Lucas Coraca, with which the Android app began.</li>
+<li><a href="https://dev.opencascade.org">OpenCASCADE</a> for STEP files.</li>
+<li>The font IBM Plex, under the SIL Open Font License. Many of the small pictures on buttons are from <a href="https://lucide.dev">Lucide</a>.</li>
+</ul>
+<p>The complete list with all licenses is in the program under <b>About OneSlicer</b>, and in the source.</p>
+<h2 id="names">Names<a class="here" href="#names" aria-label="Link to this place">#</a></h2>
+<p>OneSlicer is independent. OrcaSlicer, Bambu Lab, Creality, Prusa and all other makers named here have not made or checked it. Their names belong to them.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="privacy.html"><small>Previous</small>Privacy</a><a rel="next" href="whats-new.html"><small>Next</small>What is new</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.13.0/mobile/wiki/license-and-source.md">Source of this page</a>. For version 0.13.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#license">The license</a></li><li class="h2"><a href="#source">The source</a></li><li class="h2"><a href="#build">Build it</a></li><li class="h2"><a href="#thanks">Built on</a></li><li class="h2"><a href="#names">Names</a></li></ul></nav>
+</div>
+</body>
+</html>
