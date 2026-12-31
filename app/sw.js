@@ -2,7 +2,7 @@
 // 2. What the page has needed once is kept, so it works without a network. The files of one version and the icons lie in folders named
 //    after their contents and never change, so they are taken from here first; only the start page is looked up anew.
 // Other pages may live at the same address (user.github.io): only what carries this name is touched.
-const V = '32438ad8bc67', MINE = 'oneslicer-web-', NAME = MINE + V;
+const V = '4d74879198a9', MINE = 'oneslicer-web-', NAME = MINE + V;
 const kept = async key => { for (const n of await caches.keys()) if (n.startsWith(MINE)) { const r = await (await caches.open(n)).match(key); if (r) return r; } };
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -29,9 +29,11 @@ async function answer(e) {
   return Promise.race([now.then(r => r.ok ? r : k, () => k), new Promise(r => setTimeout(r, 3000, k))]);
 }
 // 3. Nothing is sent: whatever is not a request for a file of this page is refused.
+// 4. move.html opens a window of the page's other address and talks to it, which a page with the two headers cannot. It needs no threads.
+const alone = u => new URL(u).pathname === new URL('move.html', self.registration.scope).pathname;
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' && e.request.url.startsWith(self.registration.scope)) return e.respondWith(Response.error());
-  if (e.request.method === 'GET' && e.request.url.startsWith(self.registration.scope)) e.respondWith(answer(e).then(isolated));
+  if (e.request.method === 'GET' && e.request.url.startsWith(self.registration.scope)) e.respondWith(alone(e.request.url) ? answer(e) : answer(e).then(isolated));
 });
 // The page says what it needs once it runs; older versions go when this one is complete.
 self.addEventListener('message', e => {

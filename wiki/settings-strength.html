@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Process settings: Strength | OneSlicer wiki</title>
 <meta name="description" content="Every setting on the page &quot;Strength&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-strength.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/settings-strength.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Process settings: Strength | OneSlicer wiki">
 <meta property="og:description" content="Every setting on the page &quot;Strength&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-strength.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/settings-strength.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -205,6 +205,12 @@
 <p>Density of the adaptive infill at the center of the object.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>5%</dd></div><div><dt>Range</dt><dd>1 to 100</dd></div><div><dt>In Pro</dt><dd>Process, Strength, Infill</dd></div></dl></section>
 <section class="opt" id="adaptive_infill_gradient"><h3><a href="#adaptive_infill_gradient">Adaptive gradient</a></h3> <code>adaptive_infill_gradient</code>
 <p>How the density changes from the surface to the center of the object.</p><p>Linear: the density changes at a constant rate.</p><p>Quadratic: the density stays close to the sparse infill density near the surface and changes faster towards the center.</p><p>Exponential: the density changes quickly just below the surface and levels off towards the center.</p><p class="choices"><span>Choices</span> Linear · Quadratic · Exponential</p><dl><div><dt>Default</dt><dd>Linear</dd></div><div><dt>In Pro</dt><dd>Process, Strength, Infill</dd></div></dl></section>
+<section class="opt" id="graded_infill"><h3><a href="#graded_infill">Lighter inside</a></h3> <code>graded_infill</code>
+<p>Infill is needed most near the walls, which carry the load, and under the top, which rests on it. Further inside, every second line ends, and further in again every second of the rest: each step halves the density. A line only ends at one that goes on.</p><p>Near the walls and top: the sparse infill density is used near both, less further inside.</p><p>Only under the top: the infill is light everywhere else.</p><p>Works with Rectilinear, Aligned Rectilinear, Grid, Triangles and Cubic. Gyroid and TPMS have Adaptive density for this, and Adaptive Cubic is a pattern of its own.</p><p class="choices"><span>Choices</span> Off · Near the walls and top · Only under the top</p><dl><div><dt>Default</dt><dd>Off</dd></div><div><dt>In Pro</dt><dd>Process, Strength, Infill</dd></div><div><dt>In Intermediate</dt><dd>Infill, Lighter inside</dd></div></dl></section>
+<section class="opt" id="graded_infill_depth"><h3><a href="#graded_infill_depth">Lightest from</a></h3> <code>graded_infill_depth</code>
+<p>How far from the inside of the walls, and below the closed layers on top, the lightest infill begins. The steps lie evenly before that.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>8</dd></div><div><dt>Range</dt><dd>0.5 to 200</dd></div><div><dt>In Pro</dt><dd>Process, Strength, Infill</dd></div></dl></section>
+<section class="opt" id="graded_infill_inside"><h3><a href="#graded_infill_inside">Lightest density</a></h3> <code>graded_infill_inside</code>
+<p>The density inside is halved as often as it stays at or above this: 40 % with 5 % here goes over 20 % and 10 % to 5 %, 15 % only to 7.5 %.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>5%</dd></div><div><dt>Range</dt><dd>1 to 100</dd></div><div><dt>In Pro</dt><dd>Process, Strength, Infill</dd></div></dl></section>
 <section class="opt" id="gyroid_optimized"><h3><a href="#gyroid_optimized">Z-buckling bias optimization (experimental)</a></h3> <code>gyroid_optimized</code>
 <p>Tightens the gyroid wave along the Z (vertical) axis at low infill density to shorten the effective vertical column length and improve Z-axis compression buckling resistance. Filament use is preserved. No effect at ~30% sparse infill density and above. Only applies when Sparse infill pattern is set to Gyroid.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Strength, Infill</dd></div></dl></section>
 <section class="opt" id="sparse_infill_smooth_factor"><h3><a href="#sparse_infill_smooth_factor">Sparse infill smooth factor</a></h3> <code>sparse_infill_smooth_factor</code>
@@ -284,7 +290,7 @@
 <p>Add solid infill near sloping surfaces to guarantee the vertical shell thickness (top+bottom solid layers)</p><p>None: No solid infill will be added anywhere. Caution: Use this option carefully if your model has sloped surfaces</p><p>Critical Only: Avoid adding solid infill for walls</p><p>Moderate: Add solid infill for heavily sloping surfaces only</p><p>All: Add solid infill for all suitable sloping surfaces</p><p>Default value is All.</p><p class="choices"><span>Choices</span> None · Critical Only · Moderate · All</p><dl><div><dt>Default</dt><dd>All</dd></div><div><dt>In Pro</dt><dd>Process, Strength, Advanced</dd></div></dl></section>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="settings-quality.html"><small>Previous</small>Process settings: Quality</a><a rel="next" href="settings-speed.html"><small>Next</small>Process settings: Speed</a></nav>
-<footer><p>Made from the engine's own descriptions of its settings, version 0.14.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.14.0/mobile/wiki">Source</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p>Made from the engine's own descriptions of its settings, version 0.15.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.15.0/mobile/wiki">Source</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#walls">Walls</a></li><li class="h2"><a href="#top-bottom-shells">Top/bottom shells</a></li><li class="h2"><a href="#infill">Infill</a></li><li class="h2"><a href="#advanced">Advanced</a></li></ul></nav>
 </div>

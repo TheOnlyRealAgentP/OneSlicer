@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Klipper, OctoPrint and other connections | OneSlicer wiki</title>
 <meta name="description" content="Connect Klipper printers with Moonraker, Mainsail or Fluidd, and OctoPrint, PrusaLink and other hosts to OneSlicer, also directly from the browser.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/klipper-octoprint.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/klipper-octoprint.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Klipper, OctoPrint and other connections | OneSlicer wiki">
 <meta property="og:description" content="Connect Klipper printers with Moonraker, Mainsail or Fluidd, and OctoPrint, PrusaLink and other hosts to OneSlicer, also directly from the browser.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/klipper-octoprint.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/klipper-octoprint.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -173,12 +173,13 @@
 <p>For OctoPrint, a key is made in OctoPrint under Settings, Application Keys, or in your <a href="https://docs.octoprint.org/en/main/api/general.html">user settings</a>.</p>
 <p>What works here is sending the file, and starting it if the host allows that. State and temperatures are on the printer's own page.</p>
 <h2 id="from-the-page">From the browser, without a station<a class="here" href="#from-the-page" aria-label="Link to this place">#</a></h2>
-<p>The version for the browser can reach Klipper and OctoPrint directly, when their owner allows this page once.</p>
+<p>OneSlicer Lite, the version for the browser, can reach Klipper and OctoPrint directly, when their owner allows this page once.</p>
 <p><em>Klipper.</em> Add the page to the file <code>moonraker.conf</code>, then restart Moonraker:</p>
 <pre tabindex="0" data-kind="ini"><code>[authorization]
 cors_domains:
-    https://theonlyrealagentp.github.io
+    https://oneslicer3d.com
 </code></pre>
+<p>If you use the page at its first address, write <code>https://theonlyrealagentp.github.io</code> there instead. The page names the right one when a printer doesn't answer.</p>
 <p>If there is an <code>[authorization]</code> part already, add only the line with the address. More is in the <a href="https://moonraker.readthedocs.io/en/latest/configuration/">documentation of Moonraker</a>.</p>
 <p><em>OctoPrint.</em> In the settings under API, tick "Allow Cross Origin Resource Sharing (CORS)". If it doesn't work right away, restart OctoPrint.</p>
 <p>Then press <b>Print over the network</b> in the page, choose <b>Directly</b>, and type the address.</p>
@@ -188,7 +189,7 @@ cors_domains:
 <p>PrusaLink has no such setting, so it can't be reached from the browser.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="creality.html"><small>Previous</small>Creality printers</a><a rel="next" href="card-and-usb.html"><small>Next</small>Print with a memory card or USB stick</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/klipper-octoprint.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/klipper-octoprint.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#mesh">Bed level</a></li><li class="h2"><a href="#octoprint">OctoPrint, PrusaLink and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></nav>
 </div>

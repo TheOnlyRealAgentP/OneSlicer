@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Easy, Intermediate and Pro | OneSlicer wiki</title>
-<meta name="description" content="The three modes of OneSlicer: five choices in Easy, about 40 settings with drawings in Intermediate, and every setting of the engine in Pro.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/modes.html">
+<meta name="description" content="The three modes of OneSlicer: a few choices in Easy, about 40 settings with drawings in Intermediate, and every setting of the engine in Pro.">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/modes.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Easy, Intermediate and Pro | OneSlicer wiki">
-<meta property="og:description" content="The three modes of OneSlicer: five choices in Easy, about 40 settings with drawings in Intermediate, and every setting of the engine in Pro.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/modes.html">
+<meta property="og:description" content="The three modes of OneSlicer: a few choices in Easy, about 40 settings with drawings in Intermediate, and every setting of the engine in Pro.">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/modes.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -147,13 +147,15 @@
 <p>OneSlicer can show you a little or a lot. The switch is in the title bar. You can change it at any time, and no value is lost: all three modes show the same settings.</p>
 <figure><a class="zoom" href="pictures/mode-switch.webp"><img src="pictures/mode-switch.webp" width="334" height="42" alt="The switch in the title bar with Easy, Intermediate and Pro" loading="lazy" decoding="async"></a><figcaption>The switch in the title bar.</figcaption></figure>
 <h2 id="easy">Easy<a class="here" href="#easy" aria-label="Link to this place">#</a></h2>
-<p>Five choices: printer, filament, <b>Quality</b>, <b>Strength</b>, and <b>Supports where needed</b>. For thin or small parts there is <b>Hold on the plate</b>, a brim around the first layer.</p>
+<p>A few choices: printer, filament, <b>Quality</b>, <b>Strength</b>, the <b>Extras</b>, and <b>Supports where needed</b>. For thin or small parts there is <b>Hold on the plate</b>, a brim around the first layer.</p>
 <p>What the choices do:</p>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Choice</th><th>What it sets</th></tr></thead><tbody>
 <tr><td><b>Fine</b>, <b>Standard</b>, <b>Fast</b></td><td>the preset of your printer's maker whose layers come closest to 0.3, 0.5 and 0.7 of the nozzle</td></tr>
 <tr><td><b>Light</b></td><td>at most 2 walls and 10 % infill</td></tr>
 <tr><td><b>Standard</b></td><td>what the preset says</td></tr>
 <tr><td><b>Strong</b></td><td>2 walls more than the preset, at least 4, and twice the infill, between 30 and 60 %</td></tr>
+<tr><td><b>Extra strong</b>, <b>Impact</b></td><td>more, and slower: <a href="strength-and-time.html#sets">what they set</a></td></tr>
+<tr><td><b>Smooth look</b>, <b>Exact fit</b>, <b>Watertight</b>, <b>Quiet</b>, <b>Tall and thin</b></td><td><a href="strength-and-time.html#sets">extras</a>: as many at once as you need</td></tr>
 <tr><td><b>Supports where needed</b></td><td>tree supports under what hangs in the air</td></tr>
 </tbody></table>
 </div>
@@ -161,6 +163,7 @@
 <h2 id="intermediate">Intermediate<a class="here" href="#intermediate" aria-label="Link to this place">#</a></h2>
 <p>The settings people really change, in nine groups. Each has a plain name, one sentence, and a drawing that follows the value.</p>
 <figure><a class="zoom" href="pictures/intermediate-whole.webp"><img src="pictures/intermediate.webp" width="392" height="380" alt="Intermediate: the group Layers with the setting Layer height, a drawing of the layers and a scale to pull" loading="lazy" decoding="async"></a><figcaption>What the setting changes is yellow in the drawing.</figcaption></figure>
+<p>Above the groups stands one line with the <a href="strength-and-time.html#profiles">strength and the extras</a>. Press it to choose, and to see and change every setting that comes from them.</p>
 <h3 id="layers">Layers<a class="here" href="#layers" aria-label="Link to this place">#</a></h3>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>What it does</th><th>In Pro</th></tr></thead><tbody>
 <tr><td>Layer height</td><td>Thin layers leave smaller steps and take longer. A 0.4 mm nozzle prints 0.08 to 0.32 mm.</td><td><a href="settings-quality.html#layer_height">Layer height</a></td></tr>
@@ -169,7 +172,7 @@
 </div>
 <h3 id="walls">Walls<a class="here" href="#walls" aria-label="Link to this place">#</a></h3>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>What it does</th><th>In Pro</th></tr></thead><tbody>
-<tr><td>Number of walls</td><td>Walls carry most of the load. One more wall helps more than more infill.</td><td><a href="settings-strength.html#wall_loops">Wall loops</a></td></tr>
+<tr><td>Number of walls</td><td>Walls carry most of the load. One more wall helps more than more infill.</td><td><a href="settings-strength.html#wall_loops">Walls: Wall loops</a></td></tr>
 <tr><td>Thin places</td><td>Lines of one width leave gaps where they do not fit. Lines that change their width fill them.</td><td><a href="settings-quality.html#wall_generator">Wall generator</a></td></tr>
 <tr><td>Seam</td><td>Each layer starts and ends somewhere and leaves a small mark. This says where.</td><td><a href="settings-quality.html#seam_position">Seam position</a></td></tr>
 <tr><td>Size of holes</td><td>Makes round holes wider or tighter when a screw or a pin does not fit.</td><td><a href="settings-quality.html#xy_hole_compensation">X-Y hole compensation</a></td></tr>
@@ -188,12 +191,14 @@
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>What it does</th><th>In Pro</th></tr></thead><tbody>
 <tr><td>Amount of infill</td><td>How much of the inside is filled. 15 % is enough for most parts, 40 % for loaded ones.</td><td><a href="settings-strength.html#sparse_infill_density">Sparse infill density</a></td></tr>
 <tr><td>Pattern of the infill</td><td>Gyroid is equally strong in all directions. Lightning only holds up the top and saves material.</td><td><a href="settings-strength.html#sparse_infill_pattern">Sparse infill pattern</a></td></tr>
+<tr><td>Lighter inside</td><td>Infill is needed near the walls and under the top. Further inside less will do. For Grid and Cubic.</td><td><a href="settings-strength.html#graded_infill">Lighter inside</a></td></tr>
 </tbody></table>
 </div>
 <h3 id="supports">Supports<a class="here" href="#supports" aria-label="Link to this place">#</a></h3>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>What it does</th><th>In Pro</th></tr></thead><tbody>
 <tr><td>Supports</td><td>Holds up what would start in the air. Broken off after the print.</td><td><a href="settings-support.html#enable_support">Enable support</a></td></tr>
 <tr><td>Kind of supports</td><td>Straight ones carry wide, flat undersides. Trees touch the part less and use less material.</td><td><a href="settings-support.html#support_type">Support: Type</a></td></tr>
+<tr><td>Thin tips</td><td>Trees touch the part with small points instead of a flat top. They break off easily; the underside gets less even.</td><td><a href="settings-support.html#support_thin_tips">Thin tips</a></td></tr>
 <tr><td>From which angle</td><td>Surfaces flatter than this get supports. Most printers manage 45° without.</td><td><a href="settings-support.html#support_threshold_angle">Threshold angle</a></td></tr>
 <tr><td>Only from the plate</td><td>No supports that stand on the part itself.</td><td><a href="settings-support.html#support_on_build_plate_only">On build plate only</a></td></tr>
 <tr><td>Gap to the part</td><td>A larger gap comes off more easily, a smaller one leaves a cleaner underside.</td><td><a href="settings-support.html#support_top_z_distance">Top Z distance</a></td></tr>
@@ -216,6 +221,7 @@
 <tr><td>Infill</td><td>Usually the fastest part of the print.</td><td><a href="settings-speed.html#sparse_infill_speed">Other layers speed: Sparse infill</a></td></tr>
 <tr><td>First layer</td><td>Slow, so that it sticks.</td><td><a href="settings-speed.html#initial_layer_speed">First layer speed: First layer</a></td></tr>
 <tr><td>Moves without printing</td><td>From one place to the next.</td><td><a href="settings-speed.html#travel_speed">Travel speed: Travel</a></td></tr>
+<tr><td>Tall prints</td><td>Tall, thin parts swing near the top, and the walls get uneven. Slower up there helps.</td><td><a href="settings-speed.html#tall_slowdown">Slow down tall prints</a></td></tr>
 </tbody></table>
 </div>
 <h3 id="heat">Material<a class="here" href="#heat" aria-label="Link to this place">#</a></h3>
@@ -225,6 +231,8 @@
 <tr><td>Cooling fan</td><td>Air on the fresh line. PLA likes much of it, ABS hardly any.</td><td><a href="settings-filament.html#fan_max_speed">Max fan speed threshold: Fan speed</a></td></tr>
 <tr><td>Amount of material</td><td>Less when surfaces swell, more when there are gaps between lines.</td><td><a href="settings-filament.html#filament_flow_ratio">Flow ratio and Pressure Advance: Flow ratio</a></td></tr>
 <tr><td>Most the nozzle melts</td><td>Limits every speed. More than the nozzle can melt leaves gaps.</td><td><a href="settings-filament.html#filament_max_volumetric_speed">Max volumetric speed</a></td></tr>
+<tr><td>Walls of this material</td><td>A number of its own, for example more walls for a soft material. Without one, the number under Walls holds.</td><td><a href="settings-filament.html#filament_print_wall_loops">Walls: Wall loops</a></td></tr>
+<tr><td>Outer wall of this material</td><td>Slows one material down and leaves the others alone. Without a value of its own, the one under Speed holds.</td><td><a href="settings-filament.html#filament_print_outer_wall_speed">Speed: Outer wall</a></td></tr>
 <tr><td>Pull back before a move</td><td>Pulls the material back a little, so that no strings form.</td><td><a href="settings-filament.html#filament_retraction_length">Retraction: Length</a></td></tr>
 </tbody></table>
 </div>
@@ -248,7 +256,7 @@
 <p>Begin with Easy. Change to Intermediate when you miss something, for example the number of walls. Pro is for finding one certain setting, for own print code, and for people who come from OrcaSlicer.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="finding-your-way.html"><small>Previous</small>Finding your way</a><a rel="next" href="plate.html"><small>Next</small>The plate</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/modes.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/modes.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#easy">Easy</a></li><li class="h2"><a href="#intermediate">Intermediate</a></li><li class="h3"><a href="#layers">Layers</a></li><li class="h3"><a href="#walls">Walls</a></li><li class="h3"><a href="#surface">Surfaces</a></li><li class="h3"><a href="#infill">Infill</a></li><li class="h3"><a href="#supports">Supports</a></li><li class="h3"><a href="#plate">Plate</a></li><li class="h3"><a href="#speed">Speed</a></li><li class="h3"><a href="#heat">Material</a></li><li class="h3"><a href="#special">Special</a></li><li class="h2"><a href="#pro">Pro</a></li><li class="h2"><a href="#which-one-should-i-take">Which one should I take?</a></li></ul></nav>
 </div>

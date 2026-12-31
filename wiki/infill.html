@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Infill | OneSlicer wiki</title>
 <meta name="description" content="How much infill a print needs and which pattern to take, with time and weight calculated for each pattern and amount.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/infill.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/infill.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Infill | OneSlicer wiki">
 <meta property="og:description" content="How much infill a print needs and which pattern to take, with time and weight calculated for each pattern and amount.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/infill.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/infill.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Settings explained</p>
 <h1>Infill</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#amount">How much?</a></li><li class="h2"><a href="#pattern">Which pattern?</a></li><li class="h2"><a href="#where">Only where it is needed</a></li><li class="h2"><a href="#sagging">The top sags into the infill</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#amount">How much?</a></li><li class="h2"><a href="#pattern">Which pattern?</a></li><li class="h2"><a href="#lighter">Lighter inside</a></li><li class="h2"><a href="#where">Only where it is needed</a></li><li class="h2"><a href="#sagging">The top sags into the infill</a></li></ul></details>
 <article>
 <p>Infill is the grid inside a part. It holds up the top and keeps the walls apart. Most parts need far less than people think.</p>
 <h2 id="amount">How much?<a class="here" href="#amount" aria-label="Link to this place">#</a></h2>
@@ -180,6 +180,15 @@
 </tbody></table>
 </div>
 <p>In doubt take <b>Gyroid</b> or <b>Cubic</b>. For figures and decoration <b>Lightning</b> saves filament.</p>
+<h2 id="lighter">Lighter inside<a class="here" href="#lighter" aria-label="Link to this place">#</a></h2>
+<p>The walls carry the load, and the top rests on the infill. In the middle of a large part less will do.</p>
+<p><b>Lighter inside</b> in Intermediate, <a href="settings-strength.html#graded_infill">the same</a> in Pro, works with Grid, Triangles, Cubic, Rectilinear and Aligned Rectilinear:</p>
+<ul>
+<li><b>Dense near walls and top</b>: the amount of infill you chose is used near both. Further in every second line ends, and further in again every second of the rest.</li>
+<li><b>Dense only under the top</b>: light everywhere, until the top comes near. For decoration and boxes.</li>
+</ul>
+<p>A line never ends in the air: it goes on until it meets one that stays. A boat 180 mm long with a grid of 25 % needs 177 g instead of 200 g with it. In Pro you set from which depth the infill is lightest (8 mm) and how light it may get (5 %). The density is only ever halved, so 15 % becomes 7.5 %, and 40 % goes over 20 % and 10 % to 5 %.</p>
+<p>For Gyroid the engine has its own <a href="settings-strength.html#adaptive_infill_mode">Adaptive density</a>, and <b>Adaptive Cubic</b> is a pattern of its own. Small parts gain nothing: up to about 20 mm everything is near a wall.</p>
 <h2 id="where">Only where it is needed<a class="here" href="#where" aria-label="Link to this place">#</a></h2>
 <ul>
 <li><a href="own-settings.html#modifier">A modifier</a> gives one area more infill, for example around a screw hole.</li>
@@ -190,9 +199,9 @@
 <p>Give one or two more <b>Layers on top</b>, or a little more infill. The first layer above the infill is printed as small bridges, and those need something to rest on.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="walls.html"><small>Previous</small>Walls</a><a rel="next" href="strength-and-time.html"><small>Next</small>Strength against time</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/infill.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/infill.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#amount">How much?</a></li><li class="h2"><a href="#pattern">Which pattern?</a></li><li class="h2"><a href="#where">Only where it is needed</a></li><li class="h2"><a href="#sagging">The top sags into the infill</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#amount">How much?</a></li><li class="h2"><a href="#pattern">Which pattern?</a></li><li class="h2"><a href="#lighter">Lighter inside</a></li><li class="h2"><a href="#where">Only where it is needed</a></li><li class="h2"><a href="#sagging">The top sags into the infill</a></li></ul></nav>
 </div>
 </body>
 </html>

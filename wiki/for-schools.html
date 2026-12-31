@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>For schools | OneSlicer wiki</title>
-<meta name="description" content="Facts about OneSlicer for teachers and school IT: what the page is, the one address it needs, what it stores, which Chrome settings matter, and a letter to copy.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/for-schools.html">
+<meta name="description" content="Facts about OneSlicer for teachers and school IT: what the page is, the address it needs, what it stores, which Chrome settings matter, and a letter to copy.">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/for-schools.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="For schools | OneSlicer wiki">
-<meta property="og:description" content="Facts about OneSlicer for teachers and school IT: what the page is, the one address it needs, what it stores, which Chrome settings matter, and a letter to copy.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/for-schools.html">
+<meta property="og:description" content="Facts about OneSlicer for teachers and school IT: what the page is, the address it needs, what it stores, which Chrome settings matter, and a letter to copy.">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/for-schools.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -152,17 +152,17 @@
 <ul>
 <li>OneSlicer turns a 3D model into a print file for a 3D printer. That is called slicing.</li>
 <li>It runs as a web page, without installing anything.</li>
-<li>It needs one address: <code>https://theonlyrealagentp.github.io</code>, path <code>/OneSlicer/</code>.</li>
+<li>It needs one address: <code>https://oneslicer3d.com</code>. The same page also stands at <code>https://theonlyrealagentp.github.io</code>, path <code>/OneSlicer/</code>. Either one is enough.</li>
 <li>No account, no ads, no tracking, no chat.</li>
 <li>Models are not uploaded. All the work is done on the Chromebook.</li>
 <li>It is free, and its source is open.</li>
 </ul>
 <h2 id="it">For the IT department<a class="here" href="#it" aria-label="Link to this place">#</a></h2>
 <h3 id="what">What it is<a class="here" href="#what" aria-label="Link to this place">#</a></h3>
-<p>A 3D printing slicer that runs in the browser as WebAssembly. It is a changed version of <a href="https://github.com/OrcaSlicer/OrcaSlicer">OrcaSlicer</a>, under the GNU AGPL, version 3. The <a href="https://github.com/TheOnlyRealAgentP/OneSlicer">complete source</a> is public. The files come from GitHub Pages.</p>
+<p>OneSlicer Lite is a 3D printing slicer that runs in the browser as WebAssembly. It is a changed version of <a href="https://github.com/OrcaSlicer/OrcaSlicer">OrcaSlicer</a>, under the GNU AGPL, version 3. The <a href="https://github.com/TheOnlyRealAgentP/OneSlicer">complete source</a> is public. The files come from GitHub Pages.</p>
 <h3 id="network">What it loads and sends<a class="here" href="#network" aria-label="Link to this place">#</a></h3>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th></th><th></th></tr></thead><tbody>
-<tr><td>Address needed</td><td><code>https://theonlyrealagentp.github.io/OneSlicer/</code>. The program is under <code>app/</code>, this wiki under <code>wiki/</code></td></tr>
+<tr><td>Address needed</td><td><code>https://oneslicer3d.com/</code>, or <code>https://theonlyrealagentp.github.io/OneSlicer/</code>. Either one is enough: each has everything and loads nothing from the other. The program is under <code>app/</code>, this wiki under <code>wiki/</code></td></tr>
 <tr><td>Other hosts</td><td>none. The page loads no scripts, fonts or pictures from elsewhere</td></tr>
 <tr><td>First visit</td><td>about 9 MB. After that it also starts without a connection, when the page is allowed to store data</td></tr>
 <tr><td>Sent out</td><td>nothing. Models, projects and print files stay on the device until the user saves them</td></tr>
@@ -174,7 +174,7 @@
 <p>As with every website, the web server (GitHub) sees the network address of the device that loads the page.</p>
 <p>There is a page <b>Models</b> with buttons for five sites with 3D models: Printables, MakerWorld, Thingiverse, Thangs and Creality Cloud. They open in a tab of their own, and only when somebody presses them. These sites have content from their users, and some ask for an account. They can stay blocked. OneSlicer works without them and brings 81 objects of its own.</p>
 <h3 id="stored">What it keeps in the browser<a class="here" href="#stored" aria-label="Link to this place">#</a></h3>
-<p>Settings, presets the user saved, the last plate, recently opened models, and the files of the page itself. All of it is in the browser's storage for this address, and is gone when browsing data is cleared.</p>
+<p>Settings, presets the user saved, the last plate, recently opened models, and the files of the page itself. All of it is in the browser's storage for the address that was used, and is gone when browsing data is cleared.</p>
 <p>If somebody connects the page to a print station, the key for that is kept there too.</p>
 <h3 id="tested">Tested with restrictions<a class="here" href="#tested" aria-label="Link to this place">#</a></h3>
 <p>In Chrome, on 30 December 2026:</p>
@@ -189,7 +189,7 @@
 <h3 id="admin">Settings in the Google Admin console<a class="here" href="#admin" aria-label="Link to this place">#</a></h3>
 <p>These are the ones that can matter, with the name in the Admin console and the name of the policy. All of them are in Google's <a href="https://support.google.com/chrome/a/answer/2657289">help for Chrome policies</a>.</p>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>Policy</th><th>What it means here</th></tr></thead><tbody>
-<tr><td>URL blocking</td><td><a href="https://chromeenterprise.google/policies/url-blocklist/">URLBlocklist</a>, <a href="https://chromeenterprise.google/policies/url-allowlist/">URLAllowlist</a></td><td>If the address is blocked, <code>theonlyrealagentp.github.io/OneSlicer</code> under "Blocked URL exceptions" opens only this one, not all of github.io</td></tr>
+<tr><td>URL blocking</td><td><a href="https://chromeenterprise.google/policies/url-blocklist/">URLBlocklist</a>, <a href="https://chromeenterprise.google/policies/url-allowlist/">URLAllowlist</a></td><td>If the address is blocked, <code>oneslicer3d.com</code> under "Blocked URL exceptions" opens it. The other one is <code>theonlyrealagentp.github.io/OneSlicer</code>, which opens only this page, not all of github.io. One of the two is enough</td></tr>
 <tr><td>JavaScript JIT</td><td><a href="https://chromeenterprise.google/policies/default-java-script-jit-setting/">DefaultJavaScriptJitSetting</a>, <a href="https://chromeenterprise.google/policies/java-script-jit-allowed-for-sites/">JavaScriptJitAllowedForSites</a></td><td>Without JIT, Chrome may also switch off WebAssembly. Then the page can't start. Single sites can be allowed. The default is on</td></tr>
 <tr><td>External storage devices</td><td><a href="https://chromeenterprise.google/policies/external-storage-disabled/">ExternalStorageDisabled</a>, <a href="https://chromeenterprise.google/policies/external-storage-read-only/">ExternalStorageReadOnly</a></td><td>Only needed to write the print file to a memory card. The page itself doesn't need it</td></tr>
 <tr><td>Local Network Access restrictions</td><td><a href="https://chromeenterprise.google/policies/local-network-access-blocked-for-urls/">LocalNetworkAccessBlockedForUrls</a></td><td>Only needed to print over the network. Can stay forbidden</td></tr>
@@ -211,7 +211,7 @@
 <p>What students can do with it:</p>
 <ul>
 <li>prepare a print from a finished model, step by step: <a href="first-print.html">Your first print</a>,</li>
-<li>set the size of <a href="useful-objects.html">82 useful objects</a>,</li>
+<li>set the size of <a href="useful-objects.html">83 useful objects</a>,</li>
 <li>design parts of their own with sizes in millimeters or inches, and make a <a href="design-paper.html">drawing sheet</a> of them. There are <a href="design-lessons.html">16 short lessons</a>,</li>
 <li>see before printing how long a print takes, how much filament it needs, and <a href="cost.html">what it costs</a>.</li>
 </ul>
@@ -226,13 +226,15 @@ that prepares 3D models for a 3D printer. It runs in the browser, and nothing
 has to be installed.
 
 The only address it needs is:
+https://oneslicer3d.com/
+The same page is also here, and either address is enough:
 https://theonlyrealagentp.github.io/OneSlicer/
 
 It has no account, no ads, no tracking and no chat, and it does not upload
 my models. The source is open.
 
 Facts for the IT department, with the settings that matter, are here:
-https://theonlyrealagentp.github.io/OneSlicer/wiki/for-schools.html
+https://oneslicer3d.com/wiki/for-schools.html
 
 Could you please check whether I may use it? If you decide against it,
 that is fine.
@@ -261,7 +263,7 @@ Thank you
 </ul>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="which-version.html"><small>Previous</small>Which version is for me?</a><a rel="next" href="first-print.html"><small>Next</small>Your first print</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/for-schools.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/for-schools.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#short">In short</a></li><li class="h2"><a href="#it">For the IT department</a></li><li class="h3"><a href="#what">What it is</a></li><li class="h3"><a href="#network">What it loads and sends</a></li><li class="h3"><a href="#stored">What it keeps in the browser</a></li><li class="h3"><a href="#tested">Tested with restrictions</a></li><li class="h3"><a href="#admin">Settings in the Google Admin console</a></li><li class="h3"><a href="#lan">Printing over the network</a></li><li class="h3"><a href="#not">What we don't claim</a></li><li class="h2"><a href="#teachers">For teachers</a></li><li class="h2"><a href="#student">For you, the student</a></li><li class="h3"><a href="#letter">Ask with this text</a></li><li class="h3"><a href="#a1">From the Chromebook to a Bambu Lab A1</a></li><li class="h3"><a href="#no-card">When the school doesn't allow memory cards</a></li></ul></nav>
 </div>

@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Filaments and brands | OneSlicer wiki</title>
 <meta name="description" content="Find your filament brand in OneSlicer, Inland too, make a preset of your own for a new filament, and know which values to take from the spool.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/filaments.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/filaments.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Filaments and brands | OneSlicer wiki">
 <meta property="og:description" content="Find your filament brand in OneSlicer, Inland too, make a preset of your own for a new filament, and know which values to take from the spool.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/filaments.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/filaments.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Filaments</p>
 <h1>Filaments and brands</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#find">Find yours</a></li><li class="h3"><a href="#inland">Inland</a></li><li class="h3"><a href="#not-there">My brand isn't there</a></li><li class="h2"><a href="#own">Make one of your own</a></li><li class="h2"><a href="#values">The values that matter most</a></li><li class="h2"><a href="#colors">Colors</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#find">Find yours</a></li><li class="h3"><a href="#inland">Inland</a></li><li class="h3"><a href="#not-there">My brand isn't there</a></li><li class="h2"><a href="#own">Make one of your own</a></li><li class="h2"><a href="#values">The values that matter most</a></li><li class="h2"><a href="#speeds">Speeds and walls of its own</a></li><li class="h2"><a href="#colors">Colors</a></li></ul></details>
 <article>
 <p>A filament preset holds the temperatures, the flow and the fan for one filament. The right one saves most of the trouble.</p>
 <h2 id="find">Find yours<a class="here" href="#find" aria-label="Link to this place">#</a></h2>
@@ -185,14 +185,24 @@
 <tr><td><a href="settings-filament.html#filament_cost">Price</a></td><td>your receipt. For <a href="cost.html">what a print costs</a></td></tr>
 </tbody></table>
 </div>
+<h2 id="speeds">Speeds and walls of its own<a class="here" href="#speeds" aria-label="Link to this place">#</a></h2>
+<p>A material can bring its own speeds, accelerations and number of walls. Soft TPU then prints slowly and with more walls, and PLA on the same plate keeps the full speed. In Pro these values are among the material's settings, under <b>Setting Overrides</b>: tick one and type the value. As long as it is not ticked, the value of the print settings is shown and used. In Intermediate you find the two that people change most, <em>Walls of this material</em> and <em>Outer wall of this material</em>.</p>
+<p>What counts when several places say something:</p>
+<ol>
+<li>a value you gave to a single object, part or height range,</li>
+<li>the material's own value,</li>
+<li>the print settings.</li>
+</ol>
+<p>The limit for the melted material (<em>Most the nozzle melts</em>) still holds above all of them. Percentages follow along: small outlines at 50% are half of the material's own outer wall speed. The number of walls comes from the material of the outer wall. Areas you painted with another color keep the number of the part they are on, and a spiral vase always has one wall. A calibration print ignores these values, because it tries out its own.</p>
+<p>A print setting that a material replaces says so in its explanation. If you change the number of walls and nothing happens, look there first.</p>
 <h2 id="colors">Colors<a class="here" href="#colors" aria-label="Link to this place">#</a></h2>
 <p>The color of a filament in the project is only for the picture and for finding the right slot. It doesn't change the print. But a dark and a light color of the same brand can behave a little differently, so test again if a new color looks worse.</p>
 <p>Two filaments can also be mixed: <b>Add Mixed Filament</b> prints thin layers of both in turn, which looks like <a href="several-filaments.html#mixed">a new color</a> from a distance. It is for printers that change filaments by themselves.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="not-tested.html"><small>Previous</small>Not tested yet</a><a rel="next" href="temperature-and-drying.html"><small>Next</small>Temperature and drying</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/filaments.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/filaments.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#find">Find yours</a></li><li class="h3"><a href="#inland">Inland</a></li><li class="h3"><a href="#not-there">My brand isn't there</a></li><li class="h2"><a href="#own">Make one of your own</a></li><li class="h2"><a href="#values">The values that matter most</a></li><li class="h2"><a href="#colors">Colors</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#find">Find yours</a></li><li class="h3"><a href="#inland">Inland</a></li><li class="h3"><a href="#not-there">My brand isn't there</a></li><li class="h2"><a href="#own">Make one of your own</a></li><li class="h2"><a href="#values">The values that matter most</a></li><li class="h2"><a href="#speeds">Speeds and walls of its own</a></li><li class="h2"><a href="#colors">Colors</a></li></ul></nav>
 </div>
 </body>
 </html>

@@ -1,6 +1,6 @@
 {
-  "name": "OneSlicer",
-  "short_name": "OneSlicer",
+  "name": "OneSlicer Lite",
+  "short_name": "OneSlicer Lite",
   "description": "Slices models for 3D printers. Runs on your own device.",
   "start_url": "./",
   "scope": "./",

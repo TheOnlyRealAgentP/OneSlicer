@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Read the preview | OneSlicer wiki</title>
 <meta name="description" content="How to read the sliced layers in OneSlicer: line types, layer ruler, time and filament, speed, flow, and what to check before every print.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/preview.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/preview.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Read the preview | OneSlicer wiki">
 <meta property="og:description" content="How to read the sliced layers in OneSlicer: line types, layer ruler, time and filament, speed, flow, and what to check before every print.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/preview.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/preview.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Preview and heights</p>
 <h1>Read the preview</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#check">Check these five things</a></li><li class="h2"><a href="#layers">The ruler of the layers</a></li><li class="h2"><a href="#table">The table</a></li><li class="h2"><a href="#views">Other views</a></li><li class="h2"><a href="#old">When something changed</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#check">Check these five things</a></li><li class="h2"><a href="#layers">The ruler of the layers</a></li><li class="h2"><a href="#table">The table</a></li><li class="h2"><a href="#views">Other views</a></li><li class="h2"><a href="#lighter">Simpler while it moves</a></li><li class="h2"><a href="#old">When something changed</a></li></ul></details>
 <article>
 <p>The preview shows the print as the printer will do it, line by line. It is the best place to find a mistake, because here it costs nothing.</p>
 <h2 id="check">Check these five things<a class="here" href="#check" aria-label="Link to this place">#</a></h2>
@@ -187,6 +187,10 @@
 <li><b>Fan Speed</b> and <b>Temperature</b>: what the filament's settings make of the layers.</li>
 <li><b>Filament</b>: which filament prints what.</li>
 </ul>
+<h2 id="lighter">Simpler while it moves<a class="here" href="#lighter" aria-label="Link to this place">#</a></h2>
+<p>A print has hundreds of thousands of lines. On a device that needs long to draw them all, the program draws a simpler picture while you turn the print or pull a ruler: only the lines you can see, a little straightened. When nothing moves for a moment, the full picture comes back. The layer the ruler is on is always complete.</p>
+<p>The program measures whether your device needs that. To decide yourself, set <b>Lighter preview while it moves</b> to <b>Always</b> or <b>Never</b>. In the browser it is at the end of the table in Intermediate and Pro, in the app it is in <b>Preferences</b>.</p>
+<p>A browser that has no driver for the graphics chip draws with the processor. There a large print keeps the simpler picture also when nothing moves.</p>
 <h2 id="old">When something changed<a class="here" href="#old" aria-label="Link to this place">#</a></h2>
 <p>A result belongs to the settings it was made with. When you change a setting or move a part, the program says that the picture is from before, and saving is switched off. Press <b>Slice again</b>.</p>
 <div class="note note" role="note"><p class="what">Good to know</p>
@@ -194,9 +198,9 @@
 </div>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="presets.html"><small>Previous</small>Presets and own profiles</a><a rel="next" href="at-a-height.html"><small>Next</small>Pause, new color or own code at a height</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/preview.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/preview.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#check">Check these five things</a></li><li class="h2"><a href="#layers">The ruler of the layers</a></li><li class="h2"><a href="#table">The table</a></li><li class="h2"><a href="#views">Other views</a></li><li class="h2"><a href="#old">When something changed</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#check">Check these five things</a></li><li class="h2"><a href="#layers">The ruler of the layers</a></li><li class="h2"><a href="#table">The table</a></li><li class="h2"><a href="#views">Other views</a></li><li class="h2"><a href="#lighter">Simpler while it moves</a></li><li class="h2"><a href="#old">When something changed</a></li></ul></nav>
 </div>
 </body>
 </html>

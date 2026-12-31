@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Temperature and drying | OneSlicer wiki</title>
 <meta name="description" content="Nozzle and plate temperatures of common materials as OneSlicer sets them, how to tell damp filament, and drying temperatures with their source.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/temperature-and-drying.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/temperature-and-drying.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Temperature and drying | OneSlicer wiki">
 <meta property="og:description" content="Nozzle and plate temperatures of common materials as OneSlicer sets them, how to tell damp filament, and drying temperatures with their source.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/temperature-and-drying.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/temperature-and-drying.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Filaments</p>
 <h1>Temperature and drying</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#temperatures">Usual temperatures</a></li><li class="h3"><a href="#signs">Too hot or too cold?</a></li><li class="h2"><a href="#damp">Is it damp?</a></li><li class="h2"><a href="#dry">Dry it</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#temperatures">Usual temperatures</a></li><li class="h3"><a href="#signs">Too hot or too cold?</a></li><li class="h3"><a href="#fan-steps">More fan where it is steep</a></li><li class="h2"><a href="#damp">Is it damp?</a></li><li class="h2"><a href="#dry">Dry it</a></li></ul></details>
 <article>
 <p>Two things decide about most filament problems: is it hot enough, and is it dry?</p>
 <h2 id="temperatures">Usual temperatures<a class="here" href="#temperatures" aria-label="Link to this place">#</a></h2>
@@ -168,6 +168,9 @@
 <div class="note warning" role="note"><p class="what">Careful</p>
 <p>Look up what your nozzle can take before you go above 240 °C. In many older printers a PTFE tube reaches down into the hot part. It breaks down when it gets too hot; <a href="https://ftc-docs.firstinspires.org/manufacturing/3d_printing/filament_choice/advanced_filaments/advanced_filaments.html">the guide for FIRST robotics teams</a> says not to print at 250 °C or more with such a nozzle. ABS, ASA and nylon also need fresh air in the room.</p>
 </div>
+<h3 id="fan-steps">More fan where it is steep<a class="here" href="#fan-steps" aria-label="Link to this place">#</a></h3>
+<p>A wall that leans out a little needs little extra air, one that nearly hangs in the air needs a lot. With <b>Fan by steepness of the overhang</b> the fan gets faster in four steps. You find it in Pro, in the material's settings under Cooling, below the fan speed for overhangs. Each step has its own speed; the steps say how much of the line has nothing below it. Bridges keep the fan speed for overhangs and bridges. The steps are used on layers where that speed is higher than the normal fan speed, and the fan never gets slower than the normal speed.</p>
+<p>This helps with PETG, ABS and ASA, which should get little air on normal walls. With PLA the fan is at full speed most of the time anyway.</p>
 <h2 id="damp">Is it damp?<a class="here" href="#damp" aria-label="Link to this place">#</a></h2>
 <p>Filament takes up water from the air, nylon and TPU quickly, PLA more slowly. In the nozzle the water turns to steam. You notice it by</p>
 <ul>
@@ -191,9 +194,9 @@
 <p>Afterwards keep the spool in a closed box or bag with drying agent.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="filaments.html"><small>Previous</small>Filaments and brands</a><a rel="next" href="model-sites.html"><small>Next</small>Find models</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/temperature-and-drying.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/temperature-and-drying.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#temperatures">Usual temperatures</a></li><li class="h3"><a href="#signs">Too hot or too cold?</a></li><li class="h2"><a href="#damp">Is it damp?</a></li><li class="h2"><a href="#dry">Dry it</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#temperatures">Usual temperatures</a></li><li class="h3"><a href="#signs">Too hot or too cold?</a></li><li class="h3"><a href="#fan-steps">More fan where it is steep</a></li><li class="h2"><a href="#damp">Is it damp?</a></li><li class="h2"><a href="#dry">Dry it</a></li></ul></nav>
 </div>
 </body>
 </html>

@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Supports | OneSlicer wiki</title>
 <meta name="description" content="When a print needs supports, which kind to choose, how to get them off cleanly, and four ways to print without any.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/supports.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/supports.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Supports | OneSlicer wiki">
 <meta property="og:description" content="When a print needs supports, which kind to choose, how to get them off cleanly, and four ways to print without any.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/supports.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/supports.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Settings explained</p>
 <h1>Supports</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#need">Do I need them?</a></li><li class="h2"><a href="#kind">Which kind?</a></li><li class="h2"><a href="#settings">Settings that matter</a></li><li class="h2"><a href="#own">Only where you want them</a></li><li class="h2"><a href="#second">With a second filament</a></li><li class="h2"><a href="#without">Four ways to print without supports</a></li><li class="h2"><a href="#remove">Taking them off</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#need">Do I need them?</a></li><li class="h2"><a href="#kind">Which kind?</a></li><li class="h2"><a href="#settings">Settings that matter</a></li><li class="h2"><a href="#come-off">How supports come off</a></li><li class="h2"><a href="#own">Only where you want them</a></li><li class="h2"><a href="#tips">Thin tips</a></li><li class="h2"><a href="#mixed">Two kinds in one part</a></li><li class="h2"><a href="#second">With a second filament</a></li><li class="h2"><a href="#without">Four ways to print without supports</a></li><li class="h3"><a href="#arcs">Arcs in the air (a trial)</a></li><li class="h2"><a href="#remove">Taking them off</a></li></ul></details>
 <article>
 <p>A printer can't print into the air. Supports are thin helpers under what hangs. You break them off after the print.</p>
 <h2 id="need">Do I need them?<a class="here" href="#need" aria-label="Link to this place">#</a></h2>
@@ -176,12 +176,30 @@
 </div>
 <p>If the supports can't be removed, make the gap one step larger, for example 0.25 instead of 0.2 mm. If the underside is ugly, make it smaller, or use three dense layers.</p>
 <p>A gap that is a multiple of the layer height is a good choice.</p>
+<h2 id="come-off">How supports come off<a class="here" href="#come-off" aria-label="Link to this place">#</a></h2>
+<p>When supports are on, Easy and Intermediate ask <b>How supports come off</b>. Each way is a list of settings, worked out from your preset, the layer height, the material and the shape. You find them under <b>What changes</b>, and <b>Balanced</b> puts them back.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Way</th><th>What it does</th></tr></thead><tbody>
+<tr><td><b>Easy to remove</b></td><td>slim trees with <a href="#tips">thin tips</a>, a wider gap, more room beside the walls. The underside gets a little rougher</td></tr>
+<tr><td><b>Balanced</b></td><td>what the preset says</td></tr>
+<tr><td><b>Smooth underside</b></td><td>three closed layers close under the part. They hold on more</td></tr>
+<tr><td><b>From the other filament</b></td><td>the layers that touch the part are made of <a href="#second">a second filament</a>, without a gap</td></tr>
+</tbody></table>
+</div>
+<p>Under a large flat area, thin tips would let it sag. From 600 mm² on, <b>Easy to remove</b> takes straight supports with an open top instead.</p>
+<p><b>From the other filament</b> is only there when a second filament is loaded that doesn't weld to the first, for example PETG beside PLA. Every layer with both needs a change of filament, which costs time and material.</p>
+<p>Slim trees touch the part in the fewest places: 90 instead of 340 for a plate of 40 × 40 mm, counted in our print files. The width of the gap and the 600 mm² are our own guess.</p>
 <h2 id="own">Only where you want them<a class="here" href="#own" aria-label="Link to this place">#</a></h2>
 <ul>
 <li><a href="painting.html#supports">Paint them</a>: enforce here, block there.</li>
 <li>A <a href="own-settings.html#types">support blocker</a> is a shape in which no supports are made.</li>
 <li><a href="settings-support.html#support_remove_small_overhang">Ignore small overhangs</a> leaves out what will most likely print without.</li>
 </ul>
+<h2 id="tips">Thin tips<a class="here" href="#tips" aria-label="Link to this place">#</a></h2>
+<p>Tree supports normally end in a wide top with a closed layer. With <b>Thin tips</b> they end in a slim cone instead, like the supports of resin printers. They break off easily and leave only dots. In return the underside gets less even, because less holds it. Use them for figures and curved undersides, and keep the wide tops for flat ones.</p>
+<p>In Pro you also set how thick the cone is where it touches the part (0.8 mm at first, never less than one line of the supports) and over which height it grows to the full branch (3 mm). For thin branches as well, lower the branch diameter there. The cones end below the part with the usual gap; they never reach into it.</p>
+<h2 id="mixed">Two kinds in one part<a class="here" href="#mixed" aria-label="Link to this place">#</a></h2>
+<p>A flat area is held best by normal supports, a figure beside it by trees. Give the area a modifier: a shape that encloses it, see <a href="own-settings.html">settings for one place</a>. In the settings of that modifier, under Support, choose <b>Kind of support here</b>: normal or tree. Supports have to be on for the part itself, and everything outside of the modifier keeps the kind of the part.</p>
+<p>A part with both kinds gets hybrid trees, even where organic, slim or strong ones were chosen before.</p>
 <h2 id="second">With a second filament<a class="here" href="#second" aria-label="Link to this place">#</a></h2>
 <p>With two filaments, the lid of the support can be made of another material. PLA and PETG don't weld to each other, so one is a good separating layer for the other. Choose the filament in Pro under Support: <a href="settings-support.html#support_interface_filament">Support/raft interface</a>. The gap can then be 0, and the underside gets nearly as smooth as the top.</p>
 <p>PVA and BVOH dissolve in water. Use them for places you can't reach with a tool.</p>
@@ -192,13 +210,26 @@
 <li><em>Change the shape.</em> A slope of 45 degrees under a shelf holds it up. The <a href="design-tools.html">design tool</a> adds one with a wedge.</li>
 <li><em>Let it be.</em> Holes up to about 8 mm across in an upright wall usually print well enough.</li>
 </ol>
+<h3 id="arcs">Arcs in the air (a trial)<a class="here" href="#arcs" aria-label="Link to this place">#</a></h3>
+<blockquote>
+<p>A trial. The paths were checked by computer, but nobody has printed them with OneSlicer yet. Try it on a small part first and stay beside the printer.</p>
+</blockquote>
+<p>A flat underside that hangs in the air at one side can't be bridged: straight lines would have nothing to end on. With <b>Arc overhangs (trial)</b> the area is filled with arcs that grow out of the edge. Each arc lies against the one before, so every line has something to hold on to. The walls of that layer are printed after the arcs.</p>
+<p>You find it in Pro under Quality, in the group for overhangs. It is off at first. Next to it are the speed of the arcs (5 mm/s) and the largest radius (25 mm). What to expect:</p>
+<ul>
+<li>It is slow: a shelf of 20 × 30 mm takes several minutes for that one layer.</li>
+<li>It needs strong cooling. PLA is the best choice.</li>
+<li>The underside gets rough, and large areas curl up at the edge.</li>
+<li>Places between two firm sides are still bridged with straight lines, and with supports on it does nothing.</li>
+</ul>
+<p>The idea comes from the open <a href="https://github.com/stmcculloch/arc-overhang">arc-overhang</a> scripts by stmcculloch on GitHub. The code here is our own.</p>
 <h2 id="remove">Taking them off<a class="here" href="#remove" aria-label="Link to this place">#</a></h2>
 <p>Do it while the part is still slightly warm, and pull slowly with flat pliers. Wear glasses: thin pieces fly. A knife and a little sandpaper do the rest.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="speed.html"><small>Previous</small>Speed</a><a rel="next" href="adhesion.html"><small>Next</small>Hold on the plate</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/supports.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/supports.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#need">Do I need them?</a></li><li class="h2"><a href="#kind">Which kind?</a></li><li class="h2"><a href="#settings">Settings that matter</a></li><li class="h2"><a href="#own">Only where you want them</a></li><li class="h2"><a href="#second">With a second filament</a></li><li class="h2"><a href="#without">Four ways to print without supports</a></li><li class="h2"><a href="#remove">Taking them off</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#need">Do I need them?</a></li><li class="h2"><a href="#kind">Which kind?</a></li><li class="h2"><a href="#settings">Settings that matter</a></li><li class="h2"><a href="#come-off">How supports come off</a></li><li class="h2"><a href="#own">Only where you want them</a></li><li class="h2"><a href="#tips">Thin tips</a></li><li class="h2"><a href="#mixed">Two kinds in one part</a></li><li class="h2"><a href="#second">With a second filament</a></li><li class="h2"><a href="#without">Four ways to print without supports</a></li><li class="h3"><a href="#arcs">Arcs in the air (a trial)</a></li><li class="h2"><a href="#remove">Taking them off</a></li></ul></nav>
 </div>
 </body>
 </html>

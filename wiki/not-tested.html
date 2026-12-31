@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Not tested yet | OneSlicer wiki</title>
 <meta name="description" content="An honest list of what nobody has tried with OneSlicer yet: real prints, real printers, iPhones, Raspberry Pi, and how you can help.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/not-tested.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/not-tested.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Not tested yet | OneSlicer wiki">
 <meta property="og:description" content="An honest list of what nobody has tried with OneSlicer yet: real prints, real printers, iPhones, Raspberry Pi, and how you can help.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/not-tested.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/not-tested.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Printers</p>
 <h1>Not tested yet</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#no-print">No real print yet</a></li><li class="h2"><a href="#printers">Printers over the network</a></li><li class="h2"><a href="#devices">Devices</a></li><li class="h2"><a href="#else">What else is not sure</a></li><li class="h2"><a href="#help">You can help</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#no-print">No real print yet</a></li><li class="h2"><a href="#paths">New ways to print</a></li><li class="h2"><a href="#printers">Printers over the network</a></li><li class="h2"><a href="#devices">Devices</a></li><li class="h2"><a href="#else">What else is not sure</a></li><li class="h2"><a href="#help">You can help</a></li></ul></details>
 <article>
 <p>OneSlicer is a test version. This page says what is known to work and what isn't, so that you can decide for yourself.</p>
 <h2 id="no-print">No real print yet<a class="here" href="#no-print" aria-label="Link to this place">#</a></h2>
@@ -151,6 +151,19 @@
 <li>look at the preview before every print,</li>
 <li>begin with something small,</li>
 <li>stay with the printer for the first layers of your first prints.</li>
+</ul>
+<h2 id="paths">New ways to print<a class="here" href="#paths" aria-label="Link to this place">#</a></h2>
+<p>These change the paths themselves. The print files were checked line by line; whether the prints get better, only a real print can tell.</p>
+<ul>
+<li><a href="print-problems.html#tall">Slower toward the top</a> for tall, thin parts: how much slower is right, and from which thinness on.</li>
+<li><a href="infill.html#lighter">Lighter inside</a>: how well the first lines hold that begin again under the top. They cross the wider gaps of the light infill, like small bridges.</li>
+<li><a href="painting.html#ironing">Ironing</a> by area, every so many layers and painted on: which smallest area is right for which nozzle.</li>
+<li><a href="filaments.html#speeds">A material's own speeds and walls</a>: the files keep to the values; which values suit your material, only a print shows.</li>
+<li><a href="supports.html#come-off">How supports come off</a>: none of the ways was tried on a real print. How wide the gap has to be is a guess.</li>
+<li><a href="supports.html#tips">Thin tips</a> of tree supports: how well they hold, how easily they break off, and which diameter suits which nozzle.</li>
+<li><a href="supports.html#mixed">Two kinds of support in one part</a>: how the border between them prints.</li>
+<li><a href="temperature-and-drying.html#fan-steps">The fan by steepness</a>: which speeds suit which material.</li>
+<li><a href="supports.html#arcs">Arcs in the air</a>: whether they hold at all, with which speed, cooling and material, and how much they curl.</li>
 </ul>
 <h2 id="printers">Printers over the network<a class="here" href="#printers" aria-label="Link to this place">#</a></h2>
 <p>The connections were built from the documentation and open source of the makers and tested with <em>simulated</em> printers: a K2 Plus with CFS, a K1C, Klipper with and without a key, a Bambu Lab A1 and a P2S.</p>
@@ -179,6 +192,7 @@
 <h2 id="else">What else is not sure<a class="here" href="#else" aria-label="Link to this place">#</a></h2>
 <ul>
 <li>Times and weights are calculated, not measured.</li>
+<li>Strength was not measured. The <a href="strength-and-time.html#profiles">five strengths and the extras</a> come from studies and makers' presets, and partly from our own guess. No printed part was pulled, hit or filled with water.</li>
 <li><a href="presets.html#print-file">Settings from a print file</a> were tried with files of OrcaSlicer, Bambu Studio and PrusaSlicer. For Cura it was built from its source code.</li>
 <li>The watts on the <a href="cost.html#watts">cost page</a> are an estimate.</li>
 <li>Large models: 300,000 triangles were fine on a tablet with 12 GB of memory. With less memory, less is possible.</li>
@@ -187,9 +201,9 @@
 <p>If you print something, write down the printer, the filament and what happened, also when all went well, and <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/issues">open an issue on GitHub</a>. A picture helps. Leave out serial numbers and access codes.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="while-it-prints.html"><small>Previous</small>While it prints: skip a part, queue the next one</a><a rel="next" href="filaments.html"><small>Next</small>Filaments and brands</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/not-tested.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/not-tested.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#no-print">No real print yet</a></li><li class="h2"><a href="#printers">Printers over the network</a></li><li class="h2"><a href="#devices">Devices</a></li><li class="h2"><a href="#else">What else is not sure</a></li><li class="h2"><a href="#help">You can help</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#no-print">No real print yet</a></li><li class="h2"><a href="#paths">New ways to print</a></li><li class="h2"><a href="#printers">Printers over the network</a></li><li class="h2"><a href="#devices">Devices</a></li><li class="h2"><a href="#else">What else is not sure</a></li><li class="h2"><a href="#help">You can help</a></li></ul></nav>
 </div>
 </body>
 </html>

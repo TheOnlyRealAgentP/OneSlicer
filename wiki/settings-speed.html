@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Process settings: Speed | OneSlicer wiki</title>
 <meta name="description" content="Every setting on the page &quot;Speed&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-speed.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/settings-speed.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Process settings: Speed | OneSlicer wiki">
 <meta property="og:description" content="Every setting on the page &quot;Speed&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-speed.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/settings-speed.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">All settings</p>
 <h1>Process settings: Speed</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#first-layer-speed">First layer speed</a></li><li class="h2"><a href="#other-layers-speed">Other layers speed</a></li><li class="h2"><a href="#overhang-speed">Overhang speed</a></li><li class="h2"><a href="#travel-speed">Travel speed</a></li><li class="h2"><a href="#acceleration">Acceleration</a></li><li class="h2"><a href="#junction-deviation">Junction Deviation</a></li><li class="h2"><a href="#jerkxy">Jerk(XY)</a></li><li class="h2"><a href="#advanced">Advanced</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#first-layer-speed">First layer speed</a></li><li class="h2"><a href="#other-layers-speed">Other layers speed</a></li><li class="h2"><a href="#overhang-speed">Overhang speed</a></li><li class="h2"><a href="#travel-speed">Travel speed</a></li><li class="h2"><a href="#tall-prints">Tall prints</a></li><li class="h2"><a href="#acceleration">Acceleration</a></li><li class="h2"><a href="#junction-deviation">Junction Deviation</a></li><li class="h2"><a href="#jerkxy">Jerk(XY)</a></li><li class="h2"><a href="#advanced">Advanced</a></li></ul></details>
 <article>
 <p>These settings belong to the process: how the part is printed. In Pro they stand on the page <b>Speed</b>. The names here are those of Pro; where a setting is in Intermediate too, its place there is given. How to use them is in the pages under "Settings explained".</p>
 <p>The default is what the engine starts from. The presets of your printer and filament usually bring another value, so look at the program for the one that counts for you.</p>
@@ -202,6 +202,21 @@
 <h2 id="travel-speed">Travel speed</h2>
 <section class="opt" id="travel_speed"><h3><a href="#travel_speed">Travel</a></h3> <code>travel_speed</code>
 <p>This is the speed at which traveling is done.</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>120</dd></div><div><dt>At least</dt><dd>1</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Travel speed</dd></div><div><dt>In Intermediate</dt><dd>Speed, Moves without printing</dd></div></dl></section>
+<h2 id="tall-prints">Tall prints</h2>
+<section class="opt" id="tall_slowdown"><h3><a href="#tall_slowdown">Slow down tall prints</a></h3> <code>tall_slowdown</code>
+<p>Tall, thin parts swing while they are printed, and the walls near the top get uneven. This lowers speed and acceleration toward the top.</p><p>From a height: between two heights that you set.</p><p>Thin parts: where the part is tall for how thick it is. A pencil gets slower early, a wide box never does.</p><p>On printers whose bed moves back and forth, the part that needs it most slows down everything on that layer. Never faster than without it, and never below the filament's lowest speed.</p><p class="choices"><span>Choices</span> Off · From a height · Thin parts</p><dl><div><dt>Default</dt><dd>Off</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Tall prints</dd></div><div><dt>In Intermediate</dt><dd>Speed, Tall prints</dd></div></dl></section>
+<section class="opt" id="tall_slowdown_start_height"><h3><a href="#tall_slowdown_start_height">Slower from</a></h3> <code>tall_slowdown_start_height</code>
+<p>Height above the plate from which the print gets slower.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>65</dd></div><div><dt>Range</dt><dd>0 to 5000</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Tall prints</dd></div></dl></section>
+<section class="opt" id="tall_slowdown_end_height"><h3><a href="#tall_slowdown_end_height">Slowest at</a></h3> <code>tall_slowdown_end_height</code>
+<p>Height above the plate from which speed and acceleration stay at their lowest. In between they fall evenly.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>225</dd></div><div><dt>Range</dt><dd>0 to 5000</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Tall prints</dd></div></dl></section>
+<section class="opt" id="tall_slowdown_start_ratio"><h3><a href="#tall_slowdown_start_ratio">Slower from thinness</a></h3> <code>tall_slowdown_start_ratio</code>
+<p>Height divided by thickness from which the print gets slower: 5 is a column 10 mm thick at a height of 50 mm. For parts that are not equally thick everywhere, each place counts by how much it bends. A thin neck near the plate counts most.</p><dl><div><dt>Default</dt><dd>5</dd></div><div><dt>Range</dt><dd>0 to 1000</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Tall prints</dd></div></dl></section>
+<section class="opt" id="tall_slowdown_end_ratio"><h3><a href="#tall_slowdown_end_ratio">Slowest at thinness</a></h3> <code>tall_slowdown_end_ratio</code>
+<p>Height divided by thickness from which speed and acceleration stay at their lowest: 12 is a column 10 mm thick at a height of 120 mm. In between they fall evenly.</p><dl><div><dt>Default</dt><dd>12</dd></div><div><dt>Range</dt><dd>0 to 1000</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Tall prints</dd></div></dl></section>
+<section class="opt" id="tall_slowdown_speed"><h3><a href="#tall_slowdown_speed">Speed left</a></h3> <code>tall_slowdown_speed</code>
+<p>How much of each speed is left at the slowest. Bridges and ironing keep their speed: they are slow already.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>70%</dd></div><div><dt>Range</dt><dd>10 to 100</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Tall prints</dd></div></dl></section>
+<section class="opt" id="tall_slowdown_acceleration"><h3><a href="#tall_slowdown_acceleration">Acceleration left</a></h3> <code>tall_slowdown_acceleration</code>
+<p>How much of each acceleration is left at the slowest. This does more against swinging than the speed. It has no effect where the normal acceleration is 0, because then the printer decides.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>20%</dd></div><div><dt>Range</dt><dd>5 to 100</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Tall prints</dd></div></dl></section>
 <h2 id="acceleration">Acceleration</h2>
 <section class="opt" id="default_acceleration"><h3><a href="#default_acceleration">Normal printing</a></h3> <code>default_acceleration</code>
 <p>This is the default acceleration for both normal printing and travel after the first layer.</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>500</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Acceleration</dd></div></dl></section>
@@ -212,9 +227,9 @@
 <section class="opt" id="bridge_acceleration"><h3><a href="#bridge_acceleration">Bridge</a></h3> <code>bridge_acceleration</code>
 <p>Acceleration of bridges. If the value is expressed as a percentage (e.g. 50%), it will be calculated based on the outer wall acceleration.</p><p class="share">A value with % is a part of <a href="settings-speed.html#outer_wall_acceleration">Acceleration: Outer wall</a>.</p><dl><div><dt>Unit</dt><dd>mm/s² or %</dd></div><div><dt>Default</dt><dd>50%</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Acceleration</dd></div></dl></section>
 <section class="opt" id="sparse_infill_acceleration"><h3><a href="#sparse_infill_acceleration">Sparse infill</a></h3> <code>sparse_infill_acceleration</code>
-<p>Acceleration of sparse infill. If the value is expressed as a percentage (e.g. 100%), it will be calculated based on the default acceleration.</p><p class="share">A value with % is a part of <a href="settings-speed.html#default_acceleration">Normal printing</a>.</p><dl><div><dt>Unit</dt><dd>mm/s² or %</dd></div><div><dt>Default</dt><dd>100%</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Acceleration</dd></div></dl></section>
+<p>Acceleration of sparse infill. If the value is expressed as a percentage (e.g. 100%), it will be calculated based on the default acceleration.</p><p class="share">A value with % is a part of <a href="settings-speed.html#default_acceleration">Acceleration: Normal printing</a>.</p><dl><div><dt>Unit</dt><dd>mm/s² or %</dd></div><div><dt>Default</dt><dd>100%</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Acceleration</dd></div></dl></section>
 <section class="opt" id="internal_solid_infill_acceleration"><h3><a href="#internal_solid_infill_acceleration">Internal solid infill</a></h3> <code>internal_solid_infill_acceleration</code>
-<p>Acceleration of internal solid infill. If the value is expressed as a percentage (e.g. 100%), it will be calculated based on the default acceleration.</p><p class="share">A value with % is a part of <a href="settings-speed.html#default_acceleration">Normal printing</a>.</p><dl><div><dt>Unit</dt><dd>mm/s² or %</dd></div><div><dt>Default</dt><dd>100%</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Acceleration</dd></div></dl></section>
+<p>Acceleration of internal solid infill. If the value is expressed as a percentage (e.g. 100%), it will be calculated based on the default acceleration.</p><p class="share">A value with % is a part of <a href="settings-speed.html#default_acceleration">Acceleration: Normal printing</a>.</p><dl><div><dt>Unit</dt><dd>mm/s² or %</dd></div><div><dt>Default</dt><dd>100%</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Acceleration</dd></div></dl></section>
 <section class="opt" id="initial_layer_acceleration"><h3><a href="#initial_layer_acceleration">First layer</a></h3> <code>initial_layer_acceleration</code>
 <p>This is the printing acceleration for the first layer. Using limited acceleration can improve build plate adhesion.</p><dl><div><dt>Unit</dt><dd>mm/s²</dd></div><div><dt>Default</dt><dd>300</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Acceleration</dd></div></dl></section>
 <section class="opt" id="initial_layer_travel_acceleration"><h3><a href="#initial_layer_travel_acceleration">First layer travel</a></h3> <code>initial_layer_travel_acceleration</code>
@@ -256,9 +271,9 @@
 <p>Applies extrusion rate smoothing only on external perimeters and overhangs. This can help reduce artefacts due to sharp speed transitions on externally visible overhangs without impacting the print speed of features that will not be visible to the user.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Speed, Advanced</dd></div></dl></section>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="settings-strength.html"><small>Previous</small>Process settings: Strength</a><a rel="next" href="settings-support.html"><small>Next</small>Process settings: Support</a></nav>
-<footer><p>Made from the engine's own descriptions of its settings, version 0.14.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.14.0/mobile/wiki">Source</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p>Made from the engine's own descriptions of its settings, version 0.15.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.15.0/mobile/wiki">Source</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#first-layer-speed">First layer speed</a></li><li class="h2"><a href="#other-layers-speed">Other layers speed</a></li><li class="h2"><a href="#overhang-speed">Overhang speed</a></li><li class="h2"><a href="#travel-speed">Travel speed</a></li><li class="h2"><a href="#acceleration">Acceleration</a></li><li class="h2"><a href="#junction-deviation">Junction Deviation</a></li><li class="h2"><a href="#jerkxy">Jerk(XY)</a></li><li class="h2"><a href="#advanced">Advanced</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#first-layer-speed">First layer speed</a></li><li class="h2"><a href="#other-layers-speed">Other layers speed</a></li><li class="h2"><a href="#overhang-speed">Overhang speed</a></li><li class="h2"><a href="#travel-speed">Travel speed</a></li><li class="h2"><a href="#tall-prints">Tall prints</a></li><li class="h2"><a href="#acceleration">Acceleration</a></li><li class="h2"><a href="#junction-deviation">Junction Deviation</a></li><li class="h2"><a href="#jerkxy">Jerk(XY)</a></li><li class="h2"><a href="#advanced">Advanced</a></li></ul></nav>
 </div>
 </body>
 </html>

@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Process settings: Quality | OneSlicer wiki</title>
 <meta name="description" content="Every setting on the page &quot;Quality&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-quality.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/settings-quality.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Process settings: Quality | OneSlicer wiki">
 <meta property="og:description" content="Every setting on the page &quot;Quality&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-quality.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/settings-quality.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -245,6 +245,10 @@
 <h2 id="ironing">Ironing</h2>
 <section class="opt" id="ironing_type"><h3><a href="#ironing_type">Ironing type</a></h3> <code>ironing_type</code>
 <p>Ironing uses a small flow to print at the same height of a surface to make flat surfaces smoother. This setting controls which layers are being ironed.</p><p class="choices"><span>Choices</span> No ironing · All top surfaces · Topmost surface only · All solid layers</p><dl><div><dt>Default</dt><dd>No ironing</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Ironing</dd></div><div><dt>In Intermediate</dt><dd>Surfaces, Ironing</dd></div></dl></section>
+<section class="opt" id="ironing_min_area"><h3><a href="#ironing_min_area">Smallest area</a></h3> <code>ironing_min_area</code>
+<p>Surfaces smaller than this are not ironed: on small ones the nozzle stays too long in one place and leaves marks. 10 mm × 10 mm are 100 mm². What is painted for ironing is always ironed. 0 irons everything.</p><dl><div><dt>Unit</dt><dd>mm²</dd></div><div><dt>Default</dt><dd>0</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Ironing</dd></div></dl></section>
+<section class="opt" id="ironing_every_layers"><h3><a href="#ironing_every_layers">Only every ... layers</a></h3> <code>ironing_every_layers</code>
+<p>For All solid layers: irons only every so many layers. In between, only real top surfaces are ironed. 1 irons each layer.</p><dl><div><dt>Unit</dt><dd>layers</dd></div><div><dt>Default</dt><dd>1</dd></div><div><dt>Range</dt><dd>1 to 1000</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Ironing</dd></div></dl></section>
 <section class="opt" id="ironing_pattern"><h3><a href="#ironing_pattern">Ironing Pattern</a></h3> <code>ironing_pattern</code>
 <p>The pattern that will be used when ironing.</p><p class="choices"><span>Choices</span> Rectilinear · Concentric</p><dl><div><dt>Default</dt><dd>Rectilinear</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Ironing</dd></div></dl></section>
 <section class="opt" id="ironing_flow"><h3><a href="#ironing_flow">Ironing flow</a></h3> <code>ironing_flow</code>
@@ -358,6 +362,12 @@
 <h2 id="overhangs">Overhangs</h2>
 <section class="opt" id="detect_overhang_wall"><h3><a href="#detect_overhang_wall">Detect overhang walls</a></h3> <code>detect_overhang_wall</code>
 <p>This detects the overhang percentage relative to line width and uses a different speed to print. For 100% overhang, bridging speed is used.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Overhangs</dd></div></dl></section>
+<section class="opt" id="overhang_arcs"><h3><a href="#overhang_arcs">Arc overhangs (trial)</a></h3> <code>overhang_arcs</code>
+<p>A trial, not yet tried on a real printer. Flat undersides that hang in the air at one side are printed without supports: in arcs that grow out of the edge, each one lying against the one before. The walls of such a layer are printed after the arcs. It takes long, needs strong cooling and leaves a rough underside; large ones curl up. Bridges with two ends stay as they are. Has no effect while supports are on.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Overhangs</dd></div></dl></section>
+<section class="opt" id="overhang_arc_speed"><h3><a href="#overhang_arc_speed">Arc speed</a></h3> <code>overhang_arc_speed</code>
+<p>Speed of the arcs. Each one has to be firm before the next one lies against it, so slow is right here.</p><dl><div><dt>Unit</dt><dd>mm/s</dd></div><div><dt>Default</dt><dd>5</dd></div><div><dt>Range</dt><dd>1 to 100</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Overhangs</dd></div></dl></section>
+<section class="opt" id="overhang_arc_radius"><h3><a href="#overhang_arc_radius">Largest arc</a></h3> <code>overhang_arc_radius</code>
+<p>The largest radius of an arc. Beyond it, new arcs start at the rim of what is printed. Long arcs sag more, short ones leave more seams.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>25</dd></div><div><dt>Range</dt><dd>2 to 200</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Overhangs</dd></div></dl></section>
 <section class="opt" id="unsupported_wall_last"><h3><a href="#unsupported_wall_last">Print unsupported walls last</a></h3> <code>unsupported_wall_last</code>
 <p>Wall loops that lie entirely in mid air are printed once something can hold them:</p><p>they are extruded after the other walls of their island, innermost first, whatever the wall order is.</p><p>A loop that only the bridges of this layer can anchor waits until those bridges are printed, while a loop running alongside a supported wall keeps its place before the infill, which needs it as an anchor.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Overhangs</dd></div></dl></section>
 <section class="opt" id="make_overhang_printable"><h3><a href="#make_overhang_printable">Make overhangs printable</a></h3> <code>make_overhang_printable</code>
@@ -376,7 +386,7 @@
 <p>Number of mm the overhang need to be for the reversal to be considered useful. Can be a % of the perimeter width.</p><p>Value 0 enables reversal on every even layers regardless.</p><p>When Detect overhang wall is not enabled, this option is ignored and reversal happens on every even layers regardless.</p><p class="share">A value with % is a part of <a href="settings-quality.html#line_width">Line width: Default</a>.</p><dl><div><dt>Unit</dt><dd>mm or %</dd></div><div><dt>Default</dt><dd>50%</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Quality, Overhangs</dd></div></dl></section>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="settings.html"><small>Previous</small>Every setting</a><a rel="next" href="settings-strength.html"><small>Next</small>Process settings: Strength</a></nav>
-<footer><p>Made from the engine's own descriptions of its settings, version 0.14.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.14.0/mobile/wiki">Source</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p>Made from the engine's own descriptions of its settings, version 0.15.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.15.0/mobile/wiki">Source</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#layer-height">Layer height</a></li><li class="h2"><a href="#line-width">Line width</a></li><li class="h2"><a href="#seam">Seam</a></li><li class="h2"><a href="#precision">Precision</a></li><li class="h2"><a href="#ironing">Ironing</a></li><li class="h2"><a href="#z-contouring">Z contouring</a></li><li class="h2"><a href="#wall-generator">Wall generator</a></li><li class="h2"><a href="#walls-and-surfaces">Walls and surfaces</a></li><li class="h2"><a href="#bridging">Bridging</a></li><li class="h2"><a href="#overhangs">Overhangs</a></li></ul></nav>
 </div>

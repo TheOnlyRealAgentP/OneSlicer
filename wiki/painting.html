@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paint on a part | OneSlicer wiki</title>
 <meta name="description" content="Paint where supports go, where the seam runs, which color a face has, and where the surface gets a rough skin, right on the model.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/painting.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/painting.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Paint on a part | OneSlicer wiki">
 <meta property="og:description" content="Paint where supports go, where the seam runs, which color a face has, and where the surface gets a rough skin, right on the model.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/painting.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/painting.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,17 +142,18 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Preparing</p>
 <h1>Paint on a part</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#brushes">The brushes</a></li><li class="h2"><a href="#supports">Supports</a></li><li class="h2"><a href="#seam">Seam</a></li><li class="h2"><a href="#colors">Colors</a></li><li class="h2"><a href="#fuzzy">Rough skin</a></li><li class="h2"><a href="#later">What happens to the paint later</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#brushes">The brushes</a></li><li class="h2"><a href="#ironing">Ironing</a></li><li class="h2"><a href="#supports">Supports</a></li><li class="h2"><a href="#seam">Seam</a></li><li class="h2"><a href="#colors">Colors</a></li><li class="h2"><a href="#fuzzy">Rough skin</a></li><li class="h2"><a href="#later">What happens to the paint later</a></li></ul></details>
 <article>
-<p>Some things are easier to show than to describe. Choose a part, take one of the four painting tools, and paint on it. Beside the part, dragging still turns the view.</p>
+<p>Some things are easier to show than to describe. Choose a part, take one of the five painting tools, and paint on it. Beside the part, dragging still turns the view.</p>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Tool</th><th>Key</th><th>What you paint</th></tr></thead><tbody>
 <tr><td><b>Support painting</b></td><td><kbd>L</kbd></td><td>where supports have to be, and where not</td></tr>
 <tr><td><b>Seam painting</b></td><td><kbd>P</kbd></td><td>where the seam goes</td></tr>
 <tr><td><b>Color painting</b></td><td><kbd>N</kbd></td><td>which filament a face is printed with</td></tr>
 <tr><td><b>Fuzzy skin painting</b></td><td><kbd>H</kbd></td><td>where the surface gets rough</td></tr>
+<tr><td><b>Ironing painting</b></td><td></td><td>which upper surfaces are <a href="settings-quality.html#ironing_type">ironed</a>, and which never</td></tr>
 </tbody></table>
 </div>
-<figure><a class="zoom" href="pictures/paint-whole.webp"><img src="pictures/paint.webp" width="642" height="446" alt="The box of Support painting: enforce, block and erase, the kinds of brush, the size of the brush and a mark for overhangs" loading="lazy" decoding="async"></a><figcaption>All four tools work alike.</figcaption></figure>
+<figure><a class="zoom" href="pictures/paint-whole.webp"><img src="pictures/paint.webp" width="642" height="446" alt="The box of Support painting: enforce, block and erase, the kinds of brush, the size of the brush and a mark for overhangs" loading="lazy" decoding="async"></a><figcaption>All tools work alike.</figcaption></figure>
 <h2 id="brushes">The brushes<a class="here" href="#brushes" aria-label="Link to this place">#</a></h2>
 <p>Under <b>Tool type</b> you choose how a touch paints. With a keyboard:</p>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Brush</th><th>Key</th><th>Good for</th></tr></thead><tbody>
@@ -166,6 +167,13 @@
 </div>
 <p><b>Color painting</b> has all six. The other tools have those that make sense there.</p>
 <p><b>Brush size</b> changes the brush, <kbd>Ctrl</kbd> with the mouse wheel too. <b>Erase</b> takes paint away, <b>Erase all</b> takes all of it.</p>
+<h2 id="ironing">Ironing<a class="here" href="#ironing" aria-label="Link to this place">#</a></h2>
+<p><a href="settings-quality.html#ironing_type">Ironing</a> lets the hot nozzle go over a finished surface once more, which makes it smooth. It takes long, so it pays to choose where.</p>
+<ul>
+<li><b>Iron here</b> irons a face even when ironing is off in the settings. Only surfaces that look up can be ironed.</li>
+<li><b>Not here</b> keeps a face as it is, for example one with fine letters.</li>
+<li>Without painting: <a href="settings-quality.html#ironing_min_area">Smallest area</a> leaves small surfaces alone, where the nozzle would stay too long in one place. For parts that are ironed on all solid layers, <a href="settings-quality.html#ironing_every_layers">Only every ... layers</a> saves time.</li>
+</ul>
 <h2 id="supports">Supports<a class="here" href="#supports" aria-label="Link to this place">#</a></h2>
 <ol>
 <li>Press <b>Support painting</b>.</li>
@@ -185,9 +193,9 @@
 <p>The paint stays with the surface when you move, turn or scale the part. Cutting or simplifying the part takes it away, so paint last. <b>Preferences</b> has an experimental switch that tries to keep it.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="cut.html"><small>Previous</small>Cut a part</a><a rel="next" href="text-and-svg.html"><small>Next</small>Text and drawings on a part</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/painting.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/painting.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#brushes">The brushes</a></li><li class="h2"><a href="#supports">Supports</a></li><li class="h2"><a href="#seam">Seam</a></li><li class="h2"><a href="#colors">Colors</a></li><li class="h2"><a href="#fuzzy">Rough skin</a></li><li class="h2"><a href="#later">What happens to the paint later</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#brushes">The brushes</a></li><li class="h2"><a href="#ironing">Ironing</a></li><li class="h2"><a href="#supports">Supports</a></li><li class="h2"><a href="#seam">Seam</a></li><li class="h2"><a href="#colors">Colors</a></li><li class="h2"><a href="#fuzzy">Rough skin</a></li><li class="h2"><a href="#later">What happens to the paint later</a></li></ul></nav>
 </div>
 </body>
 </html>

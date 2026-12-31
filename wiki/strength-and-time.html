@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strength against time | OneSlicer wiki</title>
 <meta name="description" content="What makes a print stronger and what it costs in time and filament: direction, walls, infill, temperature and material, in the order that pays.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/strength-and-time.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/strength-and-time.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Strength against time | OneSlicer wiki">
 <meta property="og:description" content="What makes a print stronger and what it costs in time and filament: direction, walls, infill, temperature and material, in the order that pays.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/strength-and-time.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/strength-and-time.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,7 +142,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Settings explained</p>
 <h1>Strength against time</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#direction">1. The direction on the plate</a></li><li class="h2"><a href="#walls">2. Walls</a></li><li class="h2"><a href="#heat">3. Temperature and cooling</a></li><li class="h2"><a href="#material">4. The material</a></li><li class="h2"><a href="#quick">When it has to be quick</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#direction">1. The direction on the plate</a></li><li class="h2"><a href="#walls">2. Walls</a></li><li class="h2"><a href="#heat">3. Temperature and cooling</a></li><li class="h2"><a href="#material">4. The material</a></li><li class="h2"><a href="#profiles">The five strengths and the extras</a></li><li class="h3"><a href="#sets">What each one sets</a></li><li class="h3"><a href="#own">Your own values</a></li><li class="h3"><a href="#sources">Sources</a></li><li class="h2"><a href="#quick">When it has to be quick</a></li><li class="h2"><a href="#break-test">Find out by breaking</a></li></ul></details>
 <article>
 <p>A strong part doesn't need 100 % infill. It needs the right things, in this order.</p>
 <h2 id="direction">1. The direction on the plate<a class="here" href="#direction" aria-label="Link to this place">#</a></h2>
@@ -157,11 +157,11 @@
 <tr><td>Everything solid</td><td>53 min</td><td>38.2 g</td></tr>
 </tbody></table>
 </div>
-<p>Two walls more cost less than twice the infill, and they sit where the load is: at the outside and around the holes. That is why <b>Strong</b> in Easy adds walls and infill together.</p>
+<p>Two walls more cost less than twice the infill, and they sit where the load is: at the outside and around the holes. That is why <b>Strong</b> adds walls and infill together. For all five strengths see <a href="#profiles">below</a>.</p>
 <h2 id="heat">3. Temperature and cooling<a class="here" href="#heat" aria-label="Link to this place">#</a></h2>
 <p>Layers weld together only while they are hot. If a part splits along its layers:</p>
 <ul>
-<li>raise the nozzle temperature by 5 °C, within the range of your filament,</li>
+<li>raise the nozzle temperature by 5 to 10 °C if it is below the best one for the material: about 230 °C for PLA, 245 °C for PETG (<a href="#sources">source</a>). Hotter than that, layers hold worse again,</li>
 <li>lower the fan, most of all for ABS, ASA and PETG,</li>
 <li>take thinner layers: they are pressed more firmly onto each other.</li>
 </ul>
@@ -174,6 +174,54 @@
 </tbody></table>
 </div>
 <p>What each material can take is in the data sheet of its maker, and in the <a href="https://help.prusa3d.com/filament-material-guide">material guide of Prusa</a>.</p>
+<h2 id="profiles">The five strengths and the extras<a class="here" href="#profiles" aria-label="Link to this place">#</a></h2>
+<p>In Easy they are cards, in Intermediate one line above the groups. <b>What changes</b> lists every setting they touch, with the value of the preset and the new one.</p>
+<p>They are worked out from the preset of your printer's maker, so they fit a slow printer as well as a fast one. Nothing gets weaker than the preset, except with <b>Light</b>. The same bracket on a Creality K1C with PLA, calculated:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Strength</th><th>For</th><th>Walls, infill</th><th>Time</th><th>Filament</th></tr></thead><tbody>
+<tr><td><b>Light</b></td><td>display and drafts</td><td>2, 10 %</td><td>28 min</td><td>13.0 g</td></tr>
+<tr><td><b>Standard</b></td><td>everyday things: the preset itself</td><td>2, 15 %</td><td>30 min</td><td>14.5 g</td></tr>
+<tr><td><b>Strong</b></td><td>hooks and brackets</td><td>4, 30 %</td><td>38 min</td><td>20.3 g</td></tr>
+<tr><td><b>Extra strong</b></td><td>heavy loads</td><td>6, 40 %</td><td>45 min</td><td>25.7 g</td></tr>
+<tr><td><b>Impact</b></td><td>knocks and drops</td><td>4, 60 %</td><td>1 h 15 min</td><td>27.8 g</td></tr>
+</tbody></table>
+</div>
+<p>When the plate is sliced, its time and weight stand on the card. <a href="compare.html">Compare</a> slices all five.</p>
+<div class="note important" role="note"><p class="what">Important</p>
+<p>Nobody has broken a printed part of ours. These profiles come from studies and from the presets of the makers, and some numbers are our own guess. Below it says which.</p>
+</div>
+<h3 id="sets">What each one sets<a class="here" href="#sets" aria-label="Link to this place">#</a></h3>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th></th><th>Setting</th><th>Where the number comes from</th></tr></thead><tbody>
+<tr><td><b>Strong</b></td><td>2 walls more than the preset, at least 4; twice the infill, 30 to 60 %</td><td>guess, unchanged since the first version</td></tr>
+<tr><td><b>Extra strong</b></td><td>4 walls more than the preset, at least 6</td><td>source: <a href="#sources">the makers</a> have 6</td></tr>
+<tr><td></td><td>infill at least 40 %</td><td>guess: the makers have 20 to 30 % with 6 walls</td></tr>
+<tr><td></td><td>outer wall at half the speed, inner walls at two thirds</td><td>source: the makers; PLA held better when printed slowly</td></tr>
+<tr><td></td><td>1 closed layer more on top, 2 more at the bottom</td><td>guess, close to the preset of Elegoo</td></tr>
+<tr><td><b>Impact</b></td><td>infill at least 50 %, 60 % for most presets</td><td>source for "much": parts with 60 % took more energy than parts with 30 %. The number itself is a guess</td></tr>
+<tr><td></td><td>walls as in Strong, not more</td><td>source: in a study with PLA, more walls made parts more brittle</td></tr>
+<tr><td></td><td>the pattern Gyroid</td><td>guess: a knock can come from any side</td></tr>
+<tr><td></td><td>nozzle up to 10 °C hotter, never past the best measured temperature</td><td>source for PLA, PETG and ABS; no change for other materials</td></tr>
+<tr><td></td><td>half the fan on long layers for PETG, ABS and ASA. Overhangs, bridges and short layers keep theirs</td><td>guess</td></tr>
+<tr><td><b>Smooth look</b></td><td>slow outer wall, slower top, top at least 1 mm thick, seam at the back</td><td>source: the presets "High Quality" of Bambu Lab and Creality</td></tr>
+<tr><td><b>Exact fit</b></td><td><b>Precise wall</b>, slow outer wall; a preset without a correction for the first layer gets 0.1 mm</td><td>source for the speed, guess for the 0.1 mm</td></tr>
+<tr><td><b>Watertight</b></td><td>at least 4 walls and 5 layers at the bottom, more overlap of infill and walls, seams inside not above each other, nozzle up to 5 °C hotter</td><td>source: Prusa's leak test</td></tr>
+<tr><td><b>Quiet</b></td><td>half the speed, moves at 40 %, gentle acceleration, half the side fan for PLA</td><td>guess</td></tr>
+<tr><td><b>Tall and thin</b></td><td><a href="speed.html">slower where a thin part would swing</a></td><td>guess</td></tr>
+</tbody></table>
+</div>
+<p>When two of them want different things, the stronger, slower or hotter value counts. So Watertight keeps its four walls beside Light, and only the infill gets less.</p>
+<h3 id="own">Your own values<a class="here" href="#own" aria-label="Link to this place">#</a></h3>
+<p>Change one of these settings by hand, and the choice stays: it then says "changed". In Intermediate each line can be typed over, or switched off to go back to the preset. If you press the card again, OneSlicer asks before it replaces your value. The project remembers the choice.</p>
+<p>If two filaments are used, each gets what fits it. A part with <a href="own-settings.html">settings of its own</a> keeps them.</p>
+<h3 id="sources">Sources<a class="here" href="#sources" aria-label="Link to this place">#</a></h3>
+<ul>
+<li>The presets of the makers that come with <a href="https://github.com/OrcaSlicer/OrcaSlicer">OrcaSlicer</a>: "Strength" of Bambu Lab, Creality, Elegoo and Snapmaker has 6 walls, 15 to 30 % infill and an outer wall of 60 to 120 mm/s.</li>
+<li><a href="https://www.cnckitchen.com/blog/the-influence-of-extrusion-temperature-on-layer-adhesion">CNC Kitchen</a> pulled standing samples apart: PLA held best at 230 °C, PETG at 245 °C, and both held less when printed hotter.</li>
+<li><a href="https://www.mdpi.com/2073-4360/19/1/35">A review of many studies</a> (Polymers): more walls make PLA and ABS stronger, PLA printed standing loses 15 to 22 % from 20 to 80 mm/s and gains 10 to 12 % without a fan, and ABS printed standing held best near 231 °C.</li>
+<li><a href="https://doi.org/10.3390/polym18161998">A study of four materials</a> (Polymers): at 60 % infill ABS took about half as much energy again as at 30 %, PLA about twice as much, and PLA still took the least by far.</li>
+<li><a href="https://www.mdpi.com/2076-3417/16/4/1871">A study of PLA</a> (Applied Sciences): at 40 % infill, parts with many walls took less from a knock.</li>
+<li><a href="https://doi.org/10.3390/polym17131797">A study of PLA</a> (Polymers): from one to three walls the parts held 51 % more when pulled.</li>
+<li><a href="https://blog.prusa3d.com/watertight-3d-printing-pt1-vases-cups-and-other-open-models_48949/">Prusa's leak test</a>: PLA and PETG needed 4 walls to hold water, ABS and ASA 2. It leaked at the seams and where closed layers meet the walls.</li>
+</ul>
 <h2 id="quick">When it has to be quick<a class="here" href="#quick" aria-label="Link to this place">#</a></h2>
 <p>What saves time, the most effective first:</p>
 <ol>
@@ -183,14 +231,34 @@
 <li>Several parts on one plate: heating up and leveling is done once.</li>
 </ol>
 <p>Higher speeds bring less than you would think. A small part spends most of its time speeding up and slowing down, and the filament has to be melted too. The page on <a href="speed.html">speed</a> explains it.</p>
+<h2 id="break-test">Find out by breaking<a class="here" href="#break-test" aria-label="Link to this place">#</a></h2>
+<p>How much more a setting holds with your filament on your printer, only breaking can tell. The <a href="useful-objects.html">useful object</a> "Break test" is made for that, with Standard on a Creality K1C 47 minutes and 14 g:</p>
+<ul>
+<li>a hook that is printed lying: the load runs along its layers. It shows what walls and infill do.</li>
+<li>the same hook printed standing: the load pulls its layers apart. It shows most of all how well they are welded together.</li>
+<li>a bar with a notch, for knocks.</li>
+</ul>
+<div class="note warning" role="note"><p class="what">Careful</p>
+<p>Plastic breaks without warning, and pieces fly. Wear safety glasses, keep your face and your feet away from the bucket, and let it hang only a hand's width above the floor. Best outside or over a bathtub.</p>
+</div>
+<ol>
+<li>Print one set for each setting, each with its own letter. Filament, color and everything else stay the same.</li>
+<li>Tie a strong cord through the hole of a hook and hang it up, on a ladder for example. The handle of an empty bucket goes into the hook, right in front of the tip.</li>
+<li>Pour in water, half a liter at a time, and wait ten seconds after each. When the hook breaks, weigh the bucket with the water.</li>
+<li>Lay the bar over two books that are 6 cm apart, with the notch down. Drop a full half-liter bottle on its middle, first from 5 cm, then always 2 cm higher. Write down the height that breaks it.</li>
+</ol>
+<p>Break at least three pieces of each. Two that were printed alike never break at the same weight. Only when all pieces of one setting hold more than all of the other is it the setting that did it.</p>
+<p>If a full bucket doesn't break the hook, print it with a smaller <b>Thickness</b>. Tough filaments like PETG may bend until the bucket stands on the floor: then write down that weight.</p>
+<p>What to expect: going by the cross-section alone, a lying hook made with <b>Strong</b> should hold about a third more than one made with <b>Standard</b>. <b>Light</b> and <b>Standard</b> are too much alike to be told apart this way.</p>
+<p>This is no standard test. The numbers can be compared with each other, but not with those in a data sheet. What the hooks hold was only estimated so far, a few kilograms, the standing one less: nobody has broken one yet.</p>
 <div class="note note" role="note"><p class="what">Good to know</p>
 <p>The times on this page are calculated by the program. They were not measured on a printer.</p>
 </div>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="infill.html"><small>Previous</small>Infill</a><a rel="next" href="speed.html"><small>Next</small>Speed</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.14.0/mobile/wiki/strength-and-time.md">Source of this page</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.0/mobile/wiki/strength-and-time.md">Source of this page</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#direction">1. The direction on the plate</a></li><li class="h2"><a href="#walls">2. Walls</a></li><li class="h2"><a href="#heat">3. Temperature and cooling</a></li><li class="h2"><a href="#material">4. The material</a></li><li class="h2"><a href="#quick">When it has to be quick</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#direction">1. The direction on the plate</a></li><li class="h2"><a href="#walls">2. Walls</a></li><li class="h2"><a href="#heat">3. Temperature and cooling</a></li><li class="h2"><a href="#material">4. The material</a></li><li class="h2"><a href="#profiles">The five strengths and the extras</a></li><li class="h3"><a href="#sets">What each one sets</a></li><li class="h3"><a href="#own">Your own values</a></li><li class="h3"><a href="#sources">Sources</a></li><li class="h2"><a href="#quick">When it has to be quick</a></li><li class="h2"><a href="#break-test">Find out by breaking</a></li></ul></nav>
 </div>
 </body>
 </html>

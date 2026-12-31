@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Process settings: Support | OneSlicer wiki</title>
 <meta name="description" content="Every setting on the page &quot;Support&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-support.html">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/settings-support.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Process settings: Support | OneSlicer wiki">
 <meta property="og:description" content="Every setting on the page &quot;Support&quot; of OneSlicer, with what it does, unit, range, default and where to find it.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/wiki/settings-support.html">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/settings-support.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -152,6 +152,8 @@
 <p>Normal (auto) and Tree (auto) are used to generate support automatically. If Normal (manual) or Tree (manual) is selected, only support enforcers are generated.</p><p class="choices"><span>Choices</span> Normal (auto) · Tree (auto) · Normal (manual) · Tree (manual)</p><dl><div><dt>Default</dt><dd>Normal (auto)</dd></div><div><dt>In Pro</dt><dd>Process, Support, Support</dd></div><div><dt>In Intermediate</dt><dd>Supports, Kind of supports</dd></div></dl></section>
 <section class="opt" id="support_style"><h3><a href="#support_style">Style</a></h3> <code>support_style</code>
 <p>Style and shape of the support.</p><p>For normal support, projecting the supports into a regular grid will create more stable supports (default), while snug support towers will save material and reduce object scarring.</p><p>For tree support, slim and organic style will merge branches more aggressively and save a lot of material (default organic), while hybrid style will create similar structure to normal support under large flat overhangs.</p><p class="choices"><span>Choices</span> Default (Grid/Organic) · Grid · Snug · Organic · Tree Slim · Tree Strong · Tree Hybrid</p><dl><div><dt>Default</dt><dd>Default (Grid/Organic)</dd></div><div><dt>In Pro</dt><dd>Process, Support, Support</dd></div></dl></section>
+<section class="opt" id="support_kind"><h3><a href="#support_kind">Kind of support here</a></h3> <code>support_kind</code>
+<p>Which kind of support holds this part or the area of this modifier, for example normal supports under a flat area and trees everywhere else. Supports have to be on for the object. An object with both kinds gets hybrid trees, also where it had organic, slim or strong ones.</p><p class="choices"><span>Choices</span> As the whole object · Normal · Tree</p><dl><div><dt>Default</dt><dd>As the whole object</dd></div><div><dt>In Pro</dt><dd>Process, Support, Support</dd></div></dl></section>
 <section class="opt" id="support_threshold_angle"><h3><a href="#support_threshold_angle">Threshold angle</a></h3> <code>support_threshold_angle</code>
 <p>Support will be generated for overhangs whose slope angle is below the threshold. The smaller this value is, the steeper the overhang that can be printed without support.</p><p>Note: If set to 0, normal supports use the Threshold overlap instead, while tree supports fall back to a default value of 30.</p><dl><div><dt>Unit</dt><dd>°</dd></div><div><dt>Default</dt><dd>30</dd></div><div><dt>Range</dt><dd>0 to 90</dd></div><div><dt>In Pro</dt><dd>Process, Support, Support</dd></div><div><dt>In Intermediate</dt><dd>Supports, From which angle</dd></div></dl></section>
 <section class="opt" id="support_threshold_overlap"><h3><a href="#support_threshold_overlap">Threshold overlap</a></h3> <code>support_threshold_overlap</code>
@@ -225,6 +227,12 @@
 <section class="opt" id="independent_support_layer_height"><h3><a href="#independent_support_layer_height">Independent support layer height</a></h3> <code>independent_support_layer_height</code>
 <p>Support layer uses layer height independent with object layer. This is to support customizing Z-gap and save print time. This option will be invalid when the prime tower is enabled.</p><dl><div><dt>Default</dt><dd>on</dd></div><div><dt>In Pro</dt><dd>Process, Support, Advanced</dd></div></dl></section>
 <h2 id="tree-supports">Tree supports</h2>
+<section class="opt" id="support_thin_tips"><h3><a href="#support_thin_tips">Thin tips</a></h3> <code>support_thin_tips</code>
+<p>Tree supports end in a thin cone where they touch the part, as the supports of resin printers do, instead of a wide top with a solid layer. They come off easily and leave only dots, but the underside of the part gets less even. The tips never reach into the part.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Support, Tree supports</dd></div><div><dt>In Intermediate</dt><dd>Supports, Thin tips</dd></div></dl></section>
+<section class="opt" id="support_thin_tip_diameter"><h3><a href="#support_thin_tip_diameter">Tip diameter</a></h3> <code>support_thin_tip_diameter</code>
+<p>How thick the cone is where it touches the part. Less than the line width of the supports cannot be printed, so that is the least.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0.8</dd></div><div><dt>Range</dt><dd>0.4 to 3</dd></div><div><dt>In Pro</dt><dd>Process, Support, Tree supports</dd></div></dl></section>
+<section class="opt" id="support_thin_tip_length"><h3><a href="#support_thin_tip_length">Tip length</a></h3> <code>support_thin_tip_length</code>
+<p>Over this height the cone grows to the diameter of the branch. Longer tips are easier to break off, but bend more while they are printed.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>3</dd></div><div><dt>Range</dt><dd>0.5 to 20</dd></div><div><dt>In Pro</dt><dd>Process, Support, Tree supports</dd></div></dl></section>
 <section class="opt" id="tree_support_tip_diameter"><h3><a href="#tree_support_tip_diameter">Tip Diameter</a></h3> <code>tree_support_tip_diameter</code>
 <p>Branch tip diameter for organic supports.</p><dl><div><dt>Unit</dt><dd>mm</dd></div><div><dt>Default</dt><dd>0.8</dd></div><div><dt>Range</dt><dd>0.1 to 100</dd></div><div><dt>In Pro</dt><dd>Process, Support, Tree supports</dd></div></dl></section>
 <section class="opt" id="tree_support_branch_distance"><h3><a href="#tree_support_branch_distance">Tree support branch distance</a></h3> <code>tree_support_branch_distance</code>
@@ -251,7 +259,7 @@
 <p>Distance from tree branch to the outermost brim line.</p><dl><div><dt>Default</dt><dd>3</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Support, Tree supports</dd></div></dl></section>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="settings-speed.html"><small>Previous</small>Process settings: Speed</a><a rel="next" href="settings-multimaterial.html"><small>Next</small>Process settings: Multimaterial</a></nav>
-<footer><p>Made from the engine's own descriptions of its settings, version 0.14.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.14.0/mobile/wiki">Source</a>. For version 0.14.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p>Made from the engine's own descriptions of its settings, version 0.15.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.15.0/mobile/wiki">Source</a>. For version 0.15.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#raft">Raft</a></li><li class="h2"><a href="#filament-for-supports">Filament for Supports</a></li><li class="h2"><a href="#support-ironing">Support ironing</a></li><li class="h2"><a href="#advanced">Advanced</a></li><li class="h2"><a href="#tree-supports">Tree supports</a></li></ul></nav>
 </div>
