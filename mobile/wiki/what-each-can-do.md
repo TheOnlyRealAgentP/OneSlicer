@@ -25,7 +25,7 @@ Android and Linux have the full version, the browser has **OneSlicer Lite**. The
 | Several presets in one file | yes | yes | yes |
 | Notes and pictures in a project | yes | yes | yes |
 | Useful objects, guided examples | yes | yes | yes |
-| Helper "What went wrong?" | yes | yes | no, but the [page here](print-problems.md) says the same |
+| Helper "What went wrong?" | yes | yes | yes |
 | STL, 3MF, STEP, OBJ, AMF, SVG, DXF | yes | yes | yes |
 | Model sites | inside the app | in your browser, downloads are found | beside the page |
 | Print on Bambu Lab and Creality | yes | yes | through a [print station](print-station.md) |
@@ -37,7 +37,8 @@ Android and Linux have the full version, the browser has **OneSlicer Lite**. The
 | [Bed level](klipper-octoprint.md#mesh), Klipper | yes | yes | through a station, or directly |
 | [Settings from a print file](presets.md#print-file) | yes | yes | yes |
 | Be a print station | yes | yes | no |
-| Camera and state of the printer | yes | yes | the state of the running print |
+| State of the printer | yes | yes | the state of the running print |
+| Camera of the printer | not yet | not yet | not yet |
 | Save to a memory card | yes | yes | yes, you choose the folder |
 | Python plugins | yes | yes | no |
 | Works without a network | yes | yes | after the first visit |

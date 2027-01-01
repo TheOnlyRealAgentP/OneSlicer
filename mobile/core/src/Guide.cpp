@@ -7,6 +7,7 @@
 #include <boost/nowide/fstream.hpp>
 
 #include "Core.hpp"
+#include "FitPrinter.hpp"
 #include "Host.hpp"
 #include "I18n.hpp"
 #include "Settings.hpp"
@@ -297,6 +298,13 @@ std::set<std::string> added_aliases(const std::map<std::string, std::string> &ol
     return diff;
 }
 
+// What printers a maker has, without loading their presets: that is in the maker's fast preset file.
+bool vendor_of(const PresetBundle &bundle, const std::string &name, VendorProfile &out)
+{
+    if (auto it = bundle.vendors.find(name); it != bundle.vendors.end() && !it->second.models.empty()) { out = it->second; return true; }
+    return VendorCacheFile::load_vendor_profile((g.vendor_dir / (name + ".opc")).string(), name, installed_vendor_version(name), out);
+}
+
 // GuideFrame::apply_config
 bool apply_config()
 {
@@ -346,8 +354,16 @@ bool apply_config()
             if (bundle.first == PresetBundle::ORCA_DEFAULT_BUNDLE) continue;
             if (preferred_model = get_preferred_printer_model(bundle.first, preferred_variant); !preferred_model.empty()) break;
         }
-    // the vendors must be loaded before their presets can be selected
-    preset_bundle->load_presets(*app_config, ForwardCompatibilitySubstitutionRule::EnableSystemSilent);
+    // apply_vendor_config() looks up what the makers have, and then loads all presets. When they are loaded for the first purpose, too, that takes
+    // twice as long: it was half of the time a web page needs to start.
+    bool known = true;
+    for (const auto &it : enabled_vendors) {
+        if (it.second.empty()) continue;
+        VendorProfile v(it.first);
+        if (vendor_of(*preset_bundle, it.first, v)) preset_bundle->vendors.insert_or_assign(it.first, std::move(v));
+        else known = false;
+    }
+    if (!known) preset_bundle->load_presets(*app_config, ForwardCompatibilitySubstitutionRule::EnableSystemSilent);
     if (!preset_bundle->apply_vendor_config(enabled_vendors, enabled_filaments, app_config, true, preferred_model, preferred_variant)) return false;
     app_config->set_legacy_datadir(false);
     app_config->save();
@@ -386,6 +402,7 @@ void install_brand_of(const DynamicPrintConfig &config)
     const std::string model = config.has("printer_model") ? config.opt_string("printer_model") : std::string();
     PresetBundle     &b     = *Core::get().preset_bundle;
     if (model.empty()) return;
+    all_presets_for(config);
     for (const auto &[id, v] : b.vendors)
         for (const auto &m : v.models)
             if (m.id == model || m.name == model) return;
@@ -527,6 +544,7 @@ static json printer_take(const json &a)
     Core &core = Core::get();
     auto find = [&] { return core.preset_bundle->printers.find_system_preset_by_model_and_variant(model, nozzle); };
     if (!may_leave_presets(model)) return {{"canceled", true}};
+    all_presets();
     const Preset *p = find();
     if (!p || !p->is_visible) {
         load_guide();
@@ -540,8 +558,43 @@ static json printer_take(const json &a)
     return core.call("presets.select", {{"type", "printer"}, {"name", p->name}, {"force", true}});
 }
 
+// This printer and no other, as the setup leaves it: every start of the web page and every other choice there. The setup itself reads all makers'
+// presets for its lists first; none of them is needed here.
+static json printer_only(const json &a)
+{
+    const std::string maker = str_arg(a, "maker"), model = str_arg(a, "model");
+    PresetBundle &b   = *Core::get().preset_bundle;
+    AppConfig    &app = *Core::get().app_config;
+    init_guide_paths();
+    if (!is_vendor_installed(maker) && !install_vendor_bundles_from_resources({maker})) throw CommandError(_u8L("The printer profiles could not be loaded."));
+    VendorProfile v(maker);
+    if (!vendor_of(b, maker, v)) {
+        b.load_presets(app, ForwardCompatibilitySubstitutionRule::EnableSystemSilent);
+        vendor_of(b, maker, v);
+    }
+    const VendorProfile::PrinterModel *m = nullptr;
+    for (const auto &one : v.models)
+        if (one.id == model) m = &one;
+    if (!m) throw CommandError(GUI::format(_u8L("The printer %1% is not known here."), model));
+    g.appconfig_new = std::make_unique<AppConfig>();
+    for (const auto &n : m->variants) g.appconfig_new->set_variant(maker, model, n.name, true);
+    // the materials that are switched on stay so, as in the setup, and those its maker suggests come along
+    std::map<std::string, std::string> filaments;
+    if (app.has_section(AppConfig::SECTION_FILAMENTS))
+        for (const auto &[name, on] : app.get_section(AppConfig::SECTION_FILAMENTS))
+            if (const Preset *p = b.filaments.find_preset(name, false, true); p ? p->is_system && p->vendor : left_out_material(name)) filaments[name] = "true";
+    for (const std::string &f : m->default_materials)
+        if (!f.empty()) filaments[f] = "true";
+    g.appconfig_new->set_section(AppConfig::SECTION_FILAMENTS, filaments);
+    app.set("firstguide", "finish", true);
+    fit_presets_to(maker, model, m->default_materials);
+    if (!apply_config()) throw CommandError(_u8L("The printer profiles could not be loaded."));
+    return nullptr;
+}
+
 static Commands reg({
     {"printer.models", printer_models},
+    {"printer.only", printer_only},
     {"printer.take", printer_take},
     {"guide.open", guide_open},
     {"guide.message", guide_message},

@@ -5,6 +5,7 @@
 #include <boost/filesystem.hpp>
 
 #include "Core.hpp"
+#include "FitPrinter.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
 #include "libslic3r/AppConfig.hpp"
@@ -90,6 +91,7 @@ json import_configs(const json &a)
     for (const auto &f : a.at("paths")) cfiles.push_back(f.get<std::string>());
     // "overwrite": nobody is asked, because the same files were opened a moment ago (lookkit/src/preset_files.rs, `again`)
     const bool overwrite = a.value("overwrite", false);
+    all_presets();   // a preset may be based on one of another printer
     core.preset_bundle->import_presets(cfiles, [overwrite](std::string const &name) {
             if (overwrite) return 3;
             // ConfigsOverwriteConfirmDialog: No / Yes / No to All / Yes to All

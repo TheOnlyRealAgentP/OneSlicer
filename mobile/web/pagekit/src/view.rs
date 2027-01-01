@@ -298,12 +298,12 @@ fn preview(s: &State) -> String {
     };
     if s.mode() == Mode::Pro { o += &crate::code::section(s); }
     if more { o += &format!("<section>{}</section>", crate::extra::select("lighter", "lighter", "Lighter preview while it moves", &["Automatic", "Always", "Never"].map(String::from), i64::from(s.choice.lighter))); }
-    o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2>{}<p class="q">Without the network: {how}</p>{}<button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button><button class="wide" id="leaflet" data-do="leaflet:open"><span>Notes and pictures</span></button></section>"#, crate::network::section(s),
+    o + &format!(r#"<section aria-labelledby="h-send"><h2 id="h-send">To the printer</h2>{}<p class="q">Without the network: {how}</p>{}<button class="wide" id="save-project" data-do="save-project">{}<span>Save the project (3MF)</span></button><button class="wide" id="leaflet" data-do="leaflet:open"><span>Notes and pictures</span></button></section><section>{}</section>"#, crate::network::section(s),
         if several && used.len() > 1 {
             if !s.bambu() { r#"<p class="q">Each plate is a print file of its own: choose the plate above, then save.</p>"#.to_string() }
             else if used.iter().all(|p| p.1) { format!(r#"<button class="wide" id="save-all" data-do="save-all">{}<span>Save all plates in one file</span></button>"#, icon("save")) }
             else { String::new() }
-        } else { String::new() }, icon("folder"))
+        } else { String::new() }, icon("folder"), crate::doctor_box::row("doctor"))
 }
 
 /// What lies over the 3D view: an invitation while it is empty, tools, warnings.
@@ -561,10 +561,10 @@ fn about(s: &State) -> String {
 {}<p class="q">Version {} ({}). {} {} The presets of all {} brands are {}.</p>
 <p class="q">This is the Lite version, for the browser. The full one runs on tablets and computers. {}</p>
 <p class="q">Free software under the AGPL-3.0, built on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r. <a href="source.html">Source and licenses</a></p>
-<p class="q"><a id="things" href="move.html" target="_blank" rel="noopener">What this browser keeps, as a file, or from one</a></p>
+<p class="q"><a id="things" href="move.html" target="_blank" rel="noopener">What this browser keeps, as a file, or from one</a> &middot; <a id="speed" href="./?measure" target="_blank" rel="noopener">How fast is this device?</a></p>
 <p class="q">{}</p>"#,
         [("", "Like the device"), ("light", "Light"), ("dark", "Dark")].map(|(id, name)| format!(r#"<label><input type="radio" name="shades" id="shade-{0}" data-do="shaded:{id}"{1}><span>{name}</span></label>"#, if id.is_empty() { "auto" } else { id }, if s.choice.shade == id { " checked" } else { "" })).concat(),
-        crate::tools::unit_switch(s, "about-unit"), if s.phone { String::new() } else { crate::tools::wide("keys", "keys", "keyboard", "Keyboard shortcuts") } + &crate::tools::wide("about-stock", "stock", "spool", "My spools") + &crate::tools::wide("about-prints", "prints", "history", "Prints"), esc(&s.release), esc(&s.build),
+        crate::tools::unit_switch(s, "about-unit"), if s.phone { String::new() } else { crate::tools::wide("keys", "keys", "keyboard", "Keyboard shortcuts") } + &crate::tools::wide("about-stock", "stock", "spool", "My spools") + &crate::tools::wide("about-prints", "prints", "history", "Prints") + &if s.phase == Phase::Ready { crate::tools::wide("about-doctor", "doctor:open", "info", "What went wrong with a print?") } else { String::new() }, esc(&s.release), esc(&s.build),
         if s.threads > 1 { format!("Slices on {} threads.", s.threads) } else { "Slices on one thread, because this browser does not share memory between threads here. It works, but slower.".into() },
         if s.offline { "Works without a network." } else { "Not stored for use without a network yet." }, s.brands.len(), megabytes(bytes), crate::wiki::link(&crate::wiki::wiki_page("what-each-can-do"), "What each version can do"), crate::wiki::link(&crate::wiki::wiki_page(""), "The wiki: how everything works") + " \u{b7} " + &crate::wiki::report(&s.release)
     )

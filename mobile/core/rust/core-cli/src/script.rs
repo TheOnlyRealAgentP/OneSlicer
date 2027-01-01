@@ -15,7 +15,7 @@ pub struct Step {
 }
 
 /// what core_cli does itself; everything else is a command of the core
-const OWN_STEPS: [&str; 22] = ["printer", "presets", "strength", "print_file", "slice", "gcode", "preview", "layers", "picture", "touch", "wait", "cancel", "answer", "try", "expect", "keep", "show",
+const OWN_STEPS: [&str; 24] = ["printer", "presets", "strength", "setups", "print_file", "slice", "gcode", "preview", "layers", "picture", "touch", "wait", "never", "cancel", "answer", "try", "expect", "keep", "show",
     "write", "copy", "same", "idle", "sleep"];
 
 impl Step {

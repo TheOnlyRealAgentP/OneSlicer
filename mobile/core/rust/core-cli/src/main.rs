@@ -3,6 +3,7 @@
 mod host;
 mod run;
 mod script;
+mod setups;
 mod view;
 mod watch;
 

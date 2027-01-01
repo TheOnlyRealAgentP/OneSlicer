@@ -7,8 +7,9 @@ Needs fonttools and brotli for the font. OUT is only replaced when nothing in it
 import sys
 sys.dont_write_bytecode = True   # such files hold the path they were made at
 import private
-import argparse, gzip, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, zipfile
+import argparse, gzip, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, zipfile, zlib
 from pathlib import Path
+import brotli
 
 W = Path(__file__).resolve().parent
 LETTERS = 'HarmonyOS_Sans_SC_Regular.ttf'   # the program's usual font; TextGizmo.cpp, designing.rs and CadView.cpp name it too
@@ -49,6 +50,9 @@ a.add_argument('out')
 a.add_argument('--mt'); a.add_argument('--st'); a.add_argument('--step', help='the program for STEP files (engine.sh step)'); a.add_argument('--vendors', default='BBL'); a.add_argument('--caches')
 a.add_argument('--kit'); a.add_argument('--source', help='the public address of the source; the license asks for it as soon as the page is public'); a.add_argument('--trial', action='store_true')
 a.add_argument('--objects', default=str(RES / 'objects'), help='the useful objects: a folder with entry.json, model and picture for each')
+a.add_argument('--before', nargs='*', default=[], help='the folders of versions that were online: an update from them fetches only what is not the same')
+a.add_argument('--packed', help='a folder that keeps what was packed, for the next time'); a.add_argument('--quality', type=int, default=11, help='of brotli: 11 for the public, 4 for a quick try')
+a.add_argument('--unpack', help='the program that unpacks it in the browser (../unpack)')
 o = a.parse_args()
 if not o.trial:
     o.vendors = 'all'
@@ -97,6 +101,8 @@ def fonts():
     sizes['fontnames'] = pack(stubs, out / 'res/fontnames.pack')
     (out / 'fonts.json').write_text(json.dumps(listed, separators=(',', ':'), ensure_ascii=False))
 fonts()
+# what "How fast is this device?" slices
+sizes['benchy'] = pack([('handy_models/3DBenchy.drc', (RES / 'handy_models/3DBenchy.drc').read_bytes())], out / 'res/benchy.pack')
 # the ready models of the menu ("Add Handy models"): fetched when one is chosen
 sizes['handy'] = pack(tree('handy_models', RES), out / 'res/handy.pack')
 # what is printed on the plates, one picture for each kind of plate; fetched together with the first brand's plates
@@ -281,6 +287,8 @@ if not o.trial:
     shutil.copy(W / 'page/start.js', out / 'start.js')
     shutil.copy(W / 'page/move.js', out / 'move.js')
     (out / 'app.css').write_text(flat((W / 'page/app.css').read_text()))
+    if o.unpack:
+        shutil.copy(o.unpack, out / 'unpack.wasm')
     for f in ('page.js', 'page_bg.wasm'):
         shutil.copy(Path(o.kit) / f, out / f)
     # the pages of Pro: where the program's desktop version has each setting
@@ -305,7 +313,25 @@ if not o.trial:
         if p.is_file():
             h.update(str(p.relative_to(out)).encode() + b'\0' + p.read_bytes())
     version = h.hexdigest()[:12]
+    # The largest files once more, packed with brotli (sw.js). That takes minutes at the best quality, so what was packed before is taken from --packed.
+    large = [f for f in ('mt/engine.wasm', 'st/engine.wasm', 'page_bg.wasm', 'step/step.wasm') if (out / f).is_file()]
+    for f in large:
+        d = (out / f).read_bytes()
+        was = Path(o.packed) / f'{hashlib.sha256(d).hexdigest()[:24]}-{o.quality}.br' if o.packed else None
+        small = was.read_bytes() if was and was.is_file() else brotli.compress(d, quality=o.quality, lgwin=22)
+        assert brotli.decompress(small) == d
+        if was and not was.is_file():
+            was.parent.mkdir(parents=True, exist_ok=True)
+            was.write_bytes(small)
+        (out / f'{f}.br').write_bytes(small)
     out = out.rename(top / f'v-{version}')
+    # which files of the versions before are still the same: the service worker takes them from there
+    mine, same = {str(p.relative_to(out)): hashlib.sha256(p.read_bytes()).digest() for p in out.rglob('*') if p.is_file() and p.suffix != '.br'}, {}
+    for folder in o.before:
+        for was in Path(folder).glob('v-*'):
+            l = sorted(f for f, h in mine.items() if (was / f).is_file() and (was / f).stat().st_size == (out / f).stat().st_size and hashlib.sha256((was / f).read_bytes()).digest() == h)
+            if was.name != out.name and l:
+                same[was.name[2:]] = l
     # The icons (made by lookkit, src/bin/logo.rs) lie in a folder named after their contents: browsers keep an icon by its address, and an
     # installed page looks for a new one only when the manifest names another address.
     pics = sorted((W / 'page/icons').iterdir())
@@ -316,10 +342,12 @@ if not o.trial:
         shutil.copy(W / 'page/icons' / p, top / old)
     source = f'The complete source, with everything needed to build it: <a href="{o.source}">{o.source}</a>' if o.source else '<strong>This is a test copy that is not public.</strong> Before it becomes public, the address of the source has to stand here.'
     for f in ('index.html', 'move.html', 'sw.js', 'manifest.webmanifest', 'source.html'):
-        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@ADDRESS@', address()).replace('@VERSION@', version).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source).replace('@OBJECTS@', str(things)).replace('@RELEASE@', release())
+        t = (W / 'page' / f).read_text().replace('@NAME@', name).replace('@ADDRESS@', address()).replace('@VERSION@', version).replace('@SAME@', json.dumps(same, separators=(',', ':'))).replace('@PACKED@', json.dumps({f: zlib.crc32((out / f).read_bytes()) for f in large} if o.unpack else {})).replace('@BASE@', f'v-{version}/').replace('@ICONS@', f'{icons}/').replace('@SOURCE@', source).replace('@OBJECTS@', str(things)).replace('@RELEASE@', release())
         assert not re.search('@[A-Z]+@', t), f
         (top / f).write_text(t)
     shutil.copy(ORCA / 'LICENSE.txt', top / 'LICENSE.txt')
+    (top / 'speed').mkdir()
+    (top / 'speed/index.html').write_text((W / 'page/speed.html').read_text().replace('@NAME@', name))
     subprocess.run([sys.executable, str(W / 'licenses.py'), str(top / 'licenses.txt'), str(Path(os.environ['SLICERS']) / 'build/web-deps-mt/src')], check=True)
     (top / '.nojekyll').write_text('')
     print(f'{name} {release()}, version {version}: {len(b)} brands, {sum(len(x["models"]) for x in b)} printers, {things} objects')

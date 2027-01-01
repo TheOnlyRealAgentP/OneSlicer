@@ -261,6 +261,8 @@ pub struct State {
     /// the shortcut that gets other keys now
     pub key_edit: Option<crate::keys::Edit>,
     pub purging: crate::purging::Purging,
+    /// what "What went wrong?" changed
+    pub doctor: Vec<crate::doctor_box::Step>,
     pub bundle: crate::bundle::Bundle,
     pub leaflet: crate::leaflet::Leaflet,
     pub table: crate::table::Table,

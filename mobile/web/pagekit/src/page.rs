@@ -145,6 +145,8 @@ pub(crate) struct App {
     /// the settings are drawn anew even when the text is the same: a control may show what was not taken over
     pub(crate) anew: bool,
     anew_tool: bool,
+    /// the field somebody types in and has not left yet: what stands there is theirs, also when the panel is drawn anew
+    typing: String,
     /// the part that is pressed next shall get its menu
     menu_next: bool,
     /// the height the cut shall have next, while its slider is held
@@ -216,9 +218,11 @@ pub(crate) fn error_text(e: &JsValue) -> String {
     e.as_string().or_else(|| get(e, "message").as_string()).unwrap_or_else(|| "unknown error".into())
 }
 fn listen(target: &web_sys::EventTarget, kind: &str, passive: bool, f: impl FnMut(JsValue) + 'static) {
-    // Replacing a field that was typed into makes the browser send its "change" at once, in the middle of what replaces it: that one waits.
+    // An event in the middle of another one of its kind waits. Nobody did anything when a field is replaced (see `area`).
     let f = std::rc::Rc::new(RefCell::new(f));
+    let leaves = matches!(kind, "change" | "focusout");
     let c = Closure::wrap(Box::new(move |e: JsValue| {
+        if leaves && REPLACING.get() { return }
         if let Ok(mut now) = f.try_borrow_mut() { return now(e) }
         let f = f.clone();
         spawn_local(async move { if let Ok(mut now) = f.try_borrow_mut() { now(e) } });
@@ -333,7 +337,7 @@ fn from_worker(e: MessageEvent) {
     let (event, data) = (text(&m, "event"), text(&m, "data"));
     with(|a| a.silent = 0);
     match event.as_str() {
-        "loaded" => if let Some((ok, _)) = with(|a| a.loaded.take()) { let _ = ok.call1(&JsValue::NULL, &data.into()); },
+        "loaded" => { crate::speed::engine_there(); if let Some((ok, _)) = with(|a| a.loaded.take()) { let _ = ok.call1(&JsValue::NULL, &data.into()); } }
         "result" => {
             let v: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
             let Some((ok, no)) = with(|a| a.waiting.remove(&(v["id"].as_u64().unwrap_or(0) as u32))) else { return };
@@ -509,8 +513,8 @@ fn never(title: &str, why: &str) {
 
 async fn run_first() -> Result<(), String> {
     // the person's own presets lie in the browser's storage between visits
-    if let Some(t) = stored(PRESETS) { let _ = ask(vec![("type", "files".into()), ("root", USER.into()), ("files", js(&serde_json::from_str(&t).unwrap_or(json!({}))))], None).await; }
-    call("init", json!({"resources": "/res", "data": "/data", "language": "en"})).await?;
+    if let Some(t) = stored(PRESETS).filter(|_| !came()) { let _ = ask(vec![("type", "files".into()), ("root", USER.into()), ("files", js(&serde_json::from_str(&t).unwrap_or(json!({}))))], None).await; }
+    call("init", json!({"resources": "/res", "data": "/data", "language": "en", "presets_with_printer": true})).await?;
     crate::own_plate::put_back().await;
     // opening a project instead of what is there is asked once; a second question about saving that first is not needed
     call("app.set", json!({"key": "save_project_choise", "value": "no"})).await?;
@@ -554,7 +558,7 @@ fn on_plate() -> String {
 /// Puts the open project into the browser's storage, on a phone only. `now`: the page goes out of sight, and may not come back.
 fn put_away(now: bool) {
     let (phone, busy, any, guided, facets) = with(|a| (a.s.phone, a.s.calib.before.is_some() || a.putting || a.s.phase != Phase::Ready || a.s.slicing.is_some() || a.s.busy.is_some(), !a.s.parts().is_empty(), a.s.guide.is_some(), a.s.parts().iter().filter_map(|p| p["facets"].as_f64()).sum::<f64>()));
-    if !phone || busy || guided || !now && facets > 200e3 { return }
+    if !phone || busy || guided || came() || !now && facets > 200e3 { return }
     let is = if any { on_plate() } else { String::new() };
     if with(|a| a.put_away == is) { return }
     with(|a| { a.putting = true; a.put_away = is; });
@@ -624,10 +628,7 @@ pub(crate) async fn set_printer(brand: String, model: String, nozzle: String, ol
     // what the strength and the extras set belongs to the presets that go; the new print preset gets its own below, in `quality`
     if along != Along::All && !first { crate::strengths::step("take").await?; }
     let kinds: Vec<String> = if first { vec!["PLA".into()] } else { with(|a| a.s.materials().iter().map(|(_, f)| f["type"].as_str().unwrap_or("").to_string()).collect()) };
-    // the setup wizard of the program, without its pages
-    call("guide.open", json!({"page": "printers"})).await?;
-    call("guide.message", json!({"message": json!({"command": "save_userguide_models", "data": [{"model": model}]}).to_string()})).await?;
-    call("guide.message", json!({"message": json!({"command": "user_guide_finish"}).to_string()})).await?;
+    call("printer.only", json!({"maker": brand, "model": model})).await?;
     let st = call("presets.state", json!({})).await?;
     let variants = st["printer"]["variants"].as_array().cloned().unwrap_or_default();
     if let Some(v) = variants.iter().find(|v| v["variant"] == nozzle.as_str()).or(variants.first()) {
@@ -859,6 +860,9 @@ pub(crate) async fn restore(c: Choice) -> Result<(), String> {
 fn came() -> bool {
     with(|a| a.came)
 }
+/// The design tool is done and its picture is there; and an order for it (speed.rs).
+pub(crate) fn design_still() -> bool { designing::still() }
+pub(crate) fn design_order(v: Value) { designing::order(v) }
 pub(crate) fn remember() {
     if came() { return }
     // the settings of a test print are not the person's: what was there before it is what the next visit begins with
@@ -1517,13 +1521,14 @@ fn learn(id: String, guided: bool) {
         let data = Uint8Array::from(&stl[..]).buffer();
         let file = File::new_with_u8_array_sequence(&Array::of1(&data), &name).map_err(|e| error_text(&e))?;
         ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", data.clone().into())], Some(data.into())).await?;
-        let q = with(|a| learn::open(&a.s, &id, &path, guided));
+        let mut q = with(|a| learn::open(&a.s, &id, &path, guided));
+        // the strength from before the example: its own settings come with the next line
+        if guided { q["keep"]["strength"] = with(|a| a.s.strengths.values.clone()); }
         let r = commands(q["commands"].as_array().into_iter().flatten().map(|c| (c[0].as_str().unwrap_or("").to_string(), c[1].clone())).collect()).await;
         let _ = ask(vec![("type", "remove".into()), ("path", path.as_str().into())], None).await;
         r?;
         with(|a| a.files.push(file));
-        let mut q = q;
-        if guided { q["keep"]["strength"] = with(|a| a.s.strengths.values.clone()); keep_guide(Some(&q["keep"])); }
+        if guided { keep_guide(Some(&q["keep"])); }
         refresh().await?;
         if let Some((i, x)) = with(|a| learn::aside(&a.s)) {
             call("selection.set", json!({"items": [{"obj": i, "inst": -1, "vol": -1}]})).await?;
@@ -1691,6 +1696,7 @@ pub(crate) async fn adopt() -> Result<(), String> {
 
 /// Notes what the page is working on, so that it can say so when it was ended in the middle of it.
 fn doing(what: Option<&str>) {
+    if came() { return }
     if let Ok(Some(st)) = window().local_storage() { let _ = match what { Some(w) => st.set_item(DOING, w), None => st.remove_item(DOING) }; }
 }
 
@@ -2062,8 +2068,10 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "bundle" => crate::bundle::act(rest, value),
         "leaflet" => crate::leaflet::act(rest, value),
         "purging" => crate::purging::act(rest, value),
+        "doctor" => crate::doctor_box::act(rest),
         "cost" => crate::costs::act(rest, value),
         "stock" => crate::stock_box::act(rest, value),
+        "speed" => crate::speed::act(rest),
         "address" => {
             if rest == "take" { let _ = window().open_with_url_and_target_and_features(&format!("./move.html{}", crate::place::query()), "_blank", "noopener"); }
             else if rest == "again" { let _ = window().location().reload(); }
@@ -2253,6 +2261,8 @@ pub(crate) fn act(what: &str, value: &str, from: &Element) {
         "printer" => dialog(Some(Dialog::Printer)),
         "about" => dialog(Some(Dialog::About)),
         "keys" => crate::keys::act(rest),
+        // the window that measures has nothing else to show: the page itself comes instead
+        "close" if crate::speed::measuring() => { let _ = window().location().set_href("./"); }
         "close" => {
             if matches!(with(|a| a.s.dialog.clone()), Some(Dialog::Extra(k, _)) if k == "shape" || k == "mix") { answer(json!({"ok": false})); }
             if let Some(Dialog::Extra(k, v)) = with(|a| a.s.dialog.clone()) { if k == "apart" { crate::apart::closed(&v) } }
@@ -2722,6 +2732,11 @@ async fn colors_to_engine() {
     let _ = call("look.scene", with(|a| a.s.scene(d))).await;
 }
 
+thread_local! {
+    /// A part of the page is replaced right now: the browser says "change" and "focusout" for the field that goes, as if somebody had left it. Half a number
+    /// was set that way, when something else came to its end while it was typed.
+    static REPLACING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 /// Replaces an area when it changed; what had the focus keeps it, also with something typed that was not taken over yet.
 fn area(id: &'static str, html: String) {
     let anew = match id { "side" => with(|a| !a.held && std::mem::take(&mut a.anew)), "tool" => with(|a| std::mem::take(&mut a.anew_tool)), _ => false };
@@ -2747,7 +2762,10 @@ fn area(id: &'static str, html: String) {
     let inner = |q: &str| if id == "dialog" { e.query_selector(q).ok().flatten() } else { None };
     let before = (title(), [".for", ".grid"].map(|q| inner(q).map(|x| (x.scroll_left(), x.scroll_top()))));
     let sheet = e.query_selector(":popover-open").ok().flatten().map(|s| s.id());   // an open "More" stays open
+    let mine = focus.as_ref().is_some_and(|f| with(|a| !f.is_empty() && a.typing == *f));
+    REPLACING.set(true);
     e.set_inner_html(part);
+    REPLACING.set(false);
     if id == "dialog" && before.0 == title() { for (q, at) in [".for", ".grid"].iter().zip(before.1) { if let (Some(x), Some((left, top))) = (inner(q), at) { x.set_scroll_left(left); x.set_scroll_top(top); } } }
     if let Some(s) = sheet.and_then(|s| el(&s)) { let _ = s.unchecked_into::<HtmlElement>().show_popover(); }
     if !moved.is_empty() { for r in rows(&e) { if let Some(m) = moved.iter().find(|m| m.0 == r.class_name()) { r.set_scroll_left(m.1); } } }
@@ -2757,7 +2775,7 @@ fn area(id: &'static str, html: String) {
     let o = web_sys::FocusOptions::new();
     o.set_prevent_scroll(true);
     let _ = f.unchecked_ref::<HtmlElement>().focus_with_options(&o);
-    if let (Some((v, a, b)), Some(i)) = (typed.filter(|_| !anew), f.dyn_ref::<HtmlInputElement>()) { i.set_value(&v); let _ = i.set_selection_range(a.unwrap_or(0), b.unwrap_or(0)); }
+    if let (Some((v, a, b)), Some(i)) = (typed.filter(|_| !anew || mine), f.dyn_ref::<HtmlInputElement>()) { i.set_value(&v); let _ = i.set_selection_range(a.unwrap_or(0), b.unwrap_or(0)); }
 }
 
 /// The browser can close the dialog by itself (Escape, Back), and only tells so a little later. What is drawn until then must not open it again, and
@@ -3243,7 +3261,9 @@ pub fn start(base: String, kind: String, threads: u32) {
     let nav = get(&window(), "navigator");
     let agent = get(&nav, "userAgent").as_string().unwrap_or_default();
     let browser = Browser::of(&agent, get(&nav, "maxTouchPoints").as_f64().unwrap_or(0.) > 1.);
-    let saved = kept_choice();
+    // the window that measures this device begins with the same everywhere, and keeps nothing (speed.rs)
+    let measures = crate::speed::measuring();
+    let saved = if measures { crate::speed::choice() } else { kept_choice() };
     with(|a| {
         a.base = base;
         a.kind = kind;
@@ -3252,7 +3272,8 @@ pub fn start(base: String, kind: String, threads: u32) {
         a.s.browser = browser;
         a.s.limit = words::heap_limit(a.s.memory, browser == Browser::Apple);
         a.s.choice = saved;
-        a.s.recent = stored(RECENT).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        a.came = measures;
+        a.s.recent = stored(RECENT).filter(|_| !measures).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         a.s.uniform = true;
         a.s.new_address = crate::place::here() == crate::place::Place::Old && stored(ADDRESS).is_none();
         a.s.release = doc().body().and_then(|b| b.get_attribute("data-release")).unwrap_or_default();
@@ -3298,7 +3319,12 @@ pub fn start(base: String, kind: String, threads: u32) {
         let t = get(&c, "getData").dyn_into::<Function>().ok().and_then(|f| f.call1(&c, &"text".into()).ok()).and_then(|t| t.as_string()).unwrap_or_default();
         if !t.trim().is_empty() { with(|a| a.s.link = t.trim().into()); render(); take_link(&t) }
     });
+    // what was typed before its field was drawn anew is no change for the browser: then the page says so itself, on Enter and when the field is left
+    fn said(x: &Element) { if with(|a| !a.typing.is_empty() && a.typing == x.id()) { let how = web_sys::EventInit::new(); how.set_bubbles(true); if let Ok(e) = Event::new_with_event_init_dict("change", &how) { let _ = x.dispatch_event(&e); } } }
+    listen(&d, "focusout", true, |e| if let Some((x, _)) = target(&e, &["INPUT"]) { said(&x) });
+    listen(&d, "keydown", true, |e| if e.unchecked_ref::<KeyboardEvent>().key() == "Enter" && let Some((x, _)) = target(&e, &["INPUT"]) { let id = x.id(); spawn_local(async move { sleep(0).await; if let Some(x) = el(&id) { said(&x) } }) });
     listen(&d, "change", true, |e| {
+        if let Some((x, _)) = target(&e, &["INPUT"]) { with(|a| if a.typing == x.id() { a.typing.clear() }); }
         if let Some(i) = e.unchecked_ref::<Event>().target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()).filter(|i| i.type_() == "file") {
             let l = i.files();
             let v = l.map(|l| (0..l.length()).filter_map(|k| l.get(k)).collect()).unwrap_or_default();
@@ -3310,6 +3336,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         }
     });
     listen(&d, "input", true, |e| if let Some((x, what)) = target(&e, &["INPUT", "TEXTAREA"]) {
+        if x.dyn_ref::<HtmlInputElement>().is_some_and(|i| ["text", "search"].contains(&i.type_().as_str())) { with(|a| a.typing = x.id()); }
         let v = words_of(&x);
         // a tool's slider and its text are followed while they are used; in a box in the middle everything typed is noted
         if let Some(k) = what.strip_prefix("x:") {
@@ -3460,6 +3487,7 @@ pub fn start(base: String, kind: String, threads: u32) {
         if with(|a| a.s.brands.is_empty()) { return never("The page could not be fetched completely", "Check the network and reload.") }
         // the first question can be answered while the engine is on its way
         if with(|a| { let c = &a.s.choice; !a.s.brands.iter().any(|b| b.id == c.brand && b.models.iter().any(|m| m.0 == c.model)) }) { with(|a| a.asked = true); dialog(Some(Dialog::Printer)); }
+        if crate::speed::measuring() { crate::speed::begin(); }
         start_engine().await;
     });
 }

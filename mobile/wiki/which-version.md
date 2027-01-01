@@ -26,6 +26,10 @@ Your models stay on your device. The page does the slicing itself and uploads no
 
 You need Chrome or Edge 105, Firefox 121, Safari 17, or a newer one. Printing over the network from the page needs Chrome or Edge 147 or newer; see [printing from the web page](print-station.md).
 
+### How fast is your device? {#speed}
+
+Press **About this page** (the i at the top) and then **How fast is this device?**. A new window starts OneSlicer Lite as at a visit, slices a 3DBenchy, turns the preview, makes a small design, and says how long each of it took. It takes a minute or two. The window changes nothing of yours and sends nothing. With **Copy the numbers** you can show them to somebody.
+
 ### The first address {#first-address}
 
 The page began at <https://theonlyrealagentp.github.io/OneSlicer/app/>. It stays there with the same content, so nothing you saved is lost. A browser keeps your presets, spools and recent models for each address on its own. To take them along, press **Take my things along** in the page at the first address. It opens the new one and moves them. Where the browser opens no window, it makes a file that you open at the new address. Nothing is deleted at the first address. The connection to a printer has a key in it, so it only comes along when you tick it.

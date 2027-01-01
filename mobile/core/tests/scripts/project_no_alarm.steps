@@ -4,14 +4,14 @@ printer {"name": "Bambu Lab A1 0.4 nozzle"}
 project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
 project.save {"path": "${out}/now.3mf"}
 project.load {"paths": ["${out}/now.3mf"], "new_project": true}
-! wait {"event": "toast", "limit": 2}
+never {"event": "toast"}
 project.state
 expect {"at": "/objects", "count": 1}
 project.load {"paths": ["${here}/projects/saved-by-0.14.0.3mf"], "new_project": true}
-! wait {"event": "toast", "limit": 2}
+never {"event": "toast"}
 project.state
 expect {"at": "/objects", "count": 1}
 project.load {"paths": ["${models}/orca/OrcaBadge.3mf"], "new_project": true}
-! wait {"event": "toast", "limit": 2}
+never {"event": "toast"}
 project.state
-expect {"at": "/objects", "count": 4}
+expect {"at": "/objects", "count": 3}

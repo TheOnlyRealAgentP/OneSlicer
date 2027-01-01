@@ -50,7 +50,9 @@ export async function open(b, url, q = '') {
   return p;
 }
 // looks every 60 ms and not with every picture: on a busy computer the browser may draw none for a long time
-export const has = async (p, sel, t = 120e3) => { await p.waitForFunction(q => { const e = document.querySelector(q); if (!e) return false; if (document.body.dataset.phone && document.body.dataset.sheet === '0' && e.closest('#side')) return true;   /* in the closed sheet of a phone: press opens it */ const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.visibility !== 'collapse' && r.width > 0 && r.height > 0; }, { timeout: t, polling: 60 }, sel).catch(e => { throw new Error(`Waiting for ${sel}: ${e.message}`); }); return p.$(sel); };
+// (the first visit loads itself once more, into another frame: then it looks again)
+export const has = async (p, sel, t = 120e3) => { const until = Date.now() + t; for (;;) try { return await seen(p, sel, until - Date.now()); } catch (e) { if (!/detached|destroyed/.test(e.message) || Date.now() > until) throw e; await new Promise(r => setTimeout(r, 200)); } };
+const seen = async (p, sel, t) => { await p.waitForFunction(q => { const e = document.querySelector(q); if (!e) return false; if (document.body.dataset.phone && document.body.dataset.sheet === '0' && e.closest('#side')) return true;   /* in the closed sheet of a phone: press opens it */ const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.visibility !== 'collapse' && r.width > 0 && r.height > 0; }, { timeout: t, polling: 60 }, sel).catch(e => { throw new Error(`Waiting for ${sel}: ${e.message}`); }); return p.$(sel); };
 export const idle = (p, t = 300e3) => p.waitForFunction(() => document.body.dataset.busy === '' && !document.querySelector('.main.stop') && !document.querySelector('#side .wait[aria-busy]'), { timeout: t, polling: 50 });
 export const text = (p, sel) => p.$eval(sel, e => e.innerText).catch(() => null);
 // One real click in the middle of a control, when it is in sight and nothing covers it. (The page draws its areas anew when something changes;

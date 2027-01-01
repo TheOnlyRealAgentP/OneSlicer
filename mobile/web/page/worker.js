@@ -81,12 +81,12 @@ let slicing = false;
 const queue = [], writing = () => queue.length && /export|save/.test(queue[0]);
 // Without a driver for its graphics chip the browser draws with the processor. Then smooth edges cost more than everything else: they are left to more
 // points while the picture rests, and fewer points while it moves.
-function bySoftware() { try { const g = new OffscreenCanvas(1, 1).getContext('webgl2'), d = g.getExtension('WEBGL_debug_renderer_info'), t = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension('WEBGL_lose_context')?.loseContext(); return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(t); } catch { return false; } }
+function drawnBy() { try { const g = new OffscreenCanvas(1, 1).getContext('webgl2'), d = g.getExtension('WEBGL_debug_renderer_info'), t = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension('WEBGL_lose_context')?.loseContext(); return t; } catch { return ''; } }
 function show({ canvas, width, height }) {
-  const soft = bySoftware(), gl = engine.GL.createContext(canvas, { alpha: false, depth: true, stencil: true, antialias: !soft, majorVersion: 2, minorVersion: 0, enableExtensionsByDefault: true, powerPreference: 'low-power' });
+  const graphics = drawnBy(), soft = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(graphics), gl = engine.GL.createContext(canvas, { alpha: false, depth: true, stencil: true, antialias: !soft, majorVersion: 2, minorVersion: 0, enableExtensionsByDefault: true, powerPreference: 'low-power' });
   if (!gl) return postMessage({ event: 'log', data: 'no WebGL 2 for the 3D view' });
   // how many points for each one of the page: now, while it rests, and while it moves
-  view = { canvas, gl, due: true, wait: 0, frames: 0, ms: 0, full: [width, height], scale: 1, still: soft ? 1.5 : 1, moving: soft ? .7 : 1, moved: 0, began: 0, last: 0, gap: 16 };
+  view = { canvas, gl, graphics, soft, due: true, wait: 0, frames: 0, ms: 0, full: [width, height], scale: 1, still: soft ? 1.5 : 1, moving: soft ? .7 : 1, moved: 0, began: 0, last: 0, gap: 16 };
   engine.GL.getContext(gl).GLctx.getExtension('WEBGL_debug_renderer_info');   // the engine asks whether a graphics chip draws or the processor
   engine.GL.makeContextCurrent(gl); engine._web_view_start(); engine._web_view_resize(width, height); viewDo({ do: 'view', name: 'bench' }); viewDo({ do: 'zoom_to', name: 'plate', now: true });
   const frame = () => {
@@ -158,7 +158,7 @@ onmessage = async ({ data: m }) => {
     else if (m.type === 'canvas') show(m);
     else if (m.type === 'size' && view) { view.full = [m.width, m.height]; view.scale = 0; points(view.still); view.due = true; view.wait = 0; }
     else if (m.type === 'view' && view) viewDo(m.what);
-    else if (m.type === 'viewStats') { postMessage({ event: 'done', id: m.id, data: view && { frames: view.frames, ms: view.ms, scale: view.moving } }); if (view) view.frames = view.ms = 0; }
+    else if (m.type === 'viewStats') { postMessage({ event: 'done', id: m.id, data: view && { frames: view.frames, ms: view.ms, scale: view.moving, graphics: view.graphics, software: view.soft, waits: view.due || queue.length > 0 } }); if (view) view.frames = view.ms = 0; }
     else if (m.type === 'heap') postMessage({ event: 'done', id: m.id, data: engine.wasmMemory.buffer.byteLength });
   } catch (e) {
     postMessage({ event: m.id ? 'done' : 'died', id: m.id, error: String(e && e.message || e) , data: String(e && e.stack || e)});

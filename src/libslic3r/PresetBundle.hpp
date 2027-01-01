@@ -240,6 +240,12 @@ public:
     // tool) write files, not every incidental load a dialog performs.
     void set_generate_vendor_caches(bool enable) { m_generate_vendor_caches = enable; }
 
+    // A program that shows one printer at a time (a web page) leaves out the presets that only fit others. When this is set it gives what a load of
+    // the system presets finds in a vendor's cache; false: the cache file is read as always. Called from several threads at once.
+    static std::function<bool(const std::string& vendor_name, VendorCacheData& data)> vendor_cache_source;
+    // Takes in what was left out that way. What is chosen stays so, with the changes that were not saved.
+    void add_left_out_presets(AppConfig& config);
+
     static DynamicPrintConfig construct_full_config(Preset                         &in_printer_preset,
                                                     Preset                         &in_print_preset,
                                                     const DynamicPrintConfig       &project_config,

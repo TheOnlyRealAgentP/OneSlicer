@@ -6,6 +6,7 @@
 #include <regex>
 
 #include "Core.hpp"
+#include "FitPrinter.hpp"
 #include "Drawings.hpp"
 #include "Edit.hpp"
 #include "Host.hpp"
@@ -170,6 +171,7 @@ static json load_gcode(const std::string &path, const std::string &name)
     if (file_config) {
         try {
             refuse_endless_lists(*file_config);
+            all_presets_for(*file_config);
             preset_bundle.load_config_model(path, std::move(*file_config));
             presets_changed();
         } catch (const std::exception &ex) {
@@ -395,6 +397,8 @@ static json load_files(const json &a)
                 }
                 // project embedded presets: not for a published project (its keys go onto the receiver's own presets)
                 if (!project_presets.empty() && this_load_config && !published_config.published)
+                    for (const Preset *pr : project_presets) all_presets_for(pr->config);
+                if (!project_presets.empty() && this_load_config && !published_config.published)
                     preset_bundle.load_project_embedded_presets(project_presets, ForwardCompatibilitySubstitutionRule::Enable);
                 for (Preset *pr : project_presets) delete pr;
                 if (this_load_config && !config_loaded.empty()) {
@@ -440,6 +444,7 @@ static json load_files(const json &a)
                     std::optional<ConfigOptionFloats> file_wipe_tower_x, file_wipe_tower_y;
                     if (auto *o = config.opt<ConfigOptionFloats>("wipe_tower_x")) file_wipe_tower_x = *o;
                     if (auto *o = config.opt<ConfigOptionFloats>("wipe_tower_y")) file_wipe_tower_y = *o;
+                    if (published_config.published) all_presets();   // it may name presets in settings of its own
                     preset_bundle.load_config_model(filename, std::move(config), file_version, &published_config);
                     // mixed-filament definitions relocated off a real slot: the model's references follow them
                     if (load_model && !published_config.mixed_slot_relocations.empty())
@@ -518,6 +523,7 @@ static json load_files(const json &a)
                 }
                 if (!plate_data.empty()) { load_plates(plate_data); release_PlateData_list(plate_data); }
                 if (!project_presets.empty()) {
+                    for (const Preset *pr : project_presets) all_presets_for(pr->config);
                     preset_bundle.load_project_embedded_presets(project_presets, ForwardCompatibilitySubstitutionRule::Enable);
                     for (Preset *pr : project_presets) delete pr;
                 }

@@ -56,6 +56,8 @@ pub fn dialog(s: &State, kind: &str, v: &Value) -> (String, String) {
         "shape" => crate::part_menu::shape(s, v),
         "arrange" => crate::arrange_box::dialog(s, v),
         "taken" => crate::takeover::dialog(v),
+        "speed" => crate::speed::dialog(v),
+        "doctor" => crate::doctor_box::dialog(s, v),
         _ => Default::default(),
     }
 }

@@ -186,7 +186,7 @@ return {
   },
   async nothreads(b, s) {   // the same without threads: there the engine does the work before it answers (needs an engine built from this source)
     const p = await ready(b, s, '?kind=st'); await give(p, model('3DBenchy.stl')); await mode(p, 'pro'); await list(p); await menu(p, 'Simplify Model'); await has(p, '#simplify-go:not([disabled])', 90e3);
-    assert.equal(await p.evaluate('performance.getEntriesByType("resource").some(e => e.name.includes("/st/engine"))') || s.asked.some(u => u.endsWith('/st/engine.wasm')), true);
+    assert.equal(await p.evaluate('performance.getEntriesByType("resource").some(e => e.name.includes("/st/engine"))') || s.asked.some(u => /\/st\/engine\.wasm(\.br)?$/.test(u)), true);
     const n = () => p.$eval('#tool', e => Number(e.innerText.match(/Triangles\s+(\d+)/)[1])), was = await n(); await press(p, '#simplify-go'); await idle(p); await menu(p, 'Simplify Model'); await has(p, '#simplify-go'); assert.ok(await n() < was, `${await n()} of ${was}`); await done(p); return p;
   },
   async brimears(b, s) {   // ears where a finger says so, and by themselves; they are printed once the brim is set to them

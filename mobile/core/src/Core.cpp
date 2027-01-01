@@ -173,6 +173,10 @@ json Core::init(const std::string &resources, const std::string &data, const std
     // GUI_App::on_init_inner: the stored log level (earlier app versions stored its index)
     if (std::string lvl = app_config->get("log_severity_level"); lvl.size() == 1 && std::isdigit((unsigned char) lvl[0]))
         app_config->set("log_severity_level", get_string_logging_level(unsigned(lvl[0] - '0')));
+#ifdef __EMSCRIPTEN__
+    // the log file of a web page is gone with the page, nobody can read it: only errors are worth the time
+    app_config->set("log_severity_level", "error");
+#endif
     set_logging_level(level_string_to_boost(app_config->get("log_severity_level")));
 
     // the language chosen in Preferences, else the device's

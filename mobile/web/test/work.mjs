@@ -6,3 +6,12 @@ export const send = (p, m) => p.evaluate(m => new Promise((ok, no) => {
   w.addEventListener('message', h); w.postMessage({ ...m, id });
 }), m);
 export const call = (p, cmd, args = {}) => send(p, { type: 'call', cmd, args });
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// where every thread of the engine stands (names need a link with --profiling-funcs), and what the page shows
+export async function stacks(p) {
+  console.log('  page: ' + await Promise.race([wait(3000).then(() => 'does not answer'), p.evaluate(() => JSON.stringify([{ ...document.body.dataset }, document.querySelector('#go')?.innerText, document.querySelector('dialog').innerText, document.querySelector('.busy')?.innerText, document.querySelector('.notes')?.innerText]))]).catch(e => e.message));
+  for (const w of p?.workers() ?? []) await Promise.race([wait(3000), (async () => {
+    const c = w.client, hit = new Promise(r => c.once('Debugger.paused', r)); await c.send('Debugger.enable'); await c.send('Debugger.pause'); const f = (await hit).callFrames.map(x => x.functionName).slice(0, 40);
+    if (f.length > 3) console.log(`  -- ${w.url().split('/').pop()}: ${f.join(' < ')}`); await c.send('Debugger.resume'); })().catch(e => console.log('  -- ' + e.message))]);
+}

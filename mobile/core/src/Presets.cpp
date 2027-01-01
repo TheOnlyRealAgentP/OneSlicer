@@ -8,6 +8,7 @@
 
 #include "Strength.hpp"
 #include "Core.hpp"
+#include "FitPrinter.hpp"
 #include "Viewport.hpp"
 #include "Slicer.hpp"
 #include "Host.hpp"
@@ -76,6 +77,7 @@ static json list_presets(const json &a)
     PresetCollection &presets = collection(preset_type(str_arg(a, "type")));
     const bool        all     = a.value("all", false);   // incompatible ones too ("Show incompatible presets")
     const bool        hidden  = a.value("hidden", false);   // instead: what fits the printer but isn't switched on
+    if (all || (hidden && presets.type() == Preset::TYPE_PRINTER)) all_presets();   // these don't fit the printer
     json              out     = json::array();
     const size_t sel = presets.get_selected_idx();
     for (size_t i = 0; i < presets.get_presets().size(); ++i) {
@@ -503,8 +505,9 @@ static json select_preset(const json &a)
 // SavePresetDialog::Item::update: is a name usable for saving the edited preset?
 static json validate_name(const json &a)
 {
+    const std::string name = str_arg(a, "name");
+    all_presets_for(preset_type(str_arg(a, "type")), name);
     PresetCollection &presets = collection(preset_type(str_arg(a, "type")));
-    const std::string name    = str_arg(a, "name");
     wxString info;
     const GUI::PresetNameStatus status = GUI::check_preset_name(presets, name, info);
     const char *level = status == GUI::PresetNameStatus::Invalid ? "error" : status == GUI::PresetNameStatus::Warning ? "warning" : "ok";

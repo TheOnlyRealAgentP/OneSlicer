@@ -56,7 +56,7 @@ text.append(f'{"=" * 100}\nHarmonyOS Sans SC (the letters of the design tool)\nC
 text.append(f'{"=" * 100}\nGridfinity\nThe bins and base plates work with Gridfinity by Zack Freedman. Only the published measures (gridfinity.xyz/specification) are used here, no files.\n')
 env = dict(os.environ, RUSTC_BOOTSTRAP='1')
 crates = {}
-for toml in (ORCA / 'src/oneslicer-rs/Cargo.toml', W / 'pagekit/Cargo.toml'):
+for toml in (ORCA / 'src/oneslicer-rs/Cargo.toml', W / 'pagekit/Cargo.toml', W / 'unpack/Cargo.toml'):
     m = json.loads(subprocess.run(['cargo', 'metadata', '--format-version', '1', '--offline', '--locked', '--filter-platform', 'wasm32-unknown-unknown', '--manifest-path', str(toml)], env=env, capture_output=True, text=True, check=True).stdout)
     for p in m['packages']:
         if p['source']:

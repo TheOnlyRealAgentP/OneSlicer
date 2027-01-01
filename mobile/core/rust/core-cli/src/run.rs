@@ -127,8 +127,8 @@ impl<'a> Runner<'a> {
     }
 
     fn step(&mut self, step: &Step, args: &Value) -> Outcome {
-        // events that came between two steps still count for a `wait` that follows
-        if step.name != "wait" && step.name != "expect" && step.name != "keep" && step.name != "show" && step.name != "write" {
+        // events that came between two steps still count for a `wait` or `never` that follows
+        if step.name != "wait" && step.name != "never" && step.name != "expect" && step.name != "keep" && step.name != "show" && step.name != "write" {
             self.pump(Duration::ZERO);
             self.seen.clear();
         }
@@ -154,11 +154,19 @@ impl<'a> Runner<'a> {
                 Ok(self.engine.core().view(&action, &if args.is_object() { args.clone() } else { json!({}) })?)
             }
             "wait" => self.wait(args),
+            "never" => self.never(args),
             "cancel" => self.cancel(args),
             "answer" => self.answer(args),
             "try" => self.try_file(args),
             "presets" => self.presets(args),
             "strength" => self.strength(args),
+            "setups" => {
+                let mut file = std::fs::File::create(self.file(&need(args, "file")?))?;
+                // some printers come with a question: always the first answer, and what it changed is not kept for the next one
+                self.shared.add_rule(Rule { needle: "unsaved_changes".into(), button: None, reply: json!({"action": "discard"}).as_object().cloned().unwrap_or_default(), times: None });
+                self.shared.add_rule(Rule { needle: "Firmware Retraction".into(), button: Some(json!("Yes")), reply: Map::new(), times: None });
+                Ok(crate::setups::run(self.engine, args["part"].as_str().unwrap_or("0/1"), args["maker"].as_str(), &mut file)?)
+            }
             "print_file" => print_file(&std::fs::read_to_string(self.file(&need(args, "file")?))?),
             "expect" => self.expect(args),
             "keep" => {
@@ -246,6 +254,23 @@ impl<'a> Runner<'a> {
         let with = args["with"].clone();
         let e = self.wait_for(&format!("the event \"{kind}\""), limit, |e| e.kind == kind && includes(&e.data, &with))?;
         Ok(e.data)
+    }
+
+    /// What must not come: looks at the events since the last command, and waits a moment for stragglers.
+    fn never(&mut self, args: &Value) -> Outcome {
+        let kind = need(args, "event")?;
+        let end = Instant::now() + Duration::from_millis(args["ms"].as_u64().unwrap_or(300));
+        loop {
+            self.pump(Duration::ZERO);
+            if let Some(e) = came(&self.seen, &kind, &args["with"]) {
+                return Err(format!("the event \"{kind}\" came: {}", short(&e.data, 500)).into());
+            }
+            let now = Instant::now();
+            if now >= end {
+                return Ok(Value::Null);
+            }
+            self.pump((end - now).min(Duration::from_millis(100)));
+        }
     }
 
     /// Adds the printer through the setup wizard's own commands when it is not there yet, and chooses it.
@@ -634,6 +659,10 @@ fn judge(step: &Step, outcome: Outcome, talks: &[Talk]) -> Outcome {
     }
 }
 
+fn came<'a>(seen: &'a [Event], kind: &str, with: &Value) -> Option<&'a Event> {
+    seen.iter().find(|e| e.kind == kind && includes(&e.data, with))
+}
+
 /// `want` is in `have`: the same value, or an object with at least these fields.
 fn includes(have: &Value, want: &Value) -> bool {
     match (have, want) {
@@ -680,6 +709,13 @@ mod tests {
         assert!(ok("/a", "count", json!(3)) && ok("/a", "has", json!("x")) && !ok("/a", "has", json!("y")));
         assert!(ok("/s", "has", json!("o w")) && ok("", "has", json!({"s": "hello world"})) && ok("/s", "not", json!("")));
         assert!(holds(&v["s"], "min", &json!(1)).is_err() && holds(&v, "bigger", &json!(1)).is_err());
+    }
+
+    #[test]
+    fn what_must_not_come() {
+        let seen = [Event { kind: "toast".into(), data: json!({"text": "Invalid values", "n": 1}) }, Event { kind: "project".into(), data: Value::Null }];
+        assert!(came(&seen, "toast", &Value::Null).is_some() && came(&seen, "toast", &json!({"n": 1})).is_some() && came(&seen, "project", &Value::Null).is_some());
+        assert!(came(&seen, "toast", &json!({"n": 2})).is_none() && came(&seen, "error", &Value::Null).is_none() && came(&[], "toast", &Value::Null).is_none());
     }
 
     #[test]

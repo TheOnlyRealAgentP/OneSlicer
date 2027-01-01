@@ -4,7 +4,7 @@ about: 20 common 3D printing problems with likely causes and what to change in O
 ---
 Find what your print looks like. The causes are in the order in which they are likely. Change one thing at a time, or you won't know what helped.
 
-The program has a helper for the most common ones: **What went wrong?** in the main menu. It names the causes, and one press on **Apply** changes the setting by a sensible step. **Undo** takes it back.
+The program has a helper for the most common ones: **What went wrong?** in the main menu, in the browser below the preview and in the box of the round **i**. It names the causes, and one press on **Apply** changes the setting by a sensible step. **Undo** takes it back.
 
 ![The helper What went wrong? with the common problems to choose from](pictures/doctor.webp "The helper knows the values of your filament and never goes beyond its limits.")
 

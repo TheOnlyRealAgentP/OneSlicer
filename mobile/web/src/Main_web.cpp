@@ -15,6 +15,7 @@
 #include <boost/log/trivial.hpp>
 
 #include "Core.hpp"
+#include "FitPrinter.hpp"
 #include "Gizmos.hpp"
 #include "Host.hpp"
 #include "Host_web.hpp"
@@ -39,9 +40,10 @@ static json run(const std::string &cmd, const std::string &args)
     try {
         json a = json::parse(args, nullptr, false);
         if (a.is_discarded()) a = json::object();
-        if (cmd == "init")
+        if (cmd == "init") {
+            if (a.value("presets_with_printer", false)) orca::presets_with_printer();
             out = {{"ok", orca::Core::get().init(a.value("resources", "/res"), a.value("data", "/data"), a.value("language", "en"))}};
-        else {
+        } else {
 #ifndef __EMSCRIPTEN_PTHREADS__
             if (cmd.rfind("host.", 0) != 0) orca::web_command_begins();
 #endif

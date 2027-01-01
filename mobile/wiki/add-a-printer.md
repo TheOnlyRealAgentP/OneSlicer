@@ -63,7 +63,6 @@ No maker's cloud is used, and no account.
 
 - state, temperatures, progress and the time that is left,
 - the loaded filaments, with **Use these filaments in the project**,
-- the camera, where the printer has one that can be read,
 - **Pause**, **Resume** and **Stop**.
 
 ## Print {#print}

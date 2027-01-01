@@ -146,6 +146,32 @@ opened, changed and put back, what is kept, paper, inches, phones, all lessons; 
 
 STEP files come in as meshes, through the same program as on the plate (`step.rs`). Not here: STEP files out of a design. Other sizes and words for a useful object are made right on its card (`sizes.rs`, the engine's `examples.build`).
 
+## Only the presets of the chosen printer
+The page shows one printer at a time and starts anew at every visit. So `printer.only` loads only those of the makers' presets that fit this printer
+(`core/src/FitPrinter.cpp`): for a Bambu Lab A1 that saves 70 MB of memory and most of the time the presets took. What a person's own presets are based on,
+what is chosen now and what is switched on stays. `init` with `presets_with_printer` loads none at all before that. Whoever needs presets of other
+printers in the engine calls `all_presets()` first, or `all_presets_for(config)` with the settings of a file; projects, print files, preset files, the check
+of new names and the lists of what does not fit do. Tests: `chosen` and `fitting` in `test/chosen.mjs`; `test/all_printers.mjs` compares every printer with
+every nozzle with another version of the page. Android and Linux load everything as before.
+
+## Updates
+All files of a version lie in a folder named after their contents. So that an update does not fetch what is still the same, `make_page.py --before FOLDER...` is given the
+versions that were online (the last two or three), compares the files and writes into `sw.js` which ones each of them shares with the new one (`SAME`). The service
+worker takes those from the box of the version before, under their new address; also what somebody needed once, like the letters or the program for STEP
+files. `start.js` lets it take over before anything large is asked for. A change of a style costs 0.14 MB instead of 12. `updatesmall`, `update` and `updateold` in
+`test/page.mjs` have the tests.
+
+The engine, the page's own part and the STEP program also lie there packed with brotli (`*.wasm.br`), a third smaller than what the web space sends with
+gzip. Browsers only unpack brotli when the server says so, which GitHub Pages cannot, so the service worker does it while the file comes, with a small
+Rust program (`unpack/`, 200 kB, most of it the word list of the format) and a checksum. Whatever goes wrong there, the usual file is fetched and the packed ones are left alone from then on.
+Without a service worker (private windows of some browsers) the usual files come. Packing takes a few minutes an engine; the result is kept in
+`--packed DIR` by the sum of the file, and `--quality 4` is enough for trying things out.
+
+## How fast is this device?
+`./?measure`, or `speed/`: a window that starts the page as a visit does, slices a 3DBenchy, turns the preview, makes a small design and says how long each took
+(`speed.rs`). It begins with the same printer everywhere, reads nothing of the person's and keeps nothing (`came()` in `page.rs`). The browser's count of its memory
+comes after a minute. Test: `test/speed.mjs`.
+
 ## The preview on slow devices
 The engine draws the lines (`src/libvgcode`), with one program for Android, Linux and the page. The full picture has eight corners a line, whose places the
 graphics chip works out itself from textures. That is too much for the chip of a school's Chromebook, and for a browser without a driver, where the processor draws.

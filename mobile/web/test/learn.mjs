@@ -1,6 +1,8 @@
 // The tests of the examples on the Models page: the guided ones with their card, and the shelf of useful objects. Run by page.mjs.
 import { open, has, idle, text, press, printer, give, o } from './drive.mjs';
 import { mode, value, say } from './settings.mjs';
+import { listen, call } from './work.mjs';
+import { all } from './chosen.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
@@ -55,17 +57,31 @@ export default ({ take, slice, conf, notes, parts, ready, gcodeOf, model, unzip 
     async leaves(b, s) {   // left in the middle: put back, kept, gone on with; what the person added stays; closed with the page
       const p = await ready(b, s), print = async () => (await kept(p)).changed.print ?? {}; await press(p, '.switch:has(#supports)'); await wait(100); await idle(p); await start(p, 'supports'); assert.equal(await p.$eval('#supports', e => e.checked), false, 'the example starts without them'); await press(p, '#guide-close'); assert.match(await card(p), /Leave this example\?/); assert.equal(await p.$('.marked'), null); await press(p, '#guide-stay'); assert.equal(await at(p), 1); await press(p, '#guide-next'); assert.equal(await at(p), 2); await press(p, '#guide-back'); assert.equal(await at(p), 1); assert.ok(await p.$eval('#guide-back', e => e.disabled));
       // what the person put beside it stays, with its plate
-      await give(p, model('cube20.stl')); assert.equal((await parts(p)).length, 2); await press(p, '#guide-close'); await press(p, '#guide-leave'); await wait(200); await idle(p); assert.deepEqual(await parts(p), ['cube20 20 × 20 × 20 mm']); assert.ok(await p.$eval('#supports', e => e.checked)); assert.equal((await print()).enable_support, '1');
+      await give(p, model('cube20.stl')); assert.equal((await parts(p)).length, 2); await press(p, '#guide-close'); await press(p, '#guide-leave'); await wait(200); await idle(p); assert.deepEqual(await parts(p), ['cube20 20 × 20 × 20 mm']); assert.ok(await p.$eval('#supports', e => e.checked), 'left: the switch is on as before'); assert.equal((await print()).enable_support, '1');
       // the part is kept: so are its settings, and nothing comes back at the next visit
       await start(p, 'supports'); assert.equal(await p.$eval('#plate', e => e.options.length), 2); await press(p, '#guide-close'); await press(p, '#guide-keep'); await wait(100); await idle(p); assert.equal(await card(p), ''); assert.deepEqual((await parts(p)).map(t => t.split(' ')[0]), ['Supports']); assert.equal(await p.$eval('#supports', e => e.checked), false); await press(p, '.switch:has(#supports)'); await wait(100); await idle(p);
       // another one begins while one runs: the first gives back what it changed
-      await start(p, 'supports'); await start(p, 'first_print'); assert.match(await card(p), /^First print/); assert.ok(await p.$eval('#supports', e => e.checked)); assert.equal(await p.$eval('#plate', e => e.options.length), 3);
+      await start(p, 'supports'); await start(p, 'first_print'); assert.match(await card(p), /^First print/); assert.ok(await p.$eval('#supports', e => e.checked), 'another example begins: on as before'); assert.equal(await p.$eval('#plate', e => e.options.length), 3);
       // the page is closed in the middle of one
       await start(p, 'supports'); assert.equal(await p.$eval('#supports', e => e.checked), false); await p.goto(s.url); await has(p, '#printer'); await idle(p); assert.equal(await card(p), ''); assert.ok(await p.$eval('#supports', e => e.checked), 'the settings are as they were before the example'); assert.equal(await p.evaluate(() => localStorage['oneslicer-web.guide']), undefined);
       // the engine dies in the middle of one
-      await start(p, 'supports'); for (const w of p.workers()) if (/\/worker\.js/.test(w.url())) await w.evaluate(() => { postMessage({ event: 'died', data: 'RuntimeError: unreachable' }); }); await wait(300); await has(p, '#printer', 30e3); await idle(p); assert.equal(await card(p), ''); assert.ok(await p.$eval('#supports', e => e.checked));
+      await start(p, 'supports'); for (const w of p.workers()) if (/\/worker\.js/.test(w.url())) await w.evaluate(() => { postMessage({ event: 'died', data: 'RuntimeError: unreachable' }); }); await wait(300); await has(p, '#printer', 30e3); await idle(p); assert.equal(await card(p), ''); assert.ok(await p.$eval('#supports', e => e.checked), 'the engine died in an example: on as before');
       // only the part, without the guide
-      await models(p); if (!await p.$('#guides')) await press(p, '#fold-guides'); await press(p, '#plain-strength'); await wait(200); await idle(p); assert.equal(await card(p), ''); assert.deepEqual((await parts(p)).map(t => t.replace(/ [\d.]+ ×.*/, '')), ['Strong or fast']); assert.ok(await p.$eval('#supports', e => e.checked)); return p;
+      await models(p); if (!await p.$('#guides')) await press(p, '#fold-guides'); await press(p, '#plain-strength'); await wait(200); await idle(p); assert.equal(await card(p), ''); assert.deepEqual((await parts(p)).map(t => t.replace(/ [\d.]+ ×.*/, '')), ['Strong or fast']); assert.ok(await p.$eval('#supports', e => e.checked), 'only the part: on as before'); return p;
+    },
+    async givenback(b, s) {   // whatever was set by hand or by a strength before a guided example: afterwards every value and every list is as it was
+      await listen((await b.pages())[0]); const p = await ready(b, s); await idle(p); await models(p); if (!await p.$('#guides')) await press(p, '#fold-guides'); const ids = await p.$$eval('[id^=learn-]', l => l.map(e => e.id.slice(6))); assert.ok(ids.length >= 9, ids.join());
+      const hand = { wall_loops: '5', sparse_infill_density: '37%', top_shell_layers: '6', detect_thin_wall: '1', brim_type: 'outer_only', overhang_reverse: '1', support_type: 'normal(auto)', support_threshold_angle: '41', layer_height: '0.16', sparse_infill_pattern: 'gyroid' };
+      const ways = [['nothing was changed', async () => {}], ['much by hand', async () => { for (const [key, value] of Object.entries(hand)) await call(p, 'config.set', { type: 'print', key, value }); await call(p, 'config.set', { type: 'filament', key: 'nozzle_temperature', value: '227' }); await press(p, '#tab-prepare'); await press(p, '.switch:has(#supports)'); }], ['and a strength', async () => { await press(p, '#tab-prepare'); await press(p, '.card:has(#strength-strong)'); if (await p.$('dialog[open]')) await press(p, '#dialog [data-do="strengths-replace"]'); }]];
+      for (const [was, f] of ways) {
+        await f(); await wait(300); await idle(p); const before = await all(p); if (was !== ways[0][0]) assert.equal(before['print values'].enable_support, '1', was);
+        for (const id of ids) {
+          await start(p, id); for (let n = 0; n < 2; n++) if (await p.$('#guide-next')) { await press(p, '#guide-next'); await wait(60); await idle(p); } if (await p.$('#guide-close')) await press(p, '#guide-close'); await press(p, '#guide-leave'); await wait(150); await idle(p);
+          const after = await all(p); for (const k in before) assert.deepEqual(after[k], before[k], `${was}, after "${id}": ${k}`); assert.equal((await parts(p)).length, 0, id);
+        }
+        console.log(`  ${was}: ${ids.length} examples gave back every value`);
+      }
+      return p;
     },
     async invited(b, s) {   // the line under the empty plate: leads there, or goes for good; without a printer an example says what is missing
       const p = await open(b, s.url); await has(p, 'dialog[open] #query'); await p.keyboard.press('Escape'); await wait(200); assert.equal(await p.$('#invite'), null); await models(p); assert.equal(await p.$('#guides'), null); await press(p, '#fold-guides'); await press(p, '#learn-supports'); await wait(200); assert.match(await notes(p), /Choose your printer first/); await press(p, '#tab-prepare'); await press(p, '#choose'); await printer(p, 'a1', 'Bambu Lab A1');

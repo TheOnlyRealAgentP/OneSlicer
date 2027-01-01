@@ -80,8 +80,10 @@ pub mod purge;
 pub mod scheme;
 pub mod settings;
 pub mod skipping;
+pub mod speed;
 pub mod project;
 pub mod purging;
+pub mod doctor_box;
 pub mod queueing;
 #[path = "../../../lookkit/src/spoolman.rs"]
 pub mod spoolman;

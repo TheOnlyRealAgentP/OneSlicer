@@ -47,6 +47,9 @@ pub struct Things {
     pub lines: BTreeMap<String, String>,
     /// path and size of each file
     pub files: BTreeMap<String, f64>,
+    /// a printer was connected there, and its key did not come along
+    #[serde(default)]
+    pub unplugged: bool,
 }
 
 /// May this be written? A path from another window or out of a file is not taken for sound.
@@ -77,7 +80,7 @@ impl Things {
     }
     /// Without the keys: neither the connection, nor what a printer preset of the program for tablets and computers may have in it.
     pub fn without_keys(mut self) -> Things {
-        self.lines.remove(NETWORK);
+        self.unplugged = self.lines.remove(NETWORK).is_some();
         let mut presets = object(self.lines.get(PRESETS));
         for (_, t) in presets.iter_mut().filter(|(p, _)| p.starts_with("machine/") && p.ends_with(".json")) {
             let Some(mut j) = t.as_str().and_then(|t| serde_json::from_str::<Value>(t).ok()) else { continue };
@@ -444,7 +447,7 @@ mod tests {
     use crate::view::tests::sound;
 
     fn things(lines: &[(&str, Value)], files: &[&str]) -> Things {
-        Things { lines: lines.iter().map(|(k, v)| (k.to_string(), v.as_str().map_or(v.to_string(), str::to_string))).collect(), files: files.iter().map(|f| (f.to_string(), 10.)).collect() }
+        Things { unplugged: false, lines: lines.iter().map(|(k, v)| (k.to_string(), v.as_str().map_or(v.to_string(), str::to_string))).collect(), files: files.iter().map(|f| (f.to_string(), 10.)).collect() }
     }
     fn preset(name: &str, more: Value) -> Value {
         let mut j = json!({"name": name, "from": "User"});
@@ -468,6 +471,7 @@ mod tests {
         let t = things(&[(NETWORK, json!({"secret": "abc"})), (PRESETS, json!({"machine/Mine.json": preset("Mine", json!({"printhost_apikey": "k-e-y", "print_host": "192.168.1.30"})), "machine/Mine.info": "user_id =", "process/A.json": preset("A", json!({}))}))], &[]);
         assert!(t.keys());
         let bare = t.clone().without_keys();
+        assert!(bare.unplugged && !Things::default().without_keys().unplugged);
         assert!(!bare.keys() && !format!("{bare:?}").contains("k-e-y") && format!("{bare:?}").contains("192.168.1.30"), "{bare:?}");
         assert_eq!(object(bare.lines.get(PRESETS))["process/A.json"], object(t.lines.get(PRESETS))["process/A.json"], "what has none stays letter for letter");
     }
@@ -772,7 +776,7 @@ mod on_page {
         let (lines, told) = lines(&here, &came, &plates, &got);
         for (k, t) in &lines { write_line(k, t)?; }
         let _ = storage().map(|s| s.set_item(CAME, &js_sys::Date::now().to_string()));
-        now(|n| { n.m.told.renamed = told.renamed; n.m.told.stays.extend(told.stays); n.m.counted = came.counted(count); n.m.along = came.keys(); n.m.keys = true; });
+        now(|n| { n.m.told.renamed = told.renamed; n.m.told.stays.extend(told.stays); n.m.counted = came.counted(count); n.m.along = came.keys(); n.m.keys = came.keys() || came.unplugged; });
         Ok(())
     }
 

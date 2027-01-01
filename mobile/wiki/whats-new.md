@@ -1,8 +1,22 @@
 ---
 title: What is new
-about: The changes in each version of OneSlicer: 0.15.0 brings five strengths, supports that come off more easily, and a faster preview.
+about: The changes in each version of OneSlicer: 0.15.1 opens sooner in the browser, 0.15.0 brings five strengths and supports that come off more easily.
 ---
 All versions with their files are on the [download page](https://github.com/TheOnlyRealAgentP/OneSlicer/releases).
+
+## 0.15.1 {#v0-15-1}
+
+For OneSlicer Lite, the version in the browser. Android and Linux stay at 0.15.0 and get what concerns them with 0.16.
+
+- After the first visit it opens in about a third of the time. On a laptop slowed down to the speed of a Chromebook it was ready after 3.5 seconds instead of 11, and on the first visit after 20 instead of 35. A real Chromebook has not been measured yet
+- It needs less memory: only the presets that fit your printer are loaded. The others come when something needs them, such as a project for another printer
+- An update fetches only what has changed, and the large files are packed smaller
+- **How fast is this device?** in the box of the round **i** shows how long your device takes to start, slice, turn the preview and design a part. The numbers stay on your device
+- The helper [What went wrong?](print-problems.md) is now in the browser, too: below the preview and in the box of the round **i**
+- Fixed: half a number could be set when something else came to its end while you typed
+- Fixed: after a [guided example](guided-examples.md) about supports, your own supports stayed off
+- Fixed: in a window 1024 pixels wide, the button **Slice** was cut off
+- Fixed: after the move to the new address, only who had a printer connected is asked to connect it again
 
 ## 0.15.0 {#v0-15-0}
 

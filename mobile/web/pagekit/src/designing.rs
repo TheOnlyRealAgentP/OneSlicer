@@ -123,6 +123,8 @@ pub(super) fn gone() {
     desk(|d| *d = Desk { round: d.round + 1, ..Default::default() });
     state(|d| *d = Design::default());
 }
+pub(super) fn still() -> bool { desk(|d| d.finished && d.sent == 0) }
+pub(super) fn order(v: Value) { desk(|d| d.finished = false); send(v) }
 /// The engine says that something is new.
 pub(super) fn changed() {
     if let Some(f) = desk(|d| { d.news = true; d.wake.take() }) { let _ = f.call0(&JsValue::NULL); }
@@ -163,7 +165,7 @@ async fn begin() -> Result<(), String> {
 async fn prepare() -> Result<(), String> {
     if desk(|d| std::mem::replace(&mut d.prepared, true)) { return Ok(()) }
     let ended = stored(STOPPED).is_some();
-    let there = take_back(!ended).await;
+    let there = !super::came() && take_back(!ended).await;
     let r = ready().await;
     if r.is_err() { desk(|d| d.prepared = false) }
     if ended && !there { answered() }
@@ -269,6 +271,7 @@ async fn keep() {
     desk(|d| { d.keeping = false; d.put_away = n; });
 }
 async fn put_away_now() {
+    if super::came() { return }
     // the last design is not written over before the person has begun another one
     if desk(|d| d.waits) { if state(|d| d.v["empty"] != false || !d.v["lesson"].is_null()) { return } answered(); }
     let Some(b) = box_of(BOX).await else { return };

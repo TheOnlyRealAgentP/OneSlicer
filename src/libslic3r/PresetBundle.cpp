@@ -8497,7 +8497,8 @@ PresetBundle::VendorRead PresetBundle::read_vendor(const std::string& dir, const
                 read.vendor_only = true;
                 return read;
             }
-        } else if (VendorCacheFile::load(read.cache_path, vendor_name, version, read.data)) {
+        } else if ((read.cacheable && vendor_cache_source && vendor_cache_source(vendor_name, read.data)) ||
+                   VendorCacheFile::load(read.cache_path, vendor_name, version, read.data)) {
             read.from_cache = true;
             if (filament_only) {
                 read.data.process_entries.clear();
@@ -9646,6 +9647,43 @@ bool PresetBundle::load_vendor_cache(const std::string& cache_path, const std::s
         return false;
     // VendorCacheFile::load checked the names match.
     return this->install_vendor_cache(cache_path, expected_vendor_name, std::move(data), base_bundle);
+}
+
+std::function<bool(const std::string&, VendorCacheData&)> PresetBundle::vendor_cache_source;
+
+void PresetBundle::add_left_out_presets(AppConfig& config)
+{
+    PresetBundle whole;
+    const auto   source = std::exchange(vendor_cache_source, nullptr);
+    try {
+        whole.load_system_presets_from_json(ForwardCompatibilitySubstitutionRule::EnableSystemSilent, false);
+    } catch (...) {
+        vendor_cache_source = source;
+        throw;
+    }
+    vendor_cache_source = source;
+    // The presets get other places in their lists, so what is chosen is found again by its name. What is edited is a copy of its own.
+    const std::array<PresetCollection*, 5> collections { &prints, &sla_prints, &filaments, &sla_materials, &printers };
+    std::array<std::string, 5>             selected;
+    for (size_t i = 0; i < collections.size(); ++ i)
+        if (collections[i]->m_idx_selected < collections[i]->m_presets.size())
+            selected[i] = collections[i]->m_presets[collections[i]->m_idx_selected].name;
+    const std::string calibrated = calibrate_printer != nullptr ? calibrate_printer->name : std::string();
+    this->merge_presets({ &whole });
+    for (size_t i = 0; i < collections.size(); ++ i)
+        for (size_t n = 0; n < collections[i]->m_presets.size(); ++ n)
+            if (collections[i]->m_presets[n].name == selected[i]) {
+                collections[i]->m_idx_selected = n;
+                break;
+            }
+    calibrate_printer = nullptr;
+    this->set_calibrate_printer("");
+    if (! calibrated.empty())
+        this->set_calibrate_printer(calibrated);
+    this->load_installed_printers(config);
+    this->load_installed_filaments(config);
+    this->normalize_compatible_presets();
+    this->update_compatible(PresetSelectCompatibleType::Never);
 }
 
 bool PresetBundle::install_vendor_cache(const std::string& cache_path, const std::string& vendor_name, VendorCacheData&& data,

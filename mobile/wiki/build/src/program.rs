@@ -22,6 +22,14 @@ pub fn words(at: &Places) -> HashSet<String> {
             walk(&root.join(d), &mut all);
         }
     }
+    // a name that is put together: "OneSlicer" is in AppName.h, and the page adds " Lite" to it (web/pagekit/src/lib.rs)
+    let read = |f: &str| std::fs::read_to_string(at.app.join(f)).unwrap_or_default();
+    let (name, page) = (read("core/src/AppName.h"), read("web/pagekit/src/lib.rs"));
+    if let Some(name) = name.split("#define APP_NAME \"").nth(1).and_then(|t| t.split('"').next()) {
+        for more in page.split("concat!(env!(\"APP_NAME\"), \"").skip(1).filter_map(|t| t.split('"').next()) {
+            add(&format!("{name}{more}"), &mut all);
+        }
+    }
     all
 }
 
