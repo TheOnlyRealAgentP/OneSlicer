@@ -1,4 +1,5 @@
-# A guided example says "Choose Strong". When it is left, everything is as it was before: the own choice, a value set by hand, both filaments
+# A guided example says "Choose Strong". When it is left, everything is as it was before: the own choice, a value set by hand, both filaments.
+# The same after the vase, and after an example that is left halfway
 # window 1480x1450
 ready 120
 until Creality K1C 0.4 nozzle
@@ -39,6 +40,60 @@ answered "sparse_infill_density":{"p":"15%","v":"22%"}
 answered "wall_loops":{"p":"2","v":"4"}
 answered "v":["230"]
 answered "v":["20"]
+until Impact, changed
+# the vase needs other walls, no infill and no supports, and asks about them. Leaving it asks nothing: first the vase goes off, then the rest comes back
+engine config.set {"type":"print","key":"enable_support","value":"1"}
+sleep 1200
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed","spiral_mode","top_shell_layers","enable_support","support_type","detect_thin_wall","enforce_support_layers","overhang_reverse"],"filament":["nozzle_temperature","fan_min_speed"]}
+answered "enable_support":{"p":"0","v":"1"}
+answered "spiral_mode":{"p":"0","v":"0"}
+remember
+example vase
+sleep 5000
+press Skip
+until Turn on spiral vase
+press Intermediate
+sleep 1800
+press Special
+sleep 1500
+clickat 366 1251
+until Yes
+click Yes
+sleep 2500
+noquestion
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed","spiral_mode","top_shell_layers","enable_support","support_type","detect_thin_wall","enforce_support_layers","overhang_reverse"],"filament":["nozzle_temperature","fan_min_speed"]}
+answered "spiral_mode":{"p":"0","v":"1"}
+answered "sparse_infill_density":{"p":"15%","v":"0%"}
+answered "enable_support":{"p":"0","v":"0"}
+leave
+sleep 4000
+noquestion
+maybe No
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed","spiral_mode","top_shell_layers","enable_support","support_type","detect_thin_wall","enforce_support_layers","overhang_reverse"],"filament":["nozzle_temperature","fan_min_speed"]}
+asbefore
+# left halfway: the example has turned the supports off and is at its second step, and another strength was tried in it
+press Easy
+sleep 1500
+until Impact, changed
+example supports
+sleep 5000
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed","spiral_mode","top_shell_layers","enable_support","support_type","detect_thin_wall","enforce_support_layers","overhang_reverse"],"filament":["nozzle_temperature","fan_min_speed"]}
+answered "enable_support":{"p":"0","v":"0"}
+press Slice plate
+until Lines on nothing
+press Light. Display and drafts
+sleep 1500
+maybe Replace it
+maybe Replace them
+sleep 1500
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed","spiral_mode","top_shell_layers","enable_support","support_type","detect_thin_wall","enforce_support_layers","overhang_reverse"],"filament":["nozzle_temperature","fan_min_speed"]}
+answered "choice":"light
+leave
+sleep 4000
+noquestion
+maybe No
+engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed","spiral_mode","top_shell_layers","enable_support","support_type","detect_thin_wall","enforce_support_layers","overhang_reverse"],"filament":["nozzle_temperature","fan_min_speed"]}
+asbefore
 until Impact, changed
 close
 sleep 1200

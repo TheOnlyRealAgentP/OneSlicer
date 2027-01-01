@@ -117,6 +117,7 @@ object Remote {
 
     private val known = HashSet<String>()
     private val heard = ArrayList<String>()   // what the engine answered
+    private var remembered = ""
 
     /** What lies behind a page: settings, parts and what is chosen, tool, tab, the camera, and every word there is, so an open menu too. */
     private fun behind(app: AppState) = listOf(
@@ -193,6 +194,11 @@ object Remote {
             "other" -> return if (heard.size > 1 && heard.last() != heard[heard.size - 2]) "ok" else "not seen: another answer"
             "answered" -> return if (rest in heard.lastOrNull().orEmpty()) "ok" else "not seen: $rest in the engine's answer"
             "same" -> return if (heard.size > 1 && heard.last() == heard[heard.size - 2]) "ok" else "not seen: the same answer"
+            // "remember" keeps the engine's last answer, "asbefore" compares the last one with it; "noquestion": the engine waits for no answer
+            "remember" -> remembered = heard.last()
+            "asbefore" -> { val (was, now) = remembered to heard.last(); val i = was.zip(now).indexOfFirst { (a, b) -> a != b }
+                return if (was == now) "ok" else "not seen: the answer from before; from there on it was ${was.drop(maxOf(0, i - 60)).take(160)}, now ${now.drop(maxOf(0, i - 60)).take(160)}" }
+            "noquestion" -> return app.engine.host.asks.value.size.let { if (it == 0) "ok" else "not seen: that no question is open, there are $it" }
             // "before" remembers what lies behind a page, "untouched" tells what is different now
             "before" -> kept = behind(app)
             "untouched" -> { val now = behind(app); val i = now.indices.firstOrNull { now[it] != kept.getOrNull(it) } ?: return "ok"

@@ -185,7 +185,7 @@ class Examples(private val app: AppState) {
     private suspend fun strengths() = app.engine.obj("strength.values", JSONObject(bench.platform.Lookkit.ask("profile_keys", "{}") ?: """{"print":[],"filament":[]}"""))
     private suspend fun giveBackStrengths(keep: JSONObject) {
         val d = JSONObject(bench.platform.Lookkit.ask("profile_back", jobj("then" to (keep.optJSONObject("strengths") ?: return), "now" to strengths()).toString()) ?: return)
-        if (d.length() > 0) app.engine.call("strength.set", d)
+        if (d.length() > 0) app.presets = app.engine.obj("strength.set", d)   // the answer tells the screen to read the strength again
     }
 
     private suspend fun giveBack() {
@@ -212,7 +212,7 @@ class Examples(private val app: AppState) {
             val commands = a.getJSONArray("commands")
             run(JSONArray((0 until commands.length()).map { commands.getJSONArray(it) }.filter { it.getString(0) == "config.set" }))
             giveBackStrengths(keep)
-        }
+        }.onFailure { android.util.Log.w("examples", "the settings from before the example did not come back: ${it.message}") }
         prefs?.edit()?.remove("keep")?.apply()
     }
 
