@@ -984,8 +984,8 @@ dialog[data-box=tries] { width: min(860px, 100vw - 24px); }
 @media (max-height: 520px) { .stock .all-of { overflow-y: auto; } .stock .all-of > * { flex: none; } #spool-rows { flex: none; min-height: 0; overflow: visible; } .stock .tools-of { flex-wrap: nowrap; } .stock .tools-of .find { flex: 1 1 200px; order: 0; } .stock .tools-of select { flex: none; } .prints .tools-of .seg { flex: none; } }
 @media (max-width: 430px) { dialog[data-box=stock] { width: 100vw; height: 100dvh; max-width: none; border-radius: 0; margin: 0; } }
 @media (min-width: 1181px) { #head .main { white-space: nowrap; } }
-@media (max-width: 1460px) { #head [role=tab] { padding: 0 12px; } #head .modes label { padding: 0 11px; } #head .main { min-width: 170px; padding: 0 14px; } }
-@media (max-width: 1180px) { #head #stock { display: none; } .brand b { display: none; } #head .modes label { padding: 0 10px; } #head [role=tab] { padding: 0 12px; } #head .main { min-width: 150px; } }
+@media (max-width: 1460px) { #head [role=tab] { padding: 0 10px; } #head .modes label { padding: 0 9px; } #head .main { min-width: 170px; padding: 0 14px; } .brand { gap: 8px; padding-right: 4px; } }
+@media (max-width: 1180px) { #head #stock { display: none; } .brand b { display: none; } #head .modes label { padding: 0 10px; } #head [role=tab] { padding: 0 9px; } #head .main { min-width: 150px; } .brand { padding-right: 0; } }
 @media (max-width: 1100px) { #head .units { display: none; } }
 @media (min-width: 1101px) { #tool header .units { display: none; } }
 @media (max-width: 430px) { .bar .acts .both-ways .wide { width: 52px; padding: 0; } .bar .acts .both-ways .wide span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
@@ -1221,6 +1221,20 @@ dialog[data-box=tries] { width: min(860px, 100vw - 24px); }
 .shortcuts li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; border-bottom: 1px solid var(--line); }
 .shortcuts li span:last-child { flex: none; display: flex; gap: 4px; }
 .shortcuts kbd { font: inherit; font-size: 13px; padding: 2px 8px; border: 1px solid var(--edge); border-radius: 3px; background: var(--raised); }
+.doctor .card { display: flex; align-items: center; justify-content: space-between; gap: 14px; text-align: left; padding: 12px 14px; }
+.doctor .card span { display: grid; min-width: 0; }
+.doctor .card .ic { flex: none; color: var(--ink3); }
+.for .causes { list-style: none; counter-reset: cause; margin: 0; padding: 0; display: grid; }
+.causes li { counter-increment: cause; display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
+.causes h3 { margin: 0; }
+.causes h3::before { content: counter(cause) ". "; }
+.causes p { margin: 0; }
+.causes .wide { justify-self: start; width: auto; margin: 0; }
+.causes dl { display: grid; gap: 2px; margin: 0; }
+.causes dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; }
+.causes dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.causes .done { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.causes .done .quiet { margin-left: auto; min-height: 40px; }
 .purging .card { display: flex; align-items: center; justify-content: space-between; gap: 14px; text-align: left; padding: 12px 14px; }
 .purging .card span { display: grid; min-width: 0; }
 .purging .card small { color: var(--ink2); }
@@ -1482,3 +1496,12 @@ body.alone { display: block; overflow: visible; height: auto; min-height: 100dvh
 .ways .cards.two { grid-template-columns: 1fr 1fr; }
 .ways .q { margin: 6px 0 0; }
 #settings .ways { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.speed .stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.speed .stages li { display: flex; align-items: center; gap: 12px; min-height: 36px; color: var(--ink2); }
+.speed .stages li[aria-current] { color: var(--ink); font-weight: 600; }
+.speed .stages .ic { width: 18px; height: 18px; }
+.speed .stages .dot { width: 6px; height: 6px; margin: 0 6px; border-radius: 50%; background: var(--ink3); }
+.speed .stages [aria-current] .dot { background: var(--signal); }
+.speed .facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px 14px; margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.speed .facts dt { color: var(--ink2); font-size: 13px; }
+.speed .facts dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }

@@ -19,7 +19,13 @@ async function go() {
     return never('This browser is too old', 'The page needs Chrome or Edge 105, Firefox 121, Safari 17, or newer ones. Update the browser and open the page again.');
   if ('serviceWorker' in navigator && !q.has('nosw')) {
     try {
-      await navigator.serviceWorker.register(new URL('sw.js', root), { updateViaCache: 'none' });
+      const sw = await navigator.serviceWorker.register(new URL('sw.js', root), { updateViaCache: 'none' });
+      // Another version was here before: the new service worker knows what it need not fetch again (sw.js), so it takes over first. Its own box is there
+      // as soon as it has answered once.
+      if (navigator.serviceWorker.controller && !await caches.has('oneslicer-web-' + base.match(/v-([0-9a-f]+)\/$/)?.[1])) {
+        const ready = async () => { await sw.update(); const next = sw.installing ?? sw.waiting; if (next) await new Promise(r => { const on = () => ['activated', 'redundant'].includes(next.state) && r(); next.addEventListener('statechange', on); on(); }); };
+        await Promise.race([ready().catch(() => {}), new Promise(r => setTimeout(r, 12000))]);
+      }
       // the headers count from the next load on, also after a forced reload: once more, but never in a circle
       const last = 'oneslicer-web.reloaded';
       if (!crossOriginIsolated && Date.now() - (sessionStorage[last] ?? 0) > 20000) {
@@ -34,7 +40,9 @@ async function go() {
   const apple = /iPhone|iPad/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
   const threads = kind === 'st' ? 1 : Number(q.get('threads')) || Math.min(cores, (navigator.deviceMemory ?? 8) <= 4 || apple ? 4 : 8);
   const page = await import('./page.js');
-  await page.default({ module_or_path: new URL('page_bg.wasm', base) });
+  // once more when it was torn on its way: then it comes as the usual file (sw.js)
+  const part = () => page.default({ module_or_path: new URL('page_bg.wasm', base) });
+  await part().catch(part);
   page.start(base, kind, threads);
 }
 go().catch(e => never('The page could not be started', String(e?.message ?? e)));
