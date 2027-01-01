@@ -5,99 +5,183 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OneSlicer: free 3D printing slicer for Android, Chromebook, Linux and the browser</title>
 <meta name="description" content="Slice STL, 3MF, STEP and OBJ on Android, Chromebooks, Linux or right in the browser. With a design tool. Free, open source, no account, 450+ printers.">
-<link rel="canonical" href="https://theonlyrealagentp.github.io/OneSlicer/">
+<link rel="canonical" href="https://oneslicer3d.com/">
 <meta name="robots" content="index, follow, max-image-preview:large">
-<meta name="theme-color" content="#1E2023">
+<meta name="theme-color" content="#191B1E">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OneSlicer">
 <meta property="og:title" content="OneSlicer: 3D printing slicer for Android, Chromebooks, Linux and the browser">
 <meta property="og:description" content="Free and open source. Slice STL, 3MF, STEP and OBJ on the device itself, with presets for 450+ printers.">
-<meta property="og:url" content="https://theonlyrealagentp.github.io/OneSlicer/">
-<meta property="og:image" content="https://theonlyrealagentp.github.io/OneSlicer/preview.png">
+<meta property="og:url" content="https://oneslicer3d.com/">
+<meta property="og:image" content="https://oneslicer3d.com/preview.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="OneSlicer showing the sliced layers of a model on an Android tablet">
+<meta property="og:image:alt" content="Five parts sliced in OneSlicer, cut open at layer 66 of 213">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-512.png">
-<link rel="preload" href="plex_sans.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="plex_sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"OneSlicer","alternateName":["One Slicer","OneSlicer for Android","OneSlicer for Linux","OneSlicer Lite"],"applicationCategory":"DesignApplication","applicationSubCategory":"3D printing slicer","operatingSystem":"Android 9 or later, ChromeOS, Linux, any current browser","softwareVersion":"0.15.0","url":"https://theonlyrealagentp.github.io/OneSlicer/","downloadUrl":"https://github.com/TheOnlyRealAgentP/OneSlicer/releases","image":"https://theonlyrealagentp.github.io/OneSlicer/icon-512.png","screenshot":"https://theonlyrealagentp.github.io/OneSlicer/layers.webp","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free, open source 3D printing slicer for Android, Chromebooks, Linux and the browser, with a design tool. Opens STL, 3MF, STEP and OBJ files and writes G-code, with presets for more than 450 printers. Based on OrcaSlicer."},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can I slice STL files on an Android tablet?","acceptedAnswer":{"@type":"Answer","text":"Yes. OneSlicer opens STL, 3MF, STEP and OBJ files and slices them on the tablet itself. No computer, account or internet connection is needed."}},{"@type":"Question","name":"Is there a slicer for Chromebooks?","acceptedAnswer":{"@type":"Answer","text":"Yes, two ways. OneSlicer Lite runs in the browser and needs no installation. Chromebooks that can run Android apps can also install the app. Both were tried on simulated Chromebook screens, not yet on a real one. On a Chromebook managed by a school or workplace, the administrator decides what is allowed."}},{"@type":"Question","name":"What is OneSlicer Lite?","acceptedAnswer":{"@type":"Answer","text":"The version that runs in the browser. It has the same slicing engine, presets and settings as the full version for Android and Linux. A web page can't run Python plugins, reaches most printers only through a print station, and gets less memory, so very large models may not open."}},{"@type":"Question","name":"Which 3D printers does OneSlicer support?","acceptedAnswer":{"@type":"Answer","text":"More than 450 models from about 70 brands have ready presets, including Creality (K1, K2, Ender-3, Hi), Bambu Lab (A1, P1, X1, H2), Prusa, Elegoo, Anycubic, Sovol, Qidi, Flashforge, Snapmaker, Voron and RatRig. You can also add your own."}},{"@type":"Question","name":"Is OneSlicer the same as OrcaSlicer?","acceptedAnswer":{"@type":"Answer","text":"No. OneSlicer is an independent, changed version of OrcaSlicer. It uses the same slicing engine under the same AGPL-3.0 license, and is not made or supported by the OrcaSlicer team."}}]}]}
+{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"OneSlicer","alternateName":["One Slicer","OneSlicer for Android","OneSlicer for Linux","OneSlicer Lite"],"applicationCategory":"DesignApplication","applicationSubCategory":"3D printing slicer","operatingSystem":"Android 9 or later, ChromeOS, Linux, any current browser","softwareVersion":"0.15.0","url":"https://oneslicer3d.com/","downloadUrl":"https://github.com/TheOnlyRealAgentP/OneSlicer/releases","image":"https://oneslicer3d.com/icon-512.png","screenshot":["https://oneslicer3d.com/img/mode-easy-2100.webp","https://oneslicer3d.com/img/linux-2160.webp","https://oneslicer3d.com/img/flange-2100.webp"],"license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free, open source 3D printing slicer for Android, Chromebooks, Linux and the browser, with a design tool. Opens STL, 3MF, STEP and OBJ files and writes G-code, with presets for more than 450 printers. Based on OrcaSlicer."},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can I slice STL files on an Android tablet?","acceptedAnswer":{"@type":"Answer","text":"Yes. OneSlicer opens STL, 3MF, STEP and OBJ files and slices them on the tablet itself. No computer, account or internet connection is needed."}},{"@type":"Question","name":"Is there a slicer for Chromebooks?","acceptedAnswer":{"@type":"Answer","text":"Yes, two ways. OneSlicer Lite runs in the browser and needs no installation. Chromebooks that can run Android apps can also install the app. Both were tried on simulated Chromebook screens, not yet on a real one. On a Chromebook managed by a school or workplace, the administrator decides what is allowed."}},{"@type":"Question","name":"What is OneSlicer Lite?","acceptedAnswer":{"@type":"Answer","text":"The version that runs in the browser. It has the same slicing engine, presets and settings as the full version for Android and Linux. A web page can't run Python plugins, reaches most printers only through a print station, and gets less memory, so very large models may not open."}},{"@type":"Question","name":"Which 3D printers does OneSlicer support?","acceptedAnswer":{"@type":"Answer","text":"More than 450 models from about 70 brands have ready presets, including Creality (K1, K2, Ender-3, Hi), Bambu Lab (A1, P1, X1, H2), Prusa, Elegoo, Anycubic, Sovol, Qidi, Flashforge, Snapmaker, Voron and RatRig. You can also add your own."}},{"@type":"Question","name":"Is OneSlicer the same as OrcaSlicer?","acceptedAnswer":{"@type":"Answer","text":"No. OneSlicer is an independent, changed version of OrcaSlicer. It uses the same slicing engine under the same AGPL-3.0 license, and is not made or supported by the OrcaSlicer team."}}]}]}
 </script>
-<style>
-@font-face{font-family:Plex;src:url(plex_sans.woff) format("woff");font-weight:100 700;font-display:swap}
-@font-face{font-family:PlexMono;src:url(plex_mono.woff) format("woff");font-display:swap}
-:root{--bg:#17191C;--panel:#1E2023;--line:#363A40;--text:#F1F4F7;--dim:#A9B0B8;--sig:#FFD606;--ink:#17191C}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 Plex,system-ui,sans-serif}
-main,header,footer{max-width:1120px;margin:0 auto;padding:0 24px}
-a{color:var(--sig);text-underline-offset:3px}a:focus-visible,summary:focus-visible{outline:2px solid var(--sig);outline-offset:3px}
-header{display:flex;align-items:center;gap:12px;padding-top:20px;padding-bottom:20px}header img{width:36px;height:36px}header b{font-size:19px}header nav{margin-left:auto;display:flex;gap:22px}header nav a{color:var(--dim);text-decoration:none}header nav a:hover{color:var(--text)}
-h1{font-size:clamp(32px,5.2vw,58px);line-height:1.08;letter-spacing:-.02em;font-weight:600;margin:44px 0 18px;max-width:17em;text-wrap:balance}
-h2{font-size:26px;line-height:1.25;font-weight:600;margin:0 0 14px}h3{font-size:18px;margin:0 0 4px}
-.lead{font-size:20px;color:var(--dim);max-width:40em;margin:0 0 28px}
-.get{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}.btn{display:inline-block;padding:13px 20px;border-radius:4px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}.btn small{display:block;font:13px/1.4 PlexMono,monospace;color:var(--dim);font-weight:400}.btn:hover{border-color:var(--dim)}
-.main{background:var(--sig);color:var(--ink);border-color:var(--sig)}.main small{color:#3d3500}.main:hover{background:#ffe04d}
-figure{margin:40px 0 0}figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}figcaption{font:13px/1.5 PlexMono,monospace;color:var(--dim);padding-top:10px}
-section{border-top:1px solid var(--line);margin-top:64px;padding-top:36px;display:grid;grid-template-columns:260px 1fr;gap:20px 48px}
-.note{border-left:3px solid var(--sig);padding:2px 0 2px 18px;max-width:44em}
-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;gap:1px;background:var(--line)}dl div{background:var(--panel);padding:16px 18px}dt{color:var(--dim);font-size:14px}dd{margin:2px 0 0;font:500 24px/1.2 PlexMono,monospace;font-variant-numeric:tabular-nums}
-ul,ol{margin:0;padding-left:1.15em;max-width:44em}li{margin:6px 0}details{border-bottom:1px solid var(--line);padding:12px 0;max-width:48em}summary{cursor:pointer;font-weight:600}details p{margin:8px 0 4px;color:var(--dim)}
-footer{color:var(--dim);font-size:15px;border-top:1px solid var(--line);margin-top:72px;padding-top:26px;padding-bottom:48px}
-@media(max-width:760px){section{grid-template-columns:1fr}header nav{gap:16px;font-size:15px}h1{margin-top:24px}.btn{width:100%}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-</style>
 </head>
 <body>
-<header><img src="icon.svg" alt=""><b>OneSlicer</b><nav><a href="wiki/">Wiki</a><a href="#install">Install</a><a href="#questions">Questions</a><a href="https://github.com/TheOnlyRealAgentP/OneSlicer">Source</a></nav></header>
-<main>
-<h1>A 3D printing slicer for your tablet, phone, Chromebook and Linux PC</h1>
-<p class="lead">OneSlicer turns STL, 3MF, STEP and OBJ files into print files on the device itself. It is free and open source, needs no account, uses the slicing engine of OrcaSlicer, and has a design tool of its own.</p>
-<div class="get">
-<a class="btn main" href="app/">OneSlicer Lite, in the browser<small>Nothing to install, on Chromebooks too</small></a>
-<a class="btn" href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-arm64.apk">Android tablets and phones<small>Android 9+, ARM, 211 MB</small></a>
-<a class="btn" href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.apk">Intel and AMD Chromebooks<small>Android apps on, 214 MB</small></a>
-<a class="btn" href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.AppImage">Linux<small>AppImage, 305 MB</small></a>
-<a class="btn" href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/oneslicer_0.15.0_amd64.deb">Debian and Ubuntu<small>deb, 310 MB</small></a>
+<a class="skip" href="#top">To the content</a>
+<header class="in head"><a class="home" href="./" aria-label="OneSlicer, front page"><img src="icon.svg" alt="" width="34" height="34">OneSlicer</a>
+<nav aria-label="Pages"><a href="design.html">Design</a><a href="make.html">Make</a><a href="printers.html">Printers</a><a href="chromebook.html">Chromebook</a><a href="wiki/">Wiki</a><a class="off" href="https://github.com/TheOnlyRealAgentP/OneSlicer">Source</a></nav>
+<a class="btn" href="app/">Open Lite</a></header>
+
+<main id="top">
+<section class="in first">
+<div class="intro">
+<h1>Slice 3D prints on a tablet, phone, Chromebook or Linux PC</h1>
+<p class="lead">OneSlicer turns a 3D model into the file a 3D printer needs. That step is called slicing. It happens on the device itself. OneSlicer is free, open source and needs no account.</p>
+<div class="go"><a class="btn main" href="app/">Open OneSlicer Lite</a><small>In the browser, also on Windows and Mac. <br>Nothing to install</small></div>
+<ul class="get">
+<li><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-arm64.apk">Android tablet, phone<small>APK, 211 MB</small></a></li>
+<li><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.AppImage">Linux<small>AppImage, 305 MB</small></a></li>
+<li><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.apk">Intel, AMD Chromebook<small>APK, 214 MB</small></a></li>
+<li><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/oneslicer_0.15.0_amd64.deb">Debian, Ubuntu<small>deb, 310 MB</small></a></li>
+</ul>
+<p class="note"><b>Early test version.</b> It has not been used for a real print yet. <a href="#honest">What that means</a></p>
 </div>
-<p class="note"><b>Early test version.</b> It has not been used for a real print yet, and sending to printers, the queue and the USB cable were only tested with simulated ones. Check the preview, and stay with the printer for your first prints.</p>
-<figure><img src="layers.webp" width="1480" height="845" alt="OneSlicer: the layers of a sliced 3DBenchy on the bed of a Creality K1C, with times and filament for each kind of line"><figcaption>Layer preview: 3DBenchy with 240 layers, 48 minutes and 11 g of filament</figcaption></figure>
+<figure class="layers">
+<img src="img/plate-14-800.webp" srcset="img/plate-14-800.webp 800w, img/plate-14-1200.webp 1200w, img/plate-14-1600.webp 1600w" sizes="(max-width:1020px) min(92vw,780px), min(54vw,740px)" width="1760" height="1320" fetchpriority="high" alt="Gears, a flange, a knob, a bolt with its nut and a drill holder on a build plate, sliced and cut open at layer 66. Inside the parts are blue walls and a green grid.">
+<div class="ruler" hidden><output for="layer"><b>66</b>of 213 layers, 13.2 mm</output><input type="range" id="layer" min="0" max="23" value="14" aria-label="Show the plate up to a layer" aria-valuetext="Layer 66 of 213, 13.2 millimeters"></div>
+<figcaption><ul class="key"><li><i style="background:#b8c0c8"></i>outer wall</li><li><i style="background:#3279c5"></i>inner walls</li><li><i style="background:#5cc792"></i>infill</li><li><i style="background:#e69a5e"></i>closed surfaces</li></ul></figcaption>
+</figure>
+</section>
 
-<section><h2>What it has</h2><div>
-<dl><div><dt>Printer models</dt><dd>453</dd></div><div><dt>Brands</dt><dd>about 70</dd></div><div><dt>Filament presets</dt><dd>7,300+</dd></div><div><dt>Accounts needed</dt><dd>0</dd></div></dl>
-<ul style="margin-top:22px">
-<li>Easy, Intermediate and Pro: from a few pictures to choose from up to every setting.</li>
-<li>A design tool: shapes, sketches, drawings (DXF, SVG, PDF), threads, gears and drawing sheets, in mm or inches, with 16 guided lessons.</li>
-<li>Light, Standard, Strong, Extra strong or made for knocks: choose how strong a part gets, and see what it costs in time and filament.</li>
-<li>Supports that come off easily, or that leave a smooth underside, with one touch.</li>
-<li>83 useful objects with sizes to set, and ten guided examples.</li>
-<li>Make your own: lithophanes, signs and key tags from a logo, stamps, cookie cutters, QR codes, and bins that work with Gridfinity.</li>
-<li>Your spools with what is left on each, a history of your prints, and different settings compared by time, filament and cost.</li>
-<li>A queue for each printer, and skipping a part that came loose while the rest goes on.</li>
-<li>Prints over the local network on Bambu Lab, Creality and Klipper printers, without a maker's cloud, and over a USB cable on printers with Marlin.</li>
-<li>Every setting of the OrcaSlicer engine: walls, infill, supports, seams, speeds, multi-color with purge tower, calibration prints.</li>
-<li>Presets for Creality, Bambu Lab, Prusa, Elegoo, Anycubic, Sovol, Qidi, Flashforge, Snapmaker, Voron, RatRig and many more.</li>
-<li>A Models tab that opens Printables, MakerWorld, Thingiverse, Thangs and Creality Cloud. Downloads from Printables are tested; the other sites may ask you to sign in.</li>
-<li>Made for fingers, and it fits phones, tablets and Chromebook windows.</li>
-<li>Works offline. No ads and no tracking.</li>
-<li>What a print costs: filament with your own prices, supports and purging, electricity, wear and your time.</li>
-<li>The full version on Android and Linux, and OneSlicer Lite in the browser. <a href="wiki/what-each-can-do.html">What each can do</a>.</li>
-</ul></div></section>
+<section class="in">
+<div class="say"><h2 id="modes">One part, three modes</h2><p>All three show the same settings. You can switch at any time, and no value changes when you do.</p></div>
+<div class="pick" role="radiogroup" aria-labelledby="modes">
+<input type="radio" name="mode" id="m1" checked><input type="radio" name="mode" id="m2"><input type="radio" name="mode" id="m3">
+<div class="seg"><label for="m1">Easy</label><label for="m2">Intermediate</label><label for="m3">Pro</label></div>
+<div class="panes">
+<figure class="p1"><picture><source media="(max-width:620px)" srcset="img/mode-easy-tall-400.webp 400w, img/mode-easy-tall-704.webp 704w" sizes="92vw" width="700" height="948"><img class="shot" loading="lazy" src="img/mode-easy-1400.webp" srcset="img/mode-easy-800.webp 800w, img/mode-easy-1400.webp 1400w, img/mode-easy-2100.webp 2100w" sizes="(max-width:1360px) 92vw, 1248px" width="2560" height="1600" alt="Easy: cards with drawings for the layer height and five strengths, and below them extras such as Watertight and Quiet. Beside them a phone stand on the plate."></picture><figcaption>A few choices with drawings: layer height, strength, extras and supports.</figcaption></figure>
+<figure class="p2"><picture><source media="(max-width:620px)" srcset="img/mode-middle-tall-400.webp 400w, img/mode-middle-tall-800.webp 800w" sizes="92vw" width="812" height="1000"><img class="shot" loading="lazy" src="img/mode-middle-1400.webp" srcset="img/mode-middle-800.webp 800w, img/mode-middle-1400.webp 1400w, img/mode-middle-2100.webp 2100w" sizes="(max-width:1360px) 92vw, 1248px" width="2560" height="1600" alt="Intermediate: the setting Number of walls is open, with a drawing of two walls around a grid, a sentence about it, and a slider from 1 to 8."></picture><figcaption>39 settings in nine groups. Each has a drawing that follows the value, and a sentence on what it does.</figcaption></figure>
+<figure class="p3"><picture><source media="(max-width:620px)" srcset="img/mode-pro-tall-400.webp 400w, img/mode-pro-tall-800.webp 800w" sizes="92vw" width="810" height="1000"><img class="shot" loading="lazy" src="img/mode-pro-1400.webp" srcset="img/mode-pro-800.webp 800w, img/mode-pro-1400.webp 1400w, img/mode-pro-2100.webp 2100w" sizes="(max-width:1360px) 92vw, 1248px" width="2560" height="1600" alt="Pro: the page Strength with all settings for walls and for the top and bottom layers, a search field above, and a row of tools over the model."></picture><figcaption>Every setting of the slicing engine for the print, the material and the printer, with one search over all of them.</figcaption></figure>
+</div></div>
+</section>
 
-<section id="install"><h2>How to install</h2><ol>
-<li>Download the file for your device above.</li>
-<li>Android: open it. Android asks whether your browser may install apps; allow it for this one install. Linux: make the AppImage executable and start it, or install the deb.</li>
+<section class="in">
+<div class="say"><h2 id="strength">Choose how strong it gets</h2><p>The same knob, sliced five times and cut open at the same layer. More walls and a denser grid take more time and filament. Choose a row to see the inside.</p></div>
+<div class="pick" role="radiogroup" aria-labelledby="strength">
+<input type="radio" name="strength" id="s1"><input type="radio" name="strength" id="s2"><input type="radio" name="strength" id="s3" checked><input type="radio" name="strength" id="s4"><input type="radio" name="strength" id="s5">
+<div class="strong">
+<div><table><thead><tr><th scope="col">Strength</th><th scope="col">Walls</th><th scope="col">Infill</th><th scope="col">Time</th><th scope="col">Filament</th></tr></thead>
+<tbody class="rows">
+<tr><th scope="row"><label for="s1">Light<small>Display and drafts</small></label></th><td>2</td><td>10 %</td><td>23 min</td><td>7.6 g</td></tr>
+<tr><th scope="row"><label for="s2">Standard<small>Everyday things</small></label></th><td>2</td><td>15 %</td><td>23 min</td><td>8.6 g</td></tr>
+<tr><th scope="row"><label for="s3">Strong<small>Hooks and brackets</small></label></th><td>4</td><td>30 %</td><td>28 min</td><td>13.5 g</td></tr>
+<tr><th scope="row"><label for="s4">Extra strong<small>Heavy loads</small></label></th><td>6</td><td>40 %</td><td>35 min</td><td>17.3 g</td></tr>
+<tr><th scope="row"><label for="s5">Impact<small>Takes knocks and drops</small></label></th><td>4</td><td>60 %</td><td>54 min</td><td>18.2 g</td></tr>
+</tbody></table>
+<p style="margin-top:18px"><small>Worked out for a Creality K1C with a 0.4 mm nozzle and PLA. How much more a printed part holds depends on the printer and the material. A <a href="wiki/strength-and-time.html#break-test">break test</a> to find out comes with the program.</small></p></div>
+<div class="panes">
+<img class="p1" loading="lazy" src="img/str-light-880.webp" srcset="img/str-light-440.webp 440w, img/str-light-880.webp 880w" sizes="(max-width:620px) 92vw, (max-width:1360px) 42vw, 550px" width="880" height="820" alt="Light: two thin walls around a wide, mostly empty grid">
+<img class="p2" loading="lazy" src="img/str-standard-880.webp" srcset="img/str-standard-440.webp 440w, img/str-standard-880.webp 880w" sizes="(max-width:620px) 92vw, (max-width:1360px) 42vw, 550px" width="880" height="820" alt="Standard: two walls around a grid that is a little denser">
+<img class="p3" loading="lazy" src="img/str-strong-880.webp" srcset="img/str-strong-440.webp 440w, img/str-strong-880.webp 880w" sizes="(max-width:620px) 92vw, (max-width:1360px) 42vw, 550px" width="880" height="820" alt="Strong: four walls around a dense grid">
+<img class="p4" loading="lazy" src="img/str-extra-880.webp" srcset="img/str-extra-440.webp 440w, img/str-extra-880.webp 880w" sizes="(max-width:620px) 92vw, (max-width:1360px) 42vw, 550px" width="880" height="820" alt="Extra strong: six walls, and little room left for the grid between them">
+<img class="p5" loading="lazy" src="img/str-impact-880.webp" srcset="img/str-impact-440.webp 440w, img/str-impact-880.webp 880w" sizes="(max-width:620px) 92vw, (max-width:1360px) 42vw, 550px" width="880" height="820" alt="Impact: four walls around a tight pattern of waves">
+</div></div></div>
+</section>
+
+<section class="in">
+<div class="say"><h2>Choose how supports come off</h2><div><p>Where a part hangs in the air, the printer needs something to print on. Those supports are broken off later. You choose how they end: in thin tips that touch the part in few places, as the preset has them, or in a closed layer for a smooth underside.</p><a class="more" href="wiki/supports.html#come-off">What each way changes</a></div></div>
+<div class="two">
+<div class="wipe">
+<figure><img class="pic" loading="lazy" src="img/sup-balanced-980.webp" srcset="img/sup-balanced-490.webp 490w, img/sup-balanced-980.webp 980w" sizes="(max-width:620px) 92vw, (max-width:1360px) 45vw, 610px" width="980" height="970" alt="A small wall shelf on thick purple supports that branch out under the whole board"><figcaption><b>Balanced, the preset</b>10 min for supports, 7.2 g in all</figcaption></figure>
+<figure><img class="pic" loading="lazy" src="img/sup-easy-980.webp" srcset="img/sup-easy-490.webp 490w, img/sup-easy-980.webp 980w" sizes="(max-width:620px) 92vw, (max-width:1360px) 45vw, 610px" width="980" height="970" alt="The same shelf on two slim supports like trees, which touch the board with thin tips"><figcaption><b>Easy to remove</b>3 min for supports, 5.3 g in all</figcaption></figure>
+<div class="bar"><input type="range" min="0" max="100" value="50" hidden aria-label="Compare both kinds of support"></div>
+</div>
+<figure class="notice"><img class="shot" loading="lazy" src="img/sup-notice-1180.webp" srcset="img/sup-notice-590.webp 590w, img/sup-notice-1180.webp 1180w" sizes="(max-width:620px) 92vw, (max-width:1360px) 45vw, 610px" width="1180" height="1240" alt="A notice over the shelf: Part of it hangs in the air. From 25 mm up there is nothing under 627 square millimeters of it. Buttons: Turn on supports, Lay it flat."><figcaption>When something has nothing under it, OneSlicer says so before you slice, and offers what helps.</figcaption></figure>
+</div>
+<p style="margin-top:22px"><small>The numbers are from the print files. Nobody has taken such supports off a real print yet.</small></p>
+</section>
+
+<section class="in">
+<div class="say"><h2>Design a part in the same program</h2><div><p>Draw an outline, type its sizes, pull it up. Add holes, threads and round edges. Every step stays open, so a size can still change later, and the rest follows.</p><a class="more" href="design.html">The design tool</a></div></div>
+<div class="three">
+<figure><img loading="lazy" src="img/draw-1280.webp" srcset="img/draw-640.webp 640w, img/draw-1280.webp 1280w" sizes="(max-width:620px) 92vw, 30vw" width="1280" height="960" alt="An outline with round corners of 12 mm, two small circles and one of 20 mm in the middle"><figcaption>Draw it. What is closed all around gets a color.</figcaption></figure>
+<figure><img loading="lazy" src="img/part-1280.webp" srcset="img/part-640.webp 640w, img/part-1280.webp 1280w" sizes="(max-width:620px) 92vw, 30vw" width="1280" height="960" alt="The same outline as a plate, 12 mm high, with an arrow on top to pull"><figcaption>Pull it up, or type the height.</figcaption></figure>
+<figure><img loading="lazy" src="img/sheet-1280.webp" srcset="img/sheet-640.webp 640w, img/sheet-1280.webp 1280w" sizes="(max-width:620px) 92vw, 30vw" width="1452" height="1122" alt="A drawing sheet of the plate: three views with sizes, a slanted view and a title block"><figcaption>One press makes a drawing with sizes, as PDF or DXF.</figcaption></figure>
+</div>
+</section>
+
+<section class="in">
+<div class="say"><h2>Make something of your own</h2><div><p>Start with a photo, a logo or a few words. OneSlicer makes the model. Or take one of 83 useful objects and set its sizes.</p><a class="more" href="make.html">All seven makers</a></div></div>
+<div class="made">
+<figure><img loading="lazy" src="img/lithophane-cut-1140.webp" srcset="img/lithophane-cut-570.webp 570w, img/lithophane-cut-1140.webp 1140w" sizes="(max-width:620px) 46vw, 30vw" width="1140" height="900" alt="A curved panel with a landscape that shows through in light and dark"><figcaption><b>Lithophane</b>A photo that appears in front of a light</figcaption></figure>
+<figure><img loading="lazy" src="img/logo-cut-1140.webp" srcset="img/logo-cut-570.webp 570w, img/logo-cut-1140.webp 1140w" sizes="(max-width:620px) 46vw, 30vw" width="1140" height="900" alt="A round key tag with two mountains and a sun in three colors"><figcaption><b>Key tag or sign</b>From a logo, each color a part of its own</figcaption></figure>
+<figure><img loading="lazy" src="img/qr-cut-1140.webp" srcset="img/qr-cut-570.webp 570w, img/qr-cut-1140.webp 1140w" sizes="(max-width:620px) 46vw, 30vw" width="1140" height="900" alt="A plate with a QR code and the word OneSlicer, and a stand to put it in"><figcaption><b>QR code</b>For a link, a contact or the Wi-Fi</figcaption></figure>
+<figure><img loading="lazy" src="img/bin-cut-1140.webp" srcset="img/bin-cut-570.webp 570w, img/bin-cut-1140.webp 1140w" sizes="(max-width:620px) 46vw, 30vw" width="1280" height="1010" alt="A flat bin with six compartments and a ledge at the back of each"><figcaption><b>Bins and base plates</b>They work with Gridfinity</figcaption></figure>
+<figure><img loading="lazy" src="img/stamp-cut-1140.webp" srcset="img/stamp-cut-570.webp 570w, img/stamp-cut-1140.webp 1140w" sizes="(max-width:620px) 46vw, 30vw" width="1280" height="1010" alt="A block with a raised cat's face on top"><figcaption><b>Stamp</b>For ink, or to press into clay</figcaption></figure>
+<figure><img loading="lazy" src="img/cutter-cut-1140.webp" srcset="img/cutter-cut-570.webp 570w, img/cutter-cut-1140.webp 1140w" sizes="(max-width:620px) 46vw, 30vw" width="1140" height="900" alt="A cookie cutter in the outline of a cat's head"><figcaption><b>Cookie cutter</b>The outline of a picture, with a thin edge</figcaption></figure>
+</div>
+</section>
+
+<section class="in">
+<div class="say"><h2>Know what it costs before you print</h2><p>The filament at the price you paid, electricity, wear of the printer and your time. The prices stay on your device.</p></div>
+<div class="two">
+<figure><picture><source media="(max-width:620px)" srcset="img/cost-tall-400.webp 400w, img/cost-tall-800.webp 800w" sizes="92vw" width="966" height="344"><img class="shot" loading="lazy" src="img/cost-1400.webp" srcset="img/cost-700.webp 700w, img/cost-1400.webp 1400w" sizes="(max-width:620px) 92vw, (max-width:1360px) 45vw, 610px" width="2080" height="1416" alt="What it costs: 3.19 dollars for a planter of 98 grams. Filament 53 percent, electricity 1, wear 7, your time 39. Beside it the price of the spool, 16.99 dollars for 1000 grams."></picture><figcaption>A planter, 2 h 30 min and 98 g. Prices nobody gave are marked as typical or estimated. <a href="wiki/cost.html">How it is worked out</a></figcaption></figure>
+<figure><picture><source media="(max-width:620px)" srcset="img/compare-tall-400.webp 400w, img/compare-tall-800.webp 800w" sizes="92vw" width="1260" height="832"><img class="shot" loading="lazy" src="img/compare-1400.webp" srcset="img/compare-700.webp 700w, img/compare-1400.webp 1400w" sizes="(max-width:620px) 92vw, (max-width:1360px) 45vw, 610px" width="1720" height="1156" alt="A table of five strengths with time, filament and cost for the same planter. Strong takes 2 h 22 min, eight minutes less than Standard."></picture><figcaption>The same planter with other settings, side by side. Here Strong prints 8 minutes faster than Standard. <a href="wiki/compare.html">How to compare</a></figcaption></figure>
+</div>
+</section>
+
+<section class="in">
+<div class="say"><h2>Send it to the printer</h2><div><p>Over your own network to Bambu Lab, Creality and Klipper printers, without a maker's cloud. Over a USB cable to printers with Marlin. Or as a file on a card or stick.</p><a class="more" href="printers.html">Printers and connections</a></div></div>
+<div class="row">
+<figure style="flex:187 1 0"><picture><source media="(max-width:620px)" srcset="img/queue-tall-400.webp 400w, img/queue-tall-800.webp 800w" sizes="92vw" width="1400" height="716"><img class="shot" loading="lazy" src="img/queue-1440.webp" srcset="img/queue-800.webp 800w, img/queue-1440.webp 1440w, img/queue-2160.webp 2160w" sizes="(max-width:620px) 92vw, (max-width:1360px) 56vw, 760px" width="2880" height="1540" alt="The page Device: a Klipper printer at 64 percent, layer 64 of 100, with temperatures and the buttons Pause, Bed level, Skip a part and Stop. At the right two more prints wait in the queue."></picture><figcaption>One print runs, two wait in the queue. Before the next one starts, OneSlicer asks whether the plate is empty.</figcaption></figure>
+<figure style="flex:126 1 0" class="wide"><img class="shot" loading="lazy" src="img/skip-1120.webp" srcset="img/skip-560.webp 560w, img/skip-1120.webp 1120w" sizes="(max-width:620px) 92vw, 37vw" width="1440" height="1140" alt="Skip a part: the plate from above with four parts. The wall hook is red and crossed out."><figcaption>Did one part come loose? Skip it, and the others go on.</figcaption></figure>
+</div>
+<p style="margin-top:22px"><small>The printer in these pictures is a simulated one. All connections were tested that way, none with a real printer yet.</small></p>
+</section>
+
+<section class="in">
+<div class="say"><h2>The same program on every device</h2><div><p>The full version is an app for Android and Linux. OneSlicer Lite runs in the browser, also on a Chromebook, Windows or a Mac. All have the same engine, the same printers and the same settings.</p><a class="more" href="wiki/what-each-can-do.html">What each can do</a></div></div>
+<div class="row">
+<figure style="flex:1622 1 0" class="wide"><img class="shot" loading="lazy" src="img/linux-1440.webp" srcset="img/linux-800.webp 800w, img/linux-1440.webp 1440w, img/linux-2160.webp 2160w" sizes="(max-width:620px) 92vw, (max-width:1360px) 42vw, 560px" width="2880" height="1776" alt="The Linux app with four sliced parts, a table of times for each kind of line, and rulers for layers and lines"><figcaption>Linux</figcaption></figure>
+<figure style="flex:1439 1 0" class="wide"><img class="shot" loading="lazy" src="img/tablet-1400.webp" srcset="img/tablet-800.webp 800w, img/tablet-1400.webp 1400w" sizes="(max-width:620px) 92vw, (max-width:1360px) 37vw, 500px" width="2360" height="1640" alt="A hinge in the design tool, in a window of the size of a tablet"><figcaption>Lite in a window the size of a tablet</figcaption></figure>
+<figure class="tall" style="flex:462 1 0"><img class="shot" loading="lazy" src="img/phone-preview-780.webp" srcset="img/phone-preview-390.webp 390w, img/phone-preview-780.webp 780w" sizes="(max-width:620px) 54vw, 170px" width="1170" height="2532" alt="The sliced hinge on a narrow screen: 26 minutes, 10.3 grams, buttons Print and Save below"><figcaption>Lite on a screen the size of a phone</figcaption></figure>
+</div>
+</section>
+
+<section class="in">
+<dl class="facts"><div><dt>printer models with presets</dt><dd>450+</dd></div><div><dt>filament presets</dt><dd>7,300+</dd></div><div><dt>useful objects</dt><dd>83</dd></div><div><dt>lessons and guided examples</dt><dd>26</dd></div><div><dt>accounts, ads, trackers</dt><dd>0</dd></div></dl>
+</section>
+
+<section class="in" id="install">
+<div class="say"><h2>Download</h2><p>Version 0.15.0 for Android and Linux, 0.15.1 for OneSlicer Lite. All of it is free.</p></div>
+<ul class="files">
+<li><a href="app/"><b>OneSlicer Lite</b><span>Chrome, Edge, Firefox or Safari. Nothing to install</span><span>9 MB</span></a></li>
+<li><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-arm64.apk"><b>Android tablets and phones</b><span>APK for ARM, Android 9 or later</span><span>211 MB</span></a></li>
+<li><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.apk"><b>Intel and AMD Chromebooks</b><span>APK, where Android apps are switched on</span><span>214 MB</span></a></li>
+<li><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.AppImage"><b>Linux</b><span>AppImage for 64-bit Intel and AMD</span><span>305 MB</span></a></li>
+<li><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/oneslicer_0.15.0_amd64.deb"><b>Debian and Ubuntu</b><span>deb package, Debian 12 or Ubuntu 24.04 and later</span><span>310 MB</span></a></li>
+</ul>
+<div class="col" style="margin-top:48px">
+<div><h3>How to install</h3><ol>
+<li>Download the file for your device.</li>
+<li>Android: open it. Android asks whether your browser may install apps. Allow it for this one install. Linux: make the AppImage executable and start it, or install the deb.</li>
 <li>Start OneSlicer and choose your printer, nozzle and filament.</li>
-<li>Open a model, press Slice, check the layers, then print over the network or save the print file to a USB stick or memory card. The <a href="wiki/first-print.html">wiki</a> shows every step.</li>
-</ol></section>
+<li>Open a model, press Slice, check the layers. Then print over the network, or save the print file to a card or stick. <a href="wiki/first-print.html">Every step in the wiki</a></li>
+</ol></div>
+<div id="honest"><h3>Early test version</h3><p>OneSlicer has not been used for a real print yet. Sending to printers, the queue and the USB cable were only tested with simulated printers.</p><p>Check the preview, begin with something small, and stay with the printer for your first prints. <a href="wiki/not-tested.html">What is tested and what isn't</a></p></div>
+</div>
+</section>
 
-<section id="questions"><h2>Questions</h2><div>
+<section class="in col" id="questions"><h2>Questions</h2><div>
 <details open><summary>Can I slice STL files on an Android tablet?</summary><p>Yes. OneSlicer opens STL, 3MF, STEP and OBJ files and slices them on the tablet itself. No computer, account or internet connection is needed.</p></details>
-<details><summary>Is there a slicer for Chromebooks?</summary><p>Yes, two ways. <a href="app/">OneSlicer Lite</a> runs in the browser and needs no installation. Chromebooks that can run Android apps can also install the app. Both were tried on simulated Chromebook screens, not yet on a real one. On a Chromebook managed by a school or workplace, the administrator decides what is allowed.</p></details>
+<details><summary>Is there a slicer for Chromebooks?</summary><p>Yes, two ways. <a href="app/">OneSlicer Lite</a> runs in the browser and needs no installation. Chromebooks that can run Android apps can also install the app. Both were tried on simulated Chromebook screens, not yet on a real one. On a Chromebook managed by a school or workplace, the administrator decides what is allowed. <a href="chromebook.html">More about Chromebooks</a></p></details>
 <details><summary>What is OneSlicer Lite?</summary><p>The version that runs in the browser. It has the same slicing engine, presets and settings as the full version for Android and Linux. A web page can't run Python plugins, reaches most printers only through a <a href="wiki/print-station.html">print station</a>, and gets less memory, so very large models may not open. The <a href="wiki/what-each-can-do.html">table in the wiki</a> has every difference.</p></details>
-<details><summary>Which 3D printers does it support?</summary><p>More than 450 models from about 70 brands have ready presets, including Creality (K1, K2, Ender-3, Hi), Bambu Lab (A1, P1, X1, H2), Prusa, Elegoo, Anycubic, Sovol, Qidi, Flashforge, Snapmaker, Voron and RatRig. You can also add your own.</p></details>
+<details><summary>Which 3D printers does it support?</summary><p>More than 450 models from about 70 brands have ready presets, including Creality (K1, K2, Ender-3, Hi), Bambu Lab (A1, P1, X1, H2), Prusa, Elegoo, Anycubic, Sovol, Qidi, Flashforge, Snapmaker, Voron and RatRig. You can also add your own. <a href="printers.html#all">The whole list</a></p></details>
+<details><summary>Where can I find models?</summary><p>The Models tab opens Printables, MakerWorld, Thingiverse, Thangs and Creality Cloud. Downloads from Printables are tested. The other sites may ask you to sign in.</p></details>
 <details><summary>How much memory does it need?</summary><p>A large model (300,000 triangles) used up to 1.1 GB on our test tablet, which has 12 GB. Small models need much less.</p></details>
 <details><summary>Is it the same as OrcaSlicer?</summary><p>No. OneSlicer is an independent, changed version of OrcaSlicer. It uses the same slicing engine under the same AGPL-3.0 license, and is not made or supported by the OrcaSlicer team.</p></details>
-<details><summary>What comes next?</summary><p>Painting colors by touching a section, printing several colors without a purge tower, and an easier setup for filament units like the AMS and the CFS. And what the first real prints show. The <a href="wiki/whats-new.html">wiki</a> says what is new in each version.</p></details>
+<details><summary>What comes next?</summary><p>Planned for 0.16: the camera of the printer on the screen, colors painted by touching a section, several colors without a purge tower, and an easier setup for filament units like the AMS and the CFS. The <a href="wiki/whats-new.html">wiki</a> says what is new in each version.</p></details>
 </div></section>
 </main>
-<footer><p>OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, and comes without any warranty. It is based on <a href="https://github.com/OrcaSlicer/OrcaSlicer">OrcaSlicer</a>, which builds on Bambu Studio, PrusaSlicer and Slic3r, and on <a href="https://github.com/LucasCoraca/orcaslicer-android">orcaslicer-android</a> by Lucas Coraca. Font: IBM Plex, SIL Open Font License. <a href="privacy.html">Privacy policy</a></p><p>Independent project. Not connected with OrcaSlicer, Bambu Lab, Creality, Prusa or any other company named here; their names belong to them.</p></footer>
+<footer class="in"><p>OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, and comes without any warranty. It is based on <a href="https://github.com/OrcaSlicer/OrcaSlicer">OrcaSlicer</a>, which builds on Bambu Studio, PrusaSlicer and Slic3r, and on <a href="https://github.com/LucasCoraca/orcaslicer-android">orcaslicer-android</a> by Lucas Coraca. Font: IBM Plex, SIL Open Font License.</p><p>Independent project. Not connected with OrcaSlicer, Bambu Lab, Creality, Prusa or any other company named here; their names belong to them.</p><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer">Source code</a> &nbsp; <a href="wiki/">Wiki</a> &nbsp; <a href="privacy.html">Privacy policy</a></p></footer>
 </body>
 </html>
