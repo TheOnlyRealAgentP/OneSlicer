@@ -1,6 +1,7 @@
 //! What a press in a maker does, and how the page keeps in step with the engine. What there is to see is in `maker.rs`. A part of `page` (declared there),
 //! so that it may use its helpers. Nothing of what is typed is kept or written anywhere.
 use super::*;
+use super::gallery;
 use crate::maker::{self, Make};
 
 /// What nobody sees of the open maker.
@@ -71,9 +72,27 @@ async fn open(id: String) -> Result<(), String> {
     if bench(|b| b.round != round) { return Ok(()) }
     state(|m| m.working = None);
     look(json!({"do": "view", "name": "bench"}));
+    // what was chosen for this printer the last time
+    let kept: Vec<(String, String)> = v["fields"].as_array().into_iter().flatten().filter(|f| f["remember"] == true).filter_map(|f| {
+        let key = f["key"].as_str()?;
+        recall(&id, key).filter(|x| Some(x.as_str()) != f["value"].as_str()).map(|x| (key.to_string(), x))
+    }).collect();
     take(v).await;
+    for (key, value) in kept { take(call("cad.call", json!({"do": "make_set", "key": key, "value": value})).await?).await; }
     changed();
     Ok(())
+}
+/// Where an answer that is kept for the printer lies.
+fn kept_at(maker: &str, key: &str) -> String {
+    let printer = with(|a| a.s.choice.model.clone());
+    format!("oneslicer.maker.{maker}.{key}.{printer}")
+}
+fn recall(maker: &str, key: &str) -> Option<String> {
+    window().local_storage().ok().flatten()?.get_item(&kept_at(maker, key)).ok().flatten()
+}
+fn note(key: &str, value: &str) {
+    let Some(maker) = state(|m| m.v["fields"].as_array().into_iter().flatten().any(|f| f["key"] == key && f["remember"] == true).then(|| m.v["maker"]["id"].as_str().unwrap_or("").to_string())) else { return };
+    if let Ok(Some(s)) = window().local_storage() { let _ = s.set_item(&kept_at(&maker, key), value); }
 }
 async fn units() -> Result<(), String> {
     call("cad.call", json!({"do": "units", "inches": with(|a| a.s.unit() == Unit::Inch)})).await.map(|_| ())
@@ -153,11 +172,17 @@ pub(super) fn act(what: &str, value: &str, from: &Element) -> bool {
         "open" => {
             if with(|a| a.s.phase != Phase::Ready) { with_note(Notice::new(Tone::Info, "The engine is on its way", "Try again in a moment.", &[])); return true }
             // (not in the line of jobs: a maker can be opened while the slicer works)
+            gallery::used(rest);
             let id = rest.to_string();
             spawn_local(async move { if let Err(e) = open(id).await { state(|m| m.working = None); trouble(&e) } });
         }
         "close" => show_tab(Tab::Models),
-        "set" => tell_it(json!({"do": "make_set", "key": rest, "value": value})),
+        "edit" => job("Opening it in the design tool", async {
+            let about = call("cad.call", json!({"do": "make_design"})).await?;
+            designing::open_design(about).await?;
+            Ok(())
+        }),
+        "set" => { note(rest, value); tell_it(json!({"do": "make_set", "key": rest, "value": value})) }
         "live" => {
             // a slider that is held stays the one it is: its panel is drawn anew when it is let go
             if from.dyn_ref::<HtmlInputElement>().is_some_and(|i| i.type_() == "range") {
@@ -166,7 +191,7 @@ pub(super) fn act(what: &str, value: &str, from: &Element) -> bool {
             }
             tell_it(json!({"do": "make_set", "key": rest, "value": value}))
         }
-        "pick" => if let Some((k, v)) = rest.split_once(':') { tell_it(json!({"do": "make_set", "key": k, "value": v})) },
+        "pick" => if let Some((k, v)) = rest.split_once(':') { note(k, v); tell_it(json!({"do": "make_set", "key": k, "value": v})) },
         "turn" => tell_it(json!({"do": "make_turn", "how": rest})),
         "light" => tell_it(json!({"do": "make_light", "on": state(|m| m.v["light"] != true)})),
         "fit" => { look(json!({"do": "view", "name": "bench"})); look(json!({"do": "zoom_to", "name": "all"})) }
@@ -211,12 +236,49 @@ pub(super) fn picture(files: Vec<File>) {
     });
 }
 
+/// A curve is drawn with a finger: the picture of it follows at once, the maker hears of it when the finger is lifted.
+fn curves() {
+    thread_local!(static HELD: std::cell::RefCell<Option<(i32, Vec<f64>, Option<usize>)>> = const { std::cell::RefCell::new(None) });
+    fn pad(p: &PointerEvent) -> Option<(f64, f64)> {
+        el("m-curve").map(|c| { let r = c.get_bounding_client_rect(); ((f64::from(p.client_x()) - r.left()) / r.width().max(1.), (f64::from(p.client_y()) - r.top()) / r.height().max(1.)) })
+    }
+    fn follow(p: &PointerEvent) {
+        HELD.with_borrow_mut(|h| {
+            let Some((id, values, last)) = h.as_mut().filter(|h| h.0 == p.pointer_id()) else { return };
+            let (Some((x, y)), _) = (pad(p), id) else { return };
+            *last = Some(crate::maker::drawn_to(values, *last, x, y));
+            if let Some(c) = el("m-curve") { c.set_inner_html(&crate::maker::curve(values)) }
+        });
+    }
+    listen(&doc(), "pointerdown", true, |e| {
+        let p: &PointerEvent = e.unchecked_ref();
+        let Some(c) = p.target().and_then(|t| t.dyn_into::<Element>().ok()).and_then(|t| t.closest("#m-curve").ok().flatten()) else { return };
+        let values = crate::maker::places(&c.get_attribute("data-value").unwrap_or_default());
+        if values.is_empty() { return }
+        let _ = c.set_pointer_capture(p.pointer_id());
+        with(|a| a.held = true);
+        HELD.set(Some((p.pointer_id(), values, None)));
+        follow(p);
+    });
+    listen(&doc(), "pointermove", true, |e| follow(e.unchecked_ref()));
+    for k in ["pointerup", "pointercancel"] {
+        listen(&doc(), k, true, |e| {
+            let p: &PointerEvent = e.unchecked_ref();
+            let Some((_, values, _)) = HELD.with_borrow_mut(|h| h.take_if(|h| h.0 == p.pointer_id())) else { return };
+            let Some(key) = el("m-curve").and_then(|c| c.get_attribute("data-key")) else { return };
+            let value = values.iter().map(f64::to_string).collect::<Vec<_>>().join(",");
+            tell_it(json!({"do": "make_set", "key": key, "value": value}))
+        });
+    }
+}
+
 /// The frame on the picture is dragged: a side, a corner, or all of it. And a picture out of the clipboard.
 pub(super) fn start() {
     listen(&doc(), "paste", true, |e| {
         let files: Vec<File> = get(&get(&e, "clipboardData"), "files").dyn_into::<web_sys::FileList>().map(|l| (0..l.length()).filter_map(|i| l.get(i)).collect()).unwrap_or_default();
         if takes(&files) { picture(files) }
     });
+    curves();
     let at = |e: &PointerEvent| el("m-crop").map(|c| { let r = c.get_bounding_client_rect(); ((f64::from(e.client_x()) - r.left()) / r.width().max(1.), (f64::from(e.client_y()) - r.top()) / r.height().max(1.), r.width(), r.height()) });
     listen(&doc(), "pointerdown", true, move |e| {
         let p: &PointerEvent = e.unchecked_ref();

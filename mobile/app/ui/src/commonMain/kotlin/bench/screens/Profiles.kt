@@ -2,6 +2,7 @@ package bench.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -71,7 +72,7 @@ import bench.theme.line
  */
 
 @Composable
-private fun StrengthDrawing(x: Strength, modifier: Modifier) = Drawing(Draw.Strength, x.walls.toFloat(), modifier, choice = if (x.waves) 1 else 0, second = x.infill.toFloat(), frame = false)
+private fun StrengthDrawing(x: Strength, modifier: Modifier) = Drawing(Draw.Strength, x.walls.toFloat(), modifier, choice = x.pattern, second = x.infill.toFloat(), text = "${x.infill} %", frame = false)
 
 private fun Profile.under(at: String) = notes.filter { it.first == at }.map { it.second }
 
@@ -87,21 +88,35 @@ private fun Head(name: String, note: String, tag: String?) = Row(Modifier.fillMa
     Txt(name, style = Bench.type.strong); Spacer(Modifier.width(Gap.s)); Txt(note, Modifier.weight(1f), Bench.type.note, Bench.colors.ink3, 1); if (tag != null) Tag(tag, signal = true)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StrengthCard(x: Strength, enabled: Boolean, narrow: Boolean, onPick: () -> Unit, modifier: Modifier) {
+private fun StrengthCard(x: Strength, enabled: Boolean, onPick: () -> Unit, modifier: Modifier) {
     val c = Bench.colors
     Column(modifier.press(onPick, label = listOf(x.name, x.line, x.known).filter { it.isNotEmpty() }.joinToString(". "), role = Role.RadioButton, enabled = enabled, selected = x.on, fill = if (x.on) c.mainSoft else c.field, edge = if (x.on) c.signal else c.line, edgeWidth = if (x.on) 1.5.dp else 1.dp).padding(1.5.dp)) {
-        StrengthDrawing(x, Modifier.fillMaxWidth().height(58.dp))
-        Column(Modifier.padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = Gap.s)) {
+        StrengthDrawing(x, Modifier.fillMaxWidth().height(76.dp))
+        Column(Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 10.dp)) {
             Txt(x.name, style = Bench.type.strong, color = if (enabled) c.ink else c.inkOff, lines = 1)
             Txt(x.line, style = Bench.type.note, color = if (enabled) c.ink2 else c.inkOff, lines = 2)
-            // time and grams: one below the other where the card is narrow
-            for (t in if (narrow) x.known.split(" · ") else listOf(x.known)) if (t.isNotEmpty()) Txt(numbers(t to ""), Modifier.padding(top = 2.dp), Bench.type.note, c.ink, 1)
+            // time and grams in one line where there is room for both, else one below the other
+            if (x.known.isNotEmpty()) FlowRow(Modifier.padding(top = 2.dp), Arrangement.spacedBy(7.dp)) { for (t in x.known.split(" · ")) Txt(numbers(t to ""), style = Bench.type.note, color = c.ink, lines = 1) }
         }
     }
 }
 
-/** The five strengths: in one row where there is room, else three and two, the two for hard work wider. */
+/** The sixth place: what each of the five would take on this plate. */
+@Composable
+private fun CompareCard(enabled: Boolean, a: Actions, modifier: Modifier) {
+    val c = Bench.colors
+    Column(modifier.press({ a.compare("kind", "strength"); a.page(bench.model.Page.Compare) }, label = "Compare all five. Time, weight and cost", enabled = enabled, fill = c.panel, edge = c.line)) {
+        Box(Modifier.fillMaxWidth().height(76.dp).padding(start = 10.dp, bottom = 6.dp), Alignment.BottomStart) { Ico(Icons.Compare, size = 24.dp, color = if (enabled) c.ink2 else c.inkOff) }
+        Column(Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 10.dp)) {
+            Txt("Compare", style = Bench.type.strong, color = if (enabled) c.ink else c.inkOff, lines = 1)
+            Txt("Time, weight and cost", style = Bench.type.note, color = if (enabled) c.ink2 else c.inkOff, lines = 2)
+        }
+    }
+}
+
+/** The five strengths, all as large, so that the same piece of the part can be seen in each: in one row where there is room, else in two. */
 @Composable
 fun Strengths(s: UiState, a: Actions) {
     val p = s.profile; if (p.strengths.isEmpty()) return
@@ -109,12 +124,23 @@ fun Strengths(s: UiState, a: Actions) {
     Head("Strength", "What it has to withstand", if (p.changed) p.name else null)
     if (!on) Note(p.off, Modifier.padding(start = Gap.l, end = Gap.l, bottom = Gap.s))
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Gap.l).lessonTarget("strength").selectableGroup()) {
-        val room = maxWidth; val rows = if (room >= 600.dp) listOf(p.strengths) else listOf(p.strengths.take(3), p.strengths.drop(3))
+        val room = maxWidth; val across = if (room >= 620.dp) 6 else 3
         Column(verticalArrangement = Arrangement.spacedBy(Gap.s)) {
-            for (r in rows) if (r.isNotEmpty()) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(Gap.s)) { for (x in r) StrengthCard(x, on, room / r.size < 112.dp, { a.strength(x.id) }, Modifier.weight(1f).fillMaxHeight()) }
+            for (r in (p.strengths + null).chunked(across)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(Gap.s)) {
+                for (x in r) { val m = Modifier.weight(1f).fillMaxHeight(); if (x == null) CompareCard(on && s.items.isNotEmpty(), a, m) else StrengthCard(x, on, { a.strength(x.id) }, m) }
+                repeat(across - r.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
     for (n in p.under("strength")) Note(n, Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.s))
+    Own(p, a, Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.s))
+}
+
+/** Parts that bring their own walls and infill: the strengths say nothing about them until one is chosen. */
+@Composable
+private fun Own(p: Profile, a: Actions, modifier: Modifier) {
+    val x = p.own ?: return
+    Note(x.text, modifier); if (x.button.isNotEmpty()) Row(modifier) { Btn(x.button, { a.strength(x.strength) }) }
 }
 
 @Composable
@@ -140,6 +166,12 @@ fun Extras(s: UiState, a: Actions) {
         }
     }
     for (n in p.under("extras")) Note(n, Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.s))
+}
+
+/** Every setting that comes from the strength and the extras, as a list to read. */
+@Composable
+fun Changing(s: UiState, a: Actions) {
+    val p = s.profile
     if (p.lines.isNotEmpty()) { Spacer(Modifier.height(Gap.s)); OpenRow("What changes", { a.ask(Ask.WhatChanges) }, Modifier.lessonTarget("changes"), p.count.ifEmpty { "Nothing: all of it is switched off" }) }
 }
 
@@ -235,6 +267,7 @@ private fun Opened(p: Profile, a: Actions) {
     } }
     p.strength?.let { x -> Txt(numbers(listOf(x.line, x.known).filter { it.isNotEmpty() }.joinToString(" · ") to ""), Modifier.padding(start = Gap.m, end = Gap.m, top = 6.dp), Bench.type.note, c.ink2) }
     for (n in p.under("strength") + listOf(p.off).filter { it.isNotEmpty() }) Note(n, Modifier.padding(start = Gap.m, end = Gap.m, top = 6.dp))
+    Own(p, a, Modifier.padding(start = Gap.m, end = Gap.m, top = 6.dp))
     FlowRow(Modifier.fillMaxWidth().padding(start = Gap.m, end = Gap.m, top = Gap.m), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
         for (x in p.extras) Row(
             Modifier.press({ a.extra(x.id, !x.on) }, label = "${x.name}. ${x.off.ifEmpty { x.line }}", role = Role.Checkbox, enabled = x.off.isEmpty(), selected = x.on, fill = if (x.on) c.mainSoft else c.field, edge = if (x.on) c.signal else c.edge, edgeWidth = if (x.on) 1.5.dp else 1.dp).heightIn(min = 40.dp).padding(start = 5.dp, end = 11.dp),

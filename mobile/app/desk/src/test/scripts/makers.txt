@@ -8,6 +8,10 @@ click Models
 until Useful objects
 click Make your own
 sleep 500
+# found by its name, however many there are
+click Search
+type lithophane
+sleep 700
 wheel 670 900 12
 until Lithophane
 sleep 1200

@@ -40,6 +40,7 @@ class PrintRegion;
 // of several copies - this has to be taken into account.
 class WipingExtrusions
 {
+    friend class InsidePurge;
 public:
     bool is_anything_overridden() const {   // if there are no overrides, all the agenda can be skipped - this function can tell us if that's the case
         return something_overridden;

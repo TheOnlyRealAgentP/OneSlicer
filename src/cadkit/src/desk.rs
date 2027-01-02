@@ -221,6 +221,7 @@ impl Session {
     }
     /// The sheet as a file: "pdf" or "dxf".
     pub fn sheet_file(&self, kind: &str) -> Result<Vec<u8>, Text> {
+        self.settle(Duration::from_secs(60));
         let i = self.0.lock();
         let (Some(d), Some(l)) = (&i.desk, &i.design.leaf) else { return Err(Text::new("Open the drawing first.")) };
         let Some((_, done)) = d.done.as_ref().filter(|x| x.0 == i.wanted && i.computed == i.wanted) else { return Err(Text::new("The views are still being drawn.")) };

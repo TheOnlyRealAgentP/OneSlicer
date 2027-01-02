@@ -243,6 +243,12 @@ impl Sort {
                 .map(Into::into)
                 .collect(),
             slots: Vec::new(),
+            units: Vec::new(),
+            refill: None,
+            timelapse: None,
+            firmware: String::new(),
+            camera: None,
+            light: None,
             // whoever may use the printer directly may also stop it
             mine: runs,
             parts,

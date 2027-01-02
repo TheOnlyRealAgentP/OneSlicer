@@ -2,7 +2,7 @@
 //! without the question whether the plate is empty; at a set time only if the owner of the station has allowed it there.
 use crate::{
     draw::icon,
-    network::{Net, called, can, feeds},
+    network::{Net, called, can},
     words::{clock, escape as esc, number},
 };
 use station::wire::{Printer, Trouble, Waiting, propose};
@@ -16,6 +16,8 @@ pub struct Starting {
     pub slots: Vec<Option<String>>,
     /// "Is the plate empty?" is asked
     pub asking: bool,
+    /// the yes is on its way: a second tap is not a second order
+    pub sent: bool,
     /// a time is being chosen: what stands in the field, and what that is in seconds since 1970
     pub timing: bool,
     pub typed: String,
@@ -54,6 +56,7 @@ impl Net {
         let own = w.printer.as_deref().and_then(|p| printer(self, p)).or_else(|| self.chosen().filter(fits)).or_else(|| self.printers.iter().find(fits));
         let Some(p) = own.map(|p| p.id.clone()) else { return };
         self.starting = Some(Starting { id: w.id, printer: p, ..Starting::default() });
+        self.touch = Default::default();
         self.feed();
     }
     /// Slots for it, again when the printer tells of other ones; what was chosen and is still there stays.
@@ -69,8 +72,21 @@ impl Net {
     /// It can start now: the printer is free, and every filament has its slot.
     pub fn startable(&self) -> bool {
         let Some((s, w)) = one(self) else { return false };
-        printer(self, &s.printer).is_some_and(|p| p.is_free() && can(p, "start") && (!can(p, "slots") || w.used.iter().enumerate().all(|(i, used)| !used || s.slots.get(i).is_some_and(Option::is_some))))
+        printer(self, &s.printer).is_some_and(|p| p.is_free() && can(p, "start") && (!can(p, "slots") || crate::feeding::complete(p, &w.filaments, &w.used, &s.slots, &self.touch)))
     }
+}
+
+/// Filament `i` of the picture comes from place `j`.
+pub fn join(n: &mut Net, i: usize, j: usize) {
+    let Some((s, w)) = one(n) else { return };
+    let k = (0..w.filaments.len()).filter(|k| w.used.get(*k) == Some(&true)).nth(i);
+    let id = printer(n, &s.printer).and_then(|p| crate::feeding::drawn(p, &w.used, &s.slots, &n.touch).get(j).map(|x| x.id.clone()));
+    if let (Some(k), Some(id), Some(s)) = (k, id, &mut n.starting) && let Some(x) = s.slots.get_mut(k) { *x = Some(id); }
+}
+/// The `k`th line about filament `i`, to be said yes to.
+pub fn words(n: &Net, i: usize, k: usize) -> Option<String> {
+    let (s, w) = one(n)?;
+    crate::feeding::words_of(printer(n, &s.printer)?, &w.filaments, &w.used, &[], &s.slots, i, k)
 }
 
 /// The list under the printers.
@@ -108,7 +124,7 @@ pub fn start(n: &Net) -> String {
     if let Some(t) = &s.trouble { let _ = write!(o, r#"<div class="say bad" role="alert"><b>{}</b><p>{}</p></div>"#, esc(&t.text), esc(&t.hint)); }
     let Some(p) = printer(n, &s.printer) else { return o + "<p>Its printer is not set up on the station any more.</p>" + &back("Back") };
     if s.asking {
-        let _ = write!(o, r#"<p><b>Is the plate empty?</b></p><p>Look at {}: the last print has to be off the plate, and the plate has to be in its place.</p><button class="main" id="queue-yes" data-do="queue:yes">Yes, print</button>"#, called(p));
+        let _ = write!(o, r#"<p><b>Is the plate empty?</b></p><p>Look at {}: the last print has to be off the plate, and the plate has to be in its place.</p><button class="main" id="queue-yes" data-do="queue:yes"{}>Yes, print</button>"#, called(p), if s.sent { " disabled" } else { "" });
         return o + &back("Not yet");
     }
     let off = if n.startable() { "" } else { " disabled" };
@@ -124,7 +140,7 @@ pub fn start(n: &Net) -> String {
         for x in others { let _ = write!(o, r#"<option value="{}"{}>{}</option>"#, esc(&x.id), if x.id == p.id { " selected" } else { "" }, called(x)); }
         o += "</select></label>";
     } else { let _ = write!(o, "<p>{} <b>{}</b></p>", icon("printer"), called(p)); }
-    if can(p, "slots") { o += &feeds(p, &w.filaments, &w.used, &s.slots, "queue-slot"); }
+    if can(p, "slots") { o += &crate::feeding::feeds(p, &w.filaments, &w.used, &[], &s.slots, &n.touch, "queue-slot", None); }
     if !p.is_free() { o += r#"<p class="q">The printer is not free right now.</p>"#; }
     let _ = write!(o, r#"<button class="main" id="queue-print" data-do="queue:ask"{off}>Print</button>"#);
     if n.queue.as_ref().is_some_and(|q| q.times) { let _ = write!(o, r#"<button class="wide" id="queue-later" data-do="queue:later"{off}>At a set time…</button>"#); }
@@ -152,7 +168,7 @@ mod on_page {
         spawn_local(async move { if let (Some(s), _) = doors() { if let Ok(q) = s.queue().await { look(Some(q)); render(); } } });
     }
     fn failed(t: Trouble) {
-        with(|a| match &mut a.s.net.starting { Some(s) => { s.trouble = Some(t); s.asking = false; } None => a.s.net.trouble = Some(t) });
+        with(|a| match &mut a.s.net.starting { Some(s) => { s.trouble = Some(t); (s.asking, s.sent) = (false, false); } None => a.s.net.trouble = Some(t) });
         render();
     }
     /// An order whose answer is only heard when it did not work; what changed comes by itself.
@@ -169,14 +185,14 @@ mod on_page {
     }
 
     /// The fields of the dialog.
-    pub fn choose(what: &str, rest: &str, value: &str) {
+    pub fn choose(what: &str, value: &str) {
         with(|a| {
             a.s.net.here = here();
             if let Some(s) = &mut a.s.net.starting {
                 match what {
                     "queue-at" => { s.typed = value.into(); let t = js_sys::Date::parse(value); s.at = t.is_finite().then_some((t / 1000.) as i64); }
                     "queue-printer" => { s.printer = value.into(); s.slots.clear(); }
-                    _ => if let Some(x) = rest.parse::<usize>().ok().and_then(|i| s.slots.get_mut(i)) { *x = (!value.is_empty()).then(|| value.to_string()); }
+                    _ => {}
                 }
             }
             a.s.net.feed();
@@ -198,7 +214,9 @@ mod on_page {
             ("ask", _) => with(|a| if let Some(s) = &mut a.s.net.starting { (s.asking, s.trouble) = (true, None); }),
             ("later", _) => with(|a| { a.s.net.here = here(); if let Some(s) = &mut a.s.net.starting { (s.timing, s.trouble) = (true, None); } }),
             ("yes", _) => {
+                if with(|a| a.s.net.starting.as_ref().is_none_or(|s| s.sent || !s.asking)) { return }
                 let start = with(|a| wish(&a.s));
+                with(|a| if let Some(s) = &mut a.s.net.starting { s.sent = start.is_some(); });
                 let Some(start) = start else { return with(|a| if let Some(s) = &mut a.s.net.starting { s.asking = false; }) };
                 spawn_local(async move {
                     let (Some(s), _) = doors() else { return };
@@ -266,7 +284,7 @@ mod tests {
         assert!(n.startable());
         let h = start(&n);
         sound(&h);
-        assert!(h.contains("queue-printer") && !h.contains("Shed p0") && h.contains("queue:later") && h.contains("queue-slot:1"), "{h}");
+        assert!(h.contains("queue-printer") && !h.contains("Shed p0") && h.contains("queue:later") && h.contains("feed:touch:queue-slot:0"), "{h}");
         // what was chosen stays when the printer tells again; a slot that is empty now does not
         n.starting.as_mut().unwrap().slots[1] = Some("a".into());
         n.feed();

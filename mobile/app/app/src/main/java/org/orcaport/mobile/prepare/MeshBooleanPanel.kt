@@ -29,7 +29,7 @@ fun MeshBooleanPanel(app: AppState, modifier: Modifier) {
         app.call("boolean.state") { if (it is JSONObject) st = it }
     }
     if (!st.optBoolean("active")) {   // an object of one part: said, instead of an empty box
-        if (st.has("active")) Text("Choose a model that has two parts or more.", modifier.widthIn(max = 400.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(desk().panel)
+        if (st.has("active")) Text("Choose a model that has two parts or more.", modifier.widthIn(max = 400.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(desk().panel)
             .padding(horizontal = 12.dp, vertical = 10.dp), style = deskText(13))
         return
     }
@@ -39,7 +39,7 @@ fun MeshBooleanPanel(app: AppState, modifier: Modifier) {
     val mode = st.optString("mode")
     @Composable fun tab(id: String, modifier: Modifier) {
         val sel = mode == id
-        Box(modifier.height(34.dp).background(if (sel) OrcaColors.fill else Color.Transparent).border(1.dp, c.border)
+        Box(modifier.height(34.dp).background(if (sel) OrcaColors.fill else Color.Transparent).border(org.orcaport.mobile.ui.Skin.line, c.border)
             .clickable { set("mode" to id) }, Alignment.Center) {
             Text(labels.optString(id), style = deskText(13, color = if (sel) OrcaColors.onAccent else c.text))
         }
@@ -47,7 +47,7 @@ fun MeshBooleanPanel(app: AppState, modifier: Modifier) {
     @Composable fun part(cap: String, which: String, name: String) = Row(verticalAlignment = Alignment.CenterVertically) {
         Text(cap, Modifier.width(110.dp), style = deskText(13))
         val sel = st.optString("selecting") == which
-        Box(Modifier.height(32.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) OrcaColors.fill else c.panel).border(1.dp, c.border, RoundedCornerShape(4.dp))
+        Box(Modifier.height(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (sel) OrcaColors.fill else c.panel).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
             .clickable { set("selecting" to which) }.padding(horizontal = 12.dp), Alignment.Center) {
             Text(if (name.isNotEmpty()) labels.optString("selected") else labels.optString("select"), style = deskText(13, color = if (sel) OrcaColors.onAccent else c.text))
         }
@@ -56,7 +56,7 @@ fun MeshBooleanPanel(app: AppState, modifier: Modifier) {
             Box(Modifier.size(28.dp).clickable { set((if (which == "source") "reset_src" else "reset_tool") to true) }, Alignment.Center) { Text("✕", style = deskText(13, color = c.textDim)) }
         }
     }
-    Column(modifier.widthIn(max = 400.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+    Column(modifier.widthIn(max = 400.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row { tab("union", Modifier.weight(1f)); tab("difference", Modifier.weight(1f)); tab("intersection", Modifier.weight(1f)) }
         part(labels.optString("cap1"), "source", st.optString("src"))

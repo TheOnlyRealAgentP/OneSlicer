@@ -1,0 +1,26 @@
+# presets with which nothing at all could be sliced: relative extrusion without setting the filament back, or absolute with it (OwnSettings.cpp)
+printer {"name": "Anycubic Vyper 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+slice
+gcode "vyper.gcode"
+print_file "vyper.gcode"
+expect {"at": "/settings/before_layer_change_gcode", "has": "G92 E0"}
+project.new {"skip_confirm": true}
+printer {"name": "Dremel 3D45 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+slice
+# ooze prevention with one nozzle and a prime tower: left out, and said
+project.new {"skip_confirm": true}
+printer {"name": "Lulzbot Taz Pro S 0.5 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}
+presets.filament_count {"delta": 1}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice
+expect {"at": "/plates/0/warnings", "count": 1}
+# lines as narrow as the layer is high: that is for the person to change, and it is said how
+project.new {"skip_confirm": true}
+printer {"name": "LONGER LK10 (0.2 nozzle)"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+slice {"expect": "error"}
+expect {"at": "/plates/0/text", "has": "choose a layer height of 0.15 mm or less"}

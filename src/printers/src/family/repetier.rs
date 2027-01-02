@@ -188,6 +188,8 @@ impl Link for Repetier {
             | Action::ClearProblem
             | Action::Skip { .. }
             | Action::Spool { .. }
+            | Action::Refill { .. }
+            | Action::Fill { .. }
             | Action::Move { .. }
             | Action::Home { .. } => return Err(super::unsupported()),
         };

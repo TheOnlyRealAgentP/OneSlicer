@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Insignia PLA Matte @System",
+	"inherits": "Insignia PLA Matte @base",
+	"from": "system",
+	"setting_id": "zQ8mP8K7HqpLzxqm",
+	"instantiation": "true",
+	"compatible_printers": []
+}

@@ -1,0 +1,18 @@
+# The same card on a phone
+ready 120
+size 420 860
+sleep 3000
+update /w/app/app/desk/src/test/files/releases.json
+until OneSlicer 9.1.0 is out
+whole Download
+whole What's new
+whole Skip this version
+sleep 400
+shot /w/tmp/desk/update_phone.png
+flaws
+press Later
+gone is out
+close
+sleep 1200
+maybe No
+sleep 1200

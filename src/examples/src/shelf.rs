@@ -103,6 +103,35 @@ pub fn shelf(mut entries: Vec<Value>, group: &str, search: &str) -> Value {
     json!({"groups": groups, "all": all, "objects": entries})
 }
 
+/// The shelf with what is the person's own: makers they made (`own`, as the engine lists them), the things they marked (`favorites`) and the ones
+/// they used last (`recent`, the latest first). The two last have a group of their own once there is something in them.
+pub fn gallery(mut entries: Vec<Value>, q: &Value) -> Value {
+    let ids = |k: &str| q[k].as_array().into_iter().flatten().filter_map(Value::as_str).take(MOST_OBJECTS).collect::<Vec<_>>();
+    let (favorites, recent) = (ids("favorites"), ids("recent"));
+    for (i, m) in q["own"].as_array().into_iter().flatten().filter(|m| m["own"] == true).take(MOST_OBJECTS).enumerate() {
+        entries.push(json!({ "id": m["id"], "name": m["name"], "line": m["line"], "words": m["words"], "group": "maker", "maker": true, "own": true, "order": i as i64 - 1000, "picture": m["picture"].as_str() }));
+    }
+    for e in &mut entries {
+        let id = e["id"].as_str().unwrap_or("").to_string();
+        if favorites.contains(&id.as_str()) { e["favorite"] = json!(true) }
+    }
+    let (group, search) = (q["group"].as_str().unwrap_or(""), q["search"].as_str().unwrap_or(""));
+    let mine: &[&str] = match group { "favorites" => &favorites, "recent" => &recent, _ => &[] };
+    let picked = matches!(group, "favorites" | "recent");
+    let mut shown = shelf(entries.clone(), if picked { "" } else { group }, search);
+    if picked {
+        let list = shown["objects"].as_array_mut().unwrap();
+        list.retain(|e| e["id"].as_str().is_some_and(|id| mine.contains(&id)));
+        if group == "recent" { list.sort_by_key(|e| recent.iter().position(|id| e["id"].as_str() == Some(id))) }
+    }
+    let there = |ids: &[&str]| entries.iter().filter(|e| sound(e) && e["id"].as_str().is_some_and(|id| ids.contains(&id))).count();
+    let groups = shown["groups"].as_array_mut().unwrap();
+    for (i, (id, name, n)) in [("favorites", "Favorites", there(&favorites)), ("recent", "Last used", there(&recent))].into_iter().filter(|g| g.2 > 0).enumerate() {
+        groups.insert(i, json!({ "id": id, "name": name, "count": n }));
+    }
+    shown
+}
+
 /// What the design tool builds an object from with other values than it has: `{"about": {"path", "sizes", "texts"},
 /// "changed"}`, or why the values will not do. `q`: id, resources, sizes: {name: number}, texts: {step: words}.
 pub fn make(q: &Value) -> Value {

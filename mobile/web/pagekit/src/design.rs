@@ -507,7 +507,8 @@ pub fn panel(s: &State) -> String {
     let parts = v["parts"].as_u64().unwrap_or(0);
     let selected = !matches!(t(v, "selected"), "" | "none");
     let title = if selected { t(v, "name") } else if !t(v, "title").is_empty() { t(v, "title") } else if !empty { "Untitled part" } else if working { "A file is on its way" } else { "New part" };
-    let mut o = format!(r#"<header class="named"><h2 id="d-title">{}</h2>{}</header>"#, esc(title), if empty && !working { String::new() } else { format!(r#"<button class="quiet" id="d-new" data-do="d-new">{}<span>New part</span></button>"#, icon("newfile")) });
+    // the line under the name is colored while the part one sees is a first look
+    let mut o = format!(r#"<header class="named{}"><h2 id="d-title">{}</h2>{}</header>"#, if v["first_look"] == true { r#" first" title="The exact part is being worked out"# } else { "" }, esc(title), if empty && !working { String::new() } else { format!(r#"<button class="quiet" id="d-new" data-do="d-new">{}<span>New part</span></button>"#, icon("newfile")) });
     // sizes of the whole design that have a name; everything that uses one follows it
     o += &section("Sizes", &list(v, "names").map(|n| field(&format!("d-name:{}", t(n, "name")), &format!("d-name-{}", t(n, "name")), t(n, "label"), "", t(n, "value"), t(n, "unit"), if s.mode() == Mode::Pro || n["unit"] == "in" { "text" } else { "decimal" })).collect::<String>());
     // what is selected
@@ -543,6 +544,7 @@ pub fn panel(s: &State) -> String {
     if parts > 0 {
         let size = sizes(&v["size"], inches).unwrap_or_default();
         o += &section(&if parts == 1 { "The whole part".to_string() } else { format!("All {parts} parts") }, &format!(r#"<dl class="facts"><div><dt>Size</dt><dd id="d-whole">{}</dd></div><div><dt>Volume</dt><dd>{}</dd></div></dl>{}"#, esc(&size), volume(v["volume"].as_f64().unwrap_or(0.), inches), wide("d-paper", "d-paper", "drawing", "Drawing on paper", !working)));
+        o += &crate::cut_open::panel(v);
     }
     if v["lesson"].is_null() && !empty { o += &section("From the plate", &d.along.iter().map(|l| note(l)).collect::<String>()); }
     o += &source(s, working, parts, inches);
@@ -620,7 +622,9 @@ fn drawing(s: &State) -> String {
     };
     // several things are picked for a rule: then the rules come first
     if several { o += &offers(); }
-    let mut b: String = list(v, "values").map(|x| field(&format!("d-set:{}", t(x, "key")), &format!("d-value-{}", t(x, "name").replace(' ', "_")), t(x, "name"), &x["formula"].as_str().map_or(String::new(), |f| format!("= {f}")), t(x, "value"), t(x, "unit"), "text")).collect();
+    // four corners have four times a "Radius": where a name is there more than once, the engine's key tells the fields apart
+    let called = |x: &Value| { let name = t(x, "name"); let id = format!("d-value-{}", name.replace(' ', "_")); if list(v, "values").filter(|y| t(y, "name") == name).count() > 1 { format!("{id}-{}", esc(t(x, "key"))) } else { id } };
+    let mut b: String = list(v, "values").map(|x| field(&format!("d-set:{}", t(x, "key")), &called(x), t(x, "name"), &x["formula"].as_str().map_or(String::new(), |f| format!("= {f}")), t(x, "value"), t(x, "unit"), "text")).collect();
     if b.is_empty() { b = note(if list(p, "curves").next().is_none() { "Sizes appear here while you draw." } else if many { "Select a line for its size, or several things for a rule." } else { "Select a line to see its size." }); }
     o += &section("", &b);
     if !several { o += &offers(); }
@@ -823,6 +827,9 @@ mod tests {
         let mut s = sample();
         let h = panel(&s);
         crate::view::tests::sound(&h);
+        assert!(!h.contains("worked out"));
+        s.design.v["first_look"] = json!(true);
+        assert!(panel(&s).contains(r#"<header class="named first" title="The exact part is being worked out">"#));
         for x in [r#"id="d-value-width""#, "= Width + 10", "20 × 30 × 10 mm", "6 cm³", r#"id="d-how-new" data-do="d-how:new" checked"#, "Drawing on paper", "New part"] { assert!(h.contains(x), "{x}: {h}"); }
         // the keys of a phone: numbers where nothing below zero is possible, all for what may be, and for formulas
         assert!(h.contains(r#"data-do="d-set:width" inputmode="decimal""#) && h.contains(r#"data-do="d-set:x" inputmode="text""#) && h.contains(r#"data-do="d-set:depth" inputmode="text""#));

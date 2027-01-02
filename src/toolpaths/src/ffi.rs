@@ -488,3 +488,71 @@ pub unsafe extern "C" fn overhang_arcs(
     for l in &out.lines { take(user, l.as_ptr().cast(), l.len()) }
     true
 }
+
+/// See toolpaths.h, inside_plan.
+///
+/// # Safety
+/// The four lists are as long as their numbers say.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn inside_plan(need: *const f64, n_changes: usize, places: *const crate::inside::Place, n_places: usize, after: *mut u8, left: *mut f64, shining: *mut f64) {
+    if n_changes == 0 { return }
+    // SAFETY: the caller promises the lengths; an empty list may come with a pointer to nothing
+    let (need, places) = unsafe { (slice::from_raw_parts(need, n_changes), if n_places == 0 { &[][..] } else { slice::from_raw_parts(places, n_places) }) };
+    let mut out = crate::inside::Plan { after: vec![crate::inside::NOWHERE; n_places], left: need.to_vec(), shining: vec![0.; n_changes] };
+    guarded(|| out = crate::inside::plan(need, places));
+    // SAFETY: as above
+    unsafe {
+        slice::from_raw_parts_mut(left, n_changes).copy_from_slice(&out.left);
+        slice::from_raw_parts_mut(shining, n_changes).copy_from_slice(&out.shining);
+        if n_places > 0 { slice::from_raw_parts_mut(after, n_places).copy_from_slice(&out.after) }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn inside_density(need: f64, area: f64, height: f64, now: f64) -> f64 {
+    crate::inside::density_for(need, area, height, now).unwrap_or(-1.)
+}
+
+/// # Safety
+/// Both colors are three numbers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn inside_shines_through(inside: *const u8, wall: *const u8, thickness: f64) -> f64 {
+    // SAFETY: the caller promises three each
+    let c = |p: *const u8| unsafe { [*p, *p.add(1), *p.add(2)] };
+    crate::inside::shines_through(c(inside), c(wall), thickness)
+}
+
+/// See toolpaths.h, inside_least.
+///
+/// # Safety
+/// `table` holds n x n numbers, `filaments` as many as said.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn inside_least(table: *const f64, n: usize, filaments: *const u32, n_filaments: usize) -> f64 {
+    if n == 0 || n_filaments == 0 { return 0. }
+    // SAFETY: the caller promises the lengths
+    let (table, filaments) = unsafe { (slice::from_raw_parts(table, n * n), slice::from_raw_parts(filaments, n_filaments)) };
+    let mut out = 0.;
+    guarded(|| out = crate::inside::least(table, n, &filaments.iter().map(|f| *f as usize).collect::<Vec<_>>()));
+    out
+}
+
+/// See toolpaths.h, change_by_file.
+///
+/// # Safety
+/// `printer` is null or a text that ends with a zero.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn change_by_file(printer: *const std::ffi::c_char, first: bool) -> *const std::ffi::c_char {
+    static TEXTS: std::sync::LazyLock<[std::ffi::CString; 2]> = std::sync::LazyLock::new(|| [crate::change::change(), crate::change::first()].map(|t| std::ffi::CString::new(t).unwrap_or_default()));
+    // SAFETY: the caller promises a whole text
+    if printer.is_null() || unsafe { std::ffi::CStr::from_ptr(printer) }.to_bytes() != crate::change::PRINTER.as_bytes() { return std::ptr::null() }
+    TEXTS[usize::from(first)].as_ptr()
+}
+/// See toolpaths.h, gcode_nested_too_deeply.
+///
+/// # Safety
+/// `text` is a text that ends with a zero.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gcode_nested_too_deeply(text: *const std::ffi::c_char, whole: bool) -> bool {
+    // SAFETY: the caller promises a whole text
+    !text.is_null() && crate::nesting::deepest(&unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy(), whole) > crate::nesting::MOST
+}

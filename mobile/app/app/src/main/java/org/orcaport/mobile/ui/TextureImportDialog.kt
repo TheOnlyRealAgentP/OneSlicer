@@ -60,14 +60,14 @@ fun TextureImportAsk(app: AppState, ask: Ask) {
     var pickColorRow by remember(ask) { mutableIntStateOf(-1) }
     var mixMenu by remember(ask) { mutableStateOf(false) }
     Dialog({ reply("action" to "cancel") }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        Column(Modifier.width(960.dp).fillMaxHeight(0.94f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
+        Column(Modifier.width(960.dp).fillMaxHeight(0.94f).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel)) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(r.optString("title"), Modifier.weight(1f), style = deskText(15))
                 org.orcaport.mobile.ui.CloseKey(c.textDim) { reply("action" to "cancel") }
             }
             Row(Modifier.weight(1f).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 // the preview: one frame per state, rendered by the engine; a drag turns the model
-                Box(Modifier.weight(1.2f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(if (desk() == DeskDark) Color(0xFF4C4C55) else Color(0xFFEEEEEE))) {
+                Box(Modifier.weight(1.2f).fillMaxHeight().clip(RoundedCornerShape(Skin.corner(6.dp))).background(if (desk() == DeskDark) Color(0xFF4C4C55) else Color(0xFFEEEEEE))) {
                     val path = r.optString("image")
                     val bmp = remember(path) { if (path.isNotEmpty()) runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() else null }
                     var yaw by remember { mutableFloatStateOf(0.6f) }
@@ -81,7 +81,7 @@ fun TextureImportAsk(app: AppState, ask: Ask) {
                     Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         for ((mode, label) in listOf(0 to s.optString("original"), 1 to s.optString("multicolor"))) {
                             val sel = r.optInt("view") == mode
-                            Text(label, Modifier.clip(RoundedCornerShape(14.dp)).background(if (sel) OrcaColors.fill else c.panel)
+                            Text(label, Modifier.clip(RoundedCornerShape(Skin.corner(14.dp))).background(if (sel) OrcaColors.fill else c.panel)
                                 .clickable { reply("action" to "view", "mode" to if (sel) 2 else mode) }.padding(horizontal = 12.dp, vertical = 5.dp),
                                 style = deskText(13, FontWeight.Bold, color = if (sel) OrcaColors.onAccent else Color(0xFF6B6B6A)))
                         }
@@ -121,11 +121,11 @@ fun TextureImportAsk(app: AppState, ask: Ask) {
                             val row = rows.getJSONObject(i)
                             val target = filaments.optJSONObject(row.optInt("target", -1).coerceAtLeast(0))?.takeIf { row.optInt("target", -1) >= 0 }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(28.dp).clip(RoundedCornerShape(4.dp)).background(parseColor(row.optString("source")) ?: Color.Gray).border(1.dp, c.border, RoundedCornerShape(4.dp)))
+                                Box(Modifier.size(28.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).background(parseColor(row.optString("source")) ?: Color.Gray).border(Skin.line, c.border, RoundedCornerShape(Skin.corner(4.dp))))
                                 Text(row.optString("source"), Modifier.width(80.dp).padding(start = 6.dp), style = deskText(12))
                                 Text("→", Modifier.padding(horizontal = 6.dp), style = deskText(13, color = Color(0xFFACACAC)))
                                 Box(Modifier.weight(1f)) {
-                                    Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(4.dp)).background(c.field).border(1.dp, c.border, RoundedCornerShape(4.dp))
+                                    Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).background(c.field).border(Skin.line, c.border, RoundedCornerShape(Skin.corner(4.dp)))
                                         .clickable { popupRow = i }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (target != null) {
                                             FilamentSwatch(target.optString("color"), "${target.optInt("number")}", 24.dp)
@@ -159,8 +159,8 @@ fun TextureImportAsk(app: AppState, ask: Ask) {
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = desk()
-    Text(label, Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (selected) OrcaColors.fill else c.field)
-        .border(1.dp, if (selected) OrcaColors.accent else c.border, RoundedCornerShape(4.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
+    Text(label, Modifier.padding(end = 6.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).background(if (selected) OrcaColors.fill else c.field)
+        .border(Skin.line, if (selected) OrcaColors.accent else c.border, RoundedCornerShape(Skin.corner(4.dp))).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
         style = deskText(13, color = if (selected) OrcaColors.onAccent else c.text))
 }
 
@@ -211,7 +211,7 @@ fun TextureImportProgress(app: AppState) {
     val p = app.textureProgress ?: return
     val c = desk()
     Dialog({}, DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
-        Column(Modifier.width(420.dp).clip(RoundedCornerShape(6.dp)).background(c.panel).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(420.dp).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(p.optString("text"), style = deskText(14))
             LinearProgressIndicator({ p.optInt("percent").coerceIn(0, 100) / 100f }, Modifier.fillMaxWidth(), color = OrcaColors.accent)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

@@ -4,6 +4,7 @@
 //! designs, tools and lessons run in tests without a device.
 
 pub mod area;
+pub mod coming;
 pub mod compare;
 pub mod design;
 pub mod dxf;
@@ -13,10 +14,13 @@ pub mod leaf;
 pub mod maker;
 pub mod many;
 pub mod letters;
+pub mod light;
 pub mod ffi;
 pub mod objects;
 pub mod pack;
 pub mod prims;
+pub mod own;
+pub mod recipe;
 pub mod session;
 pub mod sketch;
 pub mod solve;

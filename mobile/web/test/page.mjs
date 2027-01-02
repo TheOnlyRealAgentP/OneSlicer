@@ -1,5 +1,5 @@
 // The page as a person uses it: clicks, keys, files, a second visit without a network. usage: node page.mjs --chrome PATH --page DIR --models DIR --tmp DIR --shots DIR [--only a,b] [--not PREFIX] [--old DIR]
-import { serve, browser, open, has, idle, text, press, printer, give, saved, o } from './drive.mjs';
+import { serve, browser, open, has, idle, text, press, printer, give, saved, o, turn } from './drive.mjs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,10 +19,13 @@ import spools from './spools.mjs';
 import prints from './prints.mjs';
 import compare from './compare.mjs';
 import strengths from './strengths.mjs';
+import looks from './looks.mjs';
+import easy from './easy.mjs';
 import stepfiles from './stepfiles.mjs';
 import keyboard from './keys.mjs';
 import purging from './purging.mjs';
 import inside from './inside.mjs';
+import cutopen from './cutopen.mjs';
 import maker from './maker.mjs';
 import ownplate from './ownplate.mjs';
 import cable from './cable.mjs';
@@ -41,11 +44,14 @@ import { stacks } from './work.mjs';
 import chosen from './chosen.mjs';
 import doctor from './doctor.mjs';
 import speed from './speed.mjs';
+import work from './work.mjs';
+import texture from './texture.mjs';
 const model = n => path.join(path.resolve(o.models), n), wait = ms => new Promise(r => setTimeout(r, ms));
 const unzip = (f, n) => execFileSync('unzip', ['-p', f, n], { maxBuffer: 1e9 }).toString();
 const names = f => execFileSync('unzip', ['-Z1', f]).toString().trim().split('\n');
 const take = async (b, p, sel = '#go') => { for (const f of fs.readdirSync(b.down)) fs.rmSync(path.join(b.down, f)); await press(p, sel); const f = await saved(b); await idle(p); return f; };
-const slice = async p => { await press(p, '#go'); const h = await p.waitForFunction(() => /could not be sliced/.test(document.querySelector('.notes')?.innerText) ? document.querySelector('.notes').innerText : document.body.dataset.tab === 'preview' && document.querySelector('#side .big') && !document.querySelector('#scale[hidden]'), { timeout: 600e3 });
+// (a plate that is sliced already has "Save" on that button: nothing would be sliced then, and nobody has to wait for it)
+const slice = async p => { const now = await p.evaluate(() => [document.body.dataset.tab, document.querySelector('#go')?.dataset.do]); assert.ok(now[0] === 'preview' || now[1] === 'slice', `there is nothing new to slice: ${now}`); await press(p, '#go'); const h = await p.waitForFunction(() => /could not be sliced|^Not enough memory|slicing engine stopped/.test(document.querySelector('.notes')?.innerText) ? document.querySelector('.notes').innerText : document.body.dataset.tab === 'preview' && document.querySelector('#side .big') && !document.querySelector('#scale[hidden]'), { timeout: 600e3 });
   const said = await h.jsonValue(); if (said !== true) throw new Error(said); await idle(p); };
 const conf = (g, k) => g.match(new RegExp(`^; ${k} = (.*)$`, 'm'))?.[1];
 const notes = p => text(p, '.notes'), parts = p => p.$$eval('.parts li', l => l.map(x => x.innerText.replace(/\n+/g, ' ')));
@@ -163,8 +169,8 @@ const T = {
   },
   async hang(b, s) {   // a plate on one leg: said before slicing, with a way out; the Benchy and a bridge do without
     const p = await ready(b, s); for (const f of ['3DBenchy.stl', 'bridge.stl']) { await give(p, model(f)); assert.equal(await notes(p), null, f); await press(p, '#part-del-0'); await idle(p); }
-    await give(p, model('tee.stl')); assert.match(await notes(p), /Part of it hangs in the air/); assert.match(await notes(p), /from 20 mm up/); await p.screenshot({ path: `${o.shots}/hang.png` });
-    await p.evaluate(() => [...document.querySelectorAll('.note button')].find(b => b.innerText === 'Turn on supports').click()); await idle(p); assert.equal(await notes(p), null); assert.ok(await p.$eval('#supports', e => e.checked)); await slice(p); assert.equal(await notes(p), null); assert.match(await text(p, '#side'), /Supports/); return p;
+    const said = async () => ((await text(p, '.ready-of')) ?? '').replace(/\s+/g, ' '); await give(p, model('tee.stl')); assert.match(await said(), /Part of it hangs in the air/); assert.match(await said(), /From 20 mm up/); await p.screenshot({ path: `${o.shots}/hang.png` });
+    await p.evaluate(() => [...document.querySelectorAll('.ready-of button')].find(b => b.innerText === 'Turn on supports').click()); await idle(p); assert.match(await said(), /supports where it hangs/); assert.ok(await p.$eval('#supports', e => e.checked)); await slice(p); assert.equal(await notes(p), null); assert.match(await text(p, '#side'), /Supports/); return p;
   },
   async room(b, s) {   // the next model finds a free place; when there is none a new plate is offered
     const p = await ready(b, s); await give(p, model('cube20.stl')); await give(p, model('cube20.stl')); assert.equal((await parts(p)).length, 2); assert.equal(await notes(p), null); await slice(p);
@@ -191,6 +197,14 @@ const T = {
     await kept(); s.dir = path.resolve(dir); s.asked.length = 0; await p.goto(s.url, { waitUntil: 'load' }); await has(p, '#printer'); await idle(p); await kept(); await wait(1500);
     assert.ok(s.asked.some(u => u.includes(now + '/mt/engine.wasm')), 'the new engine is fetched'); assert.deepEqual(await p.evaluate(async () => (await caches.keys()).map(k => k.split('-').pop())), ['0123456789ab'], 'only the new version is kept');
     s.down = true; await p.goto(s.url, { waitUntil: 'load' }); await has(p, '#printer'); await idle(p); assert.ok(await p.evaluate(v => document.querySelector('link[rel=stylesheet]').href.includes(v), now)); await give(p, model('cube20.stl')); await slice(p); s.down = false; fs.rmSync(dir, { recursive: true }); return p;
+  },
+  async oneline(b, s) {   // what saves the print stands in one line of the bar in every window, and nothing of the bar is cut off
+    let p = await ready(b, s); const cube = async () => { await give(p, model('cube20.stl')); await slice(p); }; await cube();
+    for (const touch of [false, true]) {
+      if (touch) { await p.setViewport({ width: 1920, height: 1080, hasTouch: true }); await has(p, '#printer'); await idle(p); await cube(); }   // another kind of screen loads the page anew
+      for (const [width, height] of [[1920, 1080], [1366, 768], [1280, 720], [1240, 800], [1239, 800], [1181, 800], [1180, 820], [1024, 768], [820, 1180], [768, 1024]]) { await p.setViewport({ width, height, hasTouch: touch }); await wait(250); await idle(p); const r = await p.evaluate(() => { const e = document.querySelector('#go'), t = e.querySelector('span'), h = document.querySelector('#head'); return { lines: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight) || 1), says: e.innerText.trim(), right: Math.round(e.getBoundingClientRect().right), wide: innerWidth, over: h.scrollWidth - h.clientWidth }; }); const where = `${width}x${height}${touch ? ', touch' : ''}: ${JSON.stringify(r)}`; assert.equal(r.lines, 1, where); assert.ok(r.right <= r.wide && r.over <= 1, where); assert.match(r.says, width >= 1280 ? /^Save print file$/ : /^Save/, where); }
+    }
+    return p;
   },
   async packed(b, s) {   // the large files come packed with brotli; when one is broken the usual file comes, and the page is there all the same
     const p = await ready(b, s), of = e => s.asked.filter(u => u.endsWith(e)).length; console.log(`  ${(s.sent / 1e6).toFixed(1)} MB for the first visit`); assert.equal(of('mt/engine.wasm.br'), 1); assert.equal(of('mt/engine.wasm'), 0); assert.equal(of('page_bg.wasm.br'), 1);
@@ -248,7 +262,9 @@ const T = {
   },
   async keys(b, s) {
     const p = await open(b, s.url); await has(p, 'dialog[open] #query'); await p.keyboard.type('a1'); await wait(200); await p.keyboard.press('Enter'); await has(p, '#printer'); await idle(p); await give(p, model('cube20.stl'));
-    const seen = []; await p.evaluate(() => document.activeElement.blur()); for (let i = 0; i < 40; i++) { await p.keyboard.press('Tab'); const x = await p.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return [e.id || e.tagName, r.top >= -1 && r.bottom <= innerHeight + 1]; }); if (seen.length && x[0] === seen[0][0]) break; seen.push(x); }
+    const seen = []; await p.evaluate(() => document.activeElement.blur()); for (let i = 0; i < 60; i++) { await p.keyboard.press('Tab'); const x = await p.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return [e.id || e.tagName, r.top >= -1 && r.bottom <= innerHeight + 1]; }); if (seen.length && x[0] === seen[0][0]) break; seen.push(x);
+      // what Easy keeps folded opens with the space bar, and the way goes on from there
+      if (x[0] === 'more-part') { await p.keyboard.press('Space'); await wait(200); assert.equal(await p.evaluate(() => `${document.activeElement.id} ${document.activeElement.ariaExpanded}`), 'more-part true'); } }
     for (const x of ['tab-prepare', 'shade', 'about', 'go', 'open', 'printer', 'nozzle', 'bed', 'mat-0', 'slot-add', 'quality-standard', 'strength-standard', 'supports', 'view', 'tool-size']) assert.ok(seen.some(y => y[0] === x), `Tab does not reach ${x}: ${seen.map(y => y[0])}`);
     assert.deepEqual(seen.filter(x => !x[1] && x[0] !== 'BODY'), [], 'what has the focus is in sight');
     await p.focus('#quality-standard'); await p.keyboard.press('ArrowRight'); await wait(200); await idle(p); assert.ok(await p.$eval('#quality-fast', e => e.checked)); assert.equal(await p.evaluate('document.activeElement.id'), 'quality-fast');
@@ -283,7 +299,7 @@ const T = {
       const t = Date.now(); await give(p, model(f)); let n = await notes(p), end = 'opened'; if ((await parts(p)).length) { await press(p, '#go'); await p.waitForFunction(() => !document.querySelector('.main.stop') && !document.querySelector('#side [aria-busy]') && document.body.dataset.busy === '', { timeout: 600e3 }); await wait(500); await idle(p); n = await notes(p);
         end = await p.evaluate('document.body.dataset.tab') === 'preview' ? 'sliced' : 'not sliced'; if (end === 'sliced') { await wait(1500); const x = await take(b, p); end += `, saved ${(fs.statSync(x).size / 1e6).toFixed(1)} MB`; } }
       console.log(`  ${f}: ${end}, ${((Date.now() - t) / 1000).toFixed(1)} s, most memory so far ${(kb('VmHWM') / 1024) | 0} MB; ${n?.replace(/\n+/g, ' | ').slice(0, 260) ?? 'no message'}`);
-      if (fits) assert.match(end, /saved/, f); if (fits === false) assert.match(n ?? '', /too large|too much|memory/i, f);
+      /* what does not fit may be sliced all the same, or end the engine, at the last bit of memory: then that is said, and it starts again */ if (fits === false && /Not enough memory/.test(n ?? '')) for (let i = p.log.length; i--;) if (/^page error: unreachable|^Uncaught (\[object ErrorEvent\]|RuntimeError: unreachable)/.test(p.log[i])) p.log.splice(i, 1); if (fits) assert.match(end, /saved/, f); if (fits === false) assert.match(n ?? '', /too large|too much|memory/i, f);
       if (await p.evaluate('document.body.dataset.tab') === 'preview') await press(p, '#tab-prepare'); for (const x of await parts(p)) { await press(p, '#part-del-0'); await idle(p); } for (const x of await p.$$('.note .square')) await p.$eval('.note .square', e => e.click()).catch(() => {});
     }
     return p;
@@ -331,13 +347,13 @@ const T = {
       try { for (const cmd of [...beside, 'app.get']) { queue.push('export.gcode'); await ask(cmd); out[cmd] = [...queue]; queue.length = 0; } } finally { self.postMessage = send; } return out; });
     assert.ok(Object.keys(lines).length >= 5 && lines['mixed.blend'], Object.keys(lines).join()); const { 'app.get': own, ...others } = lines;
     for (const [cmd, l] of Object.entries(others)) assert.deepEqual(l, ['export.gcode'], `the answer to ${cmd} leaves the file that is written alone`);
-    assert.equal(own.length, 1, 'a command of the line leaves it with its answer'); await press(p, '#shade'); await idle(p); return p;
+    assert.equal(own.length, 1, 'a command of the line leaves it with its answer'); await turn(p); await idle(p); return p;
   },
   async pressed(b, s) {   // every kind of control is used once, wherever it is found, also inside of boxes: none of them may end the page
     const p = await ready(b, s), used = new Map(), bad = []; await p.evaluateOnNewDocument(() => { window.open = () => null; }); await p.goto(s.url); await has(p, '#printer'); await idle(p);
     const SKIP = ['open', 'open-download', 'own-open', 'install'];   // they open a window of the system
     // these come only in a certain moment; the test named after them uses them
-    const ELSEWHERE = { 'strengths-turn': 'strengths', 'strengths-line': 'strengths', 'strengths-find': 'strengths', 'strengths-replace': 'strengths', address: 'moves', speed: 'speed', 'work-cancel': 'manylines', lighter: 'lighter', answer: 'question', hold: 'placeholders', 'hold-find': 'placeholders', bundle: 'bundles', leaflet: 'leaflet', apart: 'apart', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table', cable: 'cable' };
+    const ELSEWHERE = { 'look-live': 'looks', 'own-ask': 'maker_own', 'own-save': 'maker_own', 'own-cancel': 'maker_own', 'own-add': 'maker_own', 'own-share': 'maker_own', 'own-remove': 'maker_own', 'strengths-turn': 'strengths', 'strengths-line': 'strengths', 'strengths-find': 'strengths', 'strengths-replace': 'strengths', address: 'moves', speed: 'speed', 'work-cancel': 'manylines', lighter: 'lighter', answer: 'question', hold: 'placeholders', 'hold-find': 'placeholders', bundle: 'bundles', leaflet: 'leaflet', apart: 'apart', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table', cable: 'cable' };
     const kind = d => { const [v, a] = d.split(':'); return ['tool', 'mode', 'tab', 'kind', 'brush', 'for', 'arrive', 'show', 'group', 'fold', 'page', 'heights', 'changes'].includes(v) ? `${v}:${a}` : v; };
     // what was opened last comes first: a box, the tool, an open setting; what leads away from there comes after everything else in it
     const LAST = ['close', 'own-back', 'kind', 'group', 'page', 'fold', 'delete', 'plate-del', 'tab'], next = seen => p.evaluate((seen, skip) => { const kind = eval(skip.kind), box = document.querySelector('dialog[open]'), rank = e => { const [v, a] = e.dataset.do.split(':'); return skip.last.includes(v) || v === 'tool' && !a ? 1 : 0; };
@@ -367,7 +383,7 @@ const T = {
     }
     // a control that is new has to be used here, or by a test of its own; what needs a print station is in station.mjs
     const src = fs.readFileSync(path.join(import.meta.dirname, '../pagekit/src/page.rs'), 'utf8'), act = src.slice(src.search(/\n(?:pub\(crate\) )?fn act\(/)).split('\n}\n')[0], verbs = [...new Set([...act.matchAll(/^ {8}((?:"[a-z-]+"(?: \| )?)+)(?: if [^=]*?)? =>/gm)].flatMap(m => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1])))], seen = new Set([...used.keys()].map(k => k.split(':')[0]));
-    console.log(`  ${used.size} kinds of controls used, ${verbs.length} orders`); assert.deepEqual(bad, []); const station = fs.readFileSync(path.join(import.meta.dirname, 'station.mjs'), 'utf8'), left = verbs.filter(v => !seen.has(v) && !SKIP.includes(v) && !ELSEWHERE[v] && !(/^(net-|quick-print|skip|queue|shelves|plane)/.test(v) && new RegExp(`[#"]${v}\\b`).test(station))); if (left.length) console.log('  not used: ' + left.join(' ')); assert.equal(left.length, 0, 'orders without a test: listed above'); assert.deepEqual(Object.values(ELSEWHERE).filter(n => !T[n]), []); return p;
+    console.log(`  ${used.size} kinds of controls used, ${verbs.length} orders`); assert.deepEqual(bad, []); const station = fs.readFileSync(path.join(import.meta.dirname, 'station.mjs'), 'utf8'), left = verbs.filter(v => !seen.has(v) && !SKIP.includes(v) && !ELSEWHERE[v] && !(/^(net-|quick-print|skip|queue|shelves|plane|camera|fill)/.test(v) && new RegExp(`[#"]${v}\\b`).test(station))); if (left.length) console.log('  not used: ' + left.join(' ')); assert.equal(left.length, 0, 'orders without a test: listed above'); assert.deepEqual(Object.values(ELSEWHERE).filter(n => !T[n]), []); return p;
   },
   async quiet(b, s) {   // nothing goes out: every request is for a file of the page itself, and none carries data
     const p = await open(b, 'about:blank'), all = []; p.on('request', r => all.push([r.method(), r.url(), r.postData()]));
@@ -375,7 +391,7 @@ const T = {
     assert.ok(all.length > 5); for (const [m, u, d] of all) assert.ok(m === 'GET' && !d && (u.startsWith(s.url) || u.startsWith('blob:') || u.startsWith('data:')), `${m} ${u}`); assert.ok(s.asked.every(u => !/testpart/.test(u))); return p;
   },
 };
-const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), placeholders(kit), bundle(kit), leaflet(kit), mixing(kit), chosen(kit), doctor(kit), speed(kit), pace(kit), moving(kit), large(kit), design(kit), spools(kit), prints(kit), compare(kit), strengths(kit), maker(kit), cable(kit), takeover(kit), paths(kit));
+const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), placeholders(kit), bundle(kit), leaflet(kit), mixing(kit), chosen(kit), doctor(kit), speed(kit), pace(kit), moving(kit), large(kit), design(kit), spools(kit), prints(kit), compare(kit), strengths(kit), maker(kit), cable(kit), takeover(kit), paths(kit), looks(kit), cutopen(kit), work(kit), texture(kit), easy(kit));
 const only = o.only ? o.only.split(',') : Object.keys(T).filter(n => (!o.not || !n.startsWith(o.not)) && (n !== 'updateold' || o.old)); let failed = 0;
 for (const n of only) {
   const s = await serve(o.page), b = await browser({ ...(T[n].browser ?? {}), prefs: n.startsWith('blocked') ? { profile: { default_content_setting_values: { cookies: 2 } } } : null }), t = Date.now(); let p;

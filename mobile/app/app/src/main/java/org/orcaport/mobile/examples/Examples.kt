@@ -11,12 +11,13 @@ import org.json.JSONObject
 import org.orcaport.mobile.AppState
 import org.orcaport.mobile.MainTab
 import org.orcaport.mobile.engine.jobj
+import org.orcaport.mobile.ui.tr
 
 data class ExampleStep(val target: String, val title: String, val text: String, val waits: Boolean)
 /** a size the card asks for, and a word it asks for; [step]: the step of the design that holds the word */
 data class Size(val name: String, val label: String, val value: Double, val min: Double, val max: Double, val unit: String)
 data class Words(val step: Int, val label: String, val value: String, val max: Int)
-data class Shelved(val id: String, val name: String, val line: String, val picture: String, val colors: Int, val design: String, val sizes: List<Size>, val texts: List<Words>, /** something is made here from a picture, a text or numbers */ val maker: Boolean = false)
+data class Shelved(val id: String, val name: String, val line: String, val picture: String, val colors: Int, val design: String, val sizes: List<Size>, val texts: List<Words>, /** something is made here from a picture, a text or numbers */ val maker: Boolean = false, val favorite: Boolean = false, /** a maker the person made */ val own: Boolean = false)
 data class Shelf(val groups: List<Pair<String, String>>, val objects: List<Shelved>, val all: Int)
 data class Example(val picture: String, val id: String, val name: String, val line: String, val minutes: Int, val steps: List<ExampleStep>, val learned: String, val next: String)
 
@@ -48,6 +49,8 @@ class Examples(private val app: AppState) {
         invite = prefs?.getBoolean("seen", false) == false
         folded = prefs?.getBoolean("folded", false) == true
         learning = prefs?.getBoolean("learning", false) == true
+        favorites = kept("favorites"); recent = kept("recent")
+        app.scope.launch { loadOwn() }
         app.call("examples.ask", jobj("op" to "list")) { r ->
             if (r !is JSONObject) return@call
             keys = r.optJSONArray("keys") ?: JSONArray()
@@ -67,15 +70,86 @@ class Examples(private val app: AppState) {
 
     fun look(inGroup: String = group, words: String = search) {
         group = inGroup; search = words
-        app.call("examples.ask", jobj("op" to "shelf", "group" to inGroup, "search" to words)) { r ->
+        app.call("examples.ask", jobj("op" to "shelf", "group" to inGroup, "search" to words, "own" to own, "favorites" to JSONArray(favorites), "recent" to JSONArray(recent))) { r ->
             if (r !is JSONObject || group != inGroup || search != words) return@call
             shelf = Shelf(r.getJSONArray("groups").all().map { it.getString("id") to it.getString("name") },
                 r.getJSONArray("objects").all().map { o -> Shelved(o.getString("id"), o.getString("name"), o.getString("line"), if (o.isNull("picture")) "" else o.getString("picture"), o.optInt("colors", 1),
                     if (o.isNull("design")) "" else o.getString("design"),
                     o.optJSONArray("sizes").all().map { z -> Size(z.getString("name"), z.getString("label"), z.getDouble("value"), z.getDouble("min"), z.getDouble("max"), z.optString("unit", "mm")) },
-                    o.optJSONArray("texts").all().map { t -> Words(t.getInt("step"), t.getString("label"), t.getString("value"), t.getInt("max")) }, o.optBoolean("maker")) },
+                    o.optJSONArray("texts").all().map { t -> Words(t.getInt("step"), t.getString("label"), t.getString("value"), t.getInt("max")) }, o.optBoolean("maker"), o.optBoolean("favorite"), o.optBoolean("own")) },
                 r.getInt("all"))
         }
+    }
+
+    // ---- what is the person's own: favorites, what was used last, makers they made. All of it stays on this device ----
+    var favorites: List<String> = emptyList(); private set
+    private var recent: List<String> = emptyList()
+    private var own = JSONArray()
+    private fun kept(key: String) = runCatching { JSONArray(prefs?.getString(key, "[]")).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+    private fun keep(key: String, list: List<String>) { prefs?.edit()?.putString(key, JSONArray(list).toString())?.apply() }
+    fun favorite(id: String) { favorites = if (id in favorites) favorites - id else favorites + id; keep("favorites", favorites); look() }
+    fun used(id: String) { recent = (listOf(id) + (recent - id)).take(12); keep("recent", recent); look() }
+    /** one of what is shown, found by its name */
+    fun surprise() { shelf.objects.randomOrNull()?.let { look(words = it.name) } }
+
+    private val ownFolder get() = app.appContext?.let { File(it.filesDir, "makers").apply { mkdirs() } }
+    private fun ownFile(id: String) = ownFolder?.let { File(it, "$id.json") }?.takeIf { id.matches(Regex("[a-z0-9_]{1,40}")) }
+    private suspend fun cad(command: JSONObject) = app.engine.pure("cad.call", command)
+    private suspend fun loadOwn() {
+        for (f in ownFolder?.listFiles().orEmpty().filter { it.extension == "json" && it.length() < 2_000_000 }.sortedBy { it.name }) runCatching { cad(jobj("do" to "make_own", "data" to f.readText())) }
+        listOwn()
+    }
+    private suspend fun listOwn() {
+        val list = runCatching { cad(jobj("do" to "make_list")) as? JSONArray }.getOrNull() ?: return
+        for (i in 0 until list.length()) { val m = list.getJSONObject(i); if (m.optBoolean("own")) picture(m.getString("id"))?.let { m.put("picture", it) } }
+        own = list; look()
+    }
+    /** the card of a maker of one's own, drawn from what it makes and kept beside its file */
+    private suspend fun picture(id: String): String? {
+        val file = ownFile(id)?.let { File(it.path.removeSuffix(".json") + ".png") } ?: return null
+        if (!file.exists()) runCatching { file.writeBytes(java.util.Base64.getDecoder().decode((cad(jobj("do" to "make_card", "id" to id)) as JSONObject).getString("png"))) }
+        return file.takeIf { it.length() > 0 }?.path
+    }
+    /** a maker file somebody gave them */
+    fun addOwn() = app.openDocument(arrayOf("application/json", "*/*")) { uri ->
+        app.scope.launch {
+            val ctx = app.appContext ?: return@launch
+            var copy: File? = null
+            try {
+                copy = File(app.copyToCache(ctx, uri))
+                if (copy.length() > 2_000_000) { app.toast = tr("This is no maker file."); return@launch }
+                val data = copy.readText()
+                val id = (cad(jobj("do" to "make_own", "data" to data)) as JSONObject).getString("id")
+                ownFile(id)?.writeText(data)
+                listOwn(); look("maker", "")
+            } catch (e: Exception) { app.toast = e.message }
+            finally { copy?.delete() }
+        }
+    }
+    fun removeOwn(id: String) = app.scope.launch { runCatching { cad(jobj("do" to "make_forget", "id" to id)) }; ownFile(id)?.let { it.delete(); File(it.path.removeSuffix(".json") + ".png").delete() }; listOwn() }
+    fun shareOwn(id: String, name: String) { ownFile(id)?.takeIf { it.exists() }?.let { app.shareText(name.filter { it.isLetterOrDigit() || it in " -_" }.ifBlank { "maker" } + ".json", it.readText()) } }
+
+    /** "Make this a maker": what of the open design could stay open; nothing while it is not asked for */
+    var candidates by mutableStateOf<List<JSONObject>?>(null); private set
+    /** what was typed and ticked there: it stays when the button is pressed again */
+    var ownName by mutableStateOf("")
+    val ownTyped = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    val ownOpen = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    fun askOwn() = app.scope.launch {
+        try {
+            val a = cad(jobj("do" to "make_candidates")) as JSONArray
+            if (a.length() == 0) app.toast = tr("Open a design in the design tool first, with at least one size or text.") else List(a.length()) { a.getJSONObject(it) }.let { now -> if (now.toString() != candidates?.toString()) candidates = now }
+        } catch (e: Exception) { app.toast = e.message }
+    }
+    fun noOwn() { candidates = null; ownName = ""; ownTyped.clear(); ownOpen.clear() }
+    fun makeOwn(name: String, picks: List<JSONObject>) = app.scope.launch {
+        try {
+            val a = cad(jobj("do" to "make_from_design", "name" to name, "picks" to JSONArray(picks))) as JSONObject
+            ownFile(a.getString("id"))?.writeText(a.getString("file"))
+            ownFile(a.getString("id"))?.let { File(it.path.removeSuffix(".json") + ".png").delete() }
+            noOwn()
+            listOwn(); look("maker", "")
+        } catch (e: Exception) { app.toast = e.message }
     }
 
     /** what the design tool makes the object from with the card's values; null and a message when they will not do */
@@ -165,7 +239,7 @@ class Examples(private val app: AppState) {
             app.look?.go(bench.model.Step.Model) ?: run { app.tab = MainTab.Prepare }
             run(a.getJSONArray("commands"))
             org.orcaport.mobile.engine.Native.vpView("bench"); org.orcaport.mobile.engine.Native.vpZoomTo("plate"); app.redraw()
-            if (guided) running = Running(example, 0, keep, state())
+            if (guided) { app.look?.easy?.aside(); running = Running(example, 0, keep, state()) }
         } catch (e: Exception) { app.toast = e.message }
         busy = false
     }
@@ -179,7 +253,7 @@ class Examples(private val app: AppState) {
     }
 
     /** ends the guide, the part and its settings stay */
-    fun keepIt() { running = null; prefs?.edit()?.remove("keep")?.apply() }
+    fun keepIt() { running = null; app.look?.easy?.again(true); prefs?.edit()?.remove("keep")?.apply() }
 
     /** strength, extras and how supports come off, with every setting they can change */
     private suspend fun strengths() = app.engine.obj("strength.values", JSONObject(bench.platform.Lookkit.ask("profile_keys", "{}") ?: """{"print":[],"filament":[]}"""))
@@ -196,6 +270,7 @@ class Examples(private val app: AppState) {
         app.look?.go(bench.model.Step.Model) ?: run { app.tab = MainTab.Prepare }
         run(a.getJSONArray("commands"))
         giveBackStrengths(r.keep)   // after them: with the vase still on, the engine asks about its values
+        app.look?.easy?.again(false)
         // nothing the example was warned about concerns the person's plate
         app.sliceWarnings.clear()
         // back to the person's plate: the eye was on the example's, which is gone

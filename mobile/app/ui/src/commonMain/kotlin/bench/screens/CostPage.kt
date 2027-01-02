@@ -163,7 +163,7 @@ private fun ItemRow(i: CostItem, open: Boolean, type: Boolean, onOpen: (type: Bo
             Box(Modifier.width(26.dp), Alignment.CenterStart) { if (!off) Box(Modifier.size(14.dp).background(c.role(i.role), Corner.mark)) }
             Column(Modifier.weight(1f).padding(end = Gap.s)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (i.color != null) { Box(Modifier.size(12.dp).background(i.color, CircleShape).border(1.dp, c.edge, CircleShape)); Spacer(Modifier.width(6.dp)) }
+                    if (i.color != null) { Box(Modifier.size(12.dp).background(i.color, CircleShape).border(Bench.outline, c.edge, CircleShape)); Spacer(Modifier.width(6.dp)) }
                     Txt(i.name, style = Bench.type.strong, color = if (off) c.ink2 else c.ink, lines = 2)
                 }
                 Txt(i.how, style = Bench.type.note, color = c.ink2, lines = 3)

@@ -1,0 +1,12 @@
+lithophane []: 1 parts, 165525 corners, 331046 triangles, 81fc3fe9dadcefdd
+lithophane [("width", "60")]: 1 parts, 58138 corners, 116272 triangles, 5ef6262020a0490e
+relief []: 1 parts, 122101 corners, 244198 triangles, 7fd61a084b9412d5
+logo []: 4 parts, 1122 corners, 2224 triangles, a54886a47cfddeab
+logo [("colors", "change")]: 4 parts, 1122 corners, 2224 triangles, a54886a47cfddeab
+stamp []: 1 parts, 940 corners, 1876 triangles, 4ae5361a76ec76f7
+cutter []: 1 parts, 1582 corners, 3164 triangles, 6b32ed46283596ed
+cutter [("stamp", "on")]: 2 parts, 2982 corners, 5960 triangles, 76d6e943c5d9602e
+qr [("link", "https://example.org/a")]: 2 parts, 1048 corners, 1924 triangles, 9ef2025b1fb8d283
+qr [("what", "text"), ("words", "Hello"), ("form", "key"), ("label", "HI")]: 3 parts, 840 corners, 1548 triangles, c408b15c745d63e2
+gridfinity []: 1 parts, 1008 corners, 2012 triangles, 57ac11d97e271493
+gridfinity [("what", "plate")]: 1 parts, 1456 corners, 2956 triangles, ee4df94e70ce1a31

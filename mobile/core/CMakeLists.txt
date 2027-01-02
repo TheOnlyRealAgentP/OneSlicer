@@ -388,16 +388,6 @@ add_custom_command(OUTPUT "${_ts_inc}"
             PackAll RebuildSystemProfiles ClearLogs UpdateLogsStorage
     DEPENDS "${_ts_src}" "${_x}"
     VERBATIM)
-# Help > Check for Updates (Updates.cpp): GUI_App::check_new_version_sf against this port's GitHub releases
-set(_upd_inc "${_gen}/CheckNewVersion.inc")
-add_custom_command(OUTPUT "${_upd_inc}"
-    COMMAND ${Python3_EXECUTABLE} "${_x}" "${ORCA_SRC}/src/slic3r/GUI/GUI_App.cpp" GUI_App UpdApp "${_upd_inc}"
-            --sub "return; // desktop release downloads do not apply to the Android build" ""
-            --sub "app_config->version_check_url()" "port_releases_url()"
-            --sub "get_version(SoftFever_VERSION, matcher)" "get_version(port_version(), matcher)"
-            check_new_version_sf
-    DEPENDS "${ORCA_SRC}/src/slic3r/GUI/GUI_App.cpp" "${_x}"
-    VERBATIM)
 # Help > Benchmark 3D Scene (Benchmark.cpp): frame_time_stats and FrameTimeStats of SceneBenchmark.cpp
 set(_bench_inc "${_gen}/SceneBenchmarkTypes.inc")
 set(_bench_fns_inc "${_gen}/SceneBenchmark.inc")
@@ -676,8 +666,8 @@ add_custom_command(OUTPUT "${_td_inc}"
             "class TextureDisplacementBakeJob"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_bake}.cpp" TextureDisplacementBakeJob TextureDisplacementBakeJob "${_td_inc}.bake"
             TextureDisplacementBakeJob process finalize
-    COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_bake}.cpp" - - "${_td_inc}.bfn" queue_texture_displacement_bake
-            texture_displacement_bake_volume
+    COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_bake}.cpp" - - "${_td_inc}.bfn" --sub "= options;" "= fitting(volume, options);"
+            queue_texture_displacement_bake texture_displacement_bake_volume
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_prep}.hpp" - - "${_td_inc}.pcls" "enum class TextureDisplacementPrepareOutcome"
             "struct TextureDisplacementPrepareVolume" "struct TextureDisplacementPrepareInput" "class TextureDisplacementPrepareJob"
     COMMAND ${Python3_EXECUTABLE} "${_x}" "${_td_prep}.cpp" TextureDisplacementPrepareJob TextureDisplacementPrepareJob "${_td_inc}.prep"
@@ -797,7 +787,7 @@ add_custom_command(OUTPUT ${_asm_incs}
             has_assemble_view
     DEPENDS "${_glc_src}" "${ORCA_SRC}/src/slic3r/GUI/Plater.cpp" "${ORCA_SRC}/src/slic3r/GUI/Gizmos/GLGizmoUtils.cpp" "${_x}"
     VERBATIM)
-add_custom_target(orcacore_extracted DEPENDS "${_cut_inc}" "${_ex3mf_inc}" "${_plate_inc}" "${_arr_inc}" "${_colors_inc}" "${_pname_inc}" "${_patch_inc}" "${_ears_inc}" "${_emboss_inc}" "${_textlines_inc}" "${_drag_inc}" "${_svg_inc}" "${_publish_inc}" "${_vgexp_inc}" "${_prefs_inc}" "${_homestr_inc}" "${_projstr_inc}" "${_expcfg_inc}" "${_cpdhelp_inc}" "${_cprn_types_inc}" "${_cprn_inc}" "${_calibdlg_inc}" "${_calibpl_inc}" "${_calibut_inc}" "${_shaper_inc}" "${_oauth_types_inc}" "${_oauth_fns_inc}" "${_ppd_inc}" "${_selclip_decl_inc}" "${_selclip_inc}" "${_selclipfn_inc}" "${_snz_inc}" "${_hint_types_inc}" "${_hint_fns_inc}" "${_hint_db_inc}" "${_hint_cereal_inc}" "${_about_inc}" "${_nettest_inc}" "${_nettest_types_inc}" "${_legacy_inc}" "${_ts_inc}" "${_upd_inc}" "${_bench_inc}" "${_bench_fns_inc}" ${_sd_types_inc} ${_sd_reg_inc} ${_sd_regfns_inc} ${_sd_cat_inc} ${_sd_dlg_inc} "${_egc_inc}" "${_egc_types_inc}" "${_imex_types_inc}" "${_imex_inc}" "${_imexplate_inc}" ${_webdlg_incs} "${_nav_inc}" "${_imstyle_inc}" ${_com_incs} ${_asm_incs} "${_cloud_inc}" "${_c3dp_inc}" "${_ffsend_inc}" "${_kb_inc}" "${_pubdlg_inc}" "${_plugapp_inc}" "${_postproc_inc}" "${_fil_inc}" "${_belt_inc}" "${_align_inc}" "${_td_inc}")
+add_custom_target(orcacore_extracted DEPENDS "${_cut_inc}" "${_ex3mf_inc}" "${_plate_inc}" "${_arr_inc}" "${_colors_inc}" "${_pname_inc}" "${_patch_inc}" "${_ears_inc}" "${_emboss_inc}" "${_textlines_inc}" "${_drag_inc}" "${_svg_inc}" "${_publish_inc}" "${_vgexp_inc}" "${_prefs_inc}" "${_homestr_inc}" "${_projstr_inc}" "${_expcfg_inc}" "${_cpdhelp_inc}" "${_cprn_types_inc}" "${_cprn_inc}" "${_calibdlg_inc}" "${_calibpl_inc}" "${_calibut_inc}" "${_shaper_inc}" "${_oauth_types_inc}" "${_oauth_fns_inc}" "${_ppd_inc}" "${_selclip_decl_inc}" "${_selclip_inc}" "${_selclipfn_inc}" "${_snz_inc}" "${_hint_types_inc}" "${_hint_fns_inc}" "${_hint_db_inc}" "${_hint_cereal_inc}" "${_about_inc}" "${_nettest_inc}" "${_nettest_types_inc}" "${_legacy_inc}" "${_ts_inc}" "${_bench_inc}" "${_bench_fns_inc}" ${_sd_types_inc} ${_sd_reg_inc} ${_sd_regfns_inc} ${_sd_cat_inc} ${_sd_dlg_inc} "${_egc_inc}" "${_egc_types_inc}" "${_imex_types_inc}" "${_imex_inc}" "${_imexplate_inc}" ${_webdlg_incs} "${_nav_inc}" "${_imstyle_inc}" ${_com_incs} ${_asm_incs} "${_cloud_inc}" "${_c3dp_inc}" "${_ffsend_inc}" "${_kb_inc}" "${_pubdlg_inc}" "${_plugapp_inc}" "${_postproc_inc}" "${_fil_inc}" "${_belt_inc}" "${_align_inc}" "${_td_inc}")
 file(GLOB_RECURSE _shim_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shim/*")
 foreach (_f ${_shim_headers})
     file(RELATIVE_PATH _rel "${CMAKE_CURRENT_SOURCE_DIR}/shim" "${_f}")

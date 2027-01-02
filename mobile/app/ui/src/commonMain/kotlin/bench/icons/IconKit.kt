@@ -11,11 +11,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import bench.theme.Bench
+import bench.theme.LocalForm
 
 /** An icon from its outlines: "f" filled (the part), "s" line with sharp corners (what is done to it), "l" line of an ordinary icon. */
 internal fun icon(name: String, vararg parts: String): Lazy<ImageVector> = lazy(LazyThreadSafetyMode.NONE) {
@@ -33,7 +35,15 @@ internal fun icon(name: String, vararg parts: String): Lazy<ImageVector> = lazy(
     }.build()
 }
 
+private val weighed = HashMap<Pair<ImageVector, Float>, ImageVector>()
+/** The same icon with thinner or bolder strokes; what is filled stays. */
+private fun weighed(icon: ImageVector, weight: Float): ImageVector = if (weight == 1f) icon else weighed.getOrPut(icon to weight) {
+    ImageVector.Builder(icon.name, icon.defaultWidth, icon.defaultHeight, icon.viewportWidth, icon.viewportHeight).apply {
+        for (n in icon.root) if (n is VectorPath) addPath(n.pathData, n.pathFillType, n.name, n.fill, n.fillAlpha, n.stroke, n.strokeAlpha, n.strokeLineWidth * weight, n.strokeLineCap, n.strokeLineJoin, n.strokeLineMiter)
+    }.build()
+}
+
 /** An icon. [label] says what it means when no text next to it does; leave it out beside a text. */
 @Composable
 fun Ico(icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = Bench.colors.ink, label: String? = null) =
-    Image(rememberVectorPainter(icon), label, modifier.size(size), colorFilter = ColorFilter.tint(color))
+    Image(rememberVectorPainter(weighed(icon, LocalForm.current.icons)), label, modifier.size(size), colorFilter = ColorFilter.tint(color))

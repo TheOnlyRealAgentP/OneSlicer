@@ -77,6 +77,12 @@ struct TowerVolume
 // PartPlateList::set_default_wipe_tower_pos_for_plate (core lock held)
 void set_default_wipe_tower_pos(int plate, bool init_pos = false);
 void set_default_wipe_tower_pos_all();
+// the same for settings that are only tried (Slicer::compare): the project keeps its own place for the tower
+void place_wipe_tower(Slic3r::DynamicPrintConfig &config, int plate);
+// After slicing stopped because the real tower reaches over the edge or into a blocked area: moves it by as much, now that its size is known. False: that is not it, or it fits
+// nowhere. `moved`: how much, so that move_wipe_tower can take it back.
+bool put_real_tower_on_plate(const Slic3r::Print &print, int plate, Slic3r::Vec2f &moved);
+void move_wipe_tower(int plate, const Slic3r::Vec2f &by);
 // GLCanvas3D::reload_scene's wipe tower part: clamps the stored positions and builds the volumes (core lock held)
 std::vector<TowerVolume> wipe_tower_volumes();
 // ArrangeJob::prepare_wipe_tower: fixed items for every unlocked bed; a tower kept low by "No sparse layers" comes with the

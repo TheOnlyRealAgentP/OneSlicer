@@ -59,6 +59,7 @@ fn main() {
             }
             "off" => drop(call("station.stop", json!({}))),
             "on" => drop(on()),
+            "camera" => drop(call("station.camera", json!({"camera": true}))),
             "state" => println!("{}", call("station.state", json!({}))),
             "orders" => printers.iter().for_each(|p| println!("orders {} {}", p.name, json!(p.machine().orders))),
             // the printers let the page in directly, or no longer

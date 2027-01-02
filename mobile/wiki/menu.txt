@@ -4,13 +4,16 @@ which-version
 for-schools
 first-print
 finding-your-way
+looks
 modes
+easy
 
 # Preparing
 plate
 move-turn-size
 cut
 painting
+textures
 text-and-svg
 measure-and-combine
 own-settings
@@ -32,6 +35,7 @@ layer-heights
 
 # Several colors
 several-filaments
+filament-units
 less-waste
 
 # Cost and filament at home
@@ -45,6 +49,7 @@ prints
 add-a-printer
 bambu-lab
 creality
+prusa
 klipper-octoprint
 card-and-usb
 usb-cable

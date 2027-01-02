@@ -69,7 +69,7 @@ pub const GROUPS: &[Group] = &[
     ] },
     Group { id: "infill", name: "Infill", icon: "infill", defs: &[
         num(&["sparse_infill_density"], "Amount of infill", "How much of the inside is filled. 15 % is enough for most parts, 40 % for loaded ones.", Draw::InfillAmount, "%", (0., 100., 5.), 4, 0, "print"),
-        choice(&["sparse_infill_pattern"], "Pattern of the infill", "Gyroid is equally strong in all directions. Lightning only holds up the top and saves material.", Draw::InfillPattern, &[("Grid", "grid"), ("Gyroid", "gyroid"), ("Lines", "line"), ("Triangles", "tri-hexagon"), ("Honeycomb", "honeycomb"), ("Cubic", "cubic"), ("Lightning", "lightning")], "print"),
+        choice(&["sparse_infill_pattern"], "Pattern of the infill", "Gyroid is equally strong in all directions. Lightning only holds up the top and saves material.", Draw::InfillPattern, &[("Grid", "grid"), ("Gyroid", "gyroid"), ("Lines", "line"), ("Tri-hexagon", "tri-hexagon"), ("Honeycomb", "honeycomb"), ("Cubic", "cubic"), ("Lightning", "lightning")], "print"),
         choice(&["graded_infill"], "Lighter inside", "Infill is needed near the walls and under the top. Further inside less will do. For Grid and Cubic.", Draw::Lighter, &[("Same everywhere", "off"), ("Dense near walls and top", "walls_and_top"), ("Dense only under the top", "top")], "print"),
     ] },
     Group { id: "supports", name: "Supports", icon: "supports", defs: &[
@@ -263,6 +263,8 @@ pub fn drawing(key: &str, value: &str) -> Option<(Draw, f64, i64, f64)> {
         return Some((a.draw, v, c, 15.));
     }
     let d = def(key)?;
+    // the engine has more patterns than Intermediate offers
+    if d.draw == Draw::InfillPattern { return Some((d.draw, 0., crate::infill::index(value) as i64, 15.)) }
     let v = d.read(value).unwrap_or(0.);
     Some((d.draw, if d.kind == Kind::Number { v.clamp(d.from, d.to) } else { v }, if d.kind == Kind::Number { i64::from(d.draw == Draw::Brim) } else { v as i64 }, if d.kind == Kind::Choice { 15. } else { 0. }))
 }
@@ -328,6 +330,8 @@ mod tests {
         assert_eq!((d.write(-0.05), d.say("-0.05"), d.say("0")), ("-0.05".into(), "\u{2212}0.05".into(), "0.00".into()));
         let d = def("sparse_infill_pattern").unwrap();
         assert_eq!((d.read("gyroid"), d.read("adaptivecubic"), d.say("adaptivecubic").as_str()), (Some(1.), None, "adaptivecubic"));
+        // the drawing of an option is the one with its number
+        for (i, o) in d.options.iter().enumerate() { assert_eq!((o.1, crate::infill::index(o.1)), (crate::infill::PATTERNS[i].0, i)); }
         assert_eq!(def("hot_plate_temp").unwrap().keys_on("Textured PEI Plate"), ["textured_plate_temp", "textured_plate_temp_initial_layer"]);
         assert_eq!(def("wall_loops").unwrap().keys_on("Textured PEI Plate"), ["wall_loops"]);
     }

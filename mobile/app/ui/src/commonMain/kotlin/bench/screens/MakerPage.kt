@@ -1,5 +1,9 @@
 package bench.screens
 
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -119,18 +123,20 @@ private fun ColumnScope.MakerPanel(s: UiState, m: MakeState, a: Actions) {
         for (f in m.fields) {
             if (f.more && s.mode == Mode.Easy) continue
             if (f.section != section) { section = f.section; Section(f.section, Modifier.padding(start = Gap.l, top = Gap.m, bottom = Gap.xs)) }
-            key(m.id, f.key) { Field(f) { a.make("set", "${f.key}=$it") } }
+            key(m.id, f.key) { Field(f, s.mode == Mode.Easy) { a.make("set", "${f.key}=$it") } }
         }
         Section("What you get", Modifier.padding(start = Gap.l, top = Gap.m, bottom = Gap.xs))
         Txt(listOfNotNull(m.size, m.grams?.let { "about ${if (it < 10) (it * 10).toInt() / 10.0 else it.toInt()} g" }).joinToString(", ").ifEmpty { "Nothing yet" }, Modifier.padding(horizontal = Gap.l), Bench.type.strong)
         for (n in m.notes) Txt(n, Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.xs), Bench.type.note, c.ink2)
+        for (d in m.sketches) Drawn(d, 200f, 60f, Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.s).widthIn(max = 320.dp).fillMaxWidth().aspectRatio(200f / 60f))
+        if (m.design) Box(Modifier.padding(start = Gap.l, top = Gap.m)) { Btn("Edit in Design", { a.make("edit") }) }
         Spacer(Modifier.size(Gap.l))
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Field(f: MakeField, set: (String) -> Unit) {
+private fun Field(f: MakeField, easy: Boolean, set: (String) -> Unit) {
     val c = Bench.colors
     val beside = Modifier.fillMaxWidth().heightIn(min = Bench.row).padding(horizontal = Gap.l)
     @Composable fun Name(modifier: Modifier = Modifier) = Column(modifier) { Txt(f.name, style = Bench.type.strong); f.note?.let { Txt(it, style = Bench.type.note, color = c.ink2) } }
@@ -148,8 +154,31 @@ private fun Field(f: MakeField, set: (String) -> Unit) {
             // one heading for a single choice is enough
             if (f.name != f.section) Name(Modifier.padding(bottom = 4.dp)) else f.note?.let { Txt(it, Modifier.padding(bottom = 4.dp), Bench.type.note, c.ink2) }
             val at = f.options.indexOfFirst { it.first == f.value }
+            // in Easy the choices that have a drawing show it, with their words under it
+            if (easy && f.drawings.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((value, words) in f.options) {
+                    val on = value == f.value
+                    Column(Modifier.widthIn(min = 72.dp).press({ set(value) }, role = Role.RadioButton, selected = on).border(if (on) 2.dp else 1.dp, if (on) c.signal else c.edge, Corner.mark).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        f.drawings[value]?.let { Drawn(it, 24f, 24f, Modifier.size(44.dp)) }
+                        Txt(words, style = Bench.type.small, color = if (on) c.ink else c.ink2)
+                    }
+                }
+            } else {
             val rows = if (f.options.sumOf { it.second.length } > 34) f.options.chunked((f.options.size + 1) / 2) else listOf(f.options)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { for ((k, row) in rows.withIndex()) Segments(row.map { it.second }, if (at / row.size.coerceAtLeast(1) == k || rows.size == 1) at - k * rows[0].size else -1, { set(row[it].first) }, Modifier.fillMaxWidth(), even = false) }
+            }
+        }
+        "curve" -> Column(Modifier.padding(horizontal = Gap.l, vertical = 6.dp)) {
+            Name(Modifier.padding(bottom = 4.dp))
+            Box(Modifier.fillMaxWidth(), Alignment.Center) { CurvePad(f.value, f.name, set) }
+            FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((value, words) in f.options) {
+                    val on = places(value) == places(f.value)
+                    Box(Modifier.heightIn(min = 36.dp).press({ set(value) }, role = Role.RadioButton, selected = on).border(if (on) 2.dp else 1.dp, if (on) c.signal else c.edge, Corner.mark).padding(horizontal = 12.dp), Alignment.Center) {
+                        Txt(words, style = Bench.type.small, color = if (on) c.ink else c.ink2)
+                    }
+                }
+            }
         }
         "switch" -> SwitchRow(f.name, f.on, { set(if (it) "on" else "off") }, note = f.note)
         "text" -> Column(Modifier.padding(horizontal = Gap.l, vertical = 6.dp)) { Name(Modifier.padding(bottom = 4.dp)); TextField(f.value, f.name, { set(it); true }, Modifier.fillMaxWidth(), live = true, own = f.secret) }
@@ -165,6 +194,63 @@ private fun Field(f: MakeField, set: (String) -> Unit) {
             }
         }
     }
+}
+
+private fun places(value: String) = value.split(",").mapNotNull { it.toFloatOrNull() }
+
+/** A curve drawn with a finger, shown as a vase seen from the side: [value] says how wide it is at each place, from the bottom up. */
+@Composable
+private fun CurvePad(value: String, name: String, set: (String) -> Unit) {
+    val c = Bench.colors
+    var now by remember(value) { mutableStateOf(places(value)) }
+    val done by rememberUpdatedState(set)
+    Canvas(Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(1f).background(c.field).border(1.dp, c.edge, Corner.mark).semantics { contentDescription = name }.pointerInput(value) {
+        awaitEachGesture {
+            val d = awaitFirstDown(); d.consume()
+            if (now.size < 2) return@awaitEachGesture
+            var last = -1
+            // the place the finger is at is made as wide as that, and the ones it went past on the way
+            fun follow(p: Offset) {
+                val n = now.size - 1
+                val k = Math.round((190f - p.y / size.height * 200f) / 180f * n).coerceIn(0, n)
+                val r = (abs(p.x / size.width * 200f - 100f) / 90f).coerceIn(0.1f, 1f)
+                val was = if (last < 0) k else last
+                val old = now[was]
+                now = now.mapIndexed { i, v -> if (i !in minOf(was, k)..maxOf(was, k)) v else Math.round((if (was == k) r else old + (r - old) * (i - was) / (k - was)) * 100f) / 100f }
+                last = k
+            }
+            follow(d.position)
+            drag(d.id) { it.consume(); follow(it.position) }
+            done(now.joinToString(",") { it.toString().removeSuffix(".0") })
+        }
+    }) {
+        val p = now
+        if (p.size < 2) return@Canvas
+        val n = p.size - 1
+        val u = size.width / 200f
+        // the same smooth line that the vase is made with
+        fun at(t: Float): Float {
+            val x = (t * n).coerceAtMost(n - 0.001f); val i = x.toInt(); val f = x - i
+            fun v(k: Int) = p[k.coerceIn(0, n)]
+            val a = v(i - 1); val b = v(i); val cc = v(i + 1); val d = v(i + 2)
+            return (0.5f * (2 * b + (cc - a) * f + (2 * a - 5 * b + 4 * cc - d) * f * f + (3 * b - a - 3 * cc + d) * f * f * f)).coerceIn(0.1f, 1f)
+        }
+        fun spot(way: Float, t: Float) = Offset((100f + way * at(t) * 90f) * u, (190f - t * 180f) * u)
+        var y = 4f
+        while (y < 196f) { drawLine(c.edge, Offset(100f * u, y * u), Offset(100f * u, (y + 4f) * u), 1.dp.toPx()); y += 8f }
+        val pen = 2.dp.toPx()
+        for (way in floatArrayOf(-1f, 1f)) for (k in 0 until 48) drawLine(c.ink, spot(way, k / 48f), spot(way, (k + 1) / 48f), pen, StrokeCap.Round)
+        drawLine(c.ink, spot(-1f, 0f), spot(1f, 0f), pen, StrokeCap.Round)
+        for ((i, r) in p.withIndex()) drawCircle(c.signal, 5f * u, Offset((100f + r * 90f) * u, (190f - i * 180f / n) * u))
+    }
+}
+
+/** A line drawing of the maker's: SVG path data in a field of [w] x [h]. */
+@Composable
+private fun Drawn(d: String, w: Float, h: Float, modifier: Modifier) {
+    val ink = Bench.colors.ink
+    val path = remember(d) { runCatching { PathParser().parsePathString(d).toPath() }.getOrNull() }
+    Canvas(modifier) { path?.let { p -> val k = minOf(size.width / w, size.height / h); scale(k, k, Offset.Zero) { drawPath(p, ink, style = Stroke(width = 1.4.dp.toPx() / k, cap = StrokeCap.Round, join = StrokeJoin.Round)) } } }
 }
 
 /** The picture with the part that is used: its corners and sides are dragged, or the whole frame. */

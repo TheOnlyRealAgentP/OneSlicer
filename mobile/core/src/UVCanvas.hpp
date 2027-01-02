@@ -101,7 +101,7 @@ public:
     void           set_size(int w, int h) { m_size = wxSize(std::max(1, w), std::max(1, h)); }
     void           on_mouse(wxMouseEvent &evt);
     void           on_key(wxKeyEvent &evt);
-    nlohmann::json export_view();
+    nlohmann::json export_view(uint64_t have = 0);
     std::string    background_file();
     bool           modal_gesture() const { return m_gesture == Gesture::RotateIslandModal || m_gesture == Gesture::ScaleIslandModal; }
     wxString       m_status;

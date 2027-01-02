@@ -21,6 +21,20 @@ enum Sort {
     K1c,
     K2,
     New,
+    /// with a CFS and a CFS 2 that dries
+    Two,
+    /// A real K2 Plus with one CFS and the software 1.1.8.2, as it was heard on 2027-01-01: the same questions, answers and
+    /// silences, with the names, numbers and files of somebody else.
+    Real,
+}
+
+/// What can be moved and blown by hand.
+#[derive(Clone)]
+struct Hands {
+    at: [f64; 3],
+    /// Part, case and side, in percent.
+    fans: [i64; 3],
+    elapse: bool,
 }
 
 /// What the web server and the WebSocket of one printer share.
@@ -31,11 +45,17 @@ struct Printer {
     fresh: Arc<Mutex<BTreeMap<String, Instant>>>,
     /// The choice of slots that came before the order to print.
     colors: Arc<Mutex<Value>>,
+    hands: Arc<Mutex<Hands>>,
 }
 
 const TOKEN: &str = "video-token-1";
 
 impl Printer {
+    fn new(sort: Sort) -> Self {
+        let hands = Hands { at: [225.0, 345.0, 173.0], fans: [0; 3], elapse: true };
+        Self { sort, fresh: Arc::default(), colors: Arc::default(), hands: Arc::new(Mutex::new(hands)) }
+    }
+
     fn folder(&self) -> &'static str {
         if self.sort == Sort::K1c { "/usr/data/printer_data/gcodes" } else { "/mnt/UDISK/printer_data/gcodes" }
     }
@@ -43,7 +63,7 @@ impl Printer {
     fn model(&self) -> &'static str {
         match self.sort {
             Sort::K1c => "K1C",
-            Sort::K2 => "F008",
+            Sort::K2 | Sort::Two | Sort::Real => "F008",
             Sort::New => "F021",
         }
     }
@@ -53,10 +73,12 @@ pub fn start(name: &str, mut ports: Ports) -> io::Result<Standin> {
     let (name, sort) = match name {
         "creality-k1c" => ("creality-k1c", Sort::K1c),
         "creality-k2" => ("creality-k2", Sort::K2),
+        "creality-two" => ("creality-two", Sort::Two),
+        "creality-real" => ("creality-real", Sort::Real),
         _ => ("creality-new", Sort::New),
     };
     let bench = Bench::new();
-    let printer = Printer { sort, fresh: Arc::default(), colors: Arc::default() };
+    let printer = Printer::new(sort);
     if sort == Sort::New {
         let encryption = Encryption::new(Identity::new("My Private CA")?, false)?;
         let (secure, one) = (encryption.clone(), printer.clone());
@@ -92,7 +114,7 @@ pub fn start(name: &str, mut ports: Ports) -> io::Result<Standin> {
 
 /// The door for video of a printer that has nothing else to do with this module.
 pub(super) fn video(line: &mut dyn Line, bench: &Bench) -> io::Result<()> {
-    web(line, bench, &Printer { sort: Sort::K2, fresh: Arc::default(), colors: Arc::default() }, 0)
+    web(line, bench, &Printer::new(Sort::K2), 0)
 }
 
 fn camera(line: &mut dyn Line, bench: &Bench) -> io::Result<()> {
@@ -128,6 +150,10 @@ fn web(line: &mut dyn Line, bench: &Bench, printer: &Printer, wss: u16) -> io::R
         let faults = bench.faults();
         if r.path == "/info" {
             let mut facts = json!({"model": printer.model(), "mac": "AABBCCDDEEFF", "version": "1.1.3.13"});
+            if printer.sort == Sort::Real {
+                // it offers the encrypted door and keeps the plain ones open
+                facts = json!({"mac": "AABBCCDDEEFF", "model": "F008", "sn": "10000000000000", "version": "1.0.0", "videoPort": 443, "wssPort": 443});
+            }
             if wss > 0 {
                 facts["wssPort"] = json!(wss);
                 facts["videoPort"] = json!(443);
@@ -145,6 +171,14 @@ fn web(line: &mut dyn Line, bench: &Bench, printer: &Printer, wss: u16) -> io::R
         if r.path == "/call/webrtc_local" && r.method == "POST" {
             if printer.sort == Sort::New && r.arg("token") != Some(TOKEN) {
                 return Ok(Some(Reply::empty(401)));
+            }
+            // a test can put a camera behind it that really plays
+            if let Ok(camera) = std::env::var("STANDIN_CAMERA") {
+                let net = crate::net::Net::new("camera", crate::net::tls::Trust::in_memory(), crate::net::stop::Stop::default());
+                let place = crate::net::url::Place::parse(&camera).map_err(io::Error::from)?;
+                let http = crate::net::http::Http::new(net, place, crate::net::http::Login::None);
+                let answer = http.post("/").bytes("text/plain", r.text()?.into_bytes()).send().map_err(io::Error::from)?;
+                return Ok(Some(Reply::new(200, "text/plain", answer.text())));
             }
             let offer: Value = STANDARD.decode(r.text()?).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
             let answer = json!({"type": "answer", "sdp": format!("answer to {}", offer["sdp"].as_str().unwrap_or("?"))});
@@ -173,6 +207,8 @@ struct Talk<'a> {
     bench: &'a Bench,
     sent: Map<String, Value>,
     hang_up: bool,
+    /// Told at that time: all slots, or one.
+    later: Vec<(Instant, Option<(i64, i64)>)>,
 }
 
 /// Numbers come as texts with six digits on many models.
@@ -234,16 +270,19 @@ impl Talk<'_> {
                     out["cfsConnect"] = json!(0);
                 }
             }
-            Sort::K2 | Sort::New => {
+            Sort::K2 | Sort::New | Sort::Two | Sort::Real => {
                 out["cfsConnect"] = json!(1);
                 out["webrtcSupport"] = json!(1);
                 out["deviceSn"] = json!("10000000000000");
-                let mut features = if self.printer.sort == Sort::New { vec!["videoInfo.videoEncryption"] } else { Vec::new() };
+                let coded = matches!(self.printer.sort, Sort::New | Sort::Real);
+                let mut features = if coded { vec!["videoInfo.videoEncryption"] } else { Vec::new() };
+                features.push("printSettings.filamentRemaining");
                 if faults.pictures {
                     features.push("printInfo.objectExclusionInfoFromImage");
                 }
-                if !features.is_empty() {
-                    out["features"] = json!(features);
+                out["features"] = json!(features);
+                if self.printer.sort == Sort::Real {
+                    self.hands(&mut out, machine.homing);
                 }
             }
         }
@@ -253,14 +292,142 @@ impl Talk<'_> {
         }
     }
 
+    /// What only the recorded printer tells in this form.
+    fn hands(&self, out: &mut Value, homing: Option<Instant>) {
+        let hands = super::lock(&self.printer.hands);
+        let [x, y, z] = hands.at;
+        let [part, case, side] = hands.fans;
+        let more = json!({
+            "hostname": "K2Plus-0000", "modelVersion": "printer hw ver:;printer sw ver:;DWIN hw ver:CR0CN240110C10;DWIN sw ver:1.1.8.2;",
+            "maxBedTemp": 120, "maxBoxTemp": 60, "maxNozzleTemp": 350, "boxTemp": 22, "materialStatus": 0, "materialDetector1": 1,
+            "accelerationLimits": 5000, "accelToDecelLimits": 5000, "velocityLimits": 800, "cornerVelocityLimits": 8, "curFlowratePct": 100,
+            "pressureAdvance": "0.040000", "smoothTime": "0.040000", "autohome": "X:1 Y:1 Z:1", "curPosition": format!("X:{x:.2} Y:{y:.2} Z:{z:.2}"),
+            "fan": i32::from(part > 0), "fanCase": i32::from(case > 0), "fanAuxiliary": i32::from(side > 0),
+            "modelFanPct": part, "caseFanPct": case, "auxiliaryFanPct": side,
+            "videoElapse": i32::from(hands.elapse), "videoElapseFrame": 15, "videoElapseInterval": 4, "video1": 0,
+            "aiSw": 1, "aiDetection": 1, "aiFirstFloor": 0, "aiPausePrint": 1, "speedMode": 0, "powerLoss": 1, "connectionCount": 1,
+        });
+        crate::json::merge(out, more);
+        if homing.is_some_and(|t| t.elapsed() < Duration::from_millis(600)) {
+            out["deviceState"] = json!(7);
+        }
+    }
+
+    /// One order of the hands. True if it was one.
+    fn by_hand(&self, machine: &mut Machine, key: &str, value: &Value) -> bool {
+        let mut hands = super::lock(&self.printer.hands);
+        match (key, value.as_str()) {
+            ("videoElapse", _) => hands.elapse = value == 1,
+            ("gcodeCmd", Some(line)) => {
+                let (fan, power) = line.strip_prefix("M106 P").and_then(|l| l.split_once(" S")).expect("only fans are driven by lines");
+                hands.fans[fan.parse::<usize>().expect("a fan")] = (power.parse::<f64>().expect("a power") / 2.55).round() as i64;
+            }
+            ("autohome", Some(axes)) => {
+                assert!(matches!(axes, "X Y" | "Z"), "the maker's page asks for nothing else: {axes}");
+                machine.homing = Some(Instant::now());
+                if axes == "Z" { hands.at[2] = 5.0 } else { (hands.at[0], hands.at[1]) = (342.5, 3.8) }
+            }
+            ("setPosition", Some(line)) => {
+                let (way, pace) = line.split_once(" F").expect("a pace");
+                let axis = "XYZ".find(&way[..1]).expect("an axis");
+                assert_eq!(pace, if axis == 2 { "600" } else { "3000" });
+                hands.at[axis] += way[1..].parse::<f64>().expect("millimeters");
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// What hangs in the boxes, with what was written into the slots by hand.
     fn boxes(&self) -> Value {
+        let mut out = self.hung();
+        let forgets = std::env::var("STANDIN_FORGETS").ok().and_then(|s| s.parse().ok()).map(Duration::from_secs);
+        let written = {
+            let mut machine = self.bench.machine();
+            if forgets.zip(machine.wrote).is_some_and(|(after, at)| at.elapsed() > after) {
+                (machine.written, machine.wrote) = (BTreeMap::new(), None);
+            }
+            machine.written.clone()
+        };
+        let info = &mut out["boxsInfo"];
+        for unit in info["materialBoxs"].as_array_mut().expect("boxes") {
+            let number = unit["id"].as_i64().unwrap_or(-1);
+            for place in unit["materials"].as_array_mut().expect("places") {
+                let Some(new) = written.get(&(number, place["id"].as_i64().unwrap_or(-1))) else { continue };
+                crate::json::merge(place, new.clone());
+            }
+        }
+        if !written.is_empty() && self.printer.sort == Sort::Real {
+            info["same_material"] = same_material(info);
+        }
+        out
+    }
+
+    /// Writes one slot as the maker's page does it. A real K2 Plus tells all slots after 0.1 to 0.2 s, then this one alone, and after 0.7 to
+    /// 0.8 s all of them once more.
+    fn write_slot(&mut self, value: &Value) {
+        let text = |key: &str| value[key].as_str().unwrap_or_else(|| panic!("{key} is a text")).to_owned();
+        let number = |key: &str| value[key].as_f64().unwrap_or_else(|| panic!("{key} is a number"));
+        let place = (value["boxId"].as_i64().expect("a box"), value["id"].as_i64().expect("a place"));
+        let color = text("color");
+        assert!(color.is_empty() || color.len() == 8 && color.starts_with("#0"), "the color has a 0 before it: {color}");
+        let color = match color.get(2..) {
+            Some(rgb) if self.bench.faults().few_colors && !rgb.is_empty() => {
+                format!("#0{}", rgb.chars().enumerate().map(|(i, c)| if i % 2 == 1 { '0' } else { c }).collect::<String>())
+            }
+            _ => color,
+        };
+        let new = json!({"rfid": text("rfid"), "type": text("type"), "vendor": text("vendor"), "name": text("name"), "color": color,
+            "minTemp": number("minTemp").round() as i64, "maxTemp": number("maxTemp").round() as i64, "pressure": number("pressure"), "editStatus": 1, "state": 1, "percent": 100});
+        {
+            let mut machine = self.bench.machine();
+            machine.written.insert(place, new);
+            machine.wrote = Some(Instant::now());
+        }
+        let after = |ms: u64| Instant::now() + Duration::from_millis(ms);
+        self.later = vec![(after(120), None), (after(135), Some(place)), (after(700), None)];
+    }
+
+    /// What it says by itself some time after an order.
+    fn due(&mut self) -> Vec<Value> {
+        let now = Instant::now();
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.later).into_iter().partition(|(at, _)| *at <= now);
+        self.later = later;
+        let one = |place: Option<(i64, i64)>| match place {
+            None => self.boxes(),
+            Some((unit, place)) => {
+                json!({"materialState": {"boxId": unit, "editStatus": 1, "materialId": place, "percent": 100, "scrap": 0, "selected": 0, "state": 1}})
+            }
+        };
+        due.into_iter().map(|(_, place)| one(place)).collect()
+    }
+
+    fn hung(&self) -> Value {
+        if self.printer.sort == Sort::Real {
+            let spool = |id: i64, vendor: &str, name: &str, number: &str, color: &str, hot: i64| json!({"color": color, "editStatus": 1, "id": id, "maxTemp": hot, "minTemp": 190, "name": name, "percent": 100, "pressure": 0.04, "rfid": number, "scrap": 0, "selected": 0, "state": 1, "type": "PLA", "vendor": vendor});
+            let matte = |id: i64, color: &str| spool(id, "Polymaker", "Panchroma PLA Matte", "P1003", color, 230);
+            let same = |number: &str, color: &str, id: i64| json!([number, color, [{"boxId": 1, "materialId": id}], "PLA"]);
+            return json!({"boxsInfo": {"colorMatch": [{"boxId": 1, "id": "T1A", "materialId": 0}], "enable": 1, "materialBoxs": [
+                {"id": 0, "materials": [{"color": "", "editStatus": 2, "id": 0, "maxTemp": 0, "minTemp": 0, "name": "", "percent": 100, "rfid": "", "selected": 0, "state": 1, "type": "", "vendor": ""}], "state": 0, "type": 1},
+                {"ac": 0, "humidity": 37.0, "id": 1, "materialBoxName": "MF003", "materials": [matte(0, "#07a92ac"), matte(1, "#0ffffff"), matte(2, "#0ff1e1e"), spool(3, "Generic", "Generic PLA", "00001", "#03ddf57", 240)], "sn": "10000000000000", "state": 1, "temp": 22.0, "type": 0}
+            ], "same_material": [same("0P1003", "07a92ac", 0), same("0P1003", "0ffffff", 1), same("0P1003", "0ff1e1e", 2), same("000001", "03ddf57", 3)]}});
+        }
+        if self.printer.sort == Sort::Two {
+            let spool = |id: i64, kind: &str, color: &str, rest: i64| json!({"id": id, "vendor": "Creality", "type": kind, "name": format!("Hyper {kind}"), "color": color, "percent": rest, "state": if kind.is_empty() { 0 } else { 2 }, "selected": 0});
+            return json!({"boxsInfo": {"name": "MF003", "otherCfs": ["MF042"], "materialBoxs": [
+                {"id": 1, "state": 1, "type": 0, "materialBoxName": "MF003", "temp": 25, "humidity": 62, "materials": [spool(0, "PLA", "#0ff0000", 80), spool(1, "PLA", "#000ff00", 4), spool(2, "PLA", "#000ff00", 100), spool(3, "", "#0ffffff", 0)]},
+                {"id": 2, "state": 1, "type": 0, "materialBoxName": "MF042", "temp": 48, "humidity": 20, "materials": [spool(0, "PETG", "#0112233", 50), spool(1, "", "#0ffffff", 0), spool(2, "", "#0ffffff", 0), spool(3, "", "#0ffffff", 0)]},
+                {"id": 3, "state": 0, "type": 0, "materials": [spool(0, "ABS", "#0112233", 50)]},
+                {"id": 0, "state": 0, "type": 1, "materials": [{"id": 0, "vendor": "", "type": "", "name": "", "color": "#0ffffff", "percent": 0, "state": 0, "selected": 0}]}
+            ]}});
+        }
         json!({"boxsInfo": {"name": "MF003", "materialBoxs": [
             {"id": 0, "state": 0, "type": 1, "materials": [{"id": 0, "vendor": "Generic", "type": "PLA", "name": "Generic PLA", "color": "#0ffffff", "minTemp": 190, "maxTemp": 240, "percent": 100, "state": 1, "selected": 0}]},
             {"id": 1, "state": 1, "type": 0, "temp": 25, "humidity": 40, "materials": [
-                {"id": 0, "vendor": "Creality", "type": "PLA", "name": "Hyper PLA", "color": "#0ff0000", "minTemp": 190, "maxTemp": 240, "percent": 80, "state": 1, "selected": 1},
-                {"id": 1, "vendor": "Creality", "type": "PETG", "name": "Hyper PETG", "color": "#000ff00", "minTemp": 230, "maxTemp": 270, "percent": 50, "state": 1, "selected": 0},
+                {"id": 0, "vendor": "Creality", "type": "PLA", "name": "Hyper PLA", "color": "#0ff0000", "minTemp": 190, "maxTemp": 240, "percent": 80, "state": 2, "selected": 1},
+                {"id": 1, "vendor": "Creality", "type": "PETG", "name": "Hyper PETG", "color": "#000ff00", "minTemp": 230, "maxTemp": 270, "percent": 50, "state": 2, "selected": 0},
                 {"id": 2, "vendor": "", "type": "", "name": "", "color": "#0ffffff", "percent": 0, "state": 0, "selected": 0},
-                {"id": 3, "vendor": "Generic", "type": "ABS", "name": "Generic ABS", "color": "#00000ff", "minTemp": 240, "maxTemp": 280, "percent": 0, "state": 2, "selected": 0}
+                {"id": 3, "vendor": "Generic", "type": "ABS", "name": "Generic ABS", "color": "#00000ff", "minTemp": 240, "maxTemp": 280, "percent": 100, "state": 1, "selected": 0}
             ]}
         ]}})
     }
@@ -291,9 +458,18 @@ impl Talk<'_> {
                     }
                     "boxsInfo" if self.bench.faults().touchy_boxes => self.hang_up = true,
                     "boxsInfo" => out.push(self.boxes()),
+                    "boxConfig" if self.bench.faults().touchy_config => self.hang_up = true,
+                    "boxConfig" if self.printer.sort == Sort::Real => out.push(json!({"boxConfig": {"autoRefill": i32::from(self.bench.machine().refill), "cAutoFeed": 1, "cAutoUpdateFilament": 0, "cSelfTest": 0}})),
+                    "boxConfig" => out.push(json!({"boxConfig": {"autoRefill": i32::from(self.bench.machine().refill), "cAutoFeed": 1, "cSelfTest": 0, "ignoreColorAutoFeed": 0}})),
+                    "materialBinStatus" if self.printer.sort == Sort::Real => out.push(json!({"materialBinStatus": []})),
+                    "materialBinStatus" => {
+                        assert!(self.printer.sort == Sort::Two, "only asked for where it can dry");
+                        out.push(json!({"materialBinStatus": [{"addr": 2, "num": 1, "mode": 1, "temperature": 48, "targetTemp": 50, "leftTime": 3}, {"addr": 2, "num": 2, "mode": 0}]}));
+                    }
+                    "reqMaterials" if self.printer.sort != Sort::K1c => out.push(materials()),
                     "reqGcodeFile" => out.push(self.files()),
-                    // the old software does not know this one
-                    "spaceInfo" if self.printer.sort != Sort::K1c => {
+                    // the old software does not know this one, and the real one kept quiet, too
+                    "spaceInfo" if !matches!(self.printer.sort, Sort::K1c | Sort::Real) => {
                         out.push(json!({"code": 0, "result": {"code": 0, "canUseSize": if self.bench.faults().full { 1 } else { 5000 }}}))
                     }
                     "getToken" => out.push(json!({"videoToken": TOKEN})),
@@ -327,9 +503,16 @@ impl Talk<'_> {
         if faults.ignore_orders {
             return Vec::new();
         }
+        if let Some(spool) = params.get("modifyMaterial") {
+            self.write_slot(spool);
+            return Vec::new();
+        }
         let mut machine = self.bench.machine();
         let number = |value: &Value| value.as_f64().unwrap_or(0.0);
         for (key, value) in &params {
+            if self.printer.sort == Sort::Real && self.by_hand(&mut machine, key, value) {
+                continue;
+            }
             match key.as_str() {
                 "pause" if value == 1 => drop(machine.pause()),
                 "pause" => drop(machine.resume()),
@@ -352,6 +535,13 @@ impl Talk<'_> {
                         assert!(known.iter().any(|k| k == name), "a part that is there: {name}");
                         machine.skipped.push(name.to_owned());
                     }
+                }
+                // all of its settings at once, or it forgets the others
+                "boxConfig" => {
+                    let third = if self.printer.sort == Sort::Real { "cAutoUpdateFilament" } else { "ignoreColorAutoFeed" };
+                    assert_eq!((&value["cAutoFeed"], &value["cSelfTest"], &value[third]), (&json!(1), &json!(0), &json!(0)));
+                    assert_eq!(value.as_object().expect("settings").len(), 4);
+                    machine.refill = value["autoRefill"] == 1;
                 }
                 "colorMatch" => *super::lock(&self.printer.colors) = value.clone(),
                 "opGcodeFile" | "multiColorPrint" => {
@@ -385,6 +575,143 @@ impl Talk<'_> {
         self.sent = now;
         (!change.is_empty()).then_some(Value::Object(change))
     }
+}
+
+/// The filaments a K2 Plus (1.1.8.2) knows, as it told them: number, brand, name, material, degrees from and to, pressure advance.
+const FILAMENTS: &str = "\
+01001|Creality|Hyper PLA|PLA|190|240|0.044\n\
+02001|Creality|Hyper PLA-CF|PLA-CF|190|240|0.04\n\
+06002|Creality|Hyper PETG|PETG|220|270|0.05\n\
+03001|Creality|Hyper ABS|ABS|240|280|0.03\n\
+09002|Creality|ENDER FAST PLA|PLA|190|240|0.04\n\
+04001|Creality|CR-PLA|PLA|190|240|0.04\n\
+05001|Creality|CR-Silk|PLA|190|240|0.04\n\
+06001|Creality|CR-PETG|PETG|220|270|0.07\n\
+00001|Generic|Generic PLA|PLA|190|240|0.04\n\
+00002|Generic|Generic PLA-Silk|PLA|190|240|0.04\n\
+00003|Generic|Generic PETG|PETG|220|270|0.1\n\
+00004|Generic|Generic ABS|ABS|240|280|0.06\n\
+00005|Generic|Generic TPU|TPU|210|240|0.3\n\
+00006|Generic|Generic PLA-CF|PLA-CF|190|240|0.05\n\
+00007|Generic|Generic ASA|ASA|240|280|0.04\n\
+08001|Creality|Ender-PLA|PLA|190|240|0.04\n\
+09001|Creality|EN-PLA+|PLA|190|240|0.04\n\
+10001|Creality|HP-TPU|TPU|190|240|0.4\n\
+11001|Creality|CR-Nylon|PA|250|270|0.064\n\
+13001|Creality|CR-PLA Carbon|PLA-CF|190|240|0.04\n\
+14001|Creality|CR-PLA Matte|PLA|190|240|0.04\n\
+15001|Creality|CR-PLA Fluo|PLA|190|240|0.044\n\
+16001|Creality|CR-TPU|TPU|210|240|0.34\n\
+17001|Creality|CR-Wood|PLA|190|240|0.044\n\
+18001|Creality|HP Ultra PLA|PLA|190|240|0.04\n\
+19001|Creality|HP-ASA|ASA|240|280|0.04\n\
+00008|Generic|Generic PA|PA|240|260|0.06\n\
+00009|Generic|Generic PA-CF|PA-CF|260|300|0.04\n\
+00010|Generic|Generic BVOH|BVOH|200|220|0.04\n\
+00011|Generic|Generic PVA|PVA|215|225|0.04\n\
+00012|Generic|Generic HIPS|HIPS|220|250|0.05\n\
+00013|Generic|Generic PET-CF|PET-CF|280|320|0.034\n\
+00014|Generic|Generic PETG-CF|PETG-CF|240|260|0.02\n\
+00015|Generic|Generic PA6-CF|PA-CF|280|300|0.048\n\
+00016|Generic|Generic PAHT-CF|PA-CF|300|320|0.036\n\
+00017|Generic|Generic PPS|PPS|320|350|0.03\n\
+00018|Generic|Generic PPS-CF|PPS-CF|300|350|0.058\n\
+00019|Generic|Generic PP|PP|220|260|0.08\n\
+00020|Generic|Generic PET|PET|250|270|0.1\n\
+00021|Generic|Generic PC|PC|250|270|0.03\n\
+00025|Generic|Generic PA12-CF|PA-CF|270|310|0.048\n\
+00022|Generic|Generic PA612-CF|PA-CF|270|310|0.048\n\
+12003|Creality|Hyper PAHT-CF|PA-CF|280|320|0.036\n\
+12002|Creality|Hyper PPA-CF|PA-CF|280|320|0.04\n\
+00023|Generic|Generic Support for PA|PA|260|300|0.034\n\
+00024|Generic|Generic Support for PLA|PLA|190|240|0.04\n\
+00026|Generic|Generic TPU 64D|TPU|210|240|0.04\n\
+07002|Creality|Hyper PC|PC|250|270|0.03\n\
+01601|Creality|Soleyin Ultra PLA|PLA|190|240|0.06\n\
+00033|Generic|Generic ASA-CF|ASA-CF|250|280|0.036\n\
+00034|Generic|Generic PA6-GF|PA-GF|250|290|0.04\n\
+00035|Generic|Generic PLA-LW|PLA|190|270|0.1\n\
+00027|Generic|Generic PETG-GF|PETG-GF|240|280|0.08\n\
+00031|Generic|Generic PP-CF|PP-CF|220|270|0.02\n\
+00032|Generic|Generic PCTG|PCTG|250|270|0.13\n\
+06003|Creality|Hyper PETG-CF|PETG-CF|240|260|0.06\n\
+01004|Creality|Hyper Stardust|PLA|190|240|0.05\n\
+01002|Creality|Hyper L-W PLA|PLA|200|270|0.1\n\
+06004|Creality|Hyper PETG-GF|PETG-GF|240|260|0.06\n\
+29001|Creality|Hyper Marble|PLA|190|240|0.05\n\
+12004|Creality|Hyper PA612-CF|PA-CF|290|320|0.048\n\
+12005|Creality|Hyper PA6-CF|PA-CF|290|320|0.048\n\
+E1001|eSUN|eSUN PLA+|PLA|210|230|0.04\n\
+P1001|Polymaker|Panchroma PLA Satin|PLA|190|230|0.04\n\
+P1002|Polymaker|PolySonic PLA Pro|PLA|190|230|0.04\n\
+P1003|Polymaker|Panchroma PLA Matte|PLA|190|230|0.04\n\
+P1004|Polymaker|PolySonic PLA|PLA|190|230|0.04\n\
+E1002|eSUN|eSUN PLA-Silk|PLA|210|230|0.04\n\
+E1003|eSUN|eSUN PLA-Matte|PLA|210|230|0.04\n\
+E1004|eSUN|eSUN PLA-Lite|PLA|210|230|0.04\n\
+E1006|eSUN|eSUN PLA-HS|PLA|210|230|0.04\n\
+E1005|eSUN|eSUN PLA-CF|PLA-CF|220|250|\n\
+E2001|eSUN|eSUN PETG|PETG|230|260|\n\
+E2002|eSUN|eSUN PETG+HS|PETG|220|260|\n\
+01003|Creality|Hyper Luminous|PLA|190|230|0.042\n\
+06005|Creality|Soleyin Basic PETG|PETG|230|250|0.074\n\
+E2003|eSUN|eSUN PETG-Basic|PETG|240|260|\n\
+E8001|eSUN|eSUN PET-Basic|PET|250|280|\n\
+E3001|eSUN|eSUN ABS+|ABS|230|270|\n\
+E4001|eSUN|eSUN ASA+|ASA|250|280|\n\
+E1008|eSUN|eSUN PLA-LW|PLA|190|270|0.04\n\
+E1009|eSUN|eSUN PLA-Basic|PLA|210|230|0.04\n\
+E3002|eSUN|eSUN ABS-CF|ABS|240|270|0.06\n\
+E3003|eSUN|eSUN ABS+HS|ABS|230|270|0.06\n\
+E5001|eSUN|eSUN TPU-95A|TPU|220|250|0.3\n\
+E2004|eSUN|eSUN PETG-CF|PETG|240|260|0.1\n\
+P7001|Polymaker|Fiberon PA6-GF25|PA|280|300|0.03\n\
+P2001|Polymaker|Fiberon PETG-ESD|PETG|250|290|0.042\n\
+P7002|Polymaker|Fiberon PA612-CF15|PA|250|300|0.06\n\
+P7003|Polymaker|Fiberon PA6-CF20|PA|280|300|0.023\n\
+P7004|Polymaker|Fiberon PA12-CF10|PA|260|300|0.06\n\
+P9001|Polymaker|Fiberon PPS-CF10|PPS|310|350|0.056\n\
+P8001|Polymaker|Fiberon PET-CF17|PET|270|300|0.033\n\
+P7005|Polymaker|Fiberon PA612-ESD|PA|260|300|0.023\n\
+P2002|Polymaker|Fiberon PETG-rCF08|PETG|240|270|0.033\n\
+00040|Generic|Generic PLA-HT-GF|PLA-GF|0|0|0.036\n\
+00041|Generic|Generic ABS-GF|ABS-GF|240|270|0.044\n\
+00043|Generic|Generic PET-GF15|PETG-GF|0|0|0.06\n\
+00044|Generic|Generic PC-CF|PC-CF|240|270|0.05\n\
+00045|Generic|Generic ABS-FR|ABS-FR|0|0|0.044\n\
+07001|Creality|CR-ABS|ABS|240|280|0.04\n\
+";
+
+/// The same answer in the form and about the size of the real one, which has the thousand settings of each filament in it.
+fn materials() -> Value {
+    let one = |line: &str| {
+        let words: Vec<&str> = line.split('|').collect();
+        let number = |i: usize| words[i].parse::<i64>().expect("degrees");
+        let mut settings = json!({"filler": "x".repeat(4000), "filament_type": words[3]});
+        if !words[6].is_empty() {
+            settings["pressure_advance"] = json!(words[6]);
+        }
+        json!({"base": {"id": words[0], "brand": words[1], "name": words[2], "meterialType": words[3], "minTemp": number(4), "maxTemp": number(5), "colors": ["#FFFFFF"], "diameter": "1.75"},
+            "engineVersion": "3.0.0", "kvParam": settings, "nozzleDiameter": ["0.4"], "printerName": "K2 Plus"})
+    };
+    json!({"retMaterials": FILAMENTS.lines().map(one).collect::<Vec<_>>()})
+}
+
+/// The slots that can stand in for each other: number of the material, color, places, material.
+fn same_material(info: &Value) -> Value {
+    let mut out: Vec<(String, String, Vec<Value>, Value)> = Vec::new();
+    for unit in info["materialBoxs"].as_array().into_iter().flatten().filter(|u| u["type"] == 0) {
+        for place in unit["materials"].as_array().into_iter().flatten().filter(|p| p["type"] != "") {
+            let number = format!("0{}", place["rfid"].as_str().unwrap_or_default());
+            let color = place["color"].as_str().unwrap_or_default().trim_start_matches('#').to_owned();
+            let here = json!({"boxId": unit["id"], "materialId": place["id"]});
+            match out.iter_mut().find(|o| o.0 == number && o.1 == color) {
+                Some(group) => group.2.push(here),
+                None => out.push((number, color, vec![here], place["type"].clone())),
+            }
+        }
+    }
+    json!(out)
 }
 
 /// The list at the end of a print file: number, name, and where in the file the part ends.
@@ -468,7 +795,7 @@ pub(super) fn nonsense<S: io::Read + io::Write>(ws: &mut WebSocket<S>, bench: &B
 
 fn talk<S: io::Read + io::Write>(line: S, bench: &Bench, printer: &Printer) -> io::Result<()> {
     let mut ws = greet(line, &["wsslicer"])?;
-    let mut talk = Talk { printer, bench, sent: Map::new(), hang_up: false };
+    let mut talk = Talk { printer, bench, sent: Map::new(), hang_up: false, later: Vec::new() };
     if printer.sort == Sort::K1c {
         talk.sent = talk.state();
         say(&mut ws, Value::Object(talk.sent.clone()).to_string())?;
@@ -492,6 +819,9 @@ fn talk<S: io::Read + io::Write>(line: S, bench: &Bench, printer: &Printer) -> i
                     }
                 }
             }
+        }
+        for news in talk.due() {
+            say(&mut ws, news.to_string())?;
         }
         if talk.hang_up {
             let _ = ws.close(None);

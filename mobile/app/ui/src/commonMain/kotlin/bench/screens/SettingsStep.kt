@@ -74,6 +74,7 @@ import bench.parts.Scale
 import bench.parts.SearchField
 import bench.parts.Section
 import bench.parts.Segments
+import bench.parts.SpoolDisc
 import bench.parts.Swatch
 import bench.parts.Switch
 import bench.parts.SwitchRow
@@ -100,7 +101,7 @@ fun SettingsStep(s: UiState, a: Actions) = Stage(
 
 /** A printer as a line drawing by the way it is built: no brand's picture, the same hand as everything else. */
 @Composable
-fun PrinterDrawing(p: Printer, modifier: Modifier = Modifier, color: Color = Bench.colors.ink) = Box(modifier.background(Bench.colors.field, Corner.control).border(1.dp, Bench.colors.line, Corner.control), Alignment.Center) { Ico(if (p.build == Load.Closed) Icons.Printer else Icons.Printeropen, size = 26.dp, color = color) }
+fun PrinterDrawing(p: Printer, modifier: Modifier = Modifier, color: Color = Bench.colors.ink) = Box(modifier.background(Bench.colors.field, Corner.control).border(Bench.outline, Bench.colors.line, Corner.control), Alignment.Center) { Ico(if (p.build == Load.Closed) Icons.Printer else Icons.Printeropen, size = 26.dp, color = color) }
 
 // ---- Easy --------------------------------------------------------------------------------------------------------------
 
@@ -108,28 +109,38 @@ fun PrinterDrawing(p: Printer, modifier: Modifier = Modifier, color: Color = Ben
 fun ColumnScope.EasySettings(s: UiState, a: Actions, bare: Boolean = false) {
     val c = Bench.colors
     // what the strength and the extras set is told there, and what Easy has a switch for is seen there
-    val other = s.changes.filter { x -> x.key !in setOf("enable_support", "support_type", "brim_type") && s.profile.lines.none { it.key == x.key && it.state != bench.model.ProfileLine.State.Off } }
-    if (bare && other.isNotEmpty()) Row(Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(start = Gap.l, end = Gap.xs), verticalAlignment = Alignment.CenterVertically) { Txt("${other.size} ${if (other.size == 1) "value was" else "values were"} changed", Modifier.weight(1f), Bench.type.note, c.ink2, 1); Btn("Show", { a.ask(Ask.Customized(other)) }, kind = BtnKind.Quiet) }
+    val other = s.changes.filter { x -> x.key !in setOf("enable_support", "support_type", "brim_type", "seam_position") && s.profile.lines.none { it.key == x.key && it.state != bench.model.ProfileLine.State.Off } }
+    val back = s.easy.back
+    @Composable fun backButton() { if (back != null) Btn("Back: $back", { a.easy("back") }, kind = BtnKind.Quiet, icon = Icons.Undo, modifier = Modifier.lessonTarget("easy-back")) }
+    if (bare && (other.isNotEmpty() || back != null)) Row(Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(start = Gap.l, end = Gap.xs), verticalAlignment = Alignment.CenterVertically) {
+        if (other.isNotEmpty()) { Txt("${other.size} ${if (other.size == 1) "value" else "values"} changed", Modifier.weight(1f), Bench.type.note, c.ink2, 1); Btn("Show", { a.ask(Ask.Customized(other)) }, kind = BtnKind.Quiet) } else Spacer(Modifier.weight(1f))
+        backButton()
+    }
     if (!bare) PanelHead("Settings", Modifier.line(c.line, Side.Bottom)) {
-        if (other.isNotEmpty()) Btn("Customized", { a.ask(Ask.Customized(other)) }, kind = BtnKind.Quiet, icon = Icons.Pencil, modifier = Modifier.semantics { contentDescription = "Customized: ${other.size} values were changed in another mode" })
+        backButton()
+        // both words do not fit beside "Settings" on a phone
+        if (other.isNotEmpty() && back != null) IconBtn(Icons.Pencil, "Customized: ${other.size} values were changed in another mode", { a.ask(Ask.Customized(other)) })
+        else if (other.isNotEmpty()) Btn("Customized", { a.ask(Ask.Customized(other)) }, kind = BtnKind.Quiet, icon = Icons.Pencil, modifier = Modifier.semantics { contentDescription = "Customized: ${other.size} values were changed in another mode" })
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         if (!bare) Notices(s, a)
         if (!bare) OpenRow(s.printer.name, { a.ask(Ask.PickPrinter(s.printer.id)) }, Modifier.lessonTarget("printer"), "${number(s.printer.nozzle, 1)} mm nozzle", { PrinterDrawing(s.printer, Modifier.size(44.dp)) }, min = 64.dp, divider = true, arrow = Icons.Right)
         if (!bare) OpenRow(listOf(s.material.type, s.material.colorName).filter { it.isNotBlank() }.joinToString(", "), { a.ask(Ask.PickMaterial(s.material.id)) }, Modifier.lessonTarget("material"), listOf(s.material.maker, "${s.material.nozzle} °C").filter { it.isNotBlank() }.joinToString(" · "), { Swatch(s.material.color, size = 44.dp) }, min = 64.dp, divider = true)
         if (!bare) Hung(s, a)
+        if (!bare) OldColor(s, a)
+        if (!bare) s.unit?.let { UnitPart(it, { x -> a.classic("unit-$x") }) }
+        UseRow(s, a)
+        ReadyBox(s, a)
         Choices("Quality", "Layer height", "quality", s.qualities.map { Choice(it.id, it.name, number(it.layer, 2), "mm") { m -> Drawing(Draw.Dome, it.layer, m, frame = false) } }, s.quality, a::quality, s.changes.any { it.key == "layer_height" })
-        Strengths(s, a); Extras(s, a)
-        Hair(Modifier.padding(top = Gap.l))
-        SwitchRow("Supports where needed", s.supportsAuto, a::supports, Modifier.lessonTarget("supports"), s.supportsNote)
-        Ways(s, a)
+        Strengths(s, a); Changing(s, a)
         // how the first layer holds on: the maker's "where needed", or by hand
         val hold = remember(s.groups) { s.groups.flatMap { it.settings }.firstOrNull { it.key == "brim_type" } }
-        if (hold != null && hold.options.size >= 3) {
-            Hair()
-            Choices("Hold on the plate", "Edge around the first layer", "hold", listOf(1 to "Auto", 0 to "Off", 2 to "Always").map { (i, n) -> Choice("$i", n, "", "") { m -> Drawing(Draw.Brim, i.toFloat(), m, choice = i, frame = false) } }, "${hold.value.toInt()}", { a.set(hold.key, it.toFloat()) }, false)
-        }
-        if (bare) Checks(s)
+        MoreForPart(s, a) { when (it) {
+            "extras" -> Extras(s, a)
+            "supports" -> { SwitchRow("Supports where needed", s.supportsAuto, a::supports, Modifier.lessonTarget("supports"), s.easy.supportsNote.ifEmpty { s.supportsNote }); Ways(s, a) }
+            "hold" -> if (hold != null && hold.options.size >= 3)
+                Choices("Hold on the plate", s.easy.holdNote.ifEmpty { "Edge around the first layer" }, "hold", listOf(1 to "Auto", 0 to "Off", 2 to "Always").map { (i, n) -> Choice("$i", n, "", "") { m -> Drawing(Draw.Brim, i.toFloat(), m, choice = i, frame = false) } }, "${hold.value.toInt()}", { a.set(hold.key, it.toFloat()) }, false)
+        } }
         Spacer(Modifier.height(Gap.s))
     }
 }
@@ -163,9 +174,14 @@ private fun Basis(s: UiState, a: Actions) {
             Menu(open, { open = false }, s.qualities.map { MenuItem("${number(it.layer, 2)} mm, ${it.name}", on = it.id == s.quality) { a.quality(it.id) } })
         }
     }
-    Hung(s, a)
+    Hung(s, a); OldColor(s, a)
+    s.unit?.let { UnitPart(it, { x -> a.classic("unit-$x") }) }
     Box(Modifier.fillMaxWidth().line(c.line, Side.Bottom))
 }
+
+/** "Old color: into a tower": whoever looks for "no purge tower" finds it below the filaments. On a tablet it is there already (prepare/Sidebar.kt). */
+@Composable
+private fun OldColor(s: UiState, a: Actions) { val (where, waste) = s.oldColor ?: return; OpenRow("Old color", { a.fix("colors-place") }, Modifier.lessonTarget("old-color"), listOf(where, waste).filter { it.isNotEmpty() }.joinToString(" · "), { Ico(Icons.Tower, Modifier.size(20.dp), color = Bench.colors.ink2) }, min = 56.dp) }
 
 /** The spools of "My spools" that hang in the filament slots: what is left of each, and the way to choose another one. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -272,14 +288,15 @@ fun SettingRow(x: Setting, open: Boolean, a: Actions, learn: Boolean = false) {
     val c = Bench.colors
     val number = x.kind == Setting.Kind.Number
     val shown = if (number) "${x.text()} ${x.unit}".trim() else x.text()
-    val choice = if (number) x.second.toInt() else x.value.toInt()
+    // the engine has more patterns of infill than there are options here: `second` says which one it is
+    val pattern = x.draw == Draw.InfillPattern; val choice = if (number || pattern) x.second.toInt() else x.value.toInt(); val second = if (pattern) 15f else x.second
     Column(Modifier.fillMaxWidth().then(if (open) Modifier.background(c.raised) else Modifier).line(c.line, Side.Bottom).mark(x.changed, c.signal, Side.Start, 3.dp).lessonTarget("setting:${x.key}")) {
         Row(
             Modifier.fillMaxWidth().press({ if (x.kind == Setting.Kind.Switch) a.set(x.key, 1 - x.value) else a.openSetting(if (open) null else x.key) }, enabled = x.enabled, role = if (x.kind == Setting.Kind.Switch) Role.Switch else Role.Button, state = if (open) "Open" else null, shape = RectangleShape)
                 .heightIn(min = 60.dp).padding(start = Gap.m, end = Gap.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Drawing(x.draw, x.value, Modifier.size(46.dp), choice = choice, second = x.second)
+            Drawing(x.draw, x.value, Modifier.size(46.dp), choice = choice, second = second)
             Spacer(Modifier.width(Gap.m))
             Column(Modifier.weight(1f)) {
                 Txt(x.name, style = Bench.type.strong, color = if (x.enabled) c.ink else c.inkOff, lines = 2)
@@ -295,16 +312,16 @@ fun SettingRow(x: Setting, open: Boolean, a: Actions, learn: Boolean = false) {
             }
         }
         if (open) Column(Modifier.padding(horizontal = Gap.m).padding(bottom = Gap.m)) {
-            Drawing(x.draw, x.value, Modifier.fillMaxWidth().height(132.dp), big = true, choice = choice, text = shown, second = x.second)
+            Drawing(x.draw, x.value, Modifier.fillMaxWidth().height(132.dp), big = true, choice = choice, text = shown, second = second)
             Txt(x.note, Modifier.padding(top = Gap.s, bottom = Gap.m), Bench.type.note, c.ink2)
             when (x.kind) {
                 Setting.Kind.Number -> Scale(x.value, Marks(x.from, x.to, x.step, x.label) { v -> number(v, if (x.step * x.label >= 1f && x.from % 1f == 0f) 0 else x.decimals) }, { a.set(x.key, it) }, x.name, suggested = x.preset, say = shown)
-                Setting.Kind.Choice -> if (x.options.size <= 3) Segments(x.options, x.value.toInt(), { a.set(x.key, it.toFloat()) }, Modifier.fillMaxWidth())
-                else Column(Modifier.border(1.dp, c.line, Corner.control)) {
+                Setting.Kind.Choice -> if (x.options.size <= 3 && x.options.all { it.length <= 13 }) Segments(x.options, x.value.toInt(), { a.set(x.key, it.toFloat()) }, Modifier.fillMaxWidth())
+                else Column(Modifier.border(Bench.outline, c.line, Corner.control)) {
                     x.options.forEachIndexed { i, o ->
                         val on = i == x.value.toInt()
                         Row(Modifier.fillMaxWidth().press({ a.set(x.key, i.toFloat()) }, role = Role.RadioButton, selected = on, fill = if (on) c.mainSoft else Color.Transparent, shape = RectangleShape).mark(on, c.signal, Side.Start, 3.dp).heightIn(min = 48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Drawing(x.draw, x.value, Modifier.size(34.dp), choice = i); Spacer(Modifier.width(Gap.m)); Txt(o, Modifier.weight(1f), Bench.type.strong); if (on) Ico(Icons.Check, size = 18.dp, color = c.signal)
+                            Drawing(x.draw, x.value, Modifier.size(34.dp), choice = if (pattern && on) choice else i, second = if (pattern) 15f else 0f); Spacer(Modifier.width(Gap.m)); Txt(o, Modifier.weight(1f), Bench.type.strong); if (on) Ico(Icons.Check, size = 18.dp, color = c.signal)
                         }
                     }
                 }
@@ -364,11 +381,13 @@ fun ColumnScope.ProSettings(s: UiState, a: Actions) {
         for ((_, list) in blocks) { val i = list.indexOfFirst { it.id == id }; if (i >= 0) { at.scrollToItem(maxOf(0, n + i)); return@LaunchedEffect }; n += list.size + 1 }
     }
     LaunchedEffect(page, tab, q) { if (s.lit == null) at.scrollToItem(0) }
-    if (rows.isEmpty()) bench.parts.Empty(Icons.Search, if (q.isEmpty()) "Nothing changed" else "Nothing found", if (q.isEmpty()) (if (own != null) "${own.name} is printed like everything else." else "Every value is that of the preset.") else "No setting fits “$q”.", Modifier.weight(1f))
+    InEasy(s, a)
+    if (rows.isEmpty() && s.easyHits.isNotEmpty()) Unit
+    else if (rows.isEmpty()) bench.parts.Empty(Icons.Search, if (q.isEmpty()) "Nothing changed" else "Nothing found", if (q.isEmpty()) (if (own != null) "${own.name} is printed like everything else." else "Every value is that of the preset.") else "No setting fits “$q”.", Modifier.weight(1f))
     else LazyColumn(Modifier.weight(1f).fillMaxWidth(), at) {
         blocks.forEachIndexed { n, (g, list) ->
             item(key = "group $n $g") { Row(Modifier.fillMaxWidth().padding(start = Gap.l, end = Gap.m, top = Gap.m, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { Section(g, Modifier.weight(1f)); if (hits != null && list.size > 1) Txt("${list.size}", style = Bench.type.small, color = c.ink3) } }
-            items(list, key = { it.id }) { RawRow(it, a, q, if (half) 160.dp else 108.dp, it.id == s.lit, drawn) }
+            items(list, key = { it.id }) { RawRow(it, a, q, if (half) 160.dp else 108.dp, it.id == s.lit, drawn, patternIn(s.raw)) }
         }
         item { Spacer(Modifier.height(Gap.xl)) }
     }
@@ -380,7 +399,7 @@ private fun PresetRow(s: UiState, a: Actions, own: bench.model.Scope?, changed: 
     var open by remember { mutableStateOf(false) }
     var parts by remember { mutableStateOf(false) }
     val tab = if (own != null) Tab.Print else s.rawTab
-    if (tab == Tab.Material) Hung(s, a)
+    if (tab == Tab.Material) { Hung(s, a); OldColor(s, a); s.unit?.let { UnitPart(it, { x -> a.classic("unit-$x") }) } }
     if (tab == Tab.Material && s.loaded.size > 1) Which(s.loaded.map { it.type }, s.rawSlot, s.loaded.map { it.color }, a::rawSlot)
     if (tab == Tab.Printer && s.nozzles > 1) Which(List(s.nozzles) { "Nozzle ${it + 1}" }, s.rawNozzle, null, a::rawNozzle)
     Row(Modifier.fillMaxWidth().padding(start = Gap.m, end = Gap.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -410,6 +429,10 @@ private fun Which(names: List<String>, now: Int, colors: List<Color>?, pick: (In
     } }
 }
 
+/** what of Easy the search found, before the settings: a press leads there */
+@Composable
+private fun InEasy(s: UiState, a: Actions) { if (s.easyHits.isNotEmpty()) Column(Modifier.fillMaxWidth().line(Bench.colors.line, Side.Bottom)) { Section("In Easy", Modifier.padding(start = Gap.l, top = Gap.m, bottom = 2.dp)); for ((to, n, about) in s.easyHits.take(3)) OpenRow(n, { a.easy("go", to) }, note = about) } }
+
 /** Only the search: over process, filament and printer at once, the best match first; or everything that was changed. */
 @Composable
 fun ColumnScope.ProSearch(s: UiState, a: Actions) {
@@ -423,19 +446,21 @@ fun ColumnScope.ProSearch(s: UiState, a: Actions) {
         Btn("${changed.size} changed", { a.onlyChanged(!s.onlyChanged) }, on = s.onlyChanged)
     }
     val rows = remember(q, s.hits, s.onlyChanged, s.raw) { if (q.isNotEmpty()) s.raw.associateBy { it.id }.let { m -> s.hits?.mapNotNull { m[it] } ?: s.raw.filter { it.name.contains(q, true) } }.filter { !s.onlyChanged || it.old != null } else if (s.onlyChanged) changed else emptyList() }
-    if (rows.isEmpty()) bench.parts.Empty(Icons.Search, if (q.isEmpty()) (if (s.onlyChanged) "Nothing changed" else "Search all settings") else "Nothing found", if (q.isEmpty()) (if (s.onlyChanged) "Every value is that of the preset." else "Process, filament and printer at once. A slip of the finger is forgiven.") else "No setting fits “$q”.", Modifier.weight(1f))
+    InEasy(s, a)
+    if (rows.isEmpty() && s.easyHits.isNotEmpty()) Unit
+    else if (rows.isEmpty()) bench.parts.Empty(Icons.Search, if (q.isEmpty()) (if (s.onlyChanged) "Nothing changed" else "Search all settings") else "Nothing found", if (q.isEmpty()) (if (s.onlyChanged) "Every value is that of the preset." else "Process, filament and printer at once. A slip of the finger is forgiven.") else "No setting fits “$q”.", Modifier.weight(1f))
     else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         rows.forEachIndexed { i, r ->
             val place = "${r.tab.title}, ${r.page}"
             if (i == 0 || rows[i - 1].let { "${it.tab.title}, ${it.page}" } != place) item(key = "place $i") { Section(place, Modifier.padding(start = Gap.l, top = Gap.m, bottom = 2.dp)) }
-            item(key = r.id) { RawRow(r, a, q, 108.dp, false, rows.any { hasDrawing(it.key) }, onPlace = { a.showRaw(r.id) }) }
+            item(key = r.id) { RawRow(r, a, q, 108.dp, false, rows.any { hasDrawing(it.key) }, patternIn(s.raw), onPlace = { a.showRaw(r.id) }) }
         }
         item { Spacer(Modifier.height(Gap.xl)) }
     }
 }
 
 @Composable
-private fun RawRow(r: RawSetting, a: Actions, found: String, field: androidx.compose.ui.unit.Dp, lit: Boolean, drawn: Boolean, onPlace: (() -> Unit)? = null) {
+private fun RawRow(r: RawSetting, a: Actions, found: String, field: androidx.compose.ui.unit.Dp, lit: Boolean, drawn: Boolean, pattern: String, onPlace: (() -> Unit)? = null) {
     val c = Bench.colors
     val changed = r.old != null
     val wide = field + 34.dp
@@ -444,7 +469,7 @@ private fun RawRow(r: RawSetting, a: Actions, found: String, field: androidx.com
     Column(Modifier.fillMaxWidth().background(if (lit) c.mainSoft else Color.Transparent).mark(changed, c.signal, Side.Start, 3.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = Bench.row).padding(end = Gap.m), verticalAlignment = Alignment.CenterVertically) {
             if (r.none != null) Box(Modifier.press({ a.leaveRaw(r.id, !r.none) }, label = "${r.name}: own value", role = Role.Checkbox, state = if (r.none) "Off" else "On", shape = RectangleShape).heightIn(min = 44.dp).padding(start = Gap.l, end = 2.dp), Alignment.Center) { bench.parts.Check(!r.none) }
-            if (drawn) Box(Modifier.padding(start = if (r.none != null) Gap.xs else Gap.m).size(30.dp), Alignment.Center) { SettingDrawing(r.key, r.word.ifEmpty { r.value }, Modifier.size(30.dp)) }
+            if (drawn) Box(Modifier.padding(start = if (r.none != null) Gap.xs else Gap.m).size(30.dp), Alignment.Center) { SettingDrawing(r.key, r.word.ifEmpty { r.value }, Modifier.size(30.dp), pattern = pattern) }
             Column(Modifier.weight(1f).press({ if (found.isNotEmpty()) focus.clearFocus(); open = !open }, label = r.name, state = if (open) "Explained" else null, shape = RectangleShape).heightIn(min = 44.dp).padding(start = if (r.none != null || drawn) Gap.s else Gap.l, top = 3.dp, bottom = 3.dp), verticalArrangement = Arrangement.Center) {
                 Txt(marked(r.name, found), style = Bench.type.table, color = if (r.enabled && r.none != true) c.ink else c.inkOff, lines = 3)
                 if (r.hidden != null) Txt("Hidden now", style = Bench.type.small, color = c.warn, lines = 1)
@@ -456,7 +481,11 @@ private fun RawRow(r: RawSetting, a: Actions, found: String, field: androidx.com
             when (r.kind) {
                 RawKind.Number -> NumberField(if (r.none == true) "–" else r.value, r.unit.takeIf { it.length <= 6 } ?: "", r.name, { a.setRaw(r.id, it) }, enabled = on, changed = changed, width = field, height = 34.dp, free = r.free)
                 RawKind.Switch -> Box(Modifier.press({ a.setRaw(r.id, if (r.value == "1") "0" else "1") }, enabled = on, label = r.name, role = Role.Switch, state = if (r.value == "1") "On" else "Off").heightIn(min = 44.dp).padding(horizontal = 6.dp), Alignment.CenterEnd) { Switch(r.value == "1", enabled = on) }
-                RawKind.Choice -> { var list by remember { mutableStateOf(false) }; Box { Pick(r.value.ifEmpty { "–" }, { list = true }, Modifier.width(wide), r.name, changed, enabled = on, min = 34.dp, lines = 2); Menu(list, { list = false }, r.options.map { o -> MenuItem(o, on = o == r.value) { a.setRaw(r.id, o) } }) } }
+                RawKind.Choice -> { var list by remember { mutableStateOf(false) }; Box { Pick(r.value.ifEmpty { "–" }, { list = true }, Modifier.width(wide), r.name, changed, enabled = on, min = 34.dp, lines = 2); Menu(list, { list = false }, r.options.mapIndexed { i, o ->
+                    // the patterns of infill are easier to tell apart by what they look like
+                    val lead: (@Composable () -> Unit)? = r.words.getOrNull(i)?.takeIf { isPattern(r.key) }?.let { w -> { SettingDrawing(r.key, w, Modifier.padding(vertical = 3.dp).size(38.dp)) } }
+                    MenuItem(o, on = o == r.value, lead = lead) { a.setRaw(r.id, o) }
+                }) } }
                 RawKind.Text -> bench.parts.TextField(r.value, r.name, { a.setRaw(r.id, it) }, Modifier.width(wide), enabled = on, changed = changed)
                 RawKind.Color -> Pick(r.value.ifEmpty { "None" }, { a.editRaw(r.id) }, Modifier.width(wide), r.name, changed, enabled = on, min = 34.dp, lead = colorOf(r.value)?.let { x -> { bench.parts.Swatch(x, size = 18.dp) } })
                 RawKind.Code -> Pick(r.value.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "Empty", { a.editRaw(r.id) }, Modifier.width(wide), r.name, changed, enabled = on, min = 34.dp)
@@ -464,7 +493,7 @@ private fun RawRow(r: RawSetting, a: Actions, found: String, field: androidx.com
             }
         }
         if (open) Column(Modifier.fillMaxWidth().padding(start = Gap.l, end = Gap.m, bottom = Gap.s)) {
-            if (hasDrawing(r.key)) SettingDrawing(r.key, r.word.ifEmpty { r.value }, Modifier.fillMaxWidth().height(112.dp).padding(bottom = Gap.s), big = true, text = "${r.value} ${r.unit}".trim())
+            if (hasDrawing(r.key)) SettingDrawing(r.key, r.word.ifEmpty { r.value }, Modifier.fillMaxWidth().height(112.dp).padding(bottom = Gap.s), big = true, text = "${r.value} ${r.unit}".trim(), pattern = pattern)
             if (r.hidden != null) Row(Modifier.padding(bottom = Gap.s)) { Ico(Icons.Info, Modifier.padding(end = 6.dp, top = 1.dp), 15.dp, c.warn); Txt(r.hidden, style = Bench.type.note) }
             if (r.help.isNotBlank()) Txt(r.help, style = Bench.type.note, color = c.ink2)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -486,13 +515,18 @@ private fun drawnValue(d: bench.model.Def, value: String, word: String): Float =
     else -> (value.removeSuffix("%").toFloatOrNull() ?: 0f).coerceIn(d.from, maxOf(d.from, d.to))
 }
 
+private const val PATTERN = "sparse_infill_pattern"
+/** its choices are easier to tell apart by what they look like */
+fun isPattern(key: String) = drawnAs(key) == PATTERN
+/** the amount of infill is drawn in the pattern that is chosen */
+private fun patternIn(all: List<RawSetting>) = all.firstOrNull { it.key == PATTERN }?.word.orEmpty()
 /** a print setting that a material sets itself has the drawing of that setting */
 private fun drawnAs(key: String) = key.removePrefix("filament_print_")
 fun hasDrawing(key: String) = drawnAs(key).let { it in DRAWN || it in bench.model.ALSO }
 
 /** The drawing of one of the engine's settings, for a row that is not made here. [value]: the engine's own word. */
 @Composable
-fun SettingDrawing(key: String, value: String, modifier: Modifier = Modifier, big: Boolean = false, text: String = "") {
+fun SettingDrawing(key: String, value: String, modifier: Modifier = Modifier, big: Boolean = false, text: String = "", pattern: String = "") {
     val also = bench.model.ALSO[drawnAs(key)]
     if (also != null) {
         val n = value.removeSuffix("%").toFloatOrNull() ?: 0f
@@ -502,8 +536,10 @@ fun SettingDrawing(key: String, value: String, modifier: Modifier = Modifier, bi
         return
     }
     val d = DRAWN[drawnAs(key)] ?: return
+    // the engine has more patterns than Intermediate offers
+    if (d.draw == Draw.InfillPattern) return Drawing(d.draw, 0f, modifier, big = big, choice = bench.platform.patternOf(value), second = 15f)
     val v = drawnValue(d, value, value)
-    Drawing(d.draw, v, modifier, big = big, choice = v.toInt(), text = text, second = other(d))
+    Drawing(d.draw, v, modifier, big = big, choice = v.toInt(), text = text, second = if (d.draw == Draw.InfillAmount) bench.platform.patternOf(pattern).toFloat() else other(d))
 }
 
 /** a pattern is drawn at an ordinary density */

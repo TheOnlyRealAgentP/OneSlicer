@@ -1,5 +1,8 @@
 package org.orcaport.mobile.examples
 
+import org.orcaport.mobile.engine.jobj
+import org.json.JSONObject
+import org.orcaport.mobile.ui.DeskCheck
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -78,7 +81,7 @@ fun ExamplesContent(app: AppState, modifier: Modifier = Modifier) {
 @Composable
 private fun Chosen(name: String, on: Boolean, modifier: Modifier = Modifier, pick: () -> Unit) {
     val c = desk()
-    Box(modifier.clip(RoundedCornerShape(3.dp)).background(if (on) c.selection else c.header).border(1.dp, if (on) c.accent else c.border, RoundedCornerShape(3.dp))
+    Box(modifier.clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).background(if (on) c.selection else c.header).border(org.orcaport.mobile.ui.Skin.line, if (on) c.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp)))
         .clickable(onClick = pick).heightIn(min = 44.dp).padding(horizontal = 14.dp), Alignment.Center) { Text(name, style = deskText(13), maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
@@ -97,7 +100,7 @@ private fun Guides(app: AppState, wide: Boolean, columns: Int, card: Dp, gap: Dp
     Text(tr("Short guided examples with parts of ours. Your own project and settings are given back."), style = deskText(13, color = c.textDim))
     fun mark(e: Example) = if (e.id in x.done) "✓ " + tr("done") else ""
     // a phone: a row for each, with a small picture
-    if (!wide) for (e in x.list) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.header).border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (!wide) for (e in x.list) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(c.header).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Picture(e.picture, Modifier.size(90.dp, 68.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -131,7 +134,13 @@ private fun Objects(app: AppState, wide: Boolean, columns: Int, card: Dp, gap: D
     DeskInput(x.search, true, false, Modifier.fillMaxWidth().widthIn(max = 420.dp), placeholder = tr("Search"), onType = { x.look(words = it) }) { x.look(words = it) }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((id, name) in listOf("" to "All") + x.shelf.groups) Chosen(tr(name), x.group == id) { x.look(inGroup = id) }
+        Chosen(tr("Surprise me"), false) { x.surprise() }
     }
+    if (x.group == "maker") Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PanelButton(tr("Make this a maker")) { x.askOwn() }
+        PanelButton(tr("Add a maker file")) { x.addOwn() }
+    }
+    x.candidates?.let { OwnMaker(app, it) }
     if (x.shelf.objects.isEmpty()) Text(tr("Nothing by that name."), style = deskText(13, color = c.textDim))
     for (row in x.shelf.objects.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
         for (o in row) ObjectCard(app, card, o)
@@ -173,10 +182,56 @@ private fun ObjectCard(app: AppState, width: Dp, o: Shelved) {
             for (t in o.texts) if ((typed["t${t.step}"] ?: t.value).trim().length !in 1..t.max) Text(tr(t.label) + ": 1 " + tr("to") + " ${t.max} " + tr("letters"), style = deskText(12, color = c.modified))
         }
         if (asks) Text(tr(if (open) "As it comes" else "Set sizes"), Modifier.clickable { open = !open; typed.clear() }.heightIn(min = 36.dp).padding(top = 6.dp), style = deskText(13, color = c.accent))
+        @Composable fun Link(words: String, press: () -> Unit) = Text(tr(words), Modifier.clickable(onClick = press).heightIn(min = 36.dp).padding(top = 8.dp), style = deskText(13, color = c.accent))
+        Link(if (o.favorite) "Remove from favorites" else "Add to favorites") { x.favorite(o.id) }
+        if (o.own) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Link("Share") { x.shareOwn(o.id, o.name) }; Link("Remove") { x.removeOwn(o.id) } }
     }) {
-        if (o.maker) { PanelButton(tr("Make it"), primary = true) { app.look?.make("open", o.id) }; return@Card }
-        PanelButton(tr("Print it"), primary = true) { if (!open || !wrong) x.print(o.id, sizes(), texts()) }
-        if (o.design.isNotEmpty() && app.look != null) Box(Modifier.lessonTarget("change:${o.id}")) { PanelButton(tr("Change it")) { if (!open || !wrong) x.change(o.id, sizes(), texts()) } }
+        if (o.maker) { PanelButton(tr("Make it"), primary = true) { x.used(o.id); app.look?.make("open", o.id) }; return@Card }
+        PanelButton(tr("Print it"), primary = true) { if (!open || !wrong) { x.used(o.id); x.print(o.id, sizes(), texts()) } }
+        if (o.design.isNotEmpty() && app.look != null) Box(Modifier.lessonTarget("change:${o.id}")) { PanelButton(tr("Change it")) { if (!open || !wrong) { x.used(o.id); x.change(o.id, sizes(), texts()) } } }
+    }
+}
+
+/** "Make this a maker": which sizes and texts of the open design stay open, what they are called and how far they go. */
+@Composable
+private fun OwnMaker(app: AppState, candidates: List<JSONObject>) {
+    val x = app.examples
+    val c = desk()
+    val typed = x.ownTyped
+    val open = x.ownOpen
+    // lengths are shown and typed in the unit that is set; the engine takes mm
+    fun shown(q: JSONObject, part: String) = if (q.getString("kind") == "size") Units.field(q.optDouble(part)) else q.optString(part)
+    fun value(key: String, part: String, start: String) = typed["$key $part ${Units.name}"] ?: start
+    Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(tr("What may be changed in your maker?"), style = deskText(15, FontWeight.SemiBold))
+        DeskInput(x.ownName, true, false, Modifier.fillMaxWidth(), placeholder = tr("Name of the maker"), onType = { x.ownName = it }) { x.ownName = it }
+        for (q in candidates) {
+            val key = q.getString("key")
+            val text = q.getString("kind") == "text"
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DeskCheck(open[key] == true) { open[key] = it }
+                Text(q.optString("label") + ": " + shown(q, "value") + if (q.getString("kind") == "size") " " + Units.name else "", Modifier.weight(1f), style = deskText(13))
+            }
+            if (open[key] == true) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DeskInput(value(key, "label", q.optString("label")), true, false, Modifier.fillMaxWidth(), placeholder = tr("What it is called"), onType = { typed["$key label ${Units.name}"] = it }) { typed["$key label ${Units.name}"] = it }
+                if (!text) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((part, words) in listOf("min" to "Smallest", "max" to "Largest")) DeskInput(value(key, part, shown(q, part)), true, !Units.inches, Modifier.weight(1f), tr(words), onType = { typed["$key $part ${Units.name}"] = it }) { typed["$key $part ${Units.name}"] = it }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PanelButton(tr("Save the maker"), primary = true) {
+                x.makeOwn(x.ownName, candidates.filter { open[it.getString("key")] == true }.map { q ->
+                    val key = q.getString("key")
+                    fun number(part: String): Double {
+                        val text = typed["$key $part ${Units.name}"]?.trim() ?: return q.optDouble(part)
+                        return (if (q.getString("kind") == "size") Units.read(text) else text.replace(',', '.').toDoubleOrNull()) ?: 0.0
+                    }
+                    jobj("key" to key, "label" to value(key, "label", q.optString("label")), "min" to number("min"), "max" to number("max"))
+                })
+            }
+            PanelButton(tr("Cancel")) { x.noOwn() }
+        }
     }
 }
 
@@ -198,7 +253,7 @@ private fun Picture(path: String, modifier: Modifier) {
 @Composable
 private fun Card(width: Dp, picture: String, name: String, line: String, note: String, mark: String, extra: @Composable ColumnScope.() -> Unit = {}, buttons: @Composable RowScope.() -> Unit) {
     val c = desk()
-    Column(Modifier.width(width).clip(RoundedCornerShape(4.dp)).background(c.header).border(1.dp, c.border, RoundedCornerShape(4.dp))) {
+    Column(Modifier.width(width).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(c.header).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))) {
         Picture(picture, Modifier.fillMaxWidth().height(104.dp))
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -257,10 +312,10 @@ fun GuideLayer(app: AppState) {
             .padding(start = if (designing && !narrow) 96.dp else 12.dp, end = if (narrow) 12.dp else ruler).padding(top = 96.dp, bottom = if (narrow) 132.dp else 20.dp).widthIn(max = if (narrow) 420.dp else 344.dp)
         if (step != null) Column(place) {
             // one step back, to read it again
-            if (r.step > 0) Box(Modifier.clip(RoundedCornerShape(4.dp)).background(desk().panel)) { PanelButton(tr("Back")) { x.back() } }
+            if (r.step > 0) Box(Modifier.clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(desk().panel)) { PanelButton(tr("Back")) { x.back() } }
             LessonCard(tr(r.example.name), r.step + 1, r.example.steps.size, LessonStep(step.target, tr(step.title), tr(step.text), step.waits),
                 if (step.waits) tr("Waiting for you") else null, { x.leave() }, { x.next() }, onNext = if (step.waits) null else ({ x.next() }))
-        } else Column(place.clip(RoundedCornerShape(4.dp)).background(desk().panel).border(1.dp, desk().border, RoundedCornerShape(4.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        } else Column(place.clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(desk().panel).border(org.orcaport.mobile.ui.Skin.line, desk().border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tr(r.example.name) + ": " + tr("done"), style = deskText(15, FontWeight.SemiBold))
             Text(tr(r.example.learned), style = deskText(14))
             val next = x.list.firstOrNull { it.id == r.example.next }

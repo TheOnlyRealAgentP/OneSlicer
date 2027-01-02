@@ -69,6 +69,7 @@ fun main(args: Array<String>) {
     val app = AppState(desk)
     app.cards = LinuxCards()
     desk.say = { app.toast = it }
+    app.updates.kind = if (System.getenv("APPIMAGE") == null && System.getProperty("app.home")?.startsWith("/opt/") == true) "deb" else "appimage"
     desk.restart = { ProcessHandle.current().info().command().ifPresent { c -> runCatching { ProcessBuilder(listOf(System.getenv("APPIMAGE") ?: System.getProperty("app.start") ?: c)).inheritIO().start() } } }
     app.starting = true
     val broken = runCatching { Native.pure("", "{}") }.exceptionOrNull()   // loads the engine; a system too old for it is told, not waited for

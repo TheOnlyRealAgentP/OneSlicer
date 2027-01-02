@@ -33,13 +33,13 @@ pub static RELIEF: [Field; 9] = [
 ];
 
 /// Two points of the picture for each line the nozzle draws, as long as there are not too many of them.
-fn places(wide: f64, high: f64, nozzle: f64) -> (usize, usize) {
+pub(crate) fn places(wide: f64, high: f64, nozzle: f64) -> (usize, usize) {
     let step = (nozzle / 2.0).max((wide * high / MOST_PLACES).sqrt());
     (((wide / step).round() as usize + 1).clamp(3, 4000), ((high / step).round() as usize + 1).clamp(3, 4000))
 }
 
 /// The layer height a picture is printed with.
-fn layer(nozzle: f64) -> String {
+pub(crate) fn layer(nozzle: f64) -> String {
     plain(nozzle * 0.3, 2)
 }
 
@@ -77,7 +77,7 @@ pub fn lithophane(a: &Ask) -> Result<Made> {
     }, a.job)?;
     // white plastic lets about a third of the light through each millimeter; to the eye that is half as steep
     let glow = behind.iter().map(|t| (-0.5 * (f64::from(*t) - thin).max(0.0)).exp() as f32).collect();
-    let mut made = Made { parts: vec![Part { name: "Lithophane".into(), mesh, color: None, glow: Some(glow) }], ..Default::default() };
+    let mut made = Made { parts: vec![Part { name: "Lithophane".into(), mesh, color: None, glow: Some(glow), drawn: None }], ..Default::default() };
     made.solid = v.on("fine");
     if made.solid {
         made.settings = vec![("layer_height", layer(printer.nozzle)), ("sparse_infill_density", "100%".into())];

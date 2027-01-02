@@ -10,7 +10,7 @@ A printer can't print into the air. Supports are thin helpers under what hangs. 
 - *A bridge*, held at both ends: a few centimeters work without supports.
 - *Anything that begins in the air*, like the hand of a figure: always needs them.
 
-The program looks at your part. In Easy it says under **Supports where needed** whether something hangs, and from which height. In the preview, look for lines with nothing below them.
+The program looks at your part. In Easy a [box above the choices](easy.md#fits) says whether something hangs, from which height, and whether the part could lie so that nothing does. In the preview, look for lines with nothing below them.
 
 ## Which kind? {#kind}
 

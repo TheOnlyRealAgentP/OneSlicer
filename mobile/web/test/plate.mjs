@@ -1,5 +1,5 @@
 // The tests of the printer's own build plate, run by page.mjs.
-import { open, has, idle, press, printer, give, o } from './drive.mjs';
+import { open, has, idle, press, printer, give, o, turn } from './drive.mjs';
 import assert from 'node:assert/strict';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -26,7 +26,7 @@ export default ({ ready, notes, model }) => { const T = {
       s.missing = lost ? /\.plate\.pack$/ : null; s.asked.length = 0; p = await open(b, s.url); await has(p, 'dialog[open] #query'); const into = lost ? plain : own;
       for (const [brand, word, name] of PRINTERS) {
         await printer(p, word, name); await idle(p); if (!lost) await come(s, brand); await wait(400); await idle(p); assert.equal(await notes(p), null, 'nothing is said about it'); assert.equal(await p.$eval('#nozzle', e => e.selectedOptions[0].text.trim()), '0.4', 'the usual nozzle, not the smallest');
-        for (const shade of kinds) { if (await p.evaluate(() => getComputedStyle(document.documentElement).colorScheme) !== shade) { await press(p, '#shade'); await idle(p); } for (let i = 0; i < 40 && bright(await picture(p)) > 160 !== (shade === 'light'); i++) await wait(100); into[`${name} ${shade}`] = await picture(p); await p.screenshot({ path: `${o.shots}/plate-${brand}-${shade}${lost ? '-plain' : ''}.png` }); }
+        for (const shade of kinds) { if (await p.evaluate(() => getComputedStyle(document.documentElement).colorScheme) !== shade) { await turn(p); await idle(p); } for (let i = 0; i < 40 && bright(await picture(p)) > 160 !== (shade === 'light'); i++) await wait(100); into[`${name} ${shade}`] = await picture(p); await p.screenshot({ path: `${o.shots}/plate-${brand}-${shade}${lost ? '-plain' : ''}.png` }); }
       }
       // everything is forgotten, for a first visit once more
       if (lost) await p.evaluate(async () => { localStorage.clear(); for (const n of await caches.keys()) await caches.delete(n); for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); });

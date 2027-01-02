@@ -62,7 +62,7 @@ fun DoctorDialog(app: AppState, onClose: () -> Unit) {
     DeskDialog(tr(f?.optString("name") ?: "What went wrong?"), onClose, onClose, okLabel = tr("Close"),
         cancelLabel = if (fault != null) tr("Back") else null, cancel = { fault = null; found = null }) {
         Column(Modifier.verticalScroll(rememberScrollState(), enabled = true), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (fault == null) for (x in about.getJSONArray("faults").all()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).border(1.dp, desk().border, RoundedCornerShape(4.dp))
+            if (fault == null) for (x in about.getJSONArray("faults").all()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Skin.corner(4.dp))).border(Skin.line, desk().border, RoundedCornerShape(Skin.corner(4.dp)))
                 .clickable { fault = x.optString("id") }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(tr(x.optString("name")), style = deskText(15, FontWeight.SemiBold))
                 Text(tr(x.optString("looks")), style = deskText(13, color = desk().textDim))
@@ -72,7 +72,7 @@ fun DoctorDialog(app: AppState, onClose: () -> Unit) {
                     val id = "$fault/$i"
                     val done = app.doctorSteps.lastOrNull { it.cause == id && it.presets == app.presetNames() }
                     val changes = c.getJSONArray("changes").all()
-                    Column(Modifier.fillMaxWidth().border(1.dp, desk().border, RoundedCornerShape(4.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.fillMaxWidth().border(Skin.line, desk().border, RoundedCornerShape(Skin.corner(4.dp))).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${i + 1}. " + tr(c.optString("title")), style = deskText(15, FontWeight.SemiBold))
                         Text(tr(c.optString("why")), style = deskText(13, color = desk().textDim))
                         @Composable fun line(x: JSONObject, from: String, to: String) = Row {

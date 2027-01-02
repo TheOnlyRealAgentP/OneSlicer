@@ -1,6 +1,7 @@
 package org.orcaport.mobile.look
 
 import android.content.Context
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,10 +110,16 @@ class Shelf(private val app: AppState) {
     private fun filament(i: Int): JSONObject? = app.presets.optJSONArray("filaments")?.optJSONObject(i)?.let { f -> jobj("slot" to i + 1, "preset" to f.optString("name"), "brand" to f.optString("brand"), "type" to f.optString("type"), "color" to f.optString("color").take(7).let { if (it.equals("#26A69A", true)) "#808080" else it }   /* the engine's teal means that nobody chose a color */, "price" to f.optDouble("price", 0.0), "density" to f.optDouble("density", 0.0).takeIf { it > 0 }, "diameter" to f.optDouble("diameter", 0.0).takeIf { it > 0 }) }
     private fun label(i: Int): String = app.presets.optJSONArray("filaments")?.optJSONObject(i)?.let { f -> presetLabel(f.optString("label")).substringBefore(" @") }.orEmpty()
     /** what hangs where, for the slots of the sidebar and the page */
-    val hung: List<SpoolSlot> by derivedStateOf {
+    private val inSlots: JSONObject? by derivedStateOf {
         version; val n = app.presets.optJSONArray("filaments")?.length() ?: 0
-        if (!ready || n == 0) emptyList() else {
-            val a = JSONArray(); for (i in 0 until n) filament(i)?.let(a::put); val s = ask(jobj("do" to "slots", "printer" to printer, "filaments" to a)).optJSONArray("slots").objects().associateBy { it.optInt("slot") }
+        if (!ready || n == 0) null else { val a = JSONArray(); for (i in 0 until n) filament(i)?.let(a::put); ask(jobj("do" to "slots", "printer" to printer, "filaments" to a)) }
+    }
+    /** of each material the fullest spool, for "Take ASA" in Easy */
+    fun owned(): JSONArray = inSlots?.optJSONArray("owned") ?: JSONArray()
+    val hung: List<SpoolSlot> by derivedStateOf {
+        val n = app.presets.optJSONArray("filaments")?.length() ?: 0; val r = inSlots
+        if (r == null) emptyList() else {
+            val s = r.optJSONArray("slots").objects().associateBy { it.optInt("slot") }
             List(n) { i -> val x = s[i + 1]; SpoolSlot(i + 1, label(i), colorOf(app.presets.optJSONArray("filaments")!!.optJSONObject(i)?.optString("color")) ?: androidx.compose.ui.graphics.Color.Gray, x?.text("spool"), x?.optInt("number") ?: 0, x?.optString("text").orEmpty()) }
         }
     }
@@ -168,9 +175,10 @@ class Shelf(private val app: AppState) {
     val spools: Spools by derivedStateOf {
         val l = list
         Spools(l.optJSONArray("rows").objects().map(::row), l.optInt("total"), l.optJSONArray("filters").objects().map { ShelfFilter(it.optString("id"), it.optString("name"), it.optInt("count")) }, l.optString("sum"), l.optString("none"), l.text("undo"), l.optBoolean("newer"),
-            filter = filter, search = search, sort = sort, say = say, chosen = hung, printer = printer, form = form, limits = if (limits) l.optJSONArray("lows").objects().map(::field) else null,
+            filter = filter, search = search, sort = sort, say = say, chosen = hung, printer = printer, form = form, scan = app.scan.reader != null, limits = if (limits) l.optJSONArray("lows").objects().map(::field) else null,
             open = detail?.takeIf { it.optString("id") == openId }?.let { d -> SpoolOpen(row(d.getJSONObject("row")), d.optString("others"), field(d.getJSONObject("weigh")), d.optJSONObject("usual")?.let { u -> u.optString("text") to u.optJSONArray("list").objects().map { it.optString("grams") to it.optString("name") } }, d.optJSONObject("price")?.let(::field), d.text("from"),
-                d.optJSONArray("fields").let { a -> List(a?.length() ?: 0) { i -> val g = a!!.getJSONArray(i); g.getString(0) to g.optJSONArray(1).objects().map(::field) } }, d.optJSONArray("prints").let { a -> List(a?.length() ?: 0) { i -> val p = a!!.getJSONArray(i); List(p.length()) { p.optString(it) } } }) })
+                d.optJSONArray("fields").let { a -> List(a?.length() ?: 0) { i -> val g = a!!.getJSONArray(i); g.getString(0) to g.optJSONArray(1).objects().map(::field) } }, d.optJSONArray("prints").let { a -> List(a?.length() ?: 0) { i -> val p = a!!.getJSONArray(i); List(p.length()) { p.optString(it) } } },
+                put = app.filling.takeIf { it.printers.isNotEmpty() && !d.getJSONObject("row").optBoolean("gone") }?.let { f -> f.placeOf(openId.orEmpty())?.let { (on, s) -> "Slot ${s.optString("label")}, ${app.printers.nameOf(on)}" }.orEmpty() }) })
     }
     // ---- the page "Prints"
 
@@ -216,6 +224,12 @@ class Shelf(private val app: AppState) {
      * The question "start" for a sliced plate, without who prints it and when: a print that waits is written down much later, when another plate
      * is in front of us. "shot": its picture, until the print has a number ([picture]).
      */
+    /** What lies on a sliced plate, as a picture that is not kept. */
+    suspend fun look(plate: Int): androidx.compose.ui.graphics.ImageBitmap? {
+        val shot = File(folder, "look-${System.nanoTime()}.png")
+        val there = runCatching { app.engine.obj("print.facts", jobj("plate" to plate, "picture" to shot.path)).optBoolean("picture") }.getOrDefault(false)
+        return withContext(io) { (if (there) runCatching { android.graphics.BitmapFactory.decodeFile(shot.path)?.asImageBitmap() }.getOrNull() else null).also { shot.delete() } }
+    }
     suspend fun sheet(plate: Int, name: String): JSONObject? {
         val f = facts(plate) ?: return null
         val shot = File(folder, "new-${System.nanoTime()}.png"); val p = runCatching { app.engine.obj("print.facts", jobj("plate" to plate, "picture" to shot.path)) }.getOrDefault(JSONObject())
@@ -281,6 +295,8 @@ class Shelf(private val app: AppState) {
             "close" -> openId = null
             "search" -> { search = text; count = 200; refresh() } "filter" -> { filter = text; count = 200; refresh() } "sort" -> { sort = text; refresh() } "more" -> { count += 200; refresh() }
             "heard" -> say = null
+            "put" -> app.filling.atSpool(id)
+            "scan" -> app.scan.begin { act("show", it.optString("id"), "") }
             "spoolman" -> app.spoolman.shown = true
             "limits" -> limits = true; "limits-close" -> { limits = false; refresh() }
             "new" -> new(id.toIntOrNull() ?: 0, text == "here"); "form-close" -> form = null

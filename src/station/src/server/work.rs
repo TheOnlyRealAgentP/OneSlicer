@@ -1,6 +1,6 @@
 //! A file on its way: from the page into a folder of our own, looked at, perhaps asked about, sent to the printer, gone.
 
-use super::{Ask, Inner, MOST_JOBS, REMEMBER, check, lock, trouble};
+use super::{Ask, Inner, MOST_GREETING, MOST_JOBS, REMEMBER, check, lock, trouble, wrong};
 use crate::crypt::{Id, hex, random};
 use crate::wire::*;
 use serde_json::{Value, json};
@@ -558,6 +558,57 @@ impl Inner {
             return Err(Trouble::new("not_found", "The station does not know this printer.", ""));
         }
         self.ask_for(who, printer, "printers.mesh", &json!({"id": printer, "name": name}))
+    }
+
+    /// The camera of a printer stands in somebody's home: it is only shown when that was switched on here.
+    fn shows(&self, who: Id, printer: &str) -> Result<(), Trouble> {
+        if !self.list(who).iter().any(|p| p.id == printer) {
+            return Err(Trouble::new("not_found", "The station does not know this printer.", ""));
+        }
+        if !lock(&self.state).camera {
+            return Err(Trouble::new(
+                "camera_off",
+                "The print station does not show the camera.",
+                "Switch on \"Show the camera\" there, under \"Print from the web page\".",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Passes the greeting of a player on. The pictures do not come through here.
+    pub fn camera(&self, who: Id, printer: &str, sdp: &str) -> Result<(), Trouble> {
+        self.shows(who, printer)?;
+        if !sdp.starts_with("v=0") || sdp.len() > MOST_GREETING {
+            return Err(wrong("sdp"));
+        }
+        self.ask_for(who, printer, "printers.camera_greet", &json!({"id": printer, "sdp": sdp}))
+    }
+
+    pub fn light(&self, who: Id, printer: &str, on: bool) -> Result<(), Trouble> {
+        self.shows(who, printer)?;
+        self.printers.call("printers.act", &json!({"id": printer, "action": "light", "on": on})).map(drop).map_err(|e| trouble(&e))
+    }
+
+    /// Tells a printer which spool hangs in one of its slots. The printer's part refuses it while something is printed.
+    pub fn fill(&self, who: Id, printer: &str, slot: &str, what: Fill) -> Result<(), Trouble> {
+        let Some(known) = self.list(who).into_iter().find(|p| p.id == printer) else {
+            return Err(Trouble::new("not_found", "The station does not know this printer.", ""));
+        };
+        ready(&known, false)?;
+        let mut args = json!({"id": printer, "slot": slot});
+        let command = match what {
+            Fill::Put { spool, yes } => {
+                args["spool"] = json!(spool);
+                if let Some(yes) = yes {
+                    args["yes"] = json!(yes);
+                }
+                "printers.fill"
+            }
+            Fill::Back => "printers.fill_back",
+            Fill::Again => "printers.fill_again",
+            Fill::Leave => return self.printers.call("printers.fill_forget", &args).map(drop).map_err(|e| trouble(&e)),
+        };
+        self.ask_for(who, printer, command, &args)
     }
 
     /// Asks the hub something whose answer goes to this browser.

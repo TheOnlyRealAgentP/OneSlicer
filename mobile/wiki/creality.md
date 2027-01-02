@@ -24,11 +24,13 @@ If it isn't found, read the address in the network settings of the printer and t
 
 ## CFS {#cfs}
 
-The slots show up as 1A to 1D, a second box as 2A and so on, beside the **Spool holder**. Press **Use these filaments in the project** to take over materials and colors.
+The slots show up as 1A to 1D, a second box as 2A and so on, beside the **Spool holder**. Press **Take over what is loaded** to take over materials and colors.
 
 One print can't mix the CFS and the spool holder.
 
 If the project has a filament you have no preset for, the program says which one and lets you choose by hand.
+
+The K2 Plus decides by itself how much it purges at a change of color. [The print file can decide instead](less-waste.md#by-file); that is new and not tried on a printer yet.
 
 ## A few habits of these printers {#habits}
 

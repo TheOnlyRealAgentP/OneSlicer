@@ -7,6 +7,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 
 #include "Core.hpp"
+#include "PartMeshes.hpp"
 #include "Plater.hpp"
 #include "Preview.hpp"
 #include "Settings.hpp"
@@ -48,7 +49,7 @@ static json scene(const json &a)
     c.on = a.value("on", false);
     const json &j = a.contains("colors") ? a["colors"] : json::object();
     auto set = [&](const char *k, ColorRGBA &to) { if (j.contains(k)) decode_color(j[k].get<std::string>(), to); };
-    set("ground", c.ground); set("plate", c.plate); set("grid", c.grid); set("grid_bold", c.grid_bold); set("rim", c.rim); set("select", c.select);
+    set("ground", c.ground); c.sky = c.ground; set("sky", c.sky); set("plate", c.plate); set("grid", c.grid); set("grid_bold", c.grid_bold); set("rim", c.rim); set("select", c.select);
     set("blocked", c.blocked); set("axis_x", c.axis_x); set("axis_y", c.axis_y); set("axis_z", c.axis_z); set("model", c.model);
     std::map<int, ColorRGBA> paths;
     if (a.contains("paths"))
@@ -132,32 +133,44 @@ static json print_presets(const json &)
 }
 
 // before slicing: is it on the plate, does it stand, what hangs in the air. Numbers only, the words are the screen's.
+std::vector<toolpaths_part> part_meshes(const ModelObject &mo, size_t instance)
+{
+    std::vector<toolpaths_part> parts;
+    for (const ModelVolume *v : mo.volumes) {
+        if (!v->is_model_part()) continue;
+        const Transform3d t = mo.instances[instance]->get_matrix() * v->get_matrix();
+        const indexed_triangle_set &its = v->mesh().its;
+        static_assert(sizeof(Vec3f) == 12 && sizeof(Vec3i32) == 12);
+        toolpaths_part part{its.vertices.empty() ? nullptr : its.vertices.front().data(), its.vertices.size(), its.indices.empty() ? nullptr : its.indices.front().data(), its.indices.size(), {}};
+        for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) part.matrix_3x4_rows[r * 4 + c] = t(r, c);
+        parts.push_back(part);
+    }
+    return parts;
+}
+double support_angle() { const int a = Core::get().full_config().opt_int("support_threshold_angle"); return a > 0 ? a : 30; }
+
 static json check(const json &a)
 {
     Plater &p = Plater::get();
     Model &m = p.model();
     const int plate = a.value("plate", p.current_plate);
     if (plate < 0 || plate >= int(p.plates.size())) throw CommandError("no such plate");
-    const double angle = Core::get().full_config().opt_int("support_threshold_angle") > 0 ? Core::get().full_config().opt_int("support_threshold_angle") : 30;
+    const double angle = support_angle();
     json list = json::array();
     for (auto &[o, i] : p.plates[plate].instances) {
         if (o >= int(m.objects.size()) || i >= int(m.objects[o]->instances.size())) continue;
         const ModelObject *mo = m.objects[o];
         toolpaths_stands s{};
-        std::vector<toolpaths_part> parts;
-        for (const ModelVolume *v : mo->volumes) {
-            if (!v->is_model_part()) continue;
-            const Transform3d t = mo->instances[i]->get_matrix() * v->get_matrix();
-            const indexed_triangle_set &its = v->mesh().its;
-            static_assert(sizeof(Vec3f) == 12 && sizeof(Vec3i32) == 12);
-            toolpaths_part part{its.vertices.empty() ? nullptr : its.vertices.front().data(), its.vertices.size(), its.indices.empty() ? nullptr : its.indices.front().data(), its.indices.size(), {}};
-            for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) part.matrix_3x4_rows[r * 4 + c] = t(r, c);
-            parts.push_back(part);
-        }
+        const auto parts = part_meshes(*mo, size_t(i));
         stands_add(&s, parts.data(), parts.size(), angle);
         const toolpaths_undersides under = undersides_of(parts.data(), parts.size(), angle);
         const BoundingBoxf3 bb = mo->instance_bounding_box(i);
-        list.push_back({{"obj", o}, {"inst", i}, {"name", mo->name}, {"foot", s.foot}, {"hangs", s.hangs}, {"from", s.from}, {"flat", under.flat}, {"plate_below", under.plate_below < 0 ? json(nullptr) : json(under.plate_below > 0)}, {"height", bb.max.z()}, {"outside", p.plates[plate].outside.count({o, i}) > 0}});
+        size_t open = 0;   // edges with a face on one side only: the model has holes
+        for (const ModelVolume *v : mo->volumes) if (v->is_model_part()) open += v->mesh().stats().open_edges;
+        json turn = json::array();   // how it is turned (and scaled) now, by rows
+        const Matrix3d m3 = mo->instances[i]->get_matrix().linear();
+        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) turn.push_back(m3(r, c));
+        list.push_back({{"obj", o}, {"inst", i}, {"size", {bb.size().x(), bb.size().y(), bb.size().z()}}, {"open", open}, {"turn", turn}, {"name", mo->name}, {"foot", s.foot}, {"hangs", s.hangs}, {"from", s.from}, {"flat", under.flat}, {"plate_below", under.plate_below < 0 ? json(nullptr) : json(under.plate_below > 0)}, {"height", bb.max.z()}, {"outside", p.plates[plate].outside.count({o, i}) > 0}});
     }
     const BoundingBoxf bed = p.bed_box();
     const Vec3d        o   = p.plate_origin(plate);

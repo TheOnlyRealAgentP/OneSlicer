@@ -1,0 +1,41 @@
+# Filament units: chosen once, with what belongs to it; and the filaments in the order of the slots, with everything that uses them
+printer {"name": "Prusa CORE One 0.4 nozzle"}
+units.state {}
+expect {"at": "/model", "is": "Prusa CORE One"}
+expect {"at": "/chosen", "is": null}
+expect {"at": "/offers", "count": 2}
+expect {"at": "/offers/0/slots", "is": [4, 8]}
+
+# INDX with eight tools: other presets, eight filaments, and the order comes from the file
+units.choose {"with": "indx:8*1", "fill": true}
+expect {"at": "/plan/order", "is": "file"}
+expect {"at": "/pauses", "is": false}
+units.state {}
+expect {"at": "/model", "is": "Prusa CORE One INDX 8T"}
+expect {"at": "/chosen", "is": "indx:8*1"}
+presets.state {}
+expect {"at": "/filaments", "count": 8}
+
+# another unit, and back to none
+units.choose {"with": "mmu3*1"}
+units.state {}
+expect {"at": "/model", "is": "Prusa CORE One MMU3"}
+expect {"at": "/plan/slots", "is": 5}
+units.choose {"with": "none"}
+units.state {}
+expect {"at": "/model", "is": "Prusa CORE One"}
+
+# the K1C takes one CFS-C, and no AMS
+printer {"name": "Creality K1C 0.4 nozzle"}
+units.choose {"with": "cfs_c*1", "fill": true}
+expect {"at": "/plan/labels", "is": ["1A", "1B", "1C", "1D"]}
+units.state {}
+expect {"at": "/model", "is": "Creality K1C_CFS-C"}
+
+# a printer of one's own: the three settings a unit needs are switched on
+printer {"name": "Voron 2.4 350 0.4 nozzle"}
+units.choose {"with": "happy_hare*1"}
+expect {"at": "/plan/settings", "count": 3}
+expect {"at": "/presets/filaments", "count_min": 1}
+units.state {}
+expect {"at": "/chosen", "is": "happy_hare*1"}

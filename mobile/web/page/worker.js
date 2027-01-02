@@ -60,7 +60,7 @@ async function start({ kind, threads, vendors, limit = 4096 }) {
     threads, wasmMemory: memory(kind === 'mt', limit),
     instantiateWasm: (imports, done) => { fetchEngine(kind, imports, done).catch(e => postMessage({ event: 'died', data: String(e?.message ?? e) })); return {}; },
     // the questions to the design tool are not in the queue: they are answered beside it
-    onEvent: (event, data) => { tellHeap(); if (event === 'result') { if (!BESIDE.some(c => data.startsWith(`{"cmd":"${c}"`))) queue.shift(); } else if (event === 'slice') slicing = true; else if (event === 'slice_finished') slicing = false; if (view && event !== 'slice') view.due = true; postMessage({ event, data }); },
+    onEvent: (event, data) => { tellHeap(); if (event === 'result') { if (BESIDE.some(c => data.startsWith(`{"cmd":"${c}"`))) besides--; else queue.shift(); } else if (event === 'slice') slicing = true; else if (event === 'slice_finished') slicing = false; if (view && event !== 'slice') view.due = true; postMessage({ event, data }); },
     wantsOut,
     print: t => postMessage({ event: 'log', data: t }), printErr: t => postMessage({ event: 'log', data: t }),
     onAbort: what => postMessage({ event: 'died', data: String(what) }),
@@ -98,10 +98,14 @@ function show({ canvas, width, height }) {
     // how long one picture takes after the other while a finger moves the view: a device that is too slow for this many points gets fewer
     if (view.last > view.began && view.moved > view.last) { view.gap = view.gap * .8 + Math.min(t - view.last, 60) * .2; if (view.gap > 27 && view.moving > .5) { view.moving = view.moving > .7 ? .7 : .5; view.gap = 16; points(view.moving); } }
     view.last = t;
-    engine.GL.makeContextCurrent(view.gl); if (engine._web_view_draw()) {   // it waits for something the engine still has in hand: look again now and then, and leave the engine the time
+    engine.GL.makeContextCurrent(view.gl); const more = engine._web_view_draw(); if (more) {   // it waits for something the engine still has in hand: look again now and then, and leave the engine the time
       const now = performance.now(); view.due = true; view.wait = now + Math.max(queue.length || slicing ? 400 : 60, Math.min(4 * (now - t), 300));
     }
-    if (view.after) { const m = view.after; view.after = null; viewDo(m); if (m.room) viewDo({ do: 'zoom', factor: m.room, x: view.full[0] / 2, y: view.full[1] / 2 }); }
+    // Going to the part. What the engine still has in hand may be the plate of a printer that was just chosen, and then the view goes to the whole
+    // plate after this: in that case it goes to the part once more when all is there, unless somebody has moved the view meanwhile.
+    const go = m => { viewDo(m); if (m.room) viewDo({ do: 'zoom', factor: m.room, x: view.full[0] / 2, y: view.full[1] / 2 }); };
+    if (view.after) { const m = view.after; view.after = null; go(m); view.once = more ? m : null; }
+    else if (view.once && !more) { const m = view.once; view.once = null; go(m); }
     if (view.design) camera();
     view.frames++; view.ms += performance.now() - t;
   };
@@ -122,6 +126,7 @@ const tellView = m => withText(JSON.stringify(m), p => engine._web_view_do(p));
 const inPoints = () => { const [w, h] = view.full.map(v => v * view.scale); if (view.free) tellView({ do: 'free', x: view.free.x * w, y: view.free.y * h, r: view.free.r * w, b: view.free.b * h }); if (view.design) tellView({ do: 'design', on: true, scale: view.ui * view.scale }); };
 const viewDo = m => {
   if (m.do === 'design') { view.design = m.on; view.ui = m.scale; seen = ''; if (m.on) { inPoints(); view.due = true; return; } }
+  if (!m.now && /^(view|orbit|pan|zoom|zoom_to|drag_start|drag_move)$/.test(m.do)) view.once = null;
   if (m.do === 'free') { view.free = m; inPoints(); view.due = true; view.wait = 0; return; }
   if (/^(orbit|pan|zoom|drag_move)$/.test(m.do) || m.do === 'preview_set' && (m.set.layer_range || m.set.view_range)) { const now = performance.now(); if (now - view.moved > 250) view.began = now; view.moved = now; points(view.moving); }
   // places are in points of the whole picture; turning goes by the way of the finger
@@ -130,18 +135,19 @@ const viewDo = m => {
   view.due = true; view.wait = 0;
 };
 
-self.peek = () => ({ queue, beside: BESIDE, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
+self.peek = () => ({ queue, beside: BESIDE, besides, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
 self.inside = () => ({ engine, view });   // so that a test can press on the engine harder than a page does
 
 // Orders with a place in the picture. The page counts in its own points, the engine in those that are drawn now, which can be more or fewer (points).
 const TAPS = ['brim_ears.tap', 'measure.tap', 'boolean.tap', 'gizmo.cut_part_toggle', 'gizmo.cut_connector_tap'];
 // these have a thread of their own and do not wait in the line (Main_web.cpp)
+let besides = 0;   // how many of these are not answered yet
 const BESIDE = ['cad.call', 'cad.view', 'make.hurry', 'mixed.blend', 'mixed.curve'];
 
 onmessage = async ({ data: m }) => {
   try {
     if (m.type === 'start') await start(m);
-    else if (m.type === 'call') { if (TAPS.includes(m.cmd) && view && view.scale !== 1) m.args = { ...m.args, x: m.args.x * view.scale, y: m.args.y * view.scale }; if (!BESIDE.includes(m.cmd)) queue.push(m.cmd); withText(m.cmd, c => withText(JSON.stringify(m.args ?? {}), a => engine._web_post(m.id, c, a))); }
+    else if (m.type === 'call') { if (TAPS.includes(m.cmd) && view && view.scale !== 1) m.args = { ...m.args, x: m.args.x * view.scale, y: m.args.y * view.scale }; if (BESIDE.includes(m.cmd)) besides++; else queue.push(m.cmd); withText(m.cmd, c => withText(JSON.stringify(m.args ?? {}), a => engine._web_post(m.id, c, a))); }
     else if (m.type === 'write') { engine.FS.mkdirTree(m.path.slice(0, m.path.lastIndexOf('/'))); try { engine.FS.unlink(m.path); } catch {} engine.FS.writeFile(m.path, new Uint8Array(m.data));   // it would append to a file that is there
       postMessage({ event: 'done', id: m.id }); }
     else if (m.type === 'read') { const d = engine.FS.readFile(m.path); if (m.remove) engine.FS.unlink(m.path); postMessage({ event: 'done', id: m.id, data: d.buffer }, [d.buffer]); }

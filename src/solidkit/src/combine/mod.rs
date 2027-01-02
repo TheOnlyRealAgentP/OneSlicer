@@ -139,11 +139,11 @@ fn attempt(a: &Solid, b: &Solid, op: Op, swap: bool, wider: f64, look: bool, job
 /// The result, and whether it is free of walls without thickness.
 fn finished(m: &Meeting, op: Op, tol: f64, a: &Solid, look: bool, job: &Job) -> Result<(Solid, bool)> {
     let s = made(weave::weave(m, op, tol, job)?, a)?;
-    if look && let Some(p) = wrong_place(m.solids[0], m.solids[1], op, tol, &s) {
+    if look && !job.is_quick() && let Some(p) = wrong_place(m.solids[0], m.solids[1], op, tol, &s) {
         return Err(Error::internal(WRONG).at(p));
     }
     crate::watch::lap("second look");
-    let clean = m.touching.is_empty() || s.is_same(a) || !s.body().has_contacts(&m.touching, 2.0 * tol);
+    let clean = m.touching.is_empty() || job.is_quick() || s.is_same(a) || !s.body().has_contacts(&m.touching, 2.0 * tol);
     Ok((s, clean))
 }
 
@@ -230,7 +230,7 @@ pub fn join_all(list: &[Solid], job: &Job) -> Result<Outcome> {
 pub(crate) fn joined(list: &[Solid], look: bool, job: &Job) -> Result<Outcome> {
     let Some(first) = list.first() else { return Ok(Outcome::of(Solid::empty(), &Solid::empty())) };
     // In pairs, then pairs of pairs: every triangle is copied only a few times.
-    let mut now = list.to_vec();
+    let mut now = if job.is_quick() && list.len() > 2 { side_by_side(list)? } else { list.to_vec() };
     while now.len() > 1 {
         let pair = |c: &[Solid]| {
             if c.len() == 2 { combined(&c[0], &c[1], Op::Join, look, job).map(|o| o.solid) } else { Ok(c[0].clone()) }
@@ -242,6 +242,33 @@ pub(crate) fn joined(list: &[Solid], look: bool, job: &Job) -> Result<Outcome> {
         };
     }
     Ok(Outcome::of(now.swap_remove(0), first))
+}
+
+/// Those that touch no other one (by their boxes) as one solid, and the others as they are.
+fn side_by_side(list: &[Solid]) -> Result<Vec<Solid>> {
+    let boxes: Vec<_> = list.iter().map(|s| s.bounds().grown(8.0 * s.tolerance())).collect();
+    let alone = |i: usize| !list[i].is_empty() && !boxes.iter().enumerate().any(|(j, b)| j != i && b.touches(&boxes[i]));
+    let (one, mut rest): (Vec<_>, Vec<_>) = list.iter().enumerate().partition(|(i, _)| alone(*i));
+    if one.len() < 2 {
+        return Ok(list.to_vec());
+    }
+    let mut all = crate::body::Raw { twin: Vec::new(), ..Default::default() };
+    for (_, s) in &one {
+        let b = s.body();
+        let (corner, side, patch) = (all.pos.len() as u32, all.twin.len() as u32, all.patches.len() as u32);
+        all.pos.extend(&b.pos);
+        all.tri.extend(b.tri.iter().map(|t| t.map(|v| v + corner)));
+        all.twin.extend(b.twin.iter().map(|h| h + side));
+        all.patch.extend(b.patch.iter().map(|p| p + patch));
+        all.patches.extend(b.patches.iter().cloned());
+        all.grain = all.grain.max(b.grain);
+    }
+    all.proven = all.pos.len() as u32;
+    let first = one[0].0;
+    // (the first one stays first: it gives its name to a face that has several)
+    rest.insert(rest.partition_point(|r| r.0 < first), (first, &list[first]));
+    let all = Solid::from_raw(all)?;
+    Ok(rest.into_iter().map(|(i, s)| if i == first { all.clone() } else { s.clone() }).collect())
 }
 
 /// Cuts all others out of the first.

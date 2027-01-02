@@ -38,10 +38,9 @@ pub fn probe(net: &Net, place: &Place, doors: &Doors) -> Result<Vec<Found>> {
     let asker = Asker { net: Net { trust: Trust::in_memory(), limits, ..net.clone() }, place, doors };
     // fails early and clearly for names that do not exist
     asker.net.resolve(&place.host, 80)?;
-    let mut questions: Vec<Question> = vec![|a| a.creality(), |a| a.moonraker(), |a| a.bambu()];
+    let mut questions: Vec<Question> = vec![|a| a.creality(), |a| a.moonraker(), |a| a.bambu(), |a| a.octoprint_or_prusa()];
     if cfg!(feature = "later") {
-        let more: [Question; 8] = [
-            |a| a.octoprint_or_prusa(),
+        let more: [Question; 7] = [
             |a| a.duet(),
             |a| a.repetier(),
             |a| a.elegoo_cc(),
@@ -57,7 +56,8 @@ pub fn probe(net: &Net, place: &Place, doors: &Doors) -> Result<Vec<Found>> {
         for (rank, question) in questions.iter().enumerate() {
             let (asker, found) = (&asker, &found);
             scope.spawn(move || {
-                if let Some(one) = question(asker) {
+                // some of the answers belong to families that are not finished
+                if let Some(one) = question(asker).filter(|one| Family::ALL.contains(&one.family)) {
                     found.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((rank, one));
                 }
             });

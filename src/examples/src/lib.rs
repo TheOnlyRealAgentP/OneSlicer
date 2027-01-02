@@ -7,7 +7,7 @@
 //! - `{"op":"check", "id", "step", "start": state, "now": state}`: is the step done.
 //! - `{"op":"leave", "keep", "plates", "objects": [{"name", "plates" or "instances"}], "settings": {key: value}}`: the commands that give back what was there before.
 //!
-//! - `{"op":"shelf", "resources" or "entries", "group", "search"}`: the useful objects (shelf.rs).
+//! - `{"op":"shelf", "resources" or "entries", "group", "search", "own", "favorites", "recent"}`: the useful objects and makers (shelf.rs).
 //! - `{"op":"make", "id", "resources", "sizes", "texts"}`: what the design tool builds it from with other values.
 //! - `{"op":"place", "id", "resources", "folder", "objects"}`: the commands that put one on a plate.
 //!
@@ -202,7 +202,7 @@ pub fn ask(question: &str) -> String {
         Some("list") => list(Path::new(q["resources"].as_str().unwrap_or(""))),
         Some("shelf") => {
             let entries = q["entries"].as_array().cloned().unwrap_or_else(|| shelf::read(Path::new(q["resources"].as_str().unwrap_or(""))));
-            shelf::shelf(entries, q["group"].as_str().unwrap_or(""), q["search"].as_str().unwrap_or(""))
+            shelf::gallery(entries, &q)
         }
         Some("make") => shelf::make(&q),
         Some("place") => shelf::place(&q),
@@ -348,5 +348,22 @@ mod tests {
         for bad in ["", "{", "{}", r#"{"op":"check","id":"x"}"#, r#"{"op":"open","id":"nothing"}"#] {
             assert!(ask(bad).contains("error"), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_gallery_has_what_is_ones_own() {
+        let entry = |id: &str, name: &str, group: &str| json!({"id": id, "name": name, "line": "x", "group": group});
+        let entries = json!([entry("a", "Apple", "home"), entry("b", "Bowl", "kitchen"), entry("c", "Cup", "home")]);
+        let of = |group: &str| q(json!({"op": "shelf", "entries": entries, "group": group, "favorites": ["c", "gone"], "recent": ["b", "a"],
+            "own": [{"id": "own_1", "name": "Mine", "line": "y", "own": true}, {"id": "qr", "name": "QR", "line": "z", "own": false}]}));
+        let all = of("");
+        assert_eq!(all["objects"].as_array().unwrap().len(), 4);
+        assert_eq!(all["groups"][0]["id"], "favorites");
+        assert_eq!(all["groups"][0]["count"], 1);
+        assert_eq!(all["groups"][1]["id"], "recent");
+        assert_eq!(all["objects"][0]["id"], "own_1");
+        assert_eq!(of("favorites")["objects"][0]["favorite"], true);
+        let last: Vec<_> = of("recent")["objects"].as_array().unwrap().iter().map(|e| e["id"].clone()).collect();
+        assert_eq!(last, ["b", "a"]);
     }
 }

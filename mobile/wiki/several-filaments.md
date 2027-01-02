@@ -13,13 +13,13 @@ The column at the left has the filaments of your project, each with a number and
 - *Another color or material:* press the color or the name.
 - *Its settings:* the pencil. With several filaments it is in the menu behind the three dots, as **Edit**.
 
-The number is only the place in this list. Which slot of the printer it comes from is chosen when you print.
+The number is the place in this list. With most printers the slot is chosen when you print. A Prusa takes filament 1 from slot 1: see [the order of the slots](filament-units.md#order).
 
 ![Two filaments in the column at the left, with their numbers and colors](pictures/filaments.webp "Each filament of the project has a number, a color and a preset.")
 
 ### Take over what is in the printer {#take}
 
-If your printer is [connected](add-a-printer.md), open **Device** and press **Use these filaments in the project**. The list then has the same filaments and colors as the slots of the printer.
+If your printer is [connected](add-a-printer.md) and tells what is in it, press **Take over what is loaded** below the filaments. The list then has the same filaments and colors as the slots. [More about it](filament-units.md#take)
 
 ## Give parts their filament {#assign}
 
@@ -62,7 +62,7 @@ Bambu Lab printers throw most of the old color out at the back and wipe the rest
 
 ## Send it to the printer {#send}
 
-When you print over the network, the program shows each filament of the project beside the slots of the printer and proposes the slot with the same material and the nearest color. Check it before you press **Print**.
+When you print over the network, a picture joins the filaments of the plate with the slots of the printer: the same material first, then the nearest color. It says in words what is wrong. [How to read and change it](filament-units.md#join)
 
 > [!NOTE]
 > On a Creality printer one print can't take filament from the CFS and from the spool holder at the same time.

@@ -11,12 +11,18 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const USER: &str = "maker";
 pub const PASSWORD: &str = "tR7qXz2LpW";
 
-pub fn start(mut ports: Ports) -> io::Result<Standin> {
+pub fn start(name: &str, mut ports: Ports) -> io::Result<Standin> {
+    let (name, model, mmu) = match name {
+        "prusa-mmu3" => ("prusa-mmu3", "1.4.1", true),
+        "prusa-indx" => ("prusa-indx", "7.10.0", false),
+        _ => ("prusalink", "1.4.0", false),
+    };
     let bench = Bench::new();
     let round = AtomicU32::new(1);
-    let port = bench.tcp(ports.next(), move |mut socket, bench| http::serve(&mut socket, bench, |r| answer(r, bench, &round)))?;
+    let port =
+        bench.tcp(ports.next(), move |mut socket, bench| http::serve(&mut socket, bench, |r| answer(r, bench, &round, model, mmu)))?;
     Ok(Standin::new(
-        "prusalink",
+        name,
         Family::PrusaLink,
         bench,
         json!({"address": format!("http://127.0.0.1:{port}"), "user": USER, "password": PASSWORD}),
@@ -45,7 +51,7 @@ fn knows(r: &Request<'_>, nonce: &str) -> bool {
         && super::http::percent(field("uri").split('?').next().unwrap_or_default()) == r.path
 }
 
-fn answer(r: &mut Request<'_>, bench: &Bench, round: &AtomicU32) -> io::Result<Option<Reply>> {
+fn answer(r: &mut Request<'_>, bench: &Bench, round: &AtomicU32, model: &str, mmu: bool) -> io::Result<Option<Reply>> {
     let faults = bench.faults();
     if faults.forget_session {
         round.fetch_add(1, Ordering::SeqCst);
@@ -64,11 +70,11 @@ fn answer(r: &mut Request<'_>, bench: &Bench, round: &AtomicU32) -> io::Result<O
     match (method.as_str(), path.as_str()) {
         ("GET", "/api/version") => Ok(Some(Reply::json(
             200,
-            &json!({"api": "2.0.0", "version": "2.1.2", "printer": "1.4.0", "text": "PrusaLink", "firmware": "6.2.4", "capabilities": {"upload-by-put": true}}),
+            &json!({"api": "2.0.0", "version": "2.1.2", "printer": model, "text": "PrusaLink", "firmware": "6.2.4", "capabilities": {"upload-by-put": true}}),
         ))),
         ("GET", "/api/v1/info") => Ok(Some(Reply::json(
             200,
-            &json!({"nozzle_diameter": 0.4, "mmu": false, "serial": "CZPX0000X000XC00000", "hostname": "prusa-mk4", "min_extrusion_temp": 170}),
+            &json!({"nozzle_diameter": 0.4, "mmu": mmu, "serial": "CZPX0000X000XC00000", "hostname": "prusa-mk4", "min_extrusion_temp": 170}),
         ))),
         ("GET", "/api/v1/storage") => Ok(Some(Reply::json(
             200,
@@ -78,6 +84,7 @@ fn answer(r: &mut Request<'_>, bench: &Bench, round: &AtomicU32) -> io::Result<O
             let machine = bench.machine();
             let round = |t: f64| (t * 10.0).round() / 10.0;
             let word = match machine.doing {
+                Doing::Preparing | Doing::Printing if faults.asks_first => "ATTENTION",
                 Doing::Idle => "IDLE",
                 Doing::Preparing | Doing::Printing => "PRINTING",
                 Doing::Paused => "PAUSED",

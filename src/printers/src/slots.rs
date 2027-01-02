@@ -1,7 +1,7 @@
 //! Proposes which slot each filament of a print should come from. A person sees and can change it before the start.
 
 use crate::model::{Filament, Filled, Slot};
-use crate::pick::{Offer, Wanted, pick, sort};
+use crate::pick::{Offer, Wanted, pick};
 
 /// One slot id for each filament that is `used`, see [`pick`].
 pub fn propose(filaments: &[(Filament, bool)], slots: &[Slot]) -> Vec<Option<String>> {
@@ -11,7 +11,7 @@ pub fn propose(filaments: &[(Filament, bool)], slots: &[Slot]) -> Vec<Option<Str
             material: &s.material,
             color: s.colors.first().map(String::as_str),
             loaded: s.filled == Filled::Loaded,
-            external: s.external,
+            external: s.external && !s.beside,
         }
     }
     let offers: Vec<_> = slots.iter().map(offer).collect();
@@ -27,23 +27,18 @@ pub struct Known {
 /// The one of `known` that is loaded in `slot`: the same name if there is one, then the plain one of the material, then
 /// any of the material. `None` if nothing of this material is known.
 pub fn preset<'a>(slot: &Slot, known: &'a [Known]) -> Option<&'a Known> {
-    // "Hyper PLA @Creality K2 Plus" is "HYPER PLA"
-    let plain = |name: &str| name.split('@').next().unwrap_or_default().trim().to_uppercase();
-    let wanted = plain(&slot.name);
-    let score = |k: &Known| {
-        let name = plain(&k.name);
-        if !wanted.is_empty() && name == wanted {
-            3
-        } else if !wanted.is_empty() && name.ends_with(&format!(" {wanted}")) {
-            2
-        } else {
-            i32::from(name == format!("GENERIC {}", sort(&k.material)) || name.ends_with(&format!(" GENERIC {}", sort(&k.material))))
-        }
-    };
-    let same = known.iter().filter(|k| !slot.material.is_empty() && sort(&k.material) == sort(&slot.material));
-    // the first of the best
-    same.fold(None, |best: Option<(i32, &Known)>, k| if best.is_none_or(|(s, _)| score(k) > s) { Some((score(k), k)) } else { best })
-        .map(|(_, k)| k)
+    of_all(slot, known, &[]).map(|(k, _)| k)
+}
+
+/// The same with settings that are not switched on; true if it is one of those. See [`crate::pick::preset_of_all`].
+pub fn of_all<'a>(slot: &Slot, on: &'a [Known], off: &'a [Known]) -> Option<(&'a Known, bool)> {
+    fn list(known: &[Known]) -> Vec<(&str, &str)> {
+        known.iter().map(|k| (k.name.as_str(), k.material.as_str())).collect()
+    }
+    crate::pick::preset_of_all(&slot.material, &slot.name, &list(on), &list(off)).map(|i| match i {
+        Ok(i) => (&on[i], false),
+        Err(i) => (&off[i], true),
+    })
 }
 
 #[cfg(test)]
@@ -72,6 +67,20 @@ mod tests {
         assert_eq!(find("PETG", "Hyper PETG"), Some("CR-PETG"));
         assert_eq!(find("ABS", "Hyper ABS"), None);
         assert_eq!(find("", ""), None);
+        // settings that are not switched on: by their name, or when there is nothing else of the material
+        let off: Vec<_> =
+            [("Panchroma PLA Matte @K2 Plus-all", "PLA"), ("Generic ABS @K2 Plus-all", "ABS"), ("HP-ABS @K2 Plus-all", "ABS")]
+                .map(|(name, material)| Known { name: name.into(), material: material.into() })
+                .into();
+        let all = |material: &str, name: &str| {
+            of_all(&Slot { material: material.into(), name: name.into(), ..Slot::default() }, &known, &off)
+                .map(|(k, off)| (k.name.split(" @").next().unwrap(), off))
+        };
+        assert_eq!(all("PLA", "Panchroma PLA Matte"), Some(("Panchroma PLA Matte", true)));
+        assert_eq!(all("PLA", "Hyper PLA"), Some(("Hyper PLA", false)));
+        assert_eq!(all("PLA", "Some other PLA"), Some(("Generic PLA", false)));
+        assert_eq!(all("ABS", ""), Some(("Generic ABS", true)));
+        assert_eq!(all("PA", ""), None);
     }
 
     fn slot(id: &str, material: &str, color: &str) -> Slot {

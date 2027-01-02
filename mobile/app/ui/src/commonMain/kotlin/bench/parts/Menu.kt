@@ -38,7 +38,7 @@ import bench.theme.Gap
 
 /** An entry of a menu; without a name it is a line between groups. */
 @Immutable
-class MenuItem(val name: String, val icon: ImageVector? = null, val keys: String? = null, val enabled: Boolean = true, val on: Boolean = false, val danger: Boolean = false, val act: () -> Unit = {}) {
+class MenuItem(val name: String, val icon: ImageVector? = null, val keys: String? = null, val enabled: Boolean = true, val on: Boolean = false, val danger: Boolean = false, /** a small picture before the name */ val lead: (@Composable () -> Unit)? = null, val act: () -> Unit = {}) {
     companion object { val LINE = MenuItem("") }
 }
 
@@ -64,6 +64,7 @@ fun MenuList(items: List<MenuItem>, onClose: () -> Unit, modifier: Modifier = Mo
                 val ink = if (!i.enabled) c.inkOff else if (i.danger) c.bad else c.ink
                 if (i.icon != null) Ico(i.icon, size = 20.dp, color = ink) else if (icons) Spacer(Modifier.width(20.dp))
                 if (icons) Spacer(Modifier.width(Gap.m))
+                if (i.lead != null) { i.lead.invoke(); Spacer(Modifier.width(Gap.m)) }
                 Txt(i.name, Modifier.weight(1f), Bench.type.strong, ink)
                 if (i.keys != null) { Spacer(Modifier.width(Gap.l)); Txt(i.keys, style = Bench.type.small, color = c.ink3, lines = 1) }
                 if (i.on) { Spacer(Modifier.width(Gap.m)); Ico(Icons.Check, size = 18.dp, color = c.signal) }

@@ -47,7 +47,7 @@ else ()
 endif ()
 set(_library "${_out}/${_triple}/release/${_file}")
 
-file(GLOB_RECURSE _sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.rs" "${_src}/platekit/src/*.rs" "${_src}/examples/src/*.rs" "${_src}/toolpaths/src/*.rs" "${_src}/printers/src/*.rs" "${_src}/station/src/*.rs" "${_src}/modelsites/src/*.rs" "${_src}/pluginkit/src/*.rs" "${_src}/cadkit/src/*.rs" "${_src}/cadkit/lessons/*.json" "${_src}/lessons/src/*.rs" "${_src}/makers/src/*.rs" "${_src}/solidkit/src/*.rs" "${_src}/pluginkit/templates/*.py")
+file(GLOB_RECURSE _sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.rs" "${_src}/platekit/src/*.rs" "${_src}/examples/src/*.rs" "${_src}/toolpaths/src/*.rs" "${_src}/printers/src/*.rs" "${_src}/station/src/*.rs" "${_src}/modelsites/src/*.rs" "${_src}/pluginkit/src/*.rs" "${_src}/cadkit/src/*.rs" "${_src}/cadkit/lessons/*.json" "${_src}/lessons/src/*.rs" "${_src}/makers/src/*.rs" "${_src}/../resources/makers/recipes/*.json" "${_src}/solidkit/src/*.rs" "${_src}/pluginkit/templates/*.py")
 add_custom_command(OUTPUT "${_library}"
     # no paths of the machine it is built on inside the program
     COMMAND ${CMAKE_COMMAND} -E env ${_env} "RUSTFLAGS=--remap-path-prefix=${CMAKE_SOURCE_DIR}=. --remap-path-prefix=$ENV{HOME}=~${_flags}" ${CARGO_EXECUTABLE} ${_args}

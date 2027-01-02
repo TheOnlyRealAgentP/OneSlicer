@@ -44,7 +44,10 @@ val SHOTS: List<Shot> = listOf(
     Shot("29-lesson", "A lesson points at the next thing") { Data.base(it).copy(step = Step.Settings, supportsAuto = false, supportsNote = "Needed here: under the arm", lesson = Data.lessons[0], lessonStep = 3) },
     Shot("30-lesson-3d", "A lesson over the 3D view") { Data.base(it).copy(page = Page.Design, project = "Lesson", design = Data.design.copy(sketch = false, shape = "plate", tool = null), lesson = Data.lessons[4], lessonStep = 2) },
     Shot("31-learn", "All lessons") { Data.base(it).copy(page = Page.Learn) },
-    Shot("32-look", "Colors and layout") { Data.base(it).copy(page = Page.Look) },
+    Shot("32-look", "Look") { Data.base(it).copy(page = Page.Look) },
+    Shot("75-look-own", "Make your own look, beside the program") { Data.base(it).copy(page = Page.LookOwn, step = Step.Model, look = ownLook()) },
+    Shot("76-look-mine", "Look, a light one, with two of one's own") { Data.base(it).copy(page = Page.Look, look = ownLook().copy(scheme = "paper", light = bench.theme.Light.Light)) },
+    Shot("77-look-clock", "Look, changing by the clock") { Data.base(it).copy(page = Page.Look, look = bench.theme.Look("arctic", bench.theme.Light.Clock, night = "midnight")) },
     Shot("33-plugins", "Plugins and what each can reach") { Data.base(it).copy(page = Page.Plugins, mode = Mode.Pro) },
     Shot("34-find", "One field for everything") { Data.base(it).copy(page = Page.Command, mode = Mode.Pro, search = "seam") },
     Shot("35-cad-empty", "Design tool: the beginning") { Data.base(it).copy(page = Page.Design, project = "New part", cad = CadState(hint = "Start with a shape, or open a model.")) },
@@ -89,12 +92,18 @@ val SHOTS: List<Shot> = listOf(
     Shot("69-profile-folded", "Intermediate: the choice in one line") { Data.base(it).copy(mode = Mode.Intermediate, step = Step.Settings, sheetLarge = true, profile = Data.impact, groups = Data.groups(Data.changedKeys), changes = Data.changes, group = "walls") },
     Shot("70-profile-open", "Intermediate: the choice open, every line can be changed") { Data.base(it).copy(mode = Mode.Intermediate, step = Step.Settings, sheetLarge = true, profile = Data.impact.copy(open = true)) },
     Shot("74-supports-ways", "Intermediate: how supports come off, with a second filament that can do it") { Data.base(it).copy(mode = Mode.Intermediate, step = Step.Settings, sheetLarge = true, group = "supports", profile = Data.impact.copy(ways = Data.ways.map { w -> w.copy(on = false) } + Way("other2", "From the other filament", "PETG, filament 2: it doesn't weld to PLA", on = true), notes = listOf("come" to "Each layer with both filaments needs a change, which takes time and material."))) },
+    Shot("79-cad-inside", "Design tool: a look into the part, cut open from the front") { Data.base(it).copy(page = Page.Design, project = "Mounting plate", cad = Data.cad.copy(selected = "none", name = "", values = emptyList(), marks = emptyList(), how = null, spot = null,
+        handles = listOf(bench.model.CadHandle("section", P3(0f, 0f, 14f), P3(0f, -1f, 0f))), inside = bench.model.CadInside("front", 25.0, 50.0, "25"))) },
     Shot("71-profile-vase", "Easy: with the vase on some of it can do nothing") { Data.base(it).copy(step = Step.Settings, sheetLarge = true, profile = Data.vase) },
     Shot("72-what-changes", "What changes, as a list") { Data.base(it).copy(step = Step.Settings, profile = Data.impact, ask = Ask.WhatChanges) },
     Shot("73-by-hand", "Strong would replace a value set by hand") { Data.base(it).copy(step = Step.Settings, profile = Data.impact, ask = Ask.Replace("Strong replaces a value that you set by hand:", listOf(Change("Wall loops", "5", "4", "", "wall_loops")), "strong")) },
     Shot("51-inches-find", "The search knows the switch") { Data.base(it).copy(page = Page.Command, mode = Mode.Pro, search = "inch") }.inches(),
 )
 
+private fun ownLook(): bench.theme.Look {
+    fun own(id: String, name: String, from: String, vararg more: Pair<String, String>) = bench.theme.Looks.presets.first { it.id == from }.with("id" to id, "name" to name, "note" to "", *more).text
+    return bench.theme.Look("m1", mine = listOf(own("m1", "Garage", "foundry", "main" to "#FF6A3D", "second" to "#5CD6C0", "sky" to "#33505E"), own("m2", "Night shift", "midnight", "main" to "#F2C14E")))
+}
 private fun Shot.inches() = Shot(id, title, true, state)
 
 /** on small screens the page of plugins starts with the list, without one chosen */

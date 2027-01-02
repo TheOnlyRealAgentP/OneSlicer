@@ -36,7 +36,7 @@ Layers weld together only while they are hot. If a part splits along its layers:
 
 | Material | Strong in | Weak in |
 |---|---|---|
-| PLA | stiffness, easy to print | gets soft in a hot car, breaks without warning |
+| PLA | stiffness, easy to print | goes soft from about 60 °C, breaks without warning |
 | PETG | tough, bends before it breaks | not very stiff, strings |
 | ABS, ASA | heat; ASA also sunlight | warps, smells, needs a closed printer |
 | TPU | can hardly be torn | soft, slow to print |
@@ -46,6 +46,8 @@ What each material can take is in the data sheet of its maker, and in the [mater
 ## The five strengths and the extras {#profiles}
 
 In Easy they are cards, in Intermediate one line above the groups. **What changes** lists every setting they touch, with the value of the preset and the new one.
+
+A part can bring its own walls and infill: most of the [useful objects](useful-objects.md) do. Then none of the five is marked, and a line below them says what the part has. It stays like that until you choose a strength. What you choose takes its place, and **Back** brings it back. Supports work the same way: the objects are made to print without, and when you turn supports on they get them.
 
 They are worked out from the preset of your printer's maker, so they fit a slow printer as well as a fast one. Nothing gets weaker than the preset, except with **Light**. The same bracket on a Creality K1C with PLA, calculated:
 
@@ -57,7 +59,11 @@ They are worked out from the preset of your printer's maker, so they fit a slow 
 | **Extra strong** | heavy loads | 6, 40 % | 45 min | 25.7 g |
 | **Impact** | knocks and drops | 4, 60 % | 1 h 15 min | 27.8 g |
 
-When the plate is sliced, its time and weight stand on the card. [Compare](compare.md) slices all five.
+The same piece of a part with each of them, seen from above, as large in all five:
+
+{{strengths}}
+
+When the plate is sliced, its time and weight stand on the card. **Compare** beside the cards slices [all five](compare.md).
 
 > [!IMPORTANT]
 > Nobody has broken a printed part of ours. These profiles come from studies and from the presets of the makers, and some numbers are our own guess. Below it says which.

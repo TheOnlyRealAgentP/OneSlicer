@@ -24,6 +24,11 @@ object Lookkit {
     @JvmStatic external fun read0(text: String, inches: Boolean): Double
     @JvmStatic external fun nudge0(mm: Double, step: Double, up: Boolean, inches: Boolean): Double
 
+    @JvmStatic external fun drawing0(what: String, value: Double, choice: Int, second: Double, text: String, w: Double, h: Double, big: Boolean, dot: Double): String?
+
+    @JvmStatic external fun look0(what: String, text: String): String?
+    @JvmStatic external fun pattern0(word: String): Int
+
     @JvmStatic external fun draw(spec: String, out: ByteBuffer): String?
 }
 
@@ -32,6 +37,13 @@ object RustSchemes : SchemeMaker {
     override fun from(main: Int, gray: Int?, strong: Boolean, dark: Boolean): Palette? =
         if (!Lookkit.there) null else Lookkit.scheme(main, gray ?: 0, gray != null, strong, dark)?.let { Palette(it) }
 }
+
+internal actual fun drawingMarks(what: String, value: Float, choice: Int, second: Float, text: String, w: Float, h: Float, big: Boolean, dot: Float): String =
+    (if (Lookkit.there) Lookkit.drawing0(what, value.toDouble(), choice, second.toDouble(), text, w.toDouble(), h.toDouble(), big, dot.toDouble()) else null).orEmpty()
+
+internal actual fun lookkitLook(what: String, text: String): String = (if (Lookkit.there) Lookkit.look0(what, text) else null).orEmpty()
+internal actual fun hourNow(): Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+internal actual fun patternOf(word: String): Int = if (Lookkit.there) Lookkit.pattern0(word) else 0
 
 // without the library (it is always there in the app) the screens still show millimeters
 internal actual fun sizeText(value: Double, inches: Boolean, places: Int, how: Int): String =

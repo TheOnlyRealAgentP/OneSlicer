@@ -142,6 +142,28 @@ static void apply_plate(Print &print, int plate, DynamicPrintConfig &config)
     print.is_BBL_printer() = core.preset_bundle->is_bbl_vendor();
 }
 
+// Presets that don't allow what they ask for: the print would be refused, and the setting that is in the way means nothing for it. It is changed for
+// this print file alone, and the person is told.
+struct Cure { const char *refused, *key; bool value; const char *says; };
+static const Cure CURES[] = {
+    // Flashforge Adventurer, Eryone ER20, Anycubic Kobra 2 Pro, ...
+    {"use_relative_e_distances=1", "use_relative_e_distances", true,
+     L("This print file counts the filament anew in each move (relative extrusion), because a prime tower needs that. The printer's preset says otherwise.")},
+    // Lulzbot Taz Pro S: one nozzle can't be parked while another one prints
+    {"Ooze prevention is only supported with the wipe tower", "ooze_prevention", false,
+     L("Ooze prevention is left out of this print file: with one nozzle and a prime tower there is no other nozzle that could drip.")},
+};
+
+// What to change, where the message alone does not say it
+static std::string way_out(const StringObjectException &err, const DynamicPrintConfig &config)
+{
+    // the standard preset of a LONGER LK10 with a 0.2 nozzle has it: 0.2 mm wide, 0.2 mm high
+    if (err.string.find("Line width too small") == std::string::npos || !config.has(err.opt_key)) return {};
+    const double nozzle = config.opt_float("nozzle_diameter", 0), width = config.get_abs_value(err.opt_key, nozzle), high = config.opt_float("layer_height");
+    return "\n" + GUI::format(_u8L("The lines are %1% mm wide and the layers %2% mm high. A line has to be wider than its layer is high: choose a layer height of %3% mm or less."), width, high,
+                             std::floor(nozzle * 75.) / 100.);
+}
+
 // per plate: apply the model and the full config plus the plate's settings, validate, process, export the G-code
 // (Plater::priv::update_background_process + BackgroundSlicingProcess::process_fff, as the CLI does it per plate)
 void Slicer::run(std::vector<int> plates)
@@ -156,14 +178,20 @@ void Slicer::run(std::vector<int> plates)
         size_t   settings = 0;
         json ev = {{"plate", plate}, {"index", n++}, {"count", plates.size()}};
         plugins_slice_begin();
+        std::vector<const Cure *> cures;
+        auto plate_config = [&] {
+            DynamicPrintConfig config = core.preset_bundle->full_config(false);
+            strength_of_others(config);
+            config.apply(p.plates[plate].config);
+            for (const Cure *c : cures) config.set_key_value(c->key, new ConfigOptionBool(c->value));
+            return config;
+        };
         try {
             {
                 std::lock_guard<std::recursive_mutex> lock(core.mutex);
                 if (!ps->print) ps->print = std::make_unique<Print>();
                 Print &print = *ps->print;
-                DynamicPrintConfig config = core.preset_bundle->full_config(false);
-                strength_of_others(config);
-                config.apply(p.plates[plate].config);
+                DynamicPrintConfig config = plate_config();
                 apply_plate(print, plate, config);
                 change   = p.plates[plate].slice_valid.change();
                 settings = Core::settings_mark(core.preset_bundle->full_config());
@@ -175,14 +203,23 @@ void Slicer::run(std::vector<int> plates)
                 }
                 std::vector<StringObjectException> warnings;
                 StringObjectException err = print.validate(&warnings);
+                for (const Cure &c : CURES) {
+                    if (err.string.find(c.refused) == std::string::npos || config.opt_bool(c.key) == c.value) continue;
+                    cures.push_back(&c);
+                    config = plate_config();
+                    warnings.clear();
+                    apply_plate(print, plate, config);
+                    err = print.validate(&warnings);
+                }
                 if (!err.string.empty()) {
                     ev["state"] = "error";
-                    ev["text"] = slice_text(err);
+                    ev["text"] = slice_text(err) + way_out(err, config);
                     Host::event("slice", ev);
                     continue;
                 }
                 json w = json::array();
                 for (auto &x : warnings) w.push_back(slice_text(x));
+                for (const Cure *c : cures) w.push_back(_u8L(c->says));
                 ev["warnings"] = w;
                 print.set_status_callback([ev](const PrintBase::SlicingStatus &s) {   // from several threads: see run_compare
                     json e = ev;
@@ -208,7 +245,25 @@ void Slicer::run(std::vector<int> plates)
             ev["text"] = _u8L("Slicing");
             Host::event("slice", ev);
             MEM_NOTE("before slicing");
-            ps->print->process();
+            try {
+                ps->print->process();
+            } catch (const SlicingError &) {
+                // the tower came out larger than it was guessed, and stood over the edge: now its size is known, and it is moved once
+                {
+                    std::lock_guard<std::recursive_mutex> lock(core.mutex);
+                    Vec2f moved;
+                    if (m_cancel || !put_real_tower_on_plate(*ps->print, plate, moved)) throw;
+                    DynamicPrintConfig config = plate_config();
+                    apply_plate(*ps->print, plate, config);
+                    if (!ps->print->validate().string.empty()) {   // a part is in the way there
+                        move_wipe_tower(plate, -moved);
+                        throw;
+                    }
+                    change   = p.plates[plate].slice_valid.change();   // it is this place that is sliced now
+                    settings = Core::settings_mark(core.preset_bundle->full_config());
+                }
+                ps->print->process();
+            }
             MEM_NOTE("sliced");
             if (m_cancel) throw CanceledException();
             fs::path out = fs::path(temporary_dir()) / ("plate_" + std::to_string(plate + 1) + ".gcode");
@@ -307,21 +362,21 @@ void Slicer::run(std::vector<int> plates)
 
 // "Compare": the plate with other settings, sliced beside everything. The project, its presets and the slice it has stay as they are, and nothing
 // but the numbers is kept. One at a time: whoever compares asks for the next one when this one has come.
-bool Slicer::compare(int plate, const std::string &preset, const json &values, const json &mark)
+bool Slicer::compare(int plate, const std::string &preset, const json &values, const json &drop, const json &mark)
 {
     if (m_running) return false;
     if (m_thread.joinable()) m_thread.join();
     m_cancel  = false;
     m_running = true;
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    run_compare(plate, preset, values, mark);
+    run_compare(plate, preset, values, drop, mark);
 #else
-    m_thread = std::thread([this, plate, preset, values, mark] { run_compare(plate, preset, values, mark); });
+    m_thread = std::thread([this, plate, preset, values, drop, mark] { run_compare(plate, preset, values, drop, mark); });
 #endif
     return true;
 }
 
-void Slicer::run_compare(int plate, std::string preset, json values, json mark)
+void Slicer::run_compare(int plate, std::string preset, json values, json drop, json mark)
 {
     Core      &core = Core::get();
     Plater    &p    = Plater::get();
@@ -350,6 +405,20 @@ void Slicer::run_compare(int plate, std::string preset, json values, json mark)
                 config.set_deserialize(key, text, strict);
             }
             config.apply(p.plates[plate].config);
+            if (config.opt_bool("enable_prime_tower")) place_wipe_tower(config, plate);   // it may be off now, and then it has no place yet
+            // what a part has for itself is out of the way while the plate is copied, and nobody notices
+            std::vector<std::pair<ModelConfig *, ModelConfig>> kept;
+            if (drop.is_array() && !drop.empty())
+                for (ModelObject *o : p.model().objects) {
+                    const auto less = [&](ModelConfig &c) {
+                        if (std::none_of(drop.begin(), drop.end(), [&](const json &k) { return c.has(k.get<std::string>()); })) return;
+                        kept.emplace_back(&c, c);
+                        for (const json &k : drop) c.erase(k.get<std::string>());
+                    };
+                    less(o->config);
+                    for (ModelVolume *v : o->volumes) if (v->is_model_part()) less(v->config);
+                }
+            ScopeGuard back([&] { for (auto &[c, was] : kept) c->assign_config(was); });
             apply_plate(print, plate, config);
             if (print.empty()) throw std::runtime_error(_u8L("Nothing to be sliced, either the print is empty or no object is fully inside the print volume."));
             if (StringObjectException err = print.validate(); !err.string.empty()) throw std::runtime_error(slice_text(err));
@@ -450,10 +519,10 @@ static json slice(const json &a)
     return Slicer::get().start(plate);
 }
 
-// {plate, id, preset (none: the one that is set, with its changes), values {key: text}}: the answer comes as the event "compare"
+// {plate, id, preset (none: the one that is set, with its changes), values {key: text}, drop [keys: what parts have for themselves does not count]}: the answer comes as the event "compare"
 static json compare(const json &a)
 {
-    return Slicer::get().compare(a.value("plate", Plater::get().current_plate), a.value("preset", std::string()), a.value("values", json::object()), a.value("id", json()));
+    return Slicer::get().compare(a.value("plate", Plater::get().current_plate), a.value("preset", std::string()), a.value("values", json::object()), a.value("drop", json::array()), a.value("id", json()));
 }
 
 static json slice_cancel(const json &)

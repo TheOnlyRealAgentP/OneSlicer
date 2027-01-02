@@ -5,7 +5,7 @@
 //!
 //! Nobody has broken a printed part of ours. Where a number comes from stands beside it: "source" is a measurement or a maker's preset,
 //! "guess" is ours. The wiki page "Strength and time" names the sources.
-use crate::{come_off, cost::{Local, clock}, middle};
+use crate::{come_off, cost::{Local, clock}, middle, own, purpose};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -67,7 +67,7 @@ pub const EXTRAS: [(&str, &str, &str); 5] = [
     ("quiet", "Quiet", "Gentle and slow, for the night"),
     ("tall", "Tall and thin", "Slower where it would swing"),
 ];
-fn named(id: &str) -> &'static str {
+pub(crate) fn named(id: &str) -> &'static str {
     STRENGTHS.iter().chain(&EXTRAS).find(|x| x.0 == id).map_or("", |x| x.1)
 }
 
@@ -120,7 +120,7 @@ const MATERIAL: [(&str, &str, &str, f64, f64); 3] = [
     ("additional_cooling_fan_speed", "Auxiliary fan speed", "%", 0., 100.),
 ];
 /// read beside those that are set: what the rules look at
-const READ: [&str; 5] = ["top_shell_thickness", "bottom_shell_thickness", "layer_height", "spiral_mode", "enable_support"];
+const READ: [&str; 6] = ["top_shell_thickness", "bottom_shell_thickness", "layer_height", "spiral_mode", "enable_support", "brim_type"];
 const READ_MATERIAL: [&str; 4] = ["nozzle_temperature_range_high", "filament_is_support", "filament_soluble", "filament_adhesiveness_category"];
 const SWITCHES: [&str; 6] = ["staggered_inner_seams", "precise_outer_wall", "support_thin_tips", "support_remove_small_overhang", "support_on_build_plate_only", "independent_support_layer_height"];
 /// the engine's words that a rule or a preset can have here, as Pro says them
@@ -141,7 +141,7 @@ pub fn asked() -> Value {
 
 /// A setting as the engine has it: a text for each nozzle or kind of nozzle, most have one.
 type Texts = Vec<String>;
-fn texts(v: &Value) -> Texts {
+pub(crate) fn texts(v: &Value) -> Texts {
     match v {
         Value::Array(l) => l.iter().map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string)).collect(),
         Value::String(t) => vec![t.clone()],
@@ -198,6 +198,12 @@ fn slower(part: f64, least: f64, step: f64) -> impl Fn(f64) -> f64 {
 
 /// infill that is about equally strong whichever way it is hit
 const ALL_WAYS: [&str; 11] = ["gyroid", "cubic", "adaptivecubic", "quartercubic", "3dhoneycomb", "crosshatch", "tpmsd", "tpmsfk", "lateral-honeycomb", "lateral-lattice", "supportcubic"];
+
+/// the pattern a strength prints with: Impact takes one that is strong from every side, unless the preset has such a one
+fn pattern_of(id: &str, p: &Set) -> usize {
+    let has = p.preset("sparse_infill_pattern").first().cloned().unwrap_or_default();
+    crate::infill::index(if id == "impact" && !ALL_WAYS.contains(&has.as_str()) { "gyroid" } else { &has })
+}
 
 fn walls_of(id: &str, w: f64) -> f64 {
     match id { "light" => w.clamp(1., 2.), "strong" | "impact" => (w + 2.).max(4.), "extra" => (w + 4.).max(6.), _ => w }
@@ -347,6 +353,8 @@ fn join(all: Vec<Rule>, p: &Set) -> Wanted {
 pub struct Choice {
     pub strength: String,
     pub extras: Vec<String>,
+    /// What it is for (purpose.rs), or nothing. It chose a strength and extras once; what is chosen after that counts.
+    pub purpose: String,
     /// How supports come off: "easy" ("easyflat" when it was chosen for a large flat underside, "easyplate" when everything that hangs has the
     /// plate below it, "easyflatplate"), "smooth", "other2" (from filament 2), or nothing: as the preset. What the shape was like stays in it:
     /// another part on the plate must not change what was chosen.
@@ -357,14 +365,15 @@ impl Choice {
         let known = |l: &[(&str, &str, &str)], t: &str| l.iter().any(|x| x.0 == t);
         // "impact+water", as the project keeps it, or the two apart
         let (all, on): (&str, Vec<&str>) = match v.as_str() { Some(t) => (t.split('+').next().unwrap_or(""), t.split('+').collect()), None => (v["strength"].as_str().unwrap_or(""), v["extras"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()) };
+        let used = match v.as_str() { Some(t) => t.split('+').find_map(|w| w.strip_prefix("for")).unwrap_or(""), None => v["for"].as_str().unwrap_or("") };
         let come = match v.as_str() { Some(t) => t.split('+').find_map(|w| w.strip_prefix("come")).unwrap_or(""), None => v["come"].as_str().unwrap_or("") };
         let come = if ["easy", "easyflat", "easyplate", "easyflatplate", "smooth"].contains(&come) || come.strip_prefix("other").is_some_and(|n| n.parse::<usize>().is_ok_and(|n| n > 0 && n < 100)) { come } else { "" };
-        Choice { come: come.into(), strength: Some(all).filter(|t| known(&STRENGTHS, t)).unwrap_or("").into(), extras: EXTRAS.iter().filter(|x| on.contains(&x.0)).map(|x| x.0.into()).collect() }
+        Choice { come: come.into(), purpose: purpose::of(used).map_or("", |p| p.id).into(), strength: Some(all).filter(|t| known(&STRENGTHS, t)).unwrap_or("").into(), extras: EXTRAS.iter().filter(|x| on.contains(&x.0)).map(|x| x.0.into()).collect() }
     }
-    fn write(&self) -> Value { let mut v = json!({"strength": self.strength, "extras": self.extras}); if !self.come.is_empty() { v["come"] = json!(self.come); } v }
+    fn write(&self) -> Value { let mut v = json!({"strength": self.strength, "extras": self.extras}); if !self.come.is_empty() { v["come"] = json!(self.come); } if !self.purpose.is_empty() { v["for"] = json!(self.purpose); } v }
     pub fn text(&self) -> String {
-        let come = format!("come{}", self.come);
-        std::iter::once(&self.strength).chain(&self.extras).chain((!self.come.is_empty()).then_some(&come)).map(String::as_str).collect::<Vec<_>>().join("+")
+        let (come, used) = (format!("come{}", self.come), format!("for{}", self.purpose));
+        std::iter::once(&self.strength).chain(&self.extras).chain((!self.come.is_empty()).then_some(&come)).chain((!self.purpose.is_empty()).then_some(&used)).map(String::as_str).collect::<Vec<_>>().join("+")
     }
     /// which of the ways of come_off.rs
     fn way(&self) -> &'static str { match self.come.as_str() { "" => "balanced", "smooth" => "smooth", t if t.starts_with("easy") => "easy", _ => "other" } }
@@ -430,7 +439,7 @@ impl<'a> Lists<'a> {
 fn words(i: usize, key: &str) -> Option<&'static (&'static str, &'static str, &'static str, f64, f64)> {
     if i == 0 { WORDS.iter().find(|w| w.0 == key) } else { MATERIAL.iter().find(|w| w.0 == key) }
 }
-fn say(key: &str, t: &Texts) -> String {
+pub(crate) fn say(key: &str, t: &Texts) -> String {
     let one = |t: &str| {
         if SWITCHES.contains(&key) { return if t == "1" || t == "true" { "On".to_string() } else { "Off".into() } }
         if let Some(v) = num(t) { return plain(v) }
@@ -506,10 +515,12 @@ fn lines(all: &Lists, wanted: &[Wanted]) -> Vec<Value> {
 fn shown(all: &Lists, c: &Choice, wanted: &[Wanted], vase: bool, q: &Value) -> Value {
     let one_wall = "With the vase on there is one wall and no infill.";
     let local = Local::of(q["tag"].as_str().unwrap_or(""));
+    // parts that bring their own walls and infill: none of the five is what is printed
+    let (every, mine) = (!vase && own::every(&q["state"]), if vase { Value::Null } else { own::said(&q["state"], &c.strength) });
     let cards: Vec<Value> = STRENGTHS.iter().map(|(id, name, line)| {
         let f = &q["facts"][*id];
         let known = match (f["time"].as_f64(), f["grams"].as_f64()) { (Some(t), Some(g)) if t > 0. => format!("{} \u{b7} {} g", clock(t), local.short(g, if g < 10. { 1 } else { 0 })), _ => String::new() };
-        json!({"id": id, "name": name, "line": line, "walls": walls_of(id, all.print.first("wall_loops").unwrap_or(0.)), "infill": infill_of(id, all.print.first("sparse_infill_density").unwrap_or(0.)), "all_ways": *id == "impact", "on": !vase && c.strength == *id, "known": known})
+        json!({"id": id, "name": name, "line": line, "walls": walls_of(id, all.print.first("wall_loops").unwrap_or(0.)), "infill": infill_of(id, all.print.first("sparse_infill_density").unwrap_or(0.)), "pattern": pattern_of(id, &all.print), "on": !vase && !every && c.strength == *id, "known": known})
     }).collect();
     let extras: Vec<Value> = EXTRAS.iter().filter(|x| x.0 != "tall" || !all.print.preset("tall_slowdown").is_empty()).map(|(id, name, line)| {
         let on = c.extras.iter().any(|e| e == id);
@@ -527,7 +538,8 @@ fn shown(all: &Lists, c: &Choice, wanted: &[Wanted], vase: bool, q: &Value) -> V
     let title = if vase { if c.extras.is_empty() { "Vase: one wall, no infill".to_string() } else { format!("Vase + {}", Choice { extras: c.extras.clone(), ..Choice::default() }.said()) } }
         else if c.extras.is_empty() && c.strength == "standard" && c.come.is_empty() && !changed { "Standard strength, no extras".into() }
         else { let more = Choice { extras: c.extras.clone(), ..Choice::default() }.said(); format!("{name}{}{more}{}", if more.is_empty() { "" } else { " + " }, if changed && !c.strength.is_empty() { ", changed" } else { "" }) };
-    let supports = all.print.now("enable_support").first().is_some_and(|t| t == "1");
+    let (title, name) = if every { let t = mine["short"].as_str().unwrap_or("").to_string(); (if c.extras.is_empty() { t.clone() } else { format!("{t} + {}", Choice { extras: c.extras.clone(), ..Choice::default() }.said()) }, t) } else { (title, name) };
+    let supports = own::supports(&q["state"], all.print.now("enable_support").first().is_some_and(|t| t == "1"));
     let title = if c.come.is_empty() || !supports { title } else { format!("{title} + {}{}", way_name(c.way()), if come_changed { ", changed" } else { "" }) };
     let mut notes: Vec<Value> = vec![];
     let mut note = |at: &str, text: String| notes.push(json!({"at": at, "text": text}));
@@ -543,14 +555,23 @@ fn shown(all: &Lists, c: &Choice, wanted: &[Wanted], vase: bool, q: &Value) -> V
         "other" => note("come", "Each layer with both filaments needs a change, which takes time and material.".into()),
         _ => {}
     }
-    match q["state"]["own"].as_u64().unwrap_or(0) { 0 => {}, 1 => note("lines", "1 part has values of its own and keeps them.".into()), n => note("lines", format!("{n} parts have values of their own and keep them.")) }
+    match q["state"]["own"].as_u64().filter(|_| mine.is_null()).unwrap_or(0) { 0 => {}, 1 => note("lines", "1 part has values of its own and keeps them.".into()), n => note("lines", format!("{n} parts have values of their own and keep them.")) }
     // how supports come off: only when there are some. The fourth way only with a second filament that doesn't weld to the first
     let mut ways: Vec<Value> = come_off::WAYS.iter().map(|(id, name, line)| json!({"id": id, "name": name, "line": line, "on": c.way() == *id})).collect();
     if let Some(n) = c.come.strip_prefix("other").and_then(|n| n.parse().ok()).filter(|n| all.filament(*n).is_some()).or_else(|| all.other()) {
         let kind = |n: usize| all.filament(n).map(|f| f.kind).unwrap_or_default();
         ways.push(json!({"id": format!("other{n}"), "name": OTHER, "line": if all.filament(n).is_some_and(|f| f.soluble) { format!("{}, filament {n}: it dissolves", kind(n)) } else { format!("{}, filament {n}: it doesn't weld to {}", kind(n), kind(all.part())) }, "on": c.way() == "other"}));
     }
-    json!({"come": if supports { json!(ways) } else { json!([]) }, "come_changed": come_changed, "strength": c.strength, "extras_on": c.extras, "cards": cards, "strengths_off": if vase { one_wall } else { "" }, "extras": extras, "lines": lines, "changed": changed, "title": title, "name": format!("{name}{}", if changed { ", changed" } else { "" }),
+    // what it is for: what each use would choose, and how the filament of the parts stands it
+    let kind = all.filament(all.part()).map(|f| f.kind).unwrap_or_default();
+    let with = |strength: &str, extras: &[String]| { let w = if vase { 1. } else { walls_of(strength, all.print.first("wall_loops").unwrap_or(0.)) }; format!("{}, {} {}{}", named(strength), plain(w), if w == 1. { "wall" } else { "walls" }, extras.iter().map(|e| format!(", {}", named(e).to_lowercase())).collect::<String>()) };
+    let uses: Vec<Value> = purpose::PURPOSES.iter().map(|p| {
+        let of = purpose::stands(p.id, &kind);
+        let filament = of.map_or(String::new(), |(s, why)| match s { purpose::Stand::Poor => format!("{kind} is a poor choice for it. {why}"), _ if why.is_empty() => String::new(), _ => format!("{kind}: {}{}", why[..1].to_lowercase(), &why[1..]) });
+        json!({"id": p.id, "name": p.name, "line": p.line, "icon": p.icon, "on": c.purpose == p.id, "with": format!("{}{}", with(p.strength, &p.extras.iter().map(|e| e.to_string()).collect::<Vec<_>>()), if p.quality == "fast" { ", thick layers" } else { "" }), "filament": filament, "poor": of.is_some_and(|x| x.0 == purpose::Stand::Poor)})
+    }).collect();
+    let use_line = if c.purpose.is_empty() { String::new() } else { format!("{}{}", if c.strength.is_empty() { name.to_string() } else { with(&c.strength, &c.extras) }, if purpose::stands(&c.purpose, &kind).is_some_and(|x| x.0 == purpose::Stand::Poor) { format!(". Not with {kind}") } else { String::new() }) };
+    json!({"for": c.purpose, "uses": uses, "use_line": use_line, "come": if supports { json!(ways) } else { json!([]) }, "come_changed": come_changed, "supports": supports, "own": mine, "strength": if every { "" } else { &c.strength }, "extras_on": c.extras, "cards": cards, "strengths_off": if vase { one_wall } else { "" }, "extras": extras, "lines": lines, "changed": changed, "title": title, "name": format!("{name}{}", if changed { ", changed" } else { "" }),
         "count": if count == 0 { String::new() } else { settings(count) }, "notes": notes})
 }
 
@@ -579,9 +600,23 @@ fn acted(all: &Lists, c: &Choice, wanted: &[Wanted], act: &Value) -> Result<Valu
     }
     let again = act["put"] == true;
     let away = act["take"] == true;
-    let picked = act["strength"].as_str();
+    let used = act["for"].as_str().map(|id| purpose::of(id).map_or("standard", |p| p.strength));
+    let picked = act["strength"].as_str().or(used);
     let way = act["come"].is_string();
-    if let Some(id) = picked { next.strength = STRENGTHS.iter().find(|s| s.0 == id).ok_or("There is no such strength.")?.0.into(); }
+    let mut quality = Value::Null;
+    if let Some(id) = act["for"].as_str() {
+        let (was, new) = (purpose::of(&next.purpose), purpose::of(id));
+        if new.is_none() && !id.is_empty() { return Err("There is no such use.".into()) }
+        // the extras of the use before go with it, those that somebody chose stay
+        next.extras.retain(|e| !was.is_some_and(|w| w.extras.contains(&e.as_str())));
+        next.strength = new.map_or("standard", |n| n.strength).into();
+        for e in new.map_or(&[][..], |n| n.extras) { if !next.extras.iter().any(|x| x == e) { next.extras.push((*e).into()); } }
+        next.purpose = id.into();
+        next = Choice::read(&next.write());
+        // fast layers for a test only: the next use has the usual ones again
+        quality = match (was.map_or("", |w| w.quality), new.map_or("", |n| n.quality)) { ("fast", "") => json!("standard"), (_, q) if !q.is_empty() => json!(q), _ => Value::Null };
+    }
+    if let Some(id) = act["strength"].as_str() { next.strength = STRENGTHS.iter().find(|s| s.0 == id).ok_or("There is no such strength.")?.0.into(); }
     if let Some(id) = act["extra"].as_str() {
         if !EXTRAS.iter().any(|e| e.0 == id) { return Err("There is no such extra.".into()) }
         next.extras.retain(|e| e != id);
@@ -620,10 +655,14 @@ fn acted(all: &Lists, c: &Choice, wanted: &[Wanted], act: &Value) -> Result<Valu
             to[i].insert(k.into(), t);
         }
     }
-    Ok(json!({"set": sent(all, &to), "choice": next.write(), "text": next.text(), "lost": lost, "asks": if lost.is_empty() { String::new() } else { asks(&lost, picked, act) }}))
+    // parts that bring values of their own: what somebody chooses takes their place, and an extra only where it sets something else than before
+    let chosen = act["strength"].is_string() || act["for"].as_str().is_some_and(|t| !t.is_empty());
+    let drop = own::drop(all.state, new[0].iter().filter(|(k, v)| chosen || act["on"] == true && !wanted[0].get(*k).is_some_and(|w| alike(&w.0, &v.0))).map(|(k, _)| *k).chain(if chosen { &["wall_loops", "sparse_infill_density", "sparse_infill_pattern"][..] } else { &[] }.iter().copied()).filter(|k| *k != "enable_support"));
+    let mut set = sent(all, &to); if !drop.is_empty() { set["parts_drop"] = json!(drop); }
+    Ok(json!({"set": set, "choice": next.write(), "text": next.text(), "quality": quality, "lost": lost, "asks": if lost.is_empty() { String::new() } else { asks(&lost, picked, act) }}))
 }
 fn asks(lost: &[Value], picked: Option<&str>, act: &Value) -> String {
-    let who = picked.map(named).filter(|n| !n.is_empty()).or_else(|| act["extra"].as_str().map(named)).or_else(|| act["come"].as_str().map(way_name)).unwrap_or("It");
+    let who = act["for"].as_str().and_then(purpose::of).map(|p| p.name).or_else(|| picked.map(named)).filter(|n| !n.is_empty()).or_else(|| act["extra"].as_str().map(named)).or_else(|| act["come"].as_str().map(way_name)).unwrap_or("It");
     if lost.len() == 1 { format!("{who} replaces a value that you set by hand:") } else { format!("{who} replaces {} values that you set by hand:", lost.len()) }
 }
 /// for the engine (`strength.set`): {"print": {key: [texts]}, "filaments": {name: {key: [texts]}}}
@@ -644,8 +683,10 @@ pub fn back(then: &Value, now: &Value) -> Value {
         if !d.is_empty() { materials.insert(name.into(), Value::Object(d)); }
     }
     let (was, is) = (then["choice"].as_str().unwrap_or(""), now["choice"].as_str().unwrap_or(""));
-    if print.is_empty() && materials.is_empty() && was == is { return json!({}) }
-    json!({"print": print, "filaments": materials, "choice": was})
+    // what the parts brought with them
+    let parts = then["parts"].as_array().filter(|l| !l.is_empty() && then["parts"] != now["parts"]);
+    if print.is_empty() && materials.is_empty() && was == is && parts.is_none() { return json!({}) }
+    let mut set = json!({"print": print, "filaments": materials, "choice": was}); if let Some(l) = parts { set["parts"] = json!(l); } set
 }
 /// For Compare: each strength with the extras that are on: (id, name, about, the engine's values, is it how it is now). `values` has the settings of
 /// the materials as lists over the slots, as the engine wants them for a try.
@@ -659,7 +700,8 @@ pub fn tries(state: &Value, choice: &Value) -> Vec<(String, &'static str, String
     each.dedup_by(|a, b| a.2.iter().zip(&b.2).all(|(x, y)| x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| alike(&v.0, &w.0)))));
     let touched = |i: usize| -> Vec<&'static str> { let mut l: Vec<&str> = each.iter().map(|e| &e.2[i]).chain([&now[i]]).flat_map(|w| w.keys().copied()).chain(if i == 0 { vec!["wall_loops", "sparse_infill_density"] } else { vec![] }).collect(); l.sort_unstable(); l.dedup(); l };
     each.iter().map(|(id, name, w)| {
-        let mut values = Map::new(); let mut same = true;
+        // with values of its own on a part none of them is what is printed now
+        let mut values = Map::new(); let mut same = own::said(state, "").is_null();
         for k in touched(0) {
             if all.print.now(k).is_empty() { continue }
             let t = w[0].get(k).map_or_else(|| all.print.preset(k), |x| x.0.clone());
@@ -694,14 +736,23 @@ pub fn ask(what: &str, q: &Value) -> Value {
         }
         "profile" => profile(q),
         "profile_keys" => asked(),
+        "look" => crate::theme::ask(q),
         "profile_back" => back(&q["then"], &q["now"]),
         "cost" => crate::cost::ask(q),
         "come_off" => crate::come_off::ask(q),
         "compare" => crate::compare::ask(q),
         "find" => crate::find::ask(q),
         "units" => crate::units::ask(q),
+        "update" => crate::updates::ask(q),
         "order" => crate::order::ask(q),
         "purge" => crate::purge::ask(q),
+        "old_color" => crate::old_color::ask(q),
+        "old_color_row" => crate::old_color::row(q),
+        "old_color_ways" => crate::old_color::ways(&q["places"]).into(),
+        "by" => crate::by::ask(q),
+        "ready" => crate::ready::ask(q),
+        "more" => crate::more::ask(q),
+        "easy_find" => crate::more::search(q),
         "doctor" => crate::doctor::ask(q),
         "presets" => crate::preset_files::ask(q),
         _ => json!({"error": format!("unknown question {what}")}),
@@ -777,6 +828,20 @@ mod tests {
         STRENGTHS.iter().flat_map(|s| (0..1 << EXTRAS.len()).map(move |b| json!({"strength": s.0, "extras": EXTRAS.iter().enumerate().filter(|(i, _)| b >> i & 1 == 1).map(|(_, e)| e.0).collect::<Vec<_>>()}))).collect()
     }
 
+    #[test]
+    fn a_strength_takes_the_place_of_what_a_part_brings() {
+        // the shelf bracket: as long as nobody chooses it stays as it is, and no card says that it was this one
+        let mut s = start(); s["parts"] = json!([{"id": 7, "vol": -1, "name": "Shelf bracket", "values": {"wall_loops": "4", "sparse_infill_density": "30%", "enable_support": "0"}}]); s["on_plate"] = json!(1);
+        let r = profile(&json!({"state": s, "choice": ""})); assert!(r["cards"].as_array().unwrap().iter().all(|c| c["on"] == false) && r["strength"] == "" && r["supports"] == false); assert_eq!(r["title"], "Its own: 4 walls, 30 % infill"); assert!(r["own"]["text"].as_str().unwrap().starts_with("Shelf bracket has its own"));
+        let act = |a: Value| profile(&json!({"state": s, "choice": "", "act": a}))["set"]["parts_drop"].clone();
+        for a in [json!({"strength": "strong"}), json!({"strength": "standard"}), json!({"strength": "light"}), json!({"for": "load"})] { let d = act(a.clone()); let d: Vec<&str> = d.as_array().unwrap_or_else(|| panic!("{a}")).iter().map(|k| k.as_str().unwrap()).collect(); assert_eq!(d, ["sparse_infill_density", "wall_loops"], "{a}"); }
+        // an extra only what it sets itself; off, and everything that is not a choice of a strength: nothing
+        assert_eq!(act(json!({"extra": "water", "on": true})), json!(["wall_loops"])); for a in [json!({"extra": "water", "on": false}), json!({"put": true}), json!({"take": true}), json!({"for": ""}), json!({"come": "easy"})] { assert!(act(a.clone()).is_null(), "{a}"); }
+        // Compare: none of the five is how it is now, and each is tried without them
+        let t = crate::compare::tries(&json!({"kind": "strength", "state": s, "choice": ""})); let t = t["list"].as_array().unwrap(); assert_eq!((t[0]["id"].as_str(), t.len()), (Some("now"), 6)); assert!(t[0]["drop"].is_null() && t[1..].iter().all(|x| x["now"] == false && x["drop"] == json!(["sparse_infill_density", "wall_loops"])));
+        // and back by its name
+        let mut then = s.clone(); then["choice"] = json!(""); let mut now = then.clone(); now["parts"] = json!([]); assert_eq!(back(&then, &now)["parts"], then["parts"]); assert_eq!(back(&then, &then), json!({}));
+    }
     #[test]
     fn the_five_for_a_k1c() {
         let with = |id: &str| { let (mut s, mut c) = (start(), json!({})); act(&mut s, &mut c, json!({"strength": id})); s };
@@ -926,6 +991,26 @@ mod tests {
         // from nothing chosen, and with another preset or material in between: only what is still the same thing
         let mut s = start(); let then = { s["choice"] = json!(""); s.clone() }; let mut c = json!({}); act(&mut s, &mut c, json!({"strength": "strong"})); s["choice"] = json!("strong"); let d = back(&then, &s); assert_eq!(d["choice"], ""); put(&mut s, &d); assert!(is_preset(&s));
         s["print"]["wall_loops"] = json!({"v": "5", "p": "3"}); s["filaments"][0]["name"] = json!("another"); assert_eq!(back(&then, &s)["print"], json!({})); assert_eq!((back(&json!(null), &s)["print"].clone(), back(&json!({}), &json!({}))), (json!({}), json!({})));
+    }
+
+    #[test]
+    fn what_it_is_for() {
+        let (mut s, mut c) = (start(), json!({}));
+        let told = |s: &Value, c: &Value| profile(&json!({"state": s, "choice": c}));
+        let t = told(&s, &c); assert_eq!((t["for"].as_str(), t["use_line"].as_str(), t["uses"].as_array().unwrap().len()), (Some(""), Some(""), 8));
+        let r = act(&mut s, &mut c, json!({"for": "outdoors"})); assert_eq!((r["text"].as_str(), now(&s, "wall_loops").as_str(), &r["quality"]), (Some("strong+foroutdoors"), "4", &Value::Null));
+        let t = told(&s, &c); assert_eq!((t["strength"].as_str(), t["use_line"].as_str()), (Some("strong"), Some("Strong, 4 walls. Not with PLA")));
+        assert!(t["uses"].as_array().unwrap().iter().any(|u| u["id"] == "outdoors" && u["on"] == true && u["poor"] == true && u["filament"].as_str().unwrap().starts_with("PLA is a poor choice for it. It goes soft")), "{}", t["uses"]);
+        // more strength is one's own business, the use stays
+        act(&mut s, &mut c, json!({"strength": "extra"})); assert_eq!(told(&s, &c)["use_line"], "Extra strong, 6 walls. Not with PLA");
+        // the extras of a use go with it, one's own stay
+        act(&mut s, &mut c, json!({"extra": "quiet", "on": true})); let r = act(&mut s, &mut c, json!({"for": "fits"})); assert_eq!(r["text"], "standard+fit+quiet+forfits");
+        let r = act(&mut s, &mut c, json!({"for": "test"})); assert_eq!((r["text"].as_str(), r["quality"].as_str()), (Some("light+quiet+fortest"), Some("fast")));
+        let r = act(&mut s, &mut c, json!({"for": "household"})); assert_eq!((r["text"].as_str(), r["quality"].as_str()), (Some("standard+quiet+forhousehold"), Some("standard")));
+        act(&mut s, &mut c, json!({"extra": "quiet", "on": false})); let r = act(&mut s, &mut c, json!({"for": ""})); assert_eq!(r["text"], "standard"); assert!(is_preset(&s));
+        assert_eq!(profile(&json!({"state": s, "choice": c, "act": {"for": "the moon"}}))["error"], "There is no such use.");
+        // a value set by hand is asked about, with the name of the use
+        s["print"]["wall_loops"]["v"] = json!("7"); let r = profile(&json!({"state": s, "choice": c, "act": {"for": "load"}})); assert_eq!((r["asks"].as_str(), r["lost"][0]["from"].as_str()), (Some("Carries a load replaces a value that you set by hand:"), Some("7")));
     }
 
     #[test]

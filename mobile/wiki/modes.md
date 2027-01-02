@@ -8,7 +8,9 @@ OneSlicer can show you a little or a lot. The switch is in the title bar. You ca
 
 ## Easy
 
-A few choices: printer, filament, **Quality**, **Strength**, the **Extras**, and **Supports where needed**. For thin or small parts there is **Hold on the plate**, a brim around the first layer.
+Printer and filament, [**What is it for?**](easy.md), a box that says whether [everything fits](easy.md#fits), **Quality** and **Strength**. The rest is folded under **More for this part**: copies, a time to be ready, the seam, the **Extras**, **Supports where needed** and **Hold on the plate**. What your part needs, or what is on, stands outside of the fold.
+
+[Everything about Easy](easy.md) has a page of its own.
 
 What the choices do:
 
@@ -46,4 +48,4 @@ All of them are in the [list of every setting](settings.md).
 
 ## Which one should I take?
 
-Begin with Easy. Change to Intermediate when you miss something, for example the number of walls. Pro is for finding one certain setting, for own print code, and for people who come from OrcaSlicer.
+Begin with Easy. The search in all three modes finds what Easy has, too: type "outdoors", "deadline" or "brim". Change to Intermediate when you miss something, for example the number of walls. Pro is for finding one certain setting, for own print code, and for people who come from OrcaSlicer.

@@ -1,0 +1,27 @@
+# A large part is drawn with fewer triangles while it is turned. When nothing moves any more all of them are there again, without a touch
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+files /w/tmp/desk/benchy.stl
+tool Open
+until benchy
+until Back to the original
+engine cad.call {"do":"settle","seconds":120}
+sleep 1500
+picture rest
+drag 300 640 420 640
+changes
+drag 420 640 300 640
+same rest
+shot /w/tmp/desk/turning1.png
+click Look inside
+changes
+shot /w/tmp/desk/turning2.png
+click Whole again
+same rest
+close
+sleep 1200
+maybe No
+sleep 1500

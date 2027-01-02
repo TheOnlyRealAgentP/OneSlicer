@@ -8,7 +8,9 @@ use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, sp
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
 use crate::json::{self, Look};
-use crate::model::{Action, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, SentFile, Slot, State, Status, Storage, Target};
+use crate::model::{
+    Action, Air, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, SentFile, Slot, State, Status, Storage, Target, UnitNow,
+};
 use crate::net::Net;
 use crate::net::ftps::Ftp;
 use crate::net::hex_id;
@@ -444,7 +446,10 @@ pub fn status(raw: &Value, model: &Model, refused: bool) -> Status {
     if model.chamber_sensor {
         out.chamber = Heat::new(p.num("chamber_temper").or_else(|| packed(p.at("device.ctc.info.temp")).0), None, None).known();
     }
-    out.slots = slots(p);
+    (out.slots, out.units) = slots(p, model);
+    // newer software says it in `cfg`, older in `home_flag`
+    let refill = p.raw("cfg").filter(|c| !c.is_empty()).map(|_| bits(p.at("cfg")) >> 18 & 1 == 1);
+    out.refill = refill.or_else(|| p.int("home_flag").map(|f| f >> 10 & 1 == 1)).filter(|_| !out.units.is_empty());
     out.light = p.list("lights_report").iter().find(|l| l.raw("node") == Some("chamber_light")).map(|l| l.raw("mode") == Some("on"));
     out.speed = p.int("spd_mag").and_then(|s| u16::try_from(s).ok()).filter(|s| *s > 0);
     out.storage = storage(p);
@@ -483,6 +488,9 @@ pub fn status(raw: &Value, model: &Model, refused: bool) -> Status {
             Can::CheckFlow,
             Can::PlateType,
         ];
+        if out.refill.is_some() {
+            out.can.push(Can::Refill);
+        }
         // small printers have no lidar and no input shaping run before each print
         if !model.pictures || matches!(model.name, "P1S" | "P1P") {
             out.can.push(Can::CheckVibration);
@@ -556,8 +564,8 @@ fn problems(p: &Value, error: i64) -> Vec<Problem> {
 /// The maker explains its error numbers here.
 const HELP: &str = "https://wiki.bambulab.com/en/hms/home";
 
-fn slots(p: &Value) -> Vec<Slot> {
-    let mut out = Vec::new();
+fn slots(p: &Value, model: &Model) -> (Vec<Slot>, Vec<UnitNow>) {
+    let (mut out, mut units) = (Vec::new(), Vec::new());
     let there = p.at("ams.tray_exist_bits");
     let there = there.is_string().then(|| bits(there));
     let units_there = p.at("ams.ams_exist_bits");
@@ -571,12 +579,14 @@ fn slots(p: &Value) -> Vec<Slot> {
         if !single && units_there.is_some_and(|bits| id < 32 && bits >> id & 1 == 0) {
             continue;
         }
-        let kind = bits(unit.at("info")) & 15;
-        let name = match (kind, single) {
-            (_, true) | (4, _) => "AMS HT",
-            (2, _) => "AMS lite",
-            (3, _) => "AMS 2 Pro",
-            _ => "AMS",
+        let info = bits(unit.at("info"));
+        let (kind, name) = match (info & 15, single) {
+            (_, true) | (4, _) => ("ams_ht", "AMS HT"),
+            (2 | 5, _) => ("ams_lite", "AMS lite"),
+            (3, _) => ("ams_2_pro", "AMS 2 Pro"),
+            // older software does not say which, and only this printer has never had another one
+            (0, _) if model.name == "A1 mini" => ("ams_lite", "AMS lite"),
+            _ => ("ams", "AMS"),
         };
         boxes += 1;
         let letter = if single {
@@ -584,6 +594,19 @@ fn slots(p: &Value) -> Vec<Slot> {
         } else {
             char::from(b'A' + id.min(25) as u8).to_string()
         };
+        let label = if boxes > 1 || p.list("ams.ams").len() > 1 { format!("{name} {letter}") } else { name.to_owned() };
+        let mut now_there = UnitNow::new(kind, label.clone(), if single { 1 } else { 4 });
+        let percent = unit.int("humidity_raw").and_then(|h| u8::try_from(h).ok()).filter(|h| (1..=100).contains(h));
+        let level = unit.int("humidity").and_then(|h| u8::try_from(h).ok()).filter(|h| (1..=5).contains(h));
+        if matches!(kind, "ams_2_pro" | "ams_ht") {
+            now_there.air = percent.map(Air::Percent).or(level.map(Air::Level));
+            now_there.dry_left = unit.int("dry_time").and_then(|m| u32::try_from(m).ok()).filter(|m| *m > 0);
+            now_there.drying = now_there.dry_left.is_some() || matches!(info >> 4 & 15, 1..=4);
+            now_there.degrees = unit.num("temp").filter(|t| (1.0..=120.0).contains(t));
+        } else if kind == "ams" {
+            now_there.air = level.map(Air::Level);
+        }
+        units.push(now_there);
         let mut trays: Vec<&Value> = unit.list("tray").iter().take(4).collect();
         trays.sort_by_key(|t| t.int("id").unwrap_or(0));
         for tray in trays {
@@ -602,7 +625,7 @@ fn slots(p: &Value) -> Vec<Slot> {
             }
             slot.id = flat.to_string();
             slot.label = if single { letter.clone() } else { format!("{letter}{}", place + 1) };
-            slot.unit = if boxes > 1 || p.list("ams.ams").len() > 1 { format!("{name} {letter}") } else { name.to_owned() };
+            slot.unit = label.clone();
             slot.active = now == flat;
             out.push(slot);
         }
@@ -626,10 +649,12 @@ fn slots(p: &Value) -> Vec<Slot> {
         };
         slot.percent = None;
         slot.external = true;
+        // the two small ones cannot change between the box and the holder (`support_ams_ext_mix_print` in OrcaSlicer)
+        slot.beside = !units.is_empty() && !model.name.is_empty() && !model.name.starts_with("A1");
         slot.active = now == 254 && (!many || id == 254);
         out.push(slot);
     }
-    out
+    (out, units)
 }
 
 fn tray_slot(tray: &Value) -> Slot {
@@ -817,6 +842,10 @@ impl Link for Bambu {
                 });
                 self.ask("system", order, false, short, |s| s.light == Some(*on))?;
             }
+            Action::Refill { on } => {
+                let order = json!({"command": "print_option", "auto_switch_filament": on});
+                self.ask("print", order, false, short, |s| s.refill == Some(*on))?;
+            }
             Action::Speed { percent } => {
                 // four steps, named by their percentages: silent 50, normal 100, sport 124, ludicrous 166
                 let step = match percent {
@@ -858,7 +887,7 @@ impl Link for Bambu {
                 }
             }
             Action::Refresh => self.ask_all()?,
-            Action::Chamber { .. } | Action::Spool { .. } | Action::Move { .. } | Action::Home { .. } => return Err(super::unsupported()),
+            Action::Chamber { .. } | Action::Spool { .. } | Action::Fill { .. } | Action::Move { .. } | Action::Home { .. } => return Err(super::unsupported()),
         }
         Ok(())
     }

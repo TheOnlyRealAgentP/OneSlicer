@@ -44,7 +44,7 @@ fun PaintPanel(app: AppState, gizmo: String, modifier: Modifier) {
         else -> listOf("circle" to "circle_paint", "sphere" to "toolbar_modifier_sphere", "pointer" to "triangle_paint", "smart_fill" to "fill_paint")
     }
     val tool = st.optString("tool", "circle")
-    Column(modifier.widthIn(max = 380.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+    Column(modifier.widthIn(max = 380.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)
         .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (st.optInt("object", -1) < 0) { Text(tr("Select an object first."), style = deskText(13, color = c.textDim)); return@Column }
         // what a stroke does: the left button / the right button / Shift on the desktop
@@ -59,8 +59,8 @@ fun PaintPanel(app: AppState, gizmo: String, modifier: Modifier) {
             for ((i, l) in modes.withIndex()) {
                 val m = if (kind == "mmu" && i == 1) 2 else i
                 val sel = st.optInt("mode") == m
-                Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) c.selection else Color.Transparent)
-                    .border(1.dp, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(4.dp)).clickable { set("mode", m) }, Alignment.Center) {
+                Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (sel) c.selection else Color.Transparent)
+                    .border(org.orcaport.mobile.ui.Skin.line, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable { set("mode", m) }, Alignment.Center) {
                     Text(l, style = deskText(12, color = if (sel) OrcaColors.accent else c.text), maxLines = 1)
                 }
                 if (i < modes.size - 1) Spacer(Modifier.width(4.dp))
@@ -75,8 +75,8 @@ fun PaintPanel(app: AppState, gizmo: String, modifier: Modifier) {
                     val col = parseColor(colors!!.getString(i)) ?: Color.White
                     val sel = st.optInt("extruder") == i
                     val lum = 0.299 * col.red + 0.587 * col.green + 0.114 * col.blue
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)).background(col)
-                        .border(if (sel) 3.dp else 1.dp, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(4.dp)).clickable { set("extruder", i) }, Alignment.Center) {
+                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(col)
+                        .border(if (sel) 3.dp else 1.dp, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable { set("extruder", i) }, Alignment.Center) {
                         Text("${i + 1}", style = deskText(13, color = if (lum > 0.6) Color.Black else Color.White))
                     }
                 }
@@ -86,8 +86,8 @@ fun PaintPanel(app: AppState, gizmo: String, modifier: Modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((t, icon) in tools) {
                 val sel = tool == t
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) c.selection else Color.Transparent)
-                    .border(1.dp, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(4.dp)).clickable { set("tool", t) }, Alignment.Center) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (sel) c.selection else Color.Transparent)
+                    .border(org.orcaport.mobile.ui.Skin.line, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable { set("tool", t) }, Alignment.Center) {
                     OrcaIcon(icon, 24.dp)
                 }
             }

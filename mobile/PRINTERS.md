@@ -2,7 +2,7 @@
 
 The Rust crate `orca/src/printers` connects the app to 3D printers. This page says what each printer needs, where that knowledge comes from, and which commands and events the screens use.
 
-**Certain** means: said by the maker's documentation or open source, or measured on a real printer by a public project. **Reported** means: said by others only. Nothing here has been tried by us on a real printer; `[ ]` marks what a real printer has to confirm.
+**Certain** means: said by the maker's documentation or open source, or measured on a real printer by a public project. **Reported** means: said by others only. **Seen** means: seen by us on a real printer; so far that is one K2 Plus with one CFS, firmware 1.1.8.2, on 2027-01-01, see "A real K2 Plus". Everything else has not been tried by us on a real printer; `[ ]` marks what one has to confirm.
 
 Nothing is sent into the network before a person starts a search or adds a printer. No maker's cloud is used.
 
@@ -14,8 +14,9 @@ Nothing is sent into the network before a person starts a search or adds a print
 | The same K2, as a second way | `moonraker` | works on stock firmware, shows the CFS but cannot pick slots |
 | Klipper printers (Voron, Sovol, QIDI, Snapmaker U1, opened K1) | `moonraker` | |
 | Bambu Lab, with LAN Only Mode and Developer Mode | `bambu` | the way the maker leaves open for other programs |
+| Prusa MK4, MK3.9, MK3.5, MINI, XL, CORE One | `prusalink` | part of the firmware, described by the maker; nothing about slots |
 
-Written but switched off (cargo feature `later`): OctoPrint, PrusaLink, Duet, Repetier-Server, Elegoo Centauri Carbon 1 and 2, Flashforge, MKS, ESP3D, old Creality Wi-Fi boxes.
+Written but switched off (cargo feature `later`): OctoPrint, Duet, Repetier-Server, Elegoo Centauri Carbon 1 and 2, Flashforge, MKS, ESP3D, old Creality Wi-Fi boxes.
 
 ## Creality, own interface (`creality`)
 
@@ -33,13 +34,41 @@ Written but switched off (cargo feature `later`): OctoPrint, PrusaLink, Duet, Re
 | Start with CFS | `colorMatch {path, list[{id, type, color, boxId, materialId}]}`, then `multiColorPrint {gcode, enableSelfTest}`. `id` is the filament of the file: T1A to T1D, then T2A | certain [CP, Orca], `[ ]` |
 | Pause, go on, stop | `pause` 1/0, `stop` 1. Ignored while the printer checks itself; the app then says so | certain [CP], reported [HA] |
 | Heat | `nozzleTempControl`, `bedTempControl {num, val}`, `boxTempControl` (K2 only) | certain [CP] |
-| CFS | `boxsInfo.materialBoxs[]`, `type` 0 is a CFS, 1 the spool holder; asked every 30 s | certain [CP], `[ ]` |
-| Free room | `spaceInfo` answers `canUseSize` in MB; K1 does not answer | certain [CP] |
+| CFS | `boxsInfo.materialBoxs[]`, `type` 0 is a CFS, 1 the spool holder; asked every 30 s | certain [CP], seen |
+| Free room | `spaceInfo` answers `canUseSize` in MB; K1 does not answer, a K2 Plus neither | certain [CP], seen |
 | Skip a part | `{"method":"get","params":{"reqPrintObjects":1}}` answers `objects` (Klipper's list as text: `name`, `center`, `polygon`), `excluded_objects`, `current_object`; `set {"excludeObjects": [name]}`. Not the part that is being printed at that moment, and not the last one. Newest software: next line | certain [CP, its device page], `[ ]` |
 | Skip, newest software | `features` has `printInfo.objectExclusionInfoFromImage`: `reqExcludeObjectImages` answers `exclude_object_pick_image` (a path; the picture is at `/downloads/pickview/NAME`, 300 x 300, each part's number as color, red the lowest byte), `exclude_object_names`, `excluded_object_ids`, `current_object_id`; `set {"excludeObjectIds": [n]}`. The picture comes out of the print file: `src/marks.rs` puts it in on the way to such a printer | certain [CP, device page and `GCode/Thumbnails.hpp`, `GCodeProcessor.cpp`], `[ ]` |
-| Camera | K2: WebRTC, `POST :8000/call/webrtc_local` with base64 JSON; older K1: MJPEG | certain [CP, HA], `[ ]` |
+| Camera | K2: WebRTC, `POST :8000/call/webrtc_local` with base64 JSON; older K1: MJPEG | certain [CP, HA], K2 seen |
 
 Traps: a K1C can report `materialStatus` 1 (no filament) for days although all is well, so it only counts in a pause. Progress says 100 during the last minute. K1 printers hang up right after the start order; some without a CFS hang up when asked for one. A print with several colors cannot mix the CFS and the spool holder.
+
+### A real K2 Plus
+
+Firmware 1.1.8.2, one CFS with four spools that a person had set. Nothing was printed, sent, heated or fed. Its answers, with other names and numbers, are the stand-in `creality-real`.
+
+| | |
+|---|---|
+| Found | by the search, with its model; `/info` names `wssPort` and `videoPort` 443, and the plain doors 80, 9999 and 8000 are open all the same |
+| State, slots, humidity, temperature | right, without an error |
+| Free room | `spaceInfo` is never answered; nobody waits for it any more |
+| How much is on a spool | says `percent` 100 for spools set by hand (`state` 1). Its Moonraker says `remain_len` 0 and `vender` unknown for the same ones. So percent counts only with `state` 2, as Creality's own page does it `[ ]` (no spool with a chip was there) |
+| Writing a slot | `modifyMaterial` for 1D, color and then "Panchroma PLA Matte" (`P1003`), each put back. It tells all slots by itself after 0.11 to 0.19 s, then `materialState` for this one, then all slots once more after 0.7 to 0.8 s. Nothing else changed: 103 fields of its own interface and 165 of its Moonraker were the same afterwards. After a restart, during a print, over a tag, and for the spool holder: not tried `[ ]` |
+| Spool holder | `state` 1 without a material when nobody has set it: unknown |
+| `boxConfig` | `autoRefill`, `cAutoFeed`, `cAutoUpdateFilament`, `cSelfTest`: all go back as they came. Switching it was not tried `[ ]` |
+| Light, timelapse (`videoElapse`) | confirmed after less than 0.2 s |
+| Fans | `gcodeCmd: "M106 P0 S77"` (part), `P1` (case), `P2` (side), shown in `modelFanPct`, `caseFanPct`, `auxiliaryFanPct` after less than half a second |
+| Home | `autohome: "X Y"`, 11 s, `deviceState` 7 meanwhile; the position it tells during that is nonsense. Z was not tried: its configuration has `g28_ext_temp` 140, so it may heat `[ ]` |
+| Move | `setPosition: "X-10 F3000"`, `"Z10 F600"`: by so many millimeters, not to a place; Z up means the plate goes away from the nozzle. Two orders are done one after the other. For a moment it tells 0/0/0 |
+| Stop without a print | not sent: its configuration runs the macro for the end of a print |
+| Camera | `POST :8000/call/webrtc_local`, answer after 0.2 s, first picture 1 s after the greeting, H.264, 1920 x 1080, 16 pictures a second. It needs the light |
+| Also told | Z offset, pressure advance, flow, limits of speed and acceleration, files, history, timelapse videos |
+| Moonraker on 7125 | open without a key; macros, bed mesh, configuration, `box` with a `map` of the slots. Only read |
+
+**How much it flushes at a change of filament** comes from the print file: after a print, its Moonraker tells the `flush_volumes_matrix` and `flush_multiplier` of that file, and the maker's public `metadata.py` reads both out of it. How that becomes a length happens in a closed module, `[ ]`. The macro `M8200` has one step for each letter (P, C, R, L with `I<slot>`, W, F, O); `L I0` becomes `TNN=T1A`.
+
+Open: whether the slots chosen at the start (`colorMatch`) also count for `M8200 L I0`. The printer keeps a `map` (`T1A` to `T1A` and so on, in the object `box`), which speaks for it, but nobody has tried it. Until then, for such a file: filament 1 in slot 1A, filament 2 in 1B.
+
+The program for this is `src/bin/one-printer.rs`: it can only send what is on its list, and never starts, sends, stops or deletes anything. Slots: only 1D, only two filaments and two colors, each time with `--may slot-1d`, and it does not end before the slot is as it was.
 
 ## Moonraker (`moonraker`)
 
@@ -66,6 +95,45 @@ At the printer: Settings, network, LAN Only Mode on, then Developer Mode on. The
 | Skip a part | `print.skip_objects {"obj_list": [numbers]}`, skipped ones in `s_obj`. Only when bit 49 of `fun` is set, at most 64 parts, `label_object_enabled` in the file | certain [BS2, OBA] `[ ]` |
 | Developer Mode off | newer models say so (`fun`, bit 29); the A1 refuses orders with "mqtt message verify failed" | measured [OBN] |
 
+## What each printer lets a program do {#controls}
+
+For the page "Device". Only what works inside the home network: no maker's cloud, nothing that gets around a maker's lock.
+
+**S** seen by us on a real K2 Plus (1.1.8.2). **D** documented by the maker or the project. **O** known from open source (Creality Print's page, OrcaSlicer, elegoo-link). **G** a line of G-code, if the firmware knows it. **have** the crate does it. **–** no order found. **?** not checked. Only S was tried on a real printer.
+
+| | Creality, own | Klipper (Moonraker) | Bambu Lab, Developer Mode | PrusaLink | OctoPrint | Repetier-Server | Marlin on a cable |
+|---|---|---|---|---|---|---|---|
+| Camera | S have (K2: WebRTC), O have (K1: pictures) | D have, one of several | O have (A1, P1: pictures; others RTSP, not shown) | D, only with a small computer | D have | D have | – |
+| Light | S have | D, named differently by each printer | O have | – | G | G | G |
+| Home X/Y, move | S | D have | O | – | D | G | G have |
+| Home Z | O, may heat | D have | O | – | D | G | G have |
+| Nozzle, bed, chamber | O have | D have | O have | – | D have | D have | G have, no chamber |
+| Fans by name | S | D | O | – | G | D | G |
+| Load, unload | O | D, by macro | O | – | D (extrude) | G | G |
+| Speed | O have | D have | O have, four steps | – | D have | D have | G have |
+| Flow | told S, no order | D | – | – | D | D | G |
+| Z offset while printing | told S, no order | D | – | – | G | D | G |
+| Pressure advance | told S, no order | D | O, per filament | – | G | G | G |
+| Limits of speed and acceleration | told S, no order | D | – | – | G | G | G |
+| Retraction | – | D, if set up | – | – | G | G | G |
+| Skip a part | O have | D have | O have | – | – | – | – |
+| Files on the printer | S (read) | D | O | D | D | D | G |
+| Print again | O | D | O | D | D | D | G |
+| Macros, console | O (one line) | D | O (one line) | – | D | D | G |
+| Bed mesh | by its Moonraker | D have | – | – | G | G | G |
+| Own calibration | O | D | O | – | G | G | G |
+| Unit: load, unload, dry, read again | O | O | O | – | – | – | – |
+| Say what hangs in a slot | S have | O, Happy Hare and AFC | O | – | – | – | – |
+| Refill | O have | O | O have | – | – | – | – |
+| Timelapse | S | ? | O have | – | D | ? | – |
+| Sounds | – | D, by macro | O | – | G | G | G |
+| Power off | – | D | – | – | by plug-in | D | G |
+| Version | S have | D have | O have | D have | G | ? | G have |
+
+Elegoo Centauri Carbon 1 (SDCP **D**, elegoo-link **O**): camera and timelapse, files, history D; move, home, heat, chamber, three fans, speed O; light ?. Centauri Carbon 2 (elegoo-link, LAN Only Mode): move, home, heat, fans, speed, refill, Canvas O. Flashforge: upload and start O, the rest as our crate has it, `[ ]`. Duet: everything by G, its own description was not read again. MKS and ESP3D: the same lines as Marlin.
+
+A K2's Moonraker answers without a key; what the maker's own interface only tells (flow, Z offset, pressure advance, limits) may be set there. Not tried.
+
 ## Safety rules of the crate
 
 Every wait has a limit, everything received has a size limit, unknown fields are skipped. Certificates are remembered at first use; a changed one stops everything until the person agrees to exactly the one shown. A Creality printer that was encrypted once is never spoken to in plain text again. Codes and keys are cut out of every event and error; the two places where a secret is meant to go out are marked (`"secret": true` for a video address).
@@ -86,7 +154,11 @@ Every wait has a limit, everything received has a size limit, unknown fields are
 | `printers.send` | `id`, `file`, `name`?, `start`, `options`? | `{job}`; `printer_send` |
 | `printers.cancel` | `job` | `true` if it was still running |
 | `printers.match` | `id`, `filaments: [{material, color, used}]` | `{slots: [id or null, …]}`: same material, nearest color, no slot twice |
-| `printers.presets` | `id`, `presets: [{name, material}]` | for each loaded slot `{id, material, color, preset}`; the engine command `printers.take_slots {id}` puts them into the project |
+| `printers.presets` | `id`, `presets: [{name, material}]`, `hidden`?: those the person has not switched on; taken when one is called like the spool, or when there is no other of the material | for each slot that is not empty `{id, label, filled, material, name, color, preset}`; the engine commands `printers.loaded_slots {id}` and `printers.take_slots {id, slots}` show them and put them into the project |
+| `printers.units` | `model`, `current` | what this printer can have (`offers`), what its presets say (`has`), and what the connected printer of these presets has told (`id`, `seen` with the question for the person) |
+| `printers.unit_plan` | `model`, `with: "cfs*1"` | what the choice brings with it: `trouble`, `model` of the presets, `slots`, `labels`, `order`, `why`, `settings` |
+| `printers.unit_check` | `id` or `places`, `filaments`, `chosen`, `rest` | for each filament the words about its slot, with a weight: `note`, `care`, `ask` (only after a yes), `stop` |
+| `printers.unit_changed` | `id`, `before` | what hangs in the slots now instead of what was taken over |
 | `printers.camera`, `.camera_stop` | `id`, `fps`? | `{job, id}`; pictures over the picture callback, `printer_camera {id, job, state}` |
 | `printers.camera_greet` | `id`, `sdp` | `printer_camera {state: "answer", sdp}` (WebRTC) |
 | `printers.parts` | `id` | `{job}`, then `printer_parts {id, job, parts: [{id, name, outlines}], area, now}` or `error` |
@@ -101,6 +173,11 @@ Every wait has a limit, everything received has a size limit, unknown fields are
 | `printers.spoolman_set` | `address` or `printer`: id; neither: forget it | `{job}`; `spoolman {job, state: "set", …}` or `"error"`; only kept when a Spoolman answers |
 | `printers.spoolman_sync` | `owed: [{spool, spoolman, grams, set?, registered?}]`, `fresh`?, `who`? | `{job}`; `spoolman {job, who, state}` with `told {spool, grams}`, `gone {spool, grams}`, `refused {spool, error}`, then `done {spools, currency, version}` or `error` |
 | `printers.spoolman_heard` | `spool`, `grams`, `who`? | what was `told` is written down in "My spools" |
+| `printers.fill` | `id`, `slot`, `spool: {id, brand, name, material, color, preset}`, `yes`?: the `number` of the question | `{job}`; `printer_fill {id, job, slot, state}` with `ask {lines, number, name}` (nothing was written), `done {text, back}` or `error` |
+| `printers.tag` | `message` or `memory`, base64 | what stands on the tag: `{format, brand, material, name, colors, temps, bed, full, left, empty, density, diameter, gtin}`, or null |
+| `printers.setting` | `spool: {brand, name, material}`, `presets`, `hidden` | `{preset, fresh, exact}`; the engine command `printers.setting_for {brand, name, material}` asks it with the presets of the chosen printer |
+| `printers.fill_back`, `.fill_again` | `id`, `slot` | the same: what the printer said before; the same spool once more after the printer has forgotten it |
+| `printers.fill_forget` | `id`, `slot` | `true`; it stays as the printer says |
 | `printers.trust` | `id`, `port`, `fingerprint` from `error.extra` | connects again |
 | `printers.forget`, `.certificates` | `id` | |
 | `printers.sleep`, `.wake` | `id`? | app goes to the back or comes to the front, network changed |
@@ -179,6 +256,38 @@ The person's own server for spools. `src/spoolman.rs` (what is asked and what th
 The page: `Spools`, `Heard` and `Prints` in `wire.rs`; the station passes on trimmed spools, without the person's own fields. Directly on Klipper the page keeps its open changes in its own storage.
 
 Not there: OctoPrint's plugin for Spoolman, the length instead of the weight, new spools written into Spoolman from here.
+
+## Filament units: AMS, CFS, MMU3 and the others
+
+`units.rs` is the one table: slots, how many go together at which printer, presets, what is told and what can be chosen. `joining.rs` has the words about a filament and its slot, `pick.rs` the proposal. The three files need nothing else, so the station, the page and the wiki take them in (`#[path]`, `wiki/build/build.rs`). The wiki page "Filament units" shows the table.
+
+**Which spool hangs in a slot** (`fill.rs`, `hub/fill.rs`). The printer has a list of its own (`reqMaterials`, 101 filaments on a K2 Plus, nearly half a megabyte, asked for once when it is needed). `closest` finds the entry for a spool by its words, whatever their order: the same one is written without a question; else the likeliest of the brand or the plain one of the material is shown, and a person has to agree to exactly that number. Not while the printer works, not into an empty slot, and over a tag only after a question. Only what the printer shows afterwards counts as done. `slots.json` in the folder of the hub keeps what was told and what was there before: with it the slot in the status has `mine` (the preset of the spool is used, also when the printer only knows "Generic PLA") or `lost` (the printer says something else by now).
+
+**The tag of a spool** (`tag.rs`, command `printers.tag {message | memory}`: base64 of the NDEF message, or of the memory from the first page for users). Read: OpenPrintTag (CBOR, MIT, its own examples are the test), OpenSpool (JSON), TigerTag (fixed places; brands, materials and looks in `tag/tigertag.txt` out of its CC0 lists). Not read: Bambu Lab and Creality, whose tags are encrypted with keys they have not published; those of Anycubic, Elegoo, QIDI and Snapmaker `[ ]`. The number of the chip (UID) is shown by every tag without a key: "My spools" keeps it with the spool, and the second scan asks nothing. `printers.setting_for` finds our own setting for what the tag says. Android only (`AndroidTags.kt`, reader mode while the box is open, nothing is ever written). Not tried with a real tag `[ ]`.
+
+**How a printer learns the slot of a filament**
+
+| | How | Source |
+|---|---|---|
+| AMS, AMS lite, AMS 2 Pro, AMS HT | `ams_mapping`, `ams_mapping2` with the start | certain [BS2] |
+| CFS and its relatives | `colorMatch` before `multiColorPrint` | certain [CP] |
+| Happy Hare | `MMU_TTG_MAP MAP=…` before the start, read back from `mmu.ttg_map` | certain [its source, v3.4 and main] |
+| QIDI Box | `SAVE_VARIABLE` of `value_tN` and `enable_box`, read back | certain [Orca, `QidiPrinterAgent.cpp`] |
+| AFC | the number of the tool in the file. `lane_data` is already in that order | certain [its source, `send_lane_data`] |
+| Prusa MMU3, INDX, XL | the number of the tool in the file. PrusaLink has no field for it | certain [PrusaLink description, firmware 9.2] |
+| Snapmaker U1, Anycubic, Elegoo, Flashforge | at the printer | |
+
+Happy Hare and QIDI keep the choice for the next print, as they do when it is made on their own screens. When the printer does not show the right slots after the order, nothing is started.
+
+**Prusa.** A start over PrusaLink skips the questions "if able" (`PreviewSkipIfAble::all`). With several filaments that means: every filament fits the slot of the same number by material and nozzle. If not, the printer waits at its list and PrusaLink says `ATTENTION`. Colors are not compared. The number in `/api/version` (`printer`: "7.10.0") is the model; INDX printers have their own. How many tools they have is not told.
+
+**Refilling** is a setting of the printer: `print_option` with `auto_switch_filament` (bit 18 of `cfg`, bit 10 of the older `home_flag`), and `boxConfig.autoRefill`. A CFS takes all of its settings at once, so the others go back as they were read. Only the person switches it.
+
+**Drying** is only shown. The orders for it are known, but they heat, and nobody has tried them.
+
+**The order of the filaments** (`filaments.order` in `core/src/Filaments.cpp`): a copy at the end and "Merge with" move the paint. All other numbers are written down before and set again, because that command leaves some of them wrong: settings of parts, a second change to the same filament at a height, the order on the first layer.
+
+**Tests.** `tests/units.rs` with eight more stand-ins, `core/tests/scripts/units.steps` and `filament_order.steps`. No real unit was tried.
 
 ## Marlin on a USB cable
 
@@ -276,7 +385,7 @@ Keys of the browsers are kept like the printers' codes (`station` in the vault).
 
 ## Stand-ins
 
-`cargo run --features standins --bin standins creality-k2 47000` runs a printer made of code on this computer and prints the arguments for `printers.connect` (from the emulator use the address `10.0.2.2`). Names: `creality-k2 creality-new creality-k1c moonraker-k2 moonraker moonraker-key bambu-a1 bambu-p2s`, `spoolman` and `cable` (a board on a pseudo terminal; it prints the address).
+`cargo run --features standins --bin standins creality-k2 47000` runs a printer made of code on this computer and prints the arguments for `printers.connect` (from the emulator use the address `10.0.2.2`). Names: `creality-k2 creality-new creality-k1c moonraker-k2 moonraker moonraker-key bambu-a1 bambu-p2s prusalink`, with other filament units `bambu-h2s creality-two happy-hare qidi-box afc snapmaker-u1 prusa-mmu3 prusa-indx`, `spoolman` and `cable` (a board on a pseudo terminal; it prints the address).
 
 Faults go after the port: `cut_file=N` (the connection breaks after N bytes of a file), `drip=MS` (slow upload), `refuse_start=1`. The program prints each order it gets. In the app the address may name other ports: `10.0.2.2#http=47001,ws=47000,webrtc=47002`. Never press Search on an emulator with a network: its packets can reach the real one. Cut it first (`cmd connectivity airplane-mode enable`).
 

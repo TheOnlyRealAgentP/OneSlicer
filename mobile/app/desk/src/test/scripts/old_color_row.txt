@@ -1,0 +1,47 @@
+# "No purge tower": a row of its own below the filaments says where the old color goes; each way can be sliced and compared
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 900
+engine guide.open {"page":"models_only"}
+engine guide.message {"message":"{\"command\":\"request_userguide_profile\"}"}
+engine guide.message {"message":"{\"command\":\"save_userguide_models\",\"data\":[{\"model\":\"Creality K1C\"},{\"model\":\"Bambu Lab A1\"}]}"}
+engine guide.message {"message":"{\"command\":\"user_guide_finish\"}"}
+engine presets.select {"type":"printer","name":"Bambu Lab A1 0.4 nozzle"}
+engine presets.filament_count {"delta":1}
+engine presets.filament_color {"slot":0,"color":"#101010"}
+engine presets.filament_color {"slot":1,"color":"#F8F8F8"}
+sleep 2500
+files /w/tmp/desk/lamp_two_parts.3mf
+key CONTROL+I
+sleep 4000
+maybe No
+sleep 1500
+# the second body in the second color: a change in every layer that both are in
+engine object.extruder {"obj":0,"vol":1,"extruder":2}
+sleep 1500
+until Old color
+until Into a tower
+shot /w/tmp/desk/old-row-1.png
+press Slice plate
+until Total estimation
+sleep 2500
+click Prepare
+sleep 2000
+until g thrown away
+click Old color
+sleep 1500
+until Where the old color goes
+until How much is purged
+shot /w/tmp/desk/old-row-2.png
+click Compare these ways
+sleep 2500
+until Into the part, no tower
+shot /w/tmp/desk/old-row-3.png
+clickat 740 838
+until All compared
+sleep 800
+shot /w/tmp/desk/old-row-4.png
+close
+sleep 1200
+maybe No
+sleep 1200

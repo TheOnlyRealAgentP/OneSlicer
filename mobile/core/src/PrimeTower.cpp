@@ -1,5 +1,9 @@
 #include "PrimeTower.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <functional>
+
 #include <boost/log/trivial.hpp>
 #include <boost/format.hpp>
 
@@ -11,6 +15,7 @@
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/FilamentMixer.hpp"
 #include "libslic3r/GCode/WipeTower.hpp"
+#include "libslic3r/GCode/WipeTower2.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Print.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
@@ -117,6 +122,79 @@ static void ensure_size(int n)
     if (int(wy->values.size()) < n) wy->values.resize(n, wy->values.front());
 }
 
+// How much larger than OrcaSlicer's guess a tower can get that takes the whole purge (Type 2 with one nozzle, purge_in_prime_tower). The guess
+// counts six tenths of the largest purges (WipeTower2::estimate_semm_flush_volume): with four colors on a K1 Max the tower stood 2 mm over the
+// edge, and slicing stopped. Here it is the n - 1 largest ones, each rounded up to a whole line.
+static Vec2d tower_may_grow(const DynamicPrintConfig &config, const WipeTowerFootprint &guess, size_t filaments)
+{
+    if (filaments < 2 || guess.depth <= 0. || resolve_wipe_tower_type(config) != WipeTowerType::Type2 || !config.opt_bool("purge_in_prime_tower") ||
+        !config.opt_bool("single_extruder_multi_material"))
+        return Vec2d::Zero();
+    std::vector<double> most;
+    for (const std::vector<float> &row : WipeTower2::extract_wipe_volumes(config)) most.push_back(row.empty() ? 0. : *std::max_element(row.begin(), row.end()));
+    std::sort(most.begin(), most.end(), std::greater<double>());
+    double need = 0.;
+    for (size_t i = 0; i + 1 < filaments && i < most.size(); ++i) need += most[i];
+    const double thought = WipeTower2::estimate_semm_flush_volume(config, filaments);
+    const double first = config.opt_float("initial_layer_print_height"), layer = first > EPSILON ? std::min(first, config.opt_float("layer_height")) : config.opt_float("layer_height");
+    if (need <= thought || layer < EPSILON) return Vec2d::Zero();
+    const double lines = (filaments - 1) * config.opt_float("nozzle_diameter", 0) * 1.25;
+    if (config.opt_enum<WipeTowerWallType>("wipe_tower_wall_type") == WipeTowerWallType::wtwRib) {
+        const double spacing = config.option("wipe_tower_extra_spacing")->getFloat() / 100., more = std::sqrt(need / layer * spacing) - std::sqrt(thought / layer * spacing) + lines;
+        return Vec2d(more, more);
+    }
+    return Vec2d(0., (need - thought) / layer / std::max(1., config.opt_float("prime_tower_width")) + lines);
+}
+
+// The corner of the tower, moved so that the largest it can get is on the plate, with its skirt (OrcaSlicer forgets that here), within the real outline
+// of a round plate or one with lugs (Artillery M1 Pro), and not where the printer forbids it (the clamps of a Snapmaker's plate). Where it stands well
+// nothing moves.
+static void keep_on_plate(const PlateTower &plate, const DynamicPrintConfig &config, const WipeTowerFootprint &guess, size_t filaments, float &x, float &y)
+{
+    if (guess.depth <= 0.) return;
+    const Vec2d  more = tower_may_grow(config, guess, filaments);
+    const double brim = guess.brim_width;
+    // it turns about its corner: how far it reaches from there
+    Polygon tower({Point::new_scale(-brim, -brim), Point::new_scale(guess.width + brim + more.x(), -brim), Point::new_scale(guess.width + brim + more.x(), guess.depth + brim + more.y()),
+                   Point::new_scale(-brim, guess.depth + brim + more.y())});
+    tower.rotate(Geometry::deg2rad(config.opt_float("wipe_tower_rotation_angle")));
+    const BoundingBox box = get_extents(tower);
+    const BoundingBoxf reach(unscaled(box.min), unscaled(box.max));
+    const Vec3d low = plate.m_bounding_box.min - plate.m_origin, high = plate.m_bounding_box.max - plate.m_origin;
+    double skirt = config.opt_enum<SkirtType>("skirt_type") == stCombined ? get_real_skirt_dist(config) : 0.;
+    if (reach.size().x() + 2. * skirt > high.x() - low.x() || reach.size().y() + 2. * skirt > high.y() - low.y()) skirt = 0.;   // it fits nowhere, and the tower is what counts
+    if (more.y() > 0. || skirt > 0.) {
+        // (without a skirt the near edges are left as they are)
+        x = std::max(std::min(x, float(high.x() - reach.max.x() - skirt)), float(low.x() - (skirt > 0. ? reach.min.x() - skirt : reach.min.x() + brim)));
+        y = std::max(std::min(y, float(high.y() - reach.max.y() - skirt)), float(low.y() - (skirt > 0. ? reach.min.y() - skirt : reach.min.y() + brim)));
+    }
+    auto here = [&](float at_x, float at_y) { BoundingBox b = box; b.translate(Point::new_scale(at_x, at_y)); return b; };
+    if (const Pointfs outline = Plater::get().bed_shape(); outline.size() > 4) {
+        const Polygons bed{Polygon::new_scale(outline)};
+        if (!diff(Polygons{here(x, y).polygon()}, bed).empty()) {
+            const Vec2f move = WipeTower::move_box_inside_polygon(here(x, y), bed, 0);
+            x += move.x();
+            y += move.y();
+        }
+    }
+    PrintConfig all;
+    all.apply(config, true);
+    // (half a millimeter more: Print::validate takes the brim as wide as it is asked for, not as wide as its lines are)
+    if (const Polygons blocked = offset(get_bed_excluded_area(all), float(scaled(0.5))); !blocked.empty() && !intersection(Polygons{here(x, y).polygon()}, blocked).empty()) {
+        // the nearest free place, beside the parts
+        const BoundingBox places(Point::new_scale(low.x(), low.y()) - box.min, Point::new_scale(high.x(), high.y()) - box.max);
+        Polygons          obstacles = plate.wipe_tower_obstacles(config);
+        append(obstacles, offset(blocked, float(scaled(0.5))));
+        BOOST_LOG_TRIVIAL(warning) << boost::format("the prime tower stands in a blocked area: [%1%,%2%]-[%3%,%4%] from %5%,%6%") % reach.min.x() % reach.min.y() % reach.max.x() % reach.max.y() % x % y;
+        if (places.min.x() <= places.max.x() && places.min.y() <= places.max.y())
+            if (const std::optional<Point> free = nearest_clear_wipe_tower_anchor(places, box.polygon(), obstacles, Point::new_scale(x, y))) {
+                x = float(unscaled(free->x()));
+                y = float(unscaled(free->y()));
+                BOOST_LOG_TRIVIAL(warning) << boost::format("and is moved to %1%,%2%") % x % y;
+            }
+    }
+}
+
 void set_default_wipe_tower_pos(int plate_idx, bool init_pos)
 {
     Core &core = Core::get();
@@ -173,6 +251,7 @@ void set_default_wipe_tower_pos(int plate_idx, bool init_pos)
     else if (x + left < margin + x_min_local) x = margin + x_min_local - left;
     if (y + margin + back > y_max_local) y = y_max_local - back - margin;
     else if (y + front < margin) y = margin - front;
+    keep_on_plate(part_plate, full_config, footprint, init_pos ? 2 : part_plate.get_extruders(true, full_config, proj_cfg).size(), x, y);
 
     // pull it onto a delta / hexagonal bed's real outline
     {
@@ -186,6 +265,72 @@ void set_default_wipe_tower_pos(int plate_idx, bool init_pos)
     wipe_tower_x->set_at(&wt_x_opt, plate_idx, 0);
     wipe_tower_y->set_at(&wt_y_opt, plate_idx, 0);
     core.invalidate_full_config();
+}
+
+void place_wipe_tower(DynamicPrintConfig &config, int plate)
+{
+    const PlateTower part_plate(plate);
+    const WipeTowerFootprint footprint = part_plate.estimate_wipe_tower_footprint(config);
+    if (footprint.depth <= 0.) return;
+    Vec3d pos, size;
+    WipeTowerRelocation relocation;
+    part_plate.estimate_wipe_tower_polygon(config, plate, pos, size, 0, false, &relocation);
+    float x = float(pos.x()), y = float(pos.y());
+    keep_on_plate(part_plate, config, footprint, part_plate.get_extruders(true, config, project_config()).size(), x, y);
+    ConfigOptionFloat at_x(x), at_y(y);
+    config.opt<ConfigOptionFloats>("wipe_tower_x")->set_at(&at_x, plate, 0);
+    config.opt<ConfigOptionFloats>("wipe_tower_y")->set_at(&at_y, plate, 0);
+}
+
+void move_wipe_tower(int plate, const Vec2f &by)
+{
+    ensure_size(int(Plater::get().plates.size()));
+    for (const auto &[key, d] : {std::pair<const char *, float>{"wipe_tower_x", by.x()}, {"wipe_tower_y", by.y()}}) {
+        auto             *at = project_config().opt<ConfigOptionFloats>(key);
+        ConfigOptionFloat now(at->get_at(plate) + d);
+        at->set_at(&now, plate, 0);
+    }
+    Core::get().invalidate_full_config();
+}
+
+bool put_real_tower_on_plate(const Print &print, int plate, Vec2f &moved)
+{
+    const auto    &mesh      = print.wipe_tower_data().wipe_tower_mesh_data;
+    const Polygons printable = print.get_extruder_shared_printable_polygon();
+    if (!mesh || printable.empty()) return false;
+    // as Print::_make_wipe_tower checks it: with brim and ribs, turned about its corner
+    Polygon footprint = mesh->bottom;
+    footprint.rotate(Geometry::deg2rad(print.config().wipe_tower_rotation_angle.value));
+    footprint.translate(Point::new_scale(project_config().opt<ConfigOptionFloats>("wipe_tower_x")->get_at(plate), project_config().opt<ConfigOptionFloats>("wipe_tower_y")->get_at(plate)));
+    const Polygons blocked = get_bed_excluded_area(print.config());
+    auto           stands  = [&] { return diff(Polygons{footprint}, printable).empty() && intersection(blocked, Polygons{footprint}).empty(); };
+    auto           tell    = [&](const char *what) {
+        const BoundingBox b = get_extents(footprint);
+        BOOST_LOG_TRIVIAL(warning) << boost::format("the real prime tower %1%: [%2%,%3%]-[%4%,%5%]") % what % unscaled(b.min.x()) % unscaled(b.min.y()) % unscaled(b.max.x()) % unscaled(b.max.y());
+    };
+    tell(stands() ? "stands well, it is something else" : "does not fit where it was guessed");
+    if (stands()) return false;
+    moved = WipeTower::move_box_inside_polygon(get_extents(footprint), printable, scaled<coord_t>(0.5));
+    footprint.translate(Point::new_scale(moved.x(), moved.y()));
+    if (!stands()) {
+        const BoundingBox box = get_extents(footprint), bed = get_extents(printable);
+        const BoundingBox places(bed.min - box.min, bed.max - box.max);
+        Polygons          obstacles = PlateTower(plate).wipe_tower_obstacles(Core::get().full_config());
+        append(obstacles, offset(blocked, float(scaled(0.5))));
+        if (places.min.x() > places.max.x() || places.min.y() > places.max.y()) return false;
+        const std::optional<Point> free = nearest_clear_wipe_tower_anchor(places, box.polygon(), obstacles, Point(0, 0));
+        if (!free) {
+            tell("fits nowhere");
+            return false;
+        }
+        footprint.translate(*free);
+        moved += unscaled<float>(*free);
+        if (!stands()) return false;
+    }
+    if (moved.norm() < 0.001f) return false;
+    tell("is moved here");
+    move_wipe_tower(plate, moved);
+    return true;
 }
 
 void set_default_wipe_tower_pos_all()
@@ -249,6 +394,9 @@ std::vector<TowerVolume> wipe_tower_volumes()
             Vec3d clamped_pos, clamped_size;
             WipeTowerRelocation relocation;
             part_plate.estimate_wipe_tower_polygon(config, plate_id, clamped_pos, clamped_size, 0, false, &relocation);
+            float low_x = float(clamped_pos(0)), low_y = float(clamped_pos(1));
+            keep_on_plate(part_plate, config, footprint, part_plate.get_extruders(true, config, proj_cfg).size(), low_x, low_y);
+            clamped_pos.head<2>() = Vec2d(low_x, low_y);
             if (std::abs(x - float(clamped_pos(0))) > EPSILON || std::abs(y - float(clamped_pos(1))) > EPSILON) {
                 x = float(clamped_pos(0));
                 y = float(clamped_pos(1));
@@ -365,6 +513,8 @@ void add_wipe_towers_for_arrange(ArrangePolygons &unselected, const ArrangePolyg
             BoundingBoxf box(to_2d(bb.min), to_2d(bb.max));
             box.offset(brim);
             box.offset(brim);
+            // the parts keep away from the largest it can get
+            box.max += tower_may_grow(full_config, PlateTower(plate).estimate_wipe_tower_footprint(full_config), PlateTower(plate).get_extruders(true, full_config, proj_cfg).size());
             Polygon poly({scaled(box.min), {scaled(box.max.x()), scaled(box.min.y())}, scaled(box.max), {scaled(box.min.x()), scaled(box.max.y())}});
             ap.poly.contour = std::move(poly);
             ap.translation = scaled(Vec2d(proj_cfg.opt<ConfigOptionFloats>("wipe_tower_x")->get_at(plate),

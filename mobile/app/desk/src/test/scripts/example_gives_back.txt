@@ -14,8 +14,18 @@ engine presets.select {"type":"filament","slot":0,"name":"Generic PLA @K1C-all"}
 sleep 1500
 press Impact. Takes knocks and drops
 sleep 1500
+# two filaments and their rows leave the fold below the edge
+wheel 200 1000 30
+sleep 700
+maybe More for this part
+sleep 700
+wheel 200 1000 30
+sleep 700
+shot /w/tmp/desk/gives-back.png
 click Quiet
 sleep 1500
+wheel 200 1000 -60
+sleep 700
 engine config.set {"type":"print","key":"sparse_infill_density","value":"22%"}
 engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed"],"filament":["nozzle_temperature","fan_min_speed"]}
 answered "choice":"impact+quiet"
@@ -24,11 +34,15 @@ example strength
 sleep 5000
 engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed"],"filament":["nozzle_temperature","fan_min_speed"]}
 other
+wheel 200 800 5
+sleep 700
 press Strong. Hooks and brackets
 sleep 1500
 maybe Replace it
 maybe Replace them
 sleep 1500
+wheel 200 800 -30
+sleep 500
 engine strength.values {"print":["wall_loops","sparse_infill_density","outer_wall_speed"],"filament":["nozzle_temperature","fan_min_speed"]}
 answered "choice":"strong+quiet"
 answered "v":"30%"
@@ -41,6 +55,8 @@ answered "wall_loops":{"p":"2","v":"4"}
 answered "v":["230"]
 answered "v":["20"]
 until Impact, changed
+# what can be taken back by its name is the person's own choice, not the one of the example
+until Back: Quiet
 # the vase needs other walls, no infill and no supports, and asks about them. Leaving it asks nothing: first the vase goes off, then the rest comes back
 engine config.set {"type":"print","key":"enable_support","value":"1"}
 sleep 1200

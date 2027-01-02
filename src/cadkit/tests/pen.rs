@@ -590,3 +590,42 @@ fn random_drawing() {
     }
     println!("up to {curves} curves, {parts} parts");
 }
+
+/// Four rounded corners have four sizes of the same name: a size that is typed anew keeps its place and its key, so the next one is where it was.
+#[test]
+fn a_size_typed_anew_stays_where_it_was() {
+    let h = Hand::new();
+    h.tool("rectangle").stroke((0.0, 0.0), (60.0, 40.0));
+    h.tool("corner");
+    for (x, y) in [(0.0, 0.0), (60.0, 0.0), (60.0, 40.0), (0.0, 40.0)] { h.tap(x, y); }
+    h.tool("move");
+    let radii = |s: &Shown| s.values.iter().filter(|v| v.name == "Radius").map(|v| (v.key.clone(), v.value.clone())).collect::<Vec<_>>();
+    let first = radii(&h.wait());
+    assert_eq!(first.len(), 4, "{first:?}");
+    for (i, (key, _)) in first.iter().enumerate() { h.0.set(key, &(4 + i).to_string()).unwrap(); h.wait(); }
+    let now = radii(&h.wait());
+    assert_eq!(now.iter().map(|v| &v.0).collect::<Vec<_>>(), first.iter().map(|v| &v.0).collect::<Vec<_>>());
+    assert_eq!(now.iter().map(|v| v.1.as_str()).collect::<Vec<_>>(), ["4", "5", "6", "7"]);
+}
+
+/// A design of 0.15.0, where every typed radius had gone to the end of the list: it opens as it was, and from then on its sizes stay in their places.
+#[test]
+fn a_design_with_four_radii_from_before() {
+    let text = include_str!("four_radii_0_15_0.json");
+    let old: Design = serde_json::from_str(text).unwrap();
+    assert_eq!(serde_json::to_value(&old).unwrap(), serde_json::from_str::<serde_json::Value>(text).unwrap(), "nothing of it is read as something else");
+    let h = Hand::new();
+    h.0.load(old.clone(), Default::default());
+    let volume = |r: [f64; 4]| (60.0 * 40.0 - (1.0 - PI / 4.0) * r.iter().map(|r| r * r).sum::<f64>()) * 10.0;
+    near(h.wait().volume, volume([4.0, 5.0, 6.0, 7.0]));
+    assert_eq!(*h.0.design(), old);
+    h.0.select_step(old.steps[0].id);
+    h.act("drawing");
+    let radii = || h.0.shown().values.iter().filter(|v| v.name == "Radius").map(|v| (v.key.clone(), v.value.clone())).collect::<Vec<_>>();
+    let was = radii();
+    assert_eq!(was.iter().map(|v| v.1.as_str()).collect::<Vec<_>>(), ["4", "5", "6", "7"]);
+    h.0.set(&was[1].0, "9").unwrap();
+    h.wait();
+    assert_eq!(radii().iter().map(|v| (v.0.as_str(), v.1.as_str())).collect::<Vec<_>>(), was.iter().map(|v| v.0.as_str()).zip(["4", "9", "6", "7"]).collect::<Vec<_>>());
+    near(h.act("done").volume, volume([4.0, 9.0, 6.0, 7.0]));
+}

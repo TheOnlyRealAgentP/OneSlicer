@@ -1,6 +1,6 @@
 {
 	"name": "OrcaFilamentLibrary",
-	"version": "02.04.00.37",
+	"version": "02.04.00.38",
 	"force_update": "0",
 	"description": "Orca Filament Library",
 	"filament_list": [
@@ -163,6 +163,10 @@
 		{
 			"name": "Inland ABS High Speed @base",
 			"sub_path": "filament/Inland/Inland ABS High Speed @base.json"
+		},
+		{
+			"name": "Insignia ABS @base",
+			"sub_path": "filament/Insignia/Insignia ABS @base.json"
 		},
 		{
 			"name": "NIT ABS @base",
@@ -677,6 +681,10 @@
 			"sub_path": "filament/Inland/Inland PETG-CF @base.json"
 		},
 		{
+			"name": "Insignia PETG @base",
+			"sub_path": "filament/Insignia/Insignia PETG @base.json"
+		},
+		{
 			"name": "JAYO PETG @base",
 			"sub_path": "filament/JAYO/JAYO PETG @base.json"
 		},
@@ -1111,6 +1119,18 @@
 		{
 			"name": "Inland Tough PLA @base",
 			"sub_path": "filament/Inland/Inland Tough PLA @base.json"
+		},
+		{
+			"name": "Insignia PLA @base",
+			"sub_path": "filament/Insignia/Insignia PLA @base.json"
+		},
+		{
+			"name": "Insignia PLA Matte @base",
+			"sub_path": "filament/Insignia/Insignia PLA Matte @base.json"
+		},
+		{
+			"name": "Insignia PLA+ @base",
+			"sub_path": "filament/Insignia/Insignia PLA+ @base.json"
 		},
 		{
 			"name": "JAYO PLA @base",
@@ -1589,6 +1609,10 @@
 			"sub_path": "filament/Inland/Inland TPU for MFS @base.json"
 		},
 		{
+			"name": "Insignia TPU @base",
+			"sub_path": "filament/Insignia/Insignia TPU @base.json"
+		},
+		{
 			"name": "Overture TPU @base",
 			"sub_path": "filament/Overture/Overture TPU @base.json"
 		},
@@ -1719,6 +1743,10 @@
 		{
 			"name": "Inland ABS High Speed @System",
 			"sub_path": "filament/Inland/Inland ABS High Speed @System.json"
+		},
+		{
+			"name": "Insignia ABS @System",
+			"sub_path": "filament/Insignia/Insignia ABS @System.json"
 		},
 		{
 			"name": "NIT ABS @System",
@@ -2643,6 +2671,10 @@
 		{
 			"name": "Inland PETG-CF @System",
 			"sub_path": "filament/Inland/Inland PETG-CF @System.json"
+		},
+		{
+			"name": "Insignia PETG @System",
+			"sub_path": "filament/Insignia/Insignia PETG @System.json"
 		},
 		{
 			"name": "JAYO PETG @BBL A1 0.4 nozzle",
@@ -3861,6 +3893,18 @@
 			"sub_path": "filament/Inland/Inland Tough PLA @System.json"
 		},
 		{
+			"name": "Insignia PLA @System",
+			"sub_path": "filament/Insignia/Insignia PLA @System.json"
+		},
+		{
+			"name": "Insignia PLA Matte @System",
+			"sub_path": "filament/Insignia/Insignia PLA Matte @System.json"
+		},
+		{
+			"name": "Insignia PLA+ @System",
+			"sub_path": "filament/Insignia/Insignia PLA+ @System.json"
+		},
+		{
 			"name": "JAYO PLA @BBL A1 0.4 nozzle",
 			"sub_path": "filament/JAYO/BBL/JAYO PLA @BBL A1 0.4 nozzle.json"
 		},
@@ -4785,6 +4829,10 @@
 			"sub_path": "filament/Inland/Inland PLA Silk @base.json"
 		},
 		{
+			"name": "Insignia PLA Silk @base",
+			"sub_path": "filament/Insignia/Insignia PLA Silk @base.json"
+		},
+		{
 			"name": "FILL3D PP @System",
 			"sub_path": "filament/FILL3D/FILL3D PP @System.json"
 		},
@@ -5151,6 +5199,10 @@
 		{
 			"name": "Inland TPU for MFS @System",
 			"sub_path": "filament/Inland/Inland TPU for MFS @System.json"
+		},
+		{
+			"name": "Insignia TPU @System",
+			"sub_path": "filament/Insignia/Insignia TPU @System.json"
 		},
 		{
 			"name": "Overture TPU @BBL A1",
@@ -6311,6 +6363,10 @@
 		{
 			"name": "Inland PLA Silk @System",
 			"sub_path": "filament/Inland/Inland PLA Silk @System.json"
+		},
+		{
+			"name": "Insignia PLA Silk @System",
+			"sub_path": "filament/Insignia/Insignia PLA Silk @System.json"
 		},
 		{
 			"name": "Goofoo PP @System",

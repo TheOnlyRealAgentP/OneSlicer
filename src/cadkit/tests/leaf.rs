@@ -269,8 +269,11 @@ fn views_that_take_long_say_so_and_can_be_left() {
     if std::env::var_os("ALONE").is_some() { return }   // without threads nothing goes on beside it that could be left
     let (c, t) = vase(1200, 600);
     let s = Session::new(|| ());
+    let begin = std::time::Instant::now();
     s.open(c, t, cadkit::design::Source { name: "Vase".into(), ..Default::default() }, solidkit::open::OpenOptions::default());
     done(&s);
+    println!("opened in {:?}", begin.elapsed());
+    let begin = std::time::Instant::now();
     let mut said = Vec::new();
     s.open_sheet(Paper::A4, "PLA", "2026-12-30");
     loop {
@@ -279,7 +282,7 @@ fn views_that_take_long_say_so_and_can_be_left() {
         if x.settled { break }
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    println!("{said:?}");
+    println!("views drawn in {:?}, {said:?}", begin.elapsed());
     assert!(said.len() > 2 && said.is_sorted(), "{said:?}");
     s.close_sheet();
     // once more from the beginning, and left on the way

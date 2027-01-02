@@ -2,7 +2,70 @@
 use crate::page::Page;
 use crate::reference::Settings;
 use crate::{Places, Res, escape, read};
-use serde_json::Value;
+use lookkit::drawings::{Draw, Mark, Shown, Tint, draw};
+use serde_json::{Value, json};
+
+/// A drawing of the program (lookkit/src/drawings.rs) in the colors of this site.
+/// `name`: for what is cut off in it, used once on a page.
+fn drawing(name: &str, what: Draw, shown: Shown, w: f64, h: f64) -> String {
+    fn marks(list: &[Mark], name: &str, count: &mut usize, o: &mut String) {
+        for m in list {
+            let role = |t: &Tint| match t.0 { "signal" => "link", "ink" => "text", "ink2" | "ink3" => "dim", "field" => "panel", "raised" => "raised", _ => "edge" };
+            *o += &match m {
+                Mark::Fill { path, tint } => format!("<path fill=\"var(--{})\" opacity=\"{}\" d=\"{path}\"/>", role(tint), tint.1),
+                Mark::Line { path, tint, width, .. } => format!("<path fill=\"none\" stroke=\"var(--{})\" opacity=\"{}\" stroke-width=\"{width:.2}\" d=\"{path}\"/>", role(tint), tint.1),
+                Mark::Text { x, y, size, text, tint, .. } => format!("<text x=\"{x}\" y=\"{y}\" font-size=\"{size}\" fill=\"var(--{})\">{}</text>", role(tint), escape(text)),
+                Mark::Shade { path, from, .. } => format!("<path fill=\"var(--{})\" d=\"{path}\"/>", role(from)),
+                Mark::Inside { path, marks: inner } => {
+                    *count += 1;
+                    let (id, mut i) = (format!("{name}-{count}"), String::new());
+                    marks(inner, name, count, &mut i);
+                    format!("<clipPath id=\"{id}\"><path d=\"{path}\"/></clipPath><g clip-path=\"url(#{id})\">{i}</g>")
+                }
+            };
+        }
+    }
+    let mut o = format!("<svg width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" aria-hidden=\"true\">");
+    marks(&draw(what, shown, w, h, false), name, &mut 0, &mut o);
+    o + "</svg>"
+}
+/// every pattern with the same amount and as large
+fn patterns() -> String {
+    let all = lookkit::infill::PATTERNS.iter().enumerate().filter(|(_, p)| !p.0.starts_with("monotonic") && !p.0.ends_with("zag"));
+    let l: String = all.map(|(i, p)| format!("<li>{}<span>{}</span></li>\n", drawing(&format!("drawn-{}", p.0), Draw::InfillPattern, Shown { choice: i as i64, second: 15., ..Shown::default() }, 128., 96.), escape(p.1))).collect();
+    format!("\n<ul class=\"drawn\">\n{l}</ul>\n")
+}
+/// all looks as the small pictures of the program, each as it is meant: dark or light
+fn looks() -> String {
+    let l: String = lookkit::theme::presets().iter().map(|t| format!("<li>{}<span><b>{}</b> {}</span></li>\n", lookkit::theme::svg(t, !t.light, 240., 150., &format!("drawn-{}", t.id)), escape(&t.name), escape(&t.note))).collect();
+    format!("\n<ul class=\"drawn wide\">\n{l}</ul>\n")
+}
+/// the eight uses of Easy and what each chooses
+fn uses() -> String {
+    let named = |l: &[(&str, &'static str, &str)], id: &str| l.iter().find(|x| x.0 == id).map_or("", |x| x.1);
+    let rows: String = lookkit::purpose::PURPOSES.iter().map(|p| {
+        let extras: String = p.extras.iter().map(|e| format!(", **{}**", named(&lookkit::easy::EXTRAS, e))).collect();
+        format!("| **{}** | {} | **{}**{extras}{} |\n", p.name, p.line, named(&lookkit::easy::STRENGTHS, p.strength), if p.quality == "fast" { ", the thickest layers your printer has" } else { "" })
+    }).collect();
+    format!("| It is for | That means | It chooses |\n|---|---|---|\n{rows}")
+}
+/// the five strengths, worked out from a preset with two walls and a grid of 15 %
+fn strengths() -> String {
+    let set = |v: &str| json!({"v": v, "p": v});
+    let state = json!({"print": {"wall_loops": set("2"), "sparse_infill_density": set("15%"), "sparse_infill_pattern": set("grid"), "layer_height": set("0.2")}, "filaments": []});
+    let told = lookkit::easy::ask("profile", &json!({"state": state, "choice": ""}));
+    let l: String = told["cards"].as_array().into_iter().flatten().map(|c| {
+        let (n, walls) = (|k: &str| c[k].as_f64().unwrap_or(0.), c["walls"].as_f64().unwrap_or(0.));
+        format!("<li>{}<span><b>{}</b> {walls} walls, {} %</span></li>\n", drawing(&format!("drawn-{}", c["id"].as_str().unwrap_or("")), Draw::Strength, Shown { value: walls, choice: n("pattern") as i64, second: n("infill"), text: &format!("{} %", n("infill")), ..Shown::default() }, 104., 76.), escape(c["name"].as_str().unwrap_or("")), n("infill"))
+    }).collect();
+    format!("\n<ul class=\"drawn\">\n{l}</ul>\n")
+}
+
+/// The filament units, from the engine's source.
+#[allow(dead_code, clippy::all)]
+mod units {
+    include!(concat!(env!("OUT_DIR"), "/units.rs"));
+}
 
 pub struct Lists<'a> {
     pub at: &'a Places,
@@ -35,6 +98,13 @@ impl Lists<'_> {
             "tours" => self.tours(),
             "lessons" => self.lessons(),
             "shortcuts" => self.shortcuts(),
+            "patterns" => Ok(patterns()),
+            "strengths" => Ok(strengths()),
+            "looks" => Ok(looks()),
+            "units" => Ok(format!("\n{}\n", units::markdown())),
+            "unit-notes" => Ok(units::UNITS.iter().filter(|u| !u.note.is_empty()).map(|u| format!("- *{}:* {}\n", u.name, u.note)).collect()),
+            "uses" => Ok(uses()),
+            "makers" => self.makers(),
             "file" => {
                 let text = read(&self.at.wiki().join(rest))?;
                 let kind = rest.rsplit('.').next().unwrap_or("");
@@ -42,6 +112,22 @@ impl Lists<'_> {
             }
             _ => Err("no such list".into()),
         }
+    }
+
+    /// every maker of the program (resources/makers/index.json, which a test of the engine keeps true), by what it begins with
+    fn makers(&self) -> Res<String> {
+        let all: Vec<Value> = serde_json::from_str(&read(&self.at.engine.join("resources/makers/index.json"))?).map_err(|e| e.to_string())?;
+        let mut o = String::new();
+        let mut shown = 0;
+        for (id, name, ids) in MAKERS {
+            o += &format!("\n### {name} {{#{id}}}\n\n| Maker | What you get |\n|---|---|\n");
+            for i in ids.split(' ') {
+                let m = all.iter().find(|m| m["id"] == i).ok_or(format!("there is no maker {i}"))?;
+                o += &format!("| {} | {} |\n", cell(m["name"].as_str().unwrap_or("")), cell(m["line"].as_str().unwrap_or("")));
+                shown += 1;
+            }
+        }
+        if shown == all.len() { Ok(o) } else { Err(format!("{} makers, but {shown} are in a group: put the new ones into one (expand.rs)", all.len())) }
     }
 
     /// pages as boxes with their title and what they are about
@@ -140,6 +226,14 @@ impl Lists<'_> {
         if shown == all.len() { Ok(o) } else { Err(format!("{} objects are in a group that is not named here", all.len() - shown)) }
     }
 }
+
+/// the groups of the page about makers: anchor, heading, and the makers in it
+const MAKERS: [(&str, &str, &str); 4] = [
+    ("from-a-picture", "From a picture", "lithophane relief logo stamp cutter jigsaw layers"),
+    ("with-words", "With your words", "name_letters name_sign_maker ornament token qr"),
+    ("to-put-things-in", "To put things in", "box_lid jar_maker organizer gridfinity vase planter_maker"),
+    ("for-home-and-workshop", "For the home and the workshop", "photo_frame coaster_maker cable_clip_maker shelf_bracket_maker phone_stand_maker ruler_maker dice_maker hinge_maker knob_maker hose_adapter_maker washer_maker"),
+];
 
 /// The texts between quotes in a piece of Rust, in order.
 fn texts(s: &str) -> Vec<String> {

@@ -66,7 +66,7 @@ fun TroubleshootDialog(app: AppState, onClose: () -> Unit) {
         if (r.optBoolean("close")) onClose()
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.widthIn(max = 900.dp).fillMaxWidth(0.95f).background(desk().panel, RoundedCornerShape(6.dp))) {
+        Column(Modifier.widthIn(max = 900.dp).fillMaxWidth(0.95f).background(desk().panel, RoundedCornerShape(Skin.corner(6.dp)))) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(t.optString("title"), Modifier.weight(1f), style = deskText(15))
                 org.orcaport.mobile.ui.CloseKey(desk().textDim, onClose)

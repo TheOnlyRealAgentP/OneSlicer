@@ -5,6 +5,7 @@
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
 use crate::family::{self, Layout, Link, Uploader};
+use crate::fill::Entry;
 use crate::model::{Action, Family, Info, Status, Target};
 use crate::net::Net;
 use crate::spoolman::Ask;
@@ -74,6 +75,7 @@ enum Order {
     Parts(Net, Done<Layout>),
     Spoolman(Ask, Done<(u16, Value)>),
     Mesh(Done<Value>),
+    Filaments(Done<Vec<Entry>>),
     Wake,
     Sleep,
     Quit,
@@ -88,6 +90,7 @@ impl Order {
             Order::Parts(_, done) => done(Err(error)),
             Order::Spoolman(_, done) => done(Err(error)),
             Order::Mesh(done) => done(Err(error)),
+            Order::Filaments(done) => done(Err(error)),
             Order::Wake | Order::Sleep | Order::Quit => {}
         }
     }
@@ -168,6 +171,11 @@ impl Session {
     /// How high the plate is: Klipper's own object `bed_mesh`.
     pub fn mesh(&self) -> Result<Value> {
         self.wait(Order::Mesh)
+    }
+
+    /// The filaments the printer knows.
+    pub fn filaments(&self) -> Result<Vec<Entry>> {
+        self.wait(Order::Filaments)
     }
 
     fn wait<T: Send + 'static>(&self, order: impl FnOnce(Done<T>) -> Order) -> Result<T> {
@@ -385,6 +393,14 @@ impl Keeper {
                     }
                     Order::Mesh(done) => {
                         let result = guarded(|| link.mesh());
+                        let over = result.as_ref().err().filter(|e| matches!(e.kind, Kind::Lost | Kind::Unreachable)).cloned();
+                        done(result.map_err(|e| self.target.secrets().error(e)));
+                        if let Some(error) = over {
+                            return End::Broken(error);
+                        }
+                    }
+                    Order::Filaments(done) => {
+                        let result = guarded(|| link.filaments());
                         let over = result.as_ref().err().filter(|e| matches!(e.kind, Kind::Lost | Kind::Unreachable)).cloned();
                         done(result.map_err(|e| self.target.secrets().error(e)));
                         if let Some(error) = over {

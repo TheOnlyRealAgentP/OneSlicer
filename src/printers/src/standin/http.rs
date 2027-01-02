@@ -229,18 +229,28 @@ pub fn serve(line: &mut dyn Line, bench: &Bench, handle: impl FnOnce(&mut Reques
     Ok(())
 }
 
+/// Real pictures for screens that show them: every `.jpg` in the folder `STANDIN_PICTURES`, one after the other.
+fn real_pictures() -> Vec<Vec<u8>> {
+    let Some(folder) = std::env::var_os("STANDIN_PICTURES") else { return Vec::new() };
+    let mut names: Vec<_> = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.path()).collect();
+    names.retain(|n| n.extension().is_some_and(|e| e == "jpg"));
+    names.sort();
+    names.iter().filter_map(|n| std::fs::read(n).ok()).collect()
+}
+
 /// An endless row of pictures, as many small web cameras send it.
 pub fn pictures(line: &mut dyn Line, bench: &Bench, mark: &str) -> io::Result<()> {
     line.write_all(
         format!("HTTP/1.0 200 OK\r\nServer: Pictures\r\nContent-Type: multipart/x-mixed-replace;boundary={mark}\r\n\r\n").as_bytes(),
     )?;
+    let real = real_pictures();
     for id in 0.. {
-        let picture = crate::camera::test_picture(id);
+        let picture = if real.is_empty() { crate::camera::test_picture(id) } else { real[id as usize % real.len()].clone() };
         line.write_all(format!("--{mark}\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n", picture.len()).as_bytes())?;
         line.write_all(&picture)?;
         line.write_all(b"\r\n")?;
         line.flush()?;
-        if bench.stop.wait(std::time::Duration::from_millis(20)).is_err() {
+        if bench.stop.wait(std::time::Duration::from_millis(if real.is_empty() { 20 } else { 120 })).is_err() {
             break;
         }
     }

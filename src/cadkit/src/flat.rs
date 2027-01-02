@@ -58,6 +58,7 @@ impl Session {
     /// The open drawing, or the one what is selected was made from, or the only one, as a file: "dxf", "svg" or "pdf". A PDF
     /// has the real size; the second value says so when the usual paper was too small for it.
     pub fn drawing_file(&self, kind: &str, paper: Paper) -> Result<(Vec<u8>, Option<Text>), Text> {
+        self.settle(std::time::Duration::from_secs(60));
         let i = self.0.lock();
         let id = i.drawing_at_hand().ok_or(Text::new("Open the drawing first."))?;
         let Some(What::Draw { sketch, .. }) = i.design.step(id).map(|s| &s.what) else { return Err(Text::new("Open the drawing first.")) };

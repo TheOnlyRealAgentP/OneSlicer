@@ -2,6 +2,7 @@
 //! at once when the printer refuses them halfway.
 
 use super::url::{self, Place};
+use super::watch::Out;
 use super::{Conn, Net, Shared, look, shared};
 use crate::error::{Error, Kind, Result};
 use crate::json::{self, Look};
@@ -248,6 +249,7 @@ impl<'a> Request<'a> {
     /// Sends it and reads the whole answer.
     pub fn send(self) -> Result<Reply> {
         let max = self.max;
+        let (watch, from) = (self.http.net.watch.clone(), self.path.clone());
         let (head, mut stream, moved) = self.open()?;
         let mut body = Vec::new();
         let mut piece = [0; 16 * 1024];
@@ -261,6 +263,7 @@ impl<'a> Request<'a> {
             }
             body.extend_from_slice(&piece[..count]);
         }
+        watch.came(&from, head.status, &body);
         Ok(Reply { status: head.status, headers: head.headers, body, moved })
     }
 
@@ -315,6 +318,12 @@ impl<'a> Request<'a> {
     }
 
     fn once(&mut self, place: &Place) -> Result<(Head, Stream)> {
+        let (body, file): (&[u8], bool) = match &self.body {
+            Body::None => (&[], false),
+            Body::Bytes(bytes) => (bytes, false),
+            Body::File(_) => (&[], true),
+        };
+        self.http.net.watch.goes(Out::Request { method: self.method, path: &self.path, body, file })?;
         let mut conn = self.http.connect(place)?;
         let mut head = format!("{} {} HTTP/1.1\r\n", self.method, if self.path.is_empty() { "/" } else { &self.path });
         let bare = place.host.split('%').next().unwrap_or_default();

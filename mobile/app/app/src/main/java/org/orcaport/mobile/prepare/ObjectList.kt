@@ -199,8 +199,8 @@ private fun FilamentCell(app: AppState, extruder: Int, allowDefault: Boolean = f
     var open by remember { mutableStateOf(false) }
     ColumnCell(width = 44.dp) {
         val colour = if (extruder >= 1) parseColor(fil?.optJSONObject(extruder - 1)?.optString("color") ?: "") else null
-        Box(Modifier.size(width = 30.dp, height = 22.dp).background(colour ?: desk().panel, RoundedCornerShape(3.dp))
-            .border(1.dp, desk().border, RoundedCornerShape(3.dp)).clickable(enabled = (fil?.length() ?: 0) > 1 || allowDefault) { open = true }, Alignment.Center) {
+        Box(Modifier.size(width = 30.dp, height = 22.dp).background(colour ?: desk().panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp)))
+            .border(org.orcaport.mobile.ui.Skin.line, desk().border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).clickable(enabled = (fil?.length() ?: 0) > 1 || allowDefault) { open = true }, Alignment.Center) {
             val lum = colour?.let { 0.299 * it.red + 0.587 * it.green + 0.114 * it.blue } ?: 1.0
             Text(if (extruder >= 1) "$extruder" else "-", style = deskText(12, color = if (lum > 0.6) Color.Black else Color.White))
         }
@@ -209,7 +209,7 @@ private fun FilamentCell(app: AppState, extruder: Int, allowDefault: Boolean = f
             for (k in 0 until (fil?.length() ?: 0)) {
                 val f = fil!!.getJSONObject(k)
                 DropdownMenuItem(text = { Text("${k + 1}  ${f.optString("label")}", style = deskText(14)) }, onClick = { open = false; onPick(k + 1) },
-                    leadingIcon = { Box(Modifier.size(16.dp).background(parseColor(f.optString("color")) ?: Color.White, RoundedCornerShape(2.dp))) })
+                    leadingIcon = { Box(Modifier.size(16.dp).background(parseColor(f.optString("color")) ?: Color.White, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(2.dp)))) })
             }
         }
     }

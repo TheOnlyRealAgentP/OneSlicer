@@ -1,0 +1,25 @@
+# The same on a phone: below the filaments stands where the old color goes, and it opens the choice
+# window 412x892
+ready 120
+until Creality K1C 0.4 nozzle
+size 412 892
+sleep 2500
+engine presets.filament_count {"delta":1}
+engine presets.filament_color {"slot":1,"color":"#F8F8F8"}
+sleep 2500
+click Settings
+sleep 1500
+until Old color
+until Into a tower
+shot /w/tmp/desk/old-phone-1.png
+click Old color
+sleep 1500
+until Where the old color goes
+until Compare these ways
+shot /w/tmp/desk/old-phone-2.png
+click Close
+sleep 1000
+close
+sleep 1200
+maybe No
+sleep 1200

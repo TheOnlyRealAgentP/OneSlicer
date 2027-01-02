@@ -50,7 +50,8 @@ impl Board {
     /// Switched on, or restarted because the cable was plugged in.
     pub fn start(&mut self) {
         let (done, all, again) = (std::mem::take(&mut self.done), std::mem::take(&mut self.all), self.again);
-        *self = Self { done, all, again, each: self.each, slow: self.slow, keepalive: self.keepalive, reports: self.reports, ..Self::new() };
+        *self =
+            Self { done, all, again, each: self.each, slow: self.slow, keepalive: self.keepalive, reports: self.reports, ..Self::new() };
         self.say("start");
         self.say("echo:Marlin 2.1.2.5");
     }

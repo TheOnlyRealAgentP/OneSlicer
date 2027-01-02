@@ -25,24 +25,31 @@ These change the paths themselves. The print files were checked line by line; wh
 - [Two kinds of support in one part](supports.md#mixed): how the border between them prints.
 - [The fan by steepness](temperature-and-drying.md#fan-steps): which speeds suit which material.
 - [Arcs in the air](supports.md#arcs): whether they hold at all, with which speed, cooling and material, and how much they curl.
+- [The print file decides how much is purged](less-waste.md#by-file), for the Creality K2 Plus: all of it. The files have the same steps as those of Creality Print, and a program has checked every move, but no printer has run one.
+- [Old color inside, without a tower](less-waste.md#inside): whether the amounts are enough in a real nozzle, what infill before walls does to the surface, and when a dark color shines through. How clear a filament is, is a guess from its color.
 
 ## Printers over the network {#printers}
 
-The connections were built from the documentation and open source of the makers and tested with *simulated* printers: a K2 Plus with CFS, a K1C, Klipper with and without a key, a Bambu Lab A1 and a P2S.
+The connections were built from the documentation and open source of the makers and tested with *simulated* printers: a K2 Plus with one and with two filament units, a K1C, Klipper with and without a key, with Happy Hare, AFC and a QIDI Box, a Bambu Lab A1, P2S and H2S, and Prusa printers with and without MMU3 and INDX.
+
+One real printer was connected so far: a Creality K2 Plus with one CFS, on 1 January 2027. It was found in the network, its state and its four spools were read right, and the light could be switched. A small test program entered another filament and another color for one slot and put them back again. Nothing was printed on it.
+
+[Putting a spool into a slot](spools.md#printer) from OneSlicer itself was only tried with simulated printers. [Scanning the tag of a spool](spools.md#scan) was tested with three published examples of OpenPrintTag and with tags made after the descriptions of OpenSpool and TigerTag, not with a real phone and a real tag yet.
 
 With a real printer nobody has tried yet:
 
-- finding the printer in the network,
+- finding any other printer in the network,
 - sending and starting a print,
-- choosing the slots of AMS and CFS,
+- printing from chosen slots of AMS, CFS, a QIDI Box or Happy Hare,
+- any other [filament unit](filament-units.md) than the CFS: none of them was here, and what each can do comes from source code and from the makers' pages,
+- printing on a Prusa over PrusaLink,
 - [skipping a part](while-it-prints.md#skip) while it prints,
 - [starting at a set time](while-it-prints.md#time),
 - a Klipper printer that reports to [Spoolman](spoolman.md) while it prints; Spoolman itself was tried,
 - the picture of the [bed level](klipper-octoprint.md#mesh),
-- the camera,
 - Creality's newest firmware with encrypted connections,
 - a printer on a [USB cable](usb-cable.md): only a simulated one,
-- all hosts under **Other connection**, such as OctoPrint and PrusaLink.
+- all hosts under **Other connection**, such as OctoPrint.
 
 ## Devices {#devices}
 
@@ -59,7 +66,7 @@ With a real printer nobody has tried yet:
 - Strength was not measured. The [five strengths and the extras](strength-and-time.md#profiles) come from studies and makers' presets, and partly from our own guess. No printed part was pulled, hit or filled with water.
 - [Settings from a print file](presets.md#print-file) were tried with files of OrcaSlicer, Bambu Studio and PrusaSlicer. For Cura it was built from its source code.
 - The watts on the [cost page](cost.md#watts) are an estimate.
-- Large models: 300,000 triangles were fine on a tablet with 12 GB of memory. With less memory, less is possible.
+- Large models: 300,000 triangles were fine on a tablet with 12 GB of memory. With less memory, less is possible. The design tool opened one with 4 million on a laptop, but nobody tried that on a tablet.
 
 ## You can help {#help}
 

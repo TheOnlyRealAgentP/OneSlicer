@@ -41,6 +41,9 @@ pub use pen::{PenTool, ShownPen};
 mod screw;
 #[path = "again.rs"]
 mod again;
+#[path = "section.rs"]
+mod section;
+pub use section::ShownSection;
 pub use screw::Pick;
 pub use desk::ShownLeaf;
 
@@ -115,6 +118,8 @@ enum DragKind {
     Round { step: u32, line: (Vec3, Vec3), start: f64, from: f64 },
     Shift { step: u32, grab: Vec3, normal: Vec3, from: [f64; 3] },
     Carry { step: u32, grab: Vec3, from: [f64; 3] },
+    /// the plane the part is shown cut open at
+    Section { line: (Vec3, Vec3), start: f64, from: f64 },
     Pen(Stroke),
 }
 struct Drag {
@@ -185,6 +190,8 @@ pub struct Shown {
     pub handles: Vec<Handle>,
     pub marks: Vec<Mark>,
     pub guides: Vec<[P3; 2]>,
+    /// the part is shown cut open
+    pub section: Option<ShownSection>,
     pub actions: Vec<&'static str>,
     /// where the selection is, for the bar beside it
     pub spot: Option<P3>,
@@ -238,6 +245,10 @@ pub struct Shown {
     pub scene: u64,
     /// everything is done and in the scene; as long as it is not, ask again: nothing depends on a call that may be missed
     pub settled: bool,
+    /// the scene shows the design as it is now, also when the result that is kept is still worked on, or the model that is being opened
+    pub looks: bool,
+    /// what one sees is a first look, and the result that is kept takes long enough to say so. Nobody has to wait for it
+    pub first_look: bool,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct LooseLine {
@@ -332,6 +343,8 @@ struct Inner {
     guides: Vec<[P3; 2]>,
     message: Option<Text>,
     opening: Option<Opening>,
+    /// the box around the model on its way, while the scene shows it as it is in the file
+    coming: Option<solidkit::Box3>,
     /// opened while another one was still on its way: they come one after the other
     files: VecDeque<File>,
     opened: u64,
@@ -350,14 +363,18 @@ struct Inner {
     state: Arc<State>,
     scene: Arc<Scene>,
     scene_number: u64,
-    /// the change whose result the scene shows
+    /// the change whose result the scene shows, and the one it shows a first look of
     pictured: u64,
+    looked: u64,
     /// where the open design is kept after every change
     folder: Option<PathBuf>,
     ended: bool,
     /// what is different from the opened model is shown; anything the user does ends that
     compare: bool,
     compared: Option<Arc<Compared>>,
+    /// the part is shown cut open, and where it was last
+    section: Option<section::Section>,
+    section_before: Option<section::Section>,
     /// the user's design while a lesson has the stage
     aside: Option<Aside>,
     /// "New part" makes another sheet. The screens number them, because their calls can overtake each other
@@ -405,6 +422,8 @@ struct Shared {
 struct Work {
     computer: Computer,
     written: Arc<Design>,
+    /// the design whose picture is there already, from dragging
+    looked_at: Option<Arc<Design>>,
 }
 /// A page in a browser without shared memory has one thread. ALONE=1 plays that in tests.
 fn alone() -> bool {
@@ -440,7 +459,19 @@ const MANY: usize = 60_000;
 const NOT_OPENED: &str = "This model can't be opened for editing. It can still be printed as it is.";
 
 fn limits(seconds: u64) -> Limits {
-    Limits { triangles: 4_000_000, bytes: 1_200 << 20, time: Some(Duration::from_secs(seconds)) }
+    let bytes = allowed(free_memory());
+    Limits { triangles: bytes / 300, bytes, time: Some(Duration::from_secs(seconds)) }
+}
+/// How much of the free memory one step may ask for. Opening a model takes about 400 bytes for each triangle, so the largest one that is let in takes less
+/// than half of what is free. Never less than every device of today has.
+fn allowed(free: Option<usize>) -> usize {
+    (free.unwrap_or(0) / 3).clamp(1_200 << 20, usize::try_from(6u64 << 30).unwrap_or(usize::MAX))
+}
+/// What the system says programs can still have. In a browser nobody says it.
+fn free_memory() -> Option<usize> {
+    let all = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = all.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    line.trim().trim_end_matches("kB").trim().parse::<usize>().ok()?.checked_mul(1024)
 }
 
 /// The step in which values are dragged: about three dp, and a round number, or parts of an inch as they stand on a ruler.
@@ -475,6 +506,7 @@ impl Session {
                 guides: Vec::new(),
                 message: None,
                 opening: None,
+                coming: None,
                 files: VecDeque::new(),
                 opened: 0,
                 report: None,
@@ -488,11 +520,14 @@ impl Session {
                 state: Arc::default(),
                 scene: Arc::default(),
                 scene_number: 0,
+                looked: 0,
                 pictured: 0,
                 folder: None,
                 ended: false,
                 compare: false,
                 compared: None,
+                section: None,
+                section_before: None,
                 aside: None,
                 sheet: 1,
                 stage: 1,
@@ -641,6 +676,8 @@ impl Session {
             i.armed = None;
             i.pen = None;
             i.drag = None;
+            i.section = None;
+            i.section_before = None;
             i.message = None;
             i.report = None;
             i.links += 1;
@@ -1020,6 +1057,7 @@ impl Session {
             if let Some(o) = i.opening.take() {
                 o.job.cancel();
             }
+            i.forget_coming();
             next = i.files.pop_front().map(|f| i.begin_file(f));
         });
         if let Some(f) = next { self.open_files(f) }
@@ -1107,6 +1145,21 @@ impl Session {
     }
 }
 
+/// The model as it is in the file, seen before anything is done to it. Beside other parts it gets a place of its own later, so there it is not shown yet.
+fn show_coming(shared: &Weak<Shared>, id: u64, f: &File) {
+    let Some(s) = shared.upgrade() else { return };
+    let (state, old) = { let i = s.lock(); if !i.is_open(id) || !(i.design.steps.is_empty() || f.part.is_some()) { return } (i.state.clone(), i.scene.clone()) };
+    let by = open::unit_of(&f.corners, &f.triangles, f.options.unit).millimeters() as f32;
+    let Ok(Some((picture, around))) = catch_unwind(AssertUnwindSafe(|| crate::coming::picture(&f.corners, &f.triangles, by))) else { return };
+    let mut i = s.lock();
+    if !i.is_open(id) || !Arc::ptr_eq(&i.state, &state) { return }
+    i.scene = Arc::new(Scene::with_coming(&state, &old, picture, id));
+    i.scene_number += 1;
+    i.coming = Some(around);
+    drop(i);
+    (s.tell)();
+}
+
 /// Prepares one model and puts it into the design; what comes back is the one after it.
 fn open_file(shared: &Weak<Shared>, (id, mut f, job): (u64, File, Job)) -> Option<(u64, File, Job)> {
     // tells the screens how far it is
@@ -1120,6 +1173,7 @@ fn open_file(shared: &Weak<Shared>, (id, mut f, job): (u64, File, Job)) -> Optio
             std::thread::sleep(Duration::from_millis(200));
         }
     }));
+    if !alone { show_coming(shared, id, &f) }
     let step = shared.upgrade().map_or(1, |s| s.lock().design.next);
     let r = catch_unwind(AssertUnwindSafe(|| open::triangles(&f.corners, &f.triangles, &OpenOptions { step, ..f.options }, &job)));
     ticking.store(false, Ordering::Relaxed);
@@ -1142,6 +1196,8 @@ fn open_file(shared: &Weak<Shared>, (id, mut f, job): (u64, File, Job)) -> Optio
         Ok(r) => i.opened(r, Raw { corners: f.corners, triangles: f.triangles }, step, f.source, f.part),
         Err(_) => i.message = Some(Text::new(NOT_OPENED)),
     }
+    // it did not work: what was shown of it goes
+    if i.computed == i.wanted { i.forget_coming() }
     let next = i.files.pop_front().map(|f| i.begin_file(f));
     drop(i);
     s.changed.notify_all();
@@ -1154,7 +1210,7 @@ const SHOWN_AFTER: Duration = Duration::from_millis(400);
 
 /// The thread that computes: always the latest design, never one that is outdated before it starts. Without threads it comes
 /// back when all is done.
-fn compute(shared: &Shared, Work { computer, written }: &mut Work) {
+fn compute(shared: &Shared, Work { computer, written, looked_at }: &mut Work) {
     let mut i = shared.lock();
     let watched = i.working_on.clone();
     loop {
@@ -1169,6 +1225,28 @@ fn compute(shared: &Shared, Work { computer, written }: &mut Work) {
         let job = Job::with_limits(limits(30));
         i.running = Some((job.clone(), Instant::now()));
         drop(i);
+        // Many steps take a while: a first look comes before the result that is kept. Nothing waits for it, and only the picture knows of it.
+        if live {
+            *looked_at = Some(design.clone());
+        } else if !shared.alone && looked_at.take().is_none_or(|d| !Arc::ptr_eq(&d, &design)) && let Ok(Some(state)) = catch_unwind(AssertUnwindSafe(|| computer.first_look(&design, &store, &job))) {
+            let state = Arc::new(state);
+            let (selection, old) = { let i = shared.lock(); (i.selection, i.scene.clone()) };
+            let scene = catch_unwind(AssertUnwindSafe(|| Scene::of(&state, &selection, &old))).map(Arc::new);
+            i = shared.lock();
+            if i.wanted != number {
+                // it is about another design by now
+                i.running = None;
+                continue;
+            }
+            if let Ok(scene) = scene && !i.compare {
+                i.state = state.clone();
+                if i.selection == selection { i.scene = scene } else { i.reselect(&state) }
+                i.scene_number += 1;
+                i.looked = number;
+            }
+            drop(i);
+            (shared.tell)();
+        }
         let done = catch_unwind(AssertUnwindSafe(|| computer.compute_for(&design, &store, &job, live).map(Arc::new)));
         let state = done.unwrap_or_else(|_| {
             // never seen: a step that fails is caught where it is done. What was there stays
@@ -1213,6 +1291,7 @@ fn compute(shared: &Shared, Work { computer, written }: &mut Work) {
         // the selection may have changed in between; then `reselect` made a newer scene already
         if i.selection == selection {
             i.scene = scene;
+            i.coming = None;
         } else {
             i.reselect(&state);
         }
@@ -1240,8 +1319,13 @@ impl Inner {
         self.opening = Some(Opening { id: self.opened, job: job.clone(), name: file.source.name.clone(), chosen: file.chosen });
         (self.opened, file, job)
     }
+    /// The scene without the model that was on its way.
+    fn forget_coming(&mut self) {
+        if self.coming.is_some() { let state = self.state.clone(); self.reselect(&state) }
+    }
     fn leave_files(&mut self) {
         self.files.clear();
+        self.forget_coming();
         if let Some(o) = self.opening.take() {
             o.job.cancel();
         }
@@ -1269,6 +1353,10 @@ impl Inner {
             out.push(Text::new("Closed all around, its ceiling inside is printed in the air. Leave a face open, or turn on supports, which then stay inside."));
         }
         out
+    }
+    /// The scene shows the design already, and the result that is kept is not there yet.
+    fn looks_first(&self) -> bool {
+        self.computed != self.wanted && self.looked == self.wanted
     }
     /// What is said about a step that takes a while.
     fn at_work(&self, job: &Job) -> Busy {
@@ -1315,6 +1403,7 @@ impl Inner {
         self.compared = None;
         self.scene = Arc::new(Scene::of(state, &self.selection, &self.scene));
         self.scene_number += 1;
+        self.coming = None;
     }
     fn select(&mut self, s: Selection) {
         self.selection = s;
@@ -1405,14 +1494,16 @@ impl Inner {
     /// The part and face under the finger.
     fn hit(&self, t: &Touch) -> Option<(u32, FaceId, Vec3, f64)> {
         let ray = t.ray();
-        self.state.bodies.iter().filter_map(|b| b.solid.pick(ray).face.map(|h| (b.id, h.face, h.point, h.distance))).min_by(|a, b| a.3.total_cmp(&b.3))
+        // (the cut of one part hides what is behind it of the others)
+        if self.cut_at(t).is_some() { return None }
+        self.state.bodies.iter().filter_map(|b| self.look(&b.solid, ray).face.map(|h| (b.id, h.face, h.point, h.distance))).min_by(|a, b| a.3.total_cmp(&b.3))
     }
 
     /// A finger that just misses a part means the side it is next to: on a phone the side of a board is as thin as a line.
     fn beside(&self, t: &Touch) -> Option<(u32, FaceId, Vec3, f64)> {
         let ray = t.ray();
         self.state.bodies.iter().filter_map(|b| {
-            let near = b.solid.pick(ray).edge?;
+            let near = self.look(&b.solid, ray).edge?;
             // (the other face at that edge looks away)
             let face = b.solid.edges()[near.what as usize].faces.into_iter().find(|f| match b.solid.faces()[*f as usize].surface { Surface::Plane { normal, .. } => normal.dot(ray.dir) < -1e-3, _ => true })?;
             Some((b.id, face, near.point, near.distance))
@@ -1424,7 +1515,7 @@ impl Inner {
         let direct = self.hit(t);
         let ray = t.ray();
         let rim = self.state.bodies.iter().filter_map(|b| {
-            let near = b.solid.pick(ray).edge?;
+            let near = self.look(&b.solid, ray).edge?;
             let edge = &b.solid.edges()[near.what as usize];
             let Curve3::Circle { .. } = edge.curve else { return None };
             let wall = edge.faces.into_iter().find(|f| { let f = &b.solid.faces()[*f as usize]; f.hollow && !matches!(f.surface, Surface::Plane { .. }) })?;
@@ -1443,6 +1534,11 @@ impl Inner {
         if self.pen.is_some() { return self.pen_tap(&t) }
         self.message = None;
         let hit = if self.armed.is_some() { self.hit(&t) } else { self.meant(&t) };
+        if hit.is_none() && let Some(body) = self.cut_at(&t) {
+            if self.armed.is_none() { return self.select(Selection::Body(body)) }
+            self.message = Some(Text::new("This is where the part is shown cut open. Touch one of its faces."));
+            return;
+        }
         match self.armed.clone() {
             Some(Armed::Shape(kind)) => return self.put(kind, hit, &t),
             Some(Armed::Dress(tool)) => return self.dress(tool, &t),
@@ -1527,13 +1623,14 @@ impl Inner {
             return None;
         }
         if self.pen.is_some() { return self.pen_grab(&t).map(DragKind::Pen) }
-        let handles = self.handles();
+        let handles: Vec<Handle> = self.handles().into_iter().chain(self.section_arrows()).collect();
         let near = handles.iter().filter(|h| v3(h.dir).dot(t.dir) < 0.0).map(|h| (h, (2..=7).map(|k| t.off(v3(h.at) + v3(h.dir) * (f64::from(k) * 4.0 * t.mm))).fold(f64::MAX, f64::min))).filter(|(_, d)| *d < REACH * t.mm).min_by(|a, b| a.1.total_cmp(&b.1)).map(|h| h.0.clone());
         let values = self.numbers();
         let get = |key: &str| values.iter().find(|v| v.0 == key).map(|v| v.1);
         if let Some(h) = near {
             let line = (v3(h.at), v3(h.dir));
             let start = t.along(line.0, line.1)?;
+            if h.id == section::HANDLE { return Some(DragKind::Section { line, start, from: self.section_deep()? }) }
             if let Some((step, _)) = self.dressed() {
                 return Some(DragKind::Edge { step, line, start, from: get("size")? });
             }
@@ -1602,6 +1699,15 @@ impl Inner {
             return;
         }
         let g = grid(t.mm, self.inches());
+        if let DragKind::Section { line, start, from } = &drag.kind {
+            if let Some(now) = t.along(line.0, line.1) {
+                // (one of the two arrows points into the part)
+                let by = (now - start) * self.section_now().map_or(1.0, |s| s.0.dot(line.1).signum());
+                self.move_section(from - by, SNAP * t.mm, g);
+            }
+            self.drag = Some(drag);
+            return;
+        }
         let mut design = (*self.design).clone();
         self.guides.clear();
         match &drag.kind {
@@ -1650,7 +1756,7 @@ impl Inner {
                     design.change(*step, |w| if let What::Shift { by, .. } = w { *by = to.map(Num::Value) });
                 }
             }
-            DragKind::Pen(_) => {}
+            DragKind::Pen(_) | DragKind::Section { .. } => {}
             DragKind::Carry { step, grab, from } => {
                 if let Some(p) = t.on_plane(*grab, Vec3::Z) {
                     let d = p - *grab;
@@ -2194,7 +2300,7 @@ impl Inner {
         for b in &self.state.bodies { all = all.union(b.solid.bounds()) }
         let there = !self.state.bodies.is_empty();
         // what "show all" shows: the parts, and drawings that are to be seen
-        let seen = self.drawings_box().union(all);
+        let seen = self.drawings_box().union(all).union(self.coming.unwrap_or(solidkit::Box3::EMPTY));
         let to_see = !seen.is_empty();
         let spot = match self.selection {
             Selection::None => None,
@@ -2233,7 +2339,7 @@ impl Inner {
             };
             let name = if o.name.is_empty() { "the model" } else { &o.name };
             Busy { what: what.with(name), percent: (p.part.clamp(0.0, 1.0) * 100.0) as i32, can_cancel: true, opens: true }
-        }).or_else(|| self.running.as_ref().filter(|r| r.1.elapsed() > SHOWN_AFTER && self.drag.is_none()).map(|r| self.at_work(&r.0))).or_else(|| self.drawing_views());
+        }).or_else(|| self.running.as_ref().filter(|r| r.1.elapsed() > SHOWN_AFTER && self.drag.is_none() && !self.looks_first()).map(|r| self.at_work(&r.0))).or_else(|| self.drawing_views());
         Shown {
             title: self.design.title.clone(),
             empty: self.design.steps.is_empty(),
@@ -2247,9 +2353,10 @@ impl Inner {
             text,
             how,
             values: self.values(),
-            handles: self.handles(),
+            handles: self.handles().into_iter().chain(self.section_arrows()).collect(),
             marks: self.marks(),
             guides: self.guides.clone(),
+            section: self.shown_section(),
             actions,
             spot: spot.map(p3),
             armed: self.armed.as_ref().map(|a| match a { Armed::Shape(k) => serde_json::to_value(k).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default(), Armed::Combine(..) => "combine".into(), Armed::Dress(d) => d.name().into(), Armed::Draw => "draw".into() }),
@@ -2283,6 +2390,8 @@ impl Inner {
             stage: self.stage,
             scene: self.scene_number,
             settled: self.settled(),
+            looks: self.coming.is_some() || self.opening.is_none() && (self.pictured == self.wanted || self.looked == self.wanted),
+            first_look: self.looks_first() && self.running.as_ref().is_some_and(|r| r.1.elapsed() > SHOWN_AFTER),
         }
     }
 }
@@ -2412,6 +2521,14 @@ fn in_words(r: &Report) -> ShownReport {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_model_may_be_as_large_as_the_device_allows() {
+        assert_eq!(allowed(None), 1_200 << 20);
+        assert_eq!(allowed(Some(1 << 30)), 1_200 << 20, "as it always was, also when little is free");
+        assert_eq!(allowed(Some(9 << 30)), 3 << 30);
+        assert_eq!(allowed(Some(100 << 30)), 6 << 30);
+        assert!(limits(1).triangles >= 4_000_000);
+    }
     #[test]
     fn places_that_are_left_are_said_and_marked_where_the_model_is() {
         let b = |x: f64| solidkit::Box3::of([vec3(x, 0.0, 0.0), vec3(x + 1.0, 2.0, 3.0)]);

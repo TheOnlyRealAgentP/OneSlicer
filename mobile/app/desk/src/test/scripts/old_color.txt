@@ -1,0 +1,31 @@
+# Where the old color goes: a K2 Plus decides by itself until the print file does; then it can go into the part
+ready 120
+until Creality K1C 0.4 nozzle
+engine guide.open {"page":"models_only"}
+engine guide.message {"message":"{\"command\":\"request_userguide_profile\"}"}
+engine guide.message {"message":"{\"command\":\"save_userguide_models\",\"data\":[{\"model\":\"Creality K1C\"},{\"model\":\"Creality K2 Plus\"}]}"}
+engine guide.message {"message":"{\"command\":\"user_guide_finish\"}"}
+engine presets.select {"type":"printer","name":"Creality K2 Plus 0.4 nozzle"}
+engine presets.filament_count {"delta":1}
+engine presets.filament_color {"slot":0,"color":"#101010"}
+engine presets.filament_color {"slot":1,"color":"#F8F8F8"}
+sleep 2500
+files /w/tmp/desk/lamp_two_parts.3mf
+sleep 4000
+maybe No
+shot /w/tmp/desk/old-color-0.png
+click Color changes
+sleep 1500
+until Where the old color goes
+until The print file decides how much is purged
+shot /w/tmp/desk/old-color-1.png
+click The print file decides how much is purged
+sleep 2000
+click Into the part, no tower
+sleep 2000
+shot /w/tmp/desk/old-color-2.png
+engine colors.inside
+answered "by_file":true
+answered "wanted":true
+close
+sleep 1200

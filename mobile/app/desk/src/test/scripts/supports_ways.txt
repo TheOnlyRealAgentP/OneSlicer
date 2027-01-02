@@ -9,6 +9,10 @@ key CONTROL+I
 sleep 3500
 wheel 200 1000 30
 sleep 700
+maybe More for this part
+sleep 700
+wheel 200 1000 30
+sleep 700
 click Supports where needed
 sleep 1500
 wheel 200 1000 30

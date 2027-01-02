@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
         // the station's notifications show that it is on, and ask before a print
         app.station.mayNotify = { if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7) }
         if (app.cards == null) app.cards = org.orcaport.mobile.card.AndroidCards(applicationContext)
+        app.tags = org.orcaport.mobile.printers.AndroidTags.of(this)
         if (!app.ready && app.startupError == null && !app.starting) { app.starting = true; app.start(this) }
         if (savedInstanceState == null) intent?.let { app.openIntent(this, it) }   // not again when Android brings the app back
         setContent {

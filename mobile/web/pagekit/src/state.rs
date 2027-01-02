@@ -42,9 +42,11 @@ pub struct Choice {
     pub strength: String,
     pub of_strength: Vec<String>,
     pub supports: bool,
+    /// the look: the id of a preset or of one of `looks.mine`
     pub scheme: String,
-    /// "dark", "light" or empty for what the device says
+    /// "dark", "light", "clock", "device", or empty: nobody chose yet, so it is as on the device until a look is picked
     pub shade: String,
+    pub looks: crate::look_box::Looks,
     /// "easy" (or empty), "middle" or "pro"
     pub mode: String,
     /// where the person was in the settings: the group of Intermediate, the tab of Pro and the page of each tab
@@ -62,6 +64,12 @@ pub struct Choice {
     pub install: String,
     /// guided examples that were gone through; an example was opened or the line about them closed
     pub learned: Vec<String>,
+    /// the gallery: what is marked, what was used last, and the maker files of the person's own
+    pub favorites: Vec<String>,
+    pub recent: Vec<String>,
+    pub own_makers: Vec<String>,
+    /// the cards that were drawn for them, by id
+    pub own_cards: HashMap<String, String>,
     pub invited: bool,
     /// the preview while it moves: 0 lighter when the device needs that, 1 always, 2 never
     pub lighter: u8,
@@ -69,6 +77,8 @@ pub struct Choice {
     pub inches: Option<bool>,
     /// the printer that was used last through the print station
     pub printer: String,
+    /// the filament unit of each printer (model -> "cfs*1", "none"), chosen once
+    pub units: BTreeMap<String, String>,
     /// What differs from the presets, for each kind of preset: the engine forgets it when the page is closed.
     pub changed: BTreeMap<String, BTreeMap<String, Value>>,
     /// how much is purged between the colors: the factor of each nozzle, and the amount for each change
@@ -112,10 +122,21 @@ pub enum Dialog {
     /// the material of this slot
     Material(usize),
     About,
+    /// all looks, and the one that is made (`State::look`)
+    Look,
+    LookOwn,
+    /// "What is it for?" and "Ready by" of Easy (`State::easy`)
+    WhatFor,
+    ReadyBy,
     /// the keyboard shortcuts (`State::key_pages`)
     Keys,
     /// what color changes throw away (`State::purging`)
     Purging,
+    /// the filament unit of the printer; the filaments in the order of its slots; what is loaded there (`State::feeding`)
+    Unit,
+    Order,
+    Take,
+    Card,
     /// several presets in one file (`State::bundle`)
     Bundle,
     /// what the project says about itself, and its pictures (`State::leaflet`)
@@ -178,6 +199,10 @@ pub enum Phase {
 
 #[derive(Clone, Debug, Default)]
 pub struct State {
+    /// what the box "Look" shows
+    pub look: crate::look_box::View,
+    /// what Easy has beside quality and strength
+    pub easy: crate::easy_box::View,
     pub phase: Phase,
     pub tab: Tab,
     /// what is being done right now, shown in the bar; nothing else can be started meanwhile
@@ -249,6 +274,7 @@ pub struct State {
     pub net: crate::network::Net,
     /// what is done now can be canceled
     pub stoppable: bool,
+    pub texture: crate::texture::Texture,
     /// what the engine says about a long piece of its work
     pub work: Option<crate::work::Work>,
     /// test prints
@@ -263,6 +289,8 @@ pub struct State {
     pub purging: crate::purging::Purging,
     /// what "What went wrong?" changed
     pub doctor: Vec<crate::doctor_box::Step>,
+    /// filament units: what is half done in their boxes
+    pub feeding: crate::feeding::Feeding,
     pub bundle: crate::bundle::Bundle,
     pub leaflet: crate::leaflet::Leaflet,
     pub table: crate::table::Table,
@@ -453,8 +481,9 @@ impl State {
         let on = self.prints["selected"].as_str()?;
         self.qualities().into_iter().find(|q| q.preset == on).map(|q| q.id)
     }
+    /// (a part can say for itself that it needs none)
     pub fn supports(&self) -> bool {
-        self.now("enable_support") == "1"
+        crate::own::supports(&self.strengths.values, self.now("enable_support") == "1")
     }
     pub fn parts(&self) -> Vec<Value> {
         self.project["objects"].as_array().cloned().unwrap_or_default()
@@ -575,12 +604,11 @@ impl State {
         let r = self.roles(dark);
         let c = |n: &str| r.get(n).map(|x| x.hex()).unwrap_or_default();
         let paths: serde_json::Map<String, Value> = LINES.iter().map(|&(n, _, role)| (n.to_string(), json!(c(role)))).collect();
-        json!({"on": true, "paths": paths, "colors": {"ground": c("sceneGround"), "plate": c("scenePlate"), "grid": c("sceneGrid"), "grid_bold": c("sceneGridBold"), "rim": c("sceneRim"), "select": c("sceneSelect"),
+        json!({"on": true, "paths": paths, "colors": {"ground": c("sceneGround"), "sky": c("sceneSky"), "plate": c("scenePlate"), "grid": c("sceneGrid"), "grid_bold": c("sceneGridBold"), "rim": c("sceneRim"), "select": c("sceneSelect"),
             "blocked": c("sceneBlocked"), "axis_x": c("axisX"), "axis_y": c("axisY"), "axis_z": c("axisZ"), "model": c("sceneModel")}})
     }
     pub fn roles(&self, dark: bool) -> crate::scheme::Roles {
-        let seeds = crate::scheme::SEEDS;
-        crate::scheme::build(seeds.iter().find(|s| s.id == self.choice.scheme).unwrap_or(&seeds[0]), dark)
+        self.choice.look(dark).colors(dark)
     }
 }
 

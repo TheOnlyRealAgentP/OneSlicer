@@ -34,7 +34,7 @@ fun NetworkTestDialog(app: AppState, onClose: () -> Unit) {
     fun start(what: String) = app.call("nettest.start", jobj("what" to what))
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.widthIn(max = 1000.dp).fillMaxWidth(0.9f).heightIn(max = 700.dp).fillMaxHeight(0.85f)
-            .background(desk().panel, RoundedCornerShape(6.dp)).padding(12.dp)) {
+            .background(desk().panel, RoundedCornerShape(Skin.corner(6.dp))).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.optString("title"), Modifier.weight(1f), style = deskText(15))
                 org.orcaport.mobile.ui.CloseKey(desk().textDim, close)
@@ -66,7 +66,7 @@ fun NetworkTestDialog(app: AppState, onClose: () -> Unit) {
             Text(s.optString("log_title"), Modifier.padding(5.dp), style = deskText(13))
             val scroll = rememberScrollState()
             LaunchedEffect(app.networkTestLog) { scroll.animateScrollTo(scroll.maxValue) }
-            Box(Modifier.fillMaxWidth().weight(1f).padding(5.dp).background(desk().field, RoundedCornerShape(4.dp)).border(1.dp, desk().border, RoundedCornerShape(4.dp)).verticalScroll(scroll).padding(8.dp)) {
+            Box(Modifier.fillMaxWidth().weight(1f).padding(5.dp).background(desk().field, RoundedCornerShape(Skin.corner(4.dp))).border(Skin.line, desk().border, RoundedCornerShape(Skin.corner(4.dp))).verticalScroll(scroll).padding(8.dp)) {
                 Text(app.networkTestLog, style = deskText(12).copy(fontFamily = FontFamily.Monospace))
             }
         }

@@ -131,7 +131,7 @@ fun EditGCodeDialog(app: AppState, key: String, value: String, onDismiss: () -> 
                         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = deskText(13),
                             placeholder = { Text(i?.optString("search") ?: "", style = deskText(13, color = c.textDim)) })
                         Spacer(Modifier.height(8.dp))
-                        LazyColumn(Modifier.fillMaxSize().border(1.dp, c.border)) {
+                        LazyColumn(Modifier.fillMaxSize().border(org.orcaport.mobile.ui.Skin.line, c.border)) {
                             items(rows) { (n, depth) ->
                                 val sel = n == selected
                                 Row(Modifier.fillMaxWidth().background(if (sel) c.selection else c.panel)

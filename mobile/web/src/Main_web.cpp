@@ -14,6 +14,7 @@
 
 #include <boost/log/trivial.hpp>
 
+#include "CadView.hpp"
 #include "Core.hpp"
 #include "FitPrinter.hpp"
 #include "Gizmos.hpp"
@@ -162,7 +163,7 @@ EMSCRIPTEN_KEEPALIVE void web_view_do(const char *text)
     else if (what == "pan") v.pan(x, y);
     else if (what == "zoom") v.zoom(a.value("factor", 1.), x, y);
     // a finger or the mouse button is down on the view or on a slider of the preview
-    else if (what == "hold") orca::Preview::get().pace().hold(a.value("on", false));
+    else if (what == "hold") { orca::Preview::get().pace().hold(a.value("on", false)); orca::cad_view::pace().hold(a.value("on", false)); }
     else if (what == "view") v.set_view(a.value("name", "iso"));
     else if (what == "zoom_to") v.zoom_to(a.value("name", "plate"));
     else if (what == "preview") { v.set_preview(a.value("on", false)); if (a.value("on", false)) orca::Preview::get().show_plate(a.value("plate", 0)); }

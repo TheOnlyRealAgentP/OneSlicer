@@ -1,0 +1,53 @@
+# A newer version: found at a start, skipped, asked for from the menu, switched off; only OneSlicer's own releases count
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 1500
+# without a network a start says nothing, and the next one asks again
+update -
+sleep 500
+gone is out
+update /w/app/app/desk/src/test/files/releases.json
+until OneSlicer 9.1.0 is out
+until The download is 211 MB
+until No purge tower: the old color goes inside the print
+sleep 400
+shot /w/tmp/desk/update.png
+flaws
+press Skip this version
+gone is out
+# skipped is skipped, also later; by hand it is shown although it was skipped
+update /w/app/app/desk/src/test/files/releases.json later
+sleep 700
+gone is out
+update /w/app/app/desk/src/test/files/releases.json hand
+until OneSlicer 9.1.0 is out
+looks true
+click Look for a new version at every start
+sleep 500
+looks false
+press Later
+gone is out
+update /w/app/app/desk/src/test/files/releases_of_others.json hand
+until is the newest version.
+gone is out
+update - hand
+until No connection to GitHub
+set preferences true
+until Preferences
+click Online
+until Look for a new version at every start
+sleep 400
+shot /w/tmp/desk/update_switch.png
+looks false
+key ESCAPE
+sleep 400
+update /w/app/app/desk/src/test/files/releases.json hand
+until OneSlicer 9.1.0 is out
+press Download
+gone is out
+looks false
+sent https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v9.1.0/OneSlicer-9.1.0-x86_64.AppImage
+close
+sleep 1200
+maybe No
+sleep 1200

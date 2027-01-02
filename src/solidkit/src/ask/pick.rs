@@ -38,6 +38,8 @@ pub struct Pick {
     pub edge: Option<Near<EdgeId>>,
     /// A corner where three or more faces meet, as its number in `positions`.
     pub corner: Option<Near<u32>>,
+    /// Where the look begins it is inside the solid ([`Solid::pick_between`]): what is seen there is the cut, and nothing behind it.
+    pub inside: bool,
 }
 
 /// Distance along the ray (not of length one) at which it goes through the triangle. Sides belong to the triangle, so a ray
@@ -83,13 +85,17 @@ fn meets(b: &[f32; 6], from: Vec3, inv: Vec3, spread: f64, most: f64) -> bool {
 impl Body {
     /// The first triangle on the way and the distance to it. `dir` has length one.
     pub fn first_hit(&self, from: Vec3, dir: Vec3) -> Option<(u32, f64)> {
+        self.first_hit_after(from, dir, 0.0)
+    }
+    /// The first one that is at least this far.
+    pub fn first_hit_after(&self, from: Vec3, dir: Vec3, near: f64) -> Option<(u32, f64)> {
         let inv = Vec3 { x: 1.0 / dir.x, y: 1.0 / dir.y, z: 1.0 / dir.z };
         let best = std::cell::Cell::new((u32::MAX, f64::INFINITY));
         self.bvh().visit(
             |b| meets(b, from, inv, 0.0, best.get().1),
             |t| {
                 if let Some(d) = through(from, dir, &self.corners(t))
-                    && d >= 0.0
+                    && d >= near
                     && (d < best.get().1 || (d == best.get().1 && t < best.get().0))
                 {
                     best.set((t, d));
@@ -126,13 +132,21 @@ fn ray_piece(from: Vec3, dir: Vec3, a: Vec3, b: Vec3) -> (f64, f64) {
 
 impl Solid {
     pub fn pick(&self, ray: Ray) -> Pick {
+        self.pick_between(ray, 0.0, f64::INFINITY)
+    }
+    /// What the ray hits between these distances: for a solid that is shown cut open, where the rest is not there.
+    pub fn pick_between(&self, ray: Ray, near: f64, far: f64) -> Pick {
         let dir = ray.dir.unit();
         if self.is_empty() || dir == Vec3::ZERO || !ray.from.is_finite() || !ray.dir.is_finite() || !ray.spread.is_finite() {
             return Pick::default();
         }
         let b = self.body();
         let top = b.topology();
-        let first = b.first_hit(ray.from, dir);
+        let first = b.first_hit_after(ray.from, dir, near);
+        if near > 0.0 && first.is_some_and(|(t, _)| b.cross(t).dot(dir) > 0.0) {
+            return Pick { inside: true, ..Pick::default() };
+        }
+        let first = first.filter(|h| h.1 <= far);
         let face = first.map(|(t, d)| {
             let point = ray.from + dir * d;
             Hit { face: top.face_of[t as usize], triangle: t, point, normal: b.normal_at(t, point), distance: d }
@@ -142,7 +156,8 @@ impl Solid {
             return Pick { face, ..Pick::default() };
         }
         // Everything near the ray that is not clearly behind the hit.
-        let most = first.map_or(f64::INFINITY, |h| h.1 * (1.0 + 4.0 * spread) + b.tol());
+        let most = first.map_or(f64::INFINITY, |h| h.1 * (1.0 + 4.0 * spread) + b.tol()).min(far);
+        let there = |d: f64| d >= near && d <= far;
         let inv = Vec3 { x: 1.0 / dir.x, y: 1.0 / dir.y, z: 1.0 / dir.z };
         let mut edges: Vec<(f64, u32, Vec3, f64, f64)> = Vec::new();
         let mut corners: Vec<(f64, u32, Vec3, f64, f64)> = Vec::new();
@@ -160,13 +175,13 @@ impl Solid {
                     let (d, s) = ray_piece(ray.from, dir, p, q);
                     let at = p + (q - p) * s;
                     let off = at.distance(ray.from + dir * d);
-                    if off <= spread * d {
+                    if off <= spread * d && there(d) {
                         edges.push((off / d, h, at, d, off));
                     }
                     for (v, p) in [(b.from(h), p), (b.to(h), q)] {
                         let d = (p - ray.from).dot(dir);
                         let off = p.distance(ray.from + dir * d);
-                        if d > 0.0 && off <= spread * d {
+                        if d > 0.0 && off <= spread * d && there(d) {
                             corners.push((off / d, v, p, d, off));
                         }
                     }
@@ -190,7 +205,7 @@ impl Solid {
         });
         let corner =
             nearest(&mut corners, &|v| top.is_corner(b, v)).map(|x| Near { what: x.1, point: x.2, distance: x.3, off: x.4 });
-        Pick { face, edge, corner }
+        Pick { face, edge, corner, inside: false }
     }
 
     /// Is the point inside? On the surface itself both answers are possible.

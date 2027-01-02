@@ -48,7 +48,11 @@ class MakerHost(private val app: AppState, private val st: LookState) {
     fun act(what: String, about: String) {
         when (what) {
             "open" -> open(about)
-            "set" -> send(jobj("do" to "make_set", "key" to about.substringBefore('='), "value" to about.substringAfter('=')))
+            "set" -> {
+                val key = about.substringBefore('='); val value = about.substringAfter('=')
+                if (state.fields.any { it.key == key && it.remember }) st.noteMake(kept(state.id, key), value)
+                send(jobj("do" to "make_set", "key" to key, "value" to value))
+            }
             "crop" -> send(jobj("do" to "make_crop", "crop" to JSONArray(about.split(' ').map { it.toDouble() })))
             "left", "right", "mirror" -> send(jobj("do" to "make_turn", "how" to what))
             "light" -> send(jobj("do" to "make_light", "on" to (state.light != true)))
@@ -57,6 +61,7 @@ class MakerHost(private val app: AppState, private val st: LookState) {
             "fit" -> { Native.vpView("bench"); Native.vpZoomTo("all"); app.redraw() }
             "print" -> print()
             "close" -> st.back()
+            "edit" -> app.scope.launch { try { st.openObject(ask(jobj("do" to "make_design")) ?: return@launch) } catch (e: Exception) { app.toast = e.message } }
         }
     }
 
@@ -75,6 +80,8 @@ class MakerHost(private val app: AppState, private val st: LookState) {
                 val told = launch { runCatching { app.engine.call("cad.print_with", JSONObject()) } }
                 withTimeoutOrNull(500) { told.join() }
                 take(ask(jobj("do" to "make_open", "id" to id)))
+                // what was chosen for this printer the last time
+                for (f in state.fields.filter { it.remember }) st.recallMake(kept(id, f.key))?.takeIf { it != f.value }?.let { take(ask(jobj("do" to "make_set", "key" to f.key, "value" to it))) }
                 Native.vpView("bench")
                 changed()
                 launch { snapshotFlow { Units.inches }.collect { i -> ask(jobj("do" to "units", "inches" to i)); take(ask(jobj("do" to "make_show"))) } }
@@ -83,6 +90,7 @@ class MakerHost(private val app: AppState, private val st: LookState) {
         }
     }
     private fun send(command: JSONObject) { line.trySend(command) }
+    private fun kept(maker: String, key: String) = "maker.$maker.$key.${app.presets.optJSONObject("printer")?.optString("name").orEmpty()}"
 
     /** Makes it anew a moment after the last change. Work on what was wanted before stops at once. */
     private fun changed() {
@@ -142,10 +150,10 @@ class MakerHost(private val app: AppState, private val st: LookState) {
         val ready = j.optBoolean("ready")
         state = MakeState(m.optString("id"), tr(m.optString("name")), tr(m.optString("line")), m.optBoolean("takes_picture"), m.optBoolean("secrets"),
             j.optJSONArray("fields").objects().map { f -> MakeField(f.optString("key"), tr(f.optString("name")), f.optString("note").ifEmpty { null }?.let(::tr), tr(f.optString("section")), f.optString("kind"), f.optString("value"), f.optString("unit"),
-                f.optString("min"), f.optString("max"), f.optJSONArray("options")?.let { o -> List(o.length()) { o.getJSONArray(it).let { x -> x.optString(0) to tr(x.optString(1)) } } }.orEmpty(), f.optBoolean("more"), f.optBoolean("secret")) },
+                f.optString("min"), f.optString("max"), f.optJSONArray("options")?.let { o -> List(o.length()) { o.getJSONArray(it).let { x -> x.optString(0) to tr(x.optString(1)) } } }.orEmpty(), f.optBoolean("more"), f.optBoolean("secret"), f.optJSONObject("drawings")?.let { d -> d.keys().asSequence().associateWith { d.optString(it) } }.orEmpty(), f.optBoolean("remember")) },
             p?.let { MakePicture(it.optString("name"), it.optInt("w"), it.optInt("h"), it.optJSONArray("crop").let { c -> List(4) { k -> c?.optDouble(k)?.toFloat() ?: 0f } }, image) },
             if (j.isNull("wrong") || p == null && m.optBoolean("takes_picture")) null else sentence(j.optJSONObject("wrong")), j.optJSONArray("notes").objects().map(::sentence),
-            size?.let { s -> s.joinToString(" × ") { Units.short(it, 1) } + " " + Units.name }, if (j.isNull("grams")) null else j.optDouble("grams"), ready, if (j.isNull("light")) null else j.optBoolean("light"))
+            size?.let { s -> s.joinToString(" × ") { Units.short(it, 1) } + " " + Units.name }, if (j.isNull("grams")) null else j.optDouble("grams"), ready, if (j.isNull("light")) null else j.optBoolean("light"), sketches = j.optJSONArray("sketches")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(), design = m.optBoolean("design"))
         // it has another size than what the view was set to
         val old = seen
         if (ready && size != null && (old == null || size.indices.any { abs(size[it] - old[it]) > 0.12 * maxOf(old[it], 1.0) })) { seen = size; Native.vpZoomTo("all") }

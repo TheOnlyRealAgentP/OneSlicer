@@ -1,0 +1,28 @@
+# Insignia, the house brand of Best Buy: seven materials, offered for every printer although nobody switched them on; their temperatures arrive in the print file
+printer {"name": "Creality K2 Plus 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+presets.select {"type": "filament", "name": "Insignia PLA @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/0.gcode"}
+presets.select {"type": "filament", "name": "Insignia PLA+ @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/1.gcode"}
+presets.select {"type": "filament", "name": "Insignia PLA Matte @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/2.gcode"}
+presets.select {"type": "filament", "name": "Insignia PLA Silk @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/3.gcode"}
+presets.select {"type": "filament", "name": "Insignia PETG @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/4.gcode"}
+presets.select {"type": "filament", "name": "Insignia ABS @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/5.gcode"}
+presets.select {"type": "filament", "name": "Insignia TPU @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/6.gcode"}
+printer {"name": "Bambu Lab A1 0.4 nozzle"}
+presets.select {"type": "filament", "name": "Insignia PLA+ @System", "slot": 0}
+slice
+slice.export_gcode {"path": "${out}/a1.gcode"}

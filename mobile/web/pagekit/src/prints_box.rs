@@ -111,7 +111,7 @@ pub fn dialog(s: &State) -> String {
 // ---- what it does; only in a browser ---------------------------------------------------------------------------------------------------------
 
 #[cfg(target_arch = "wasm32")]
-pub use on_page::{act, saved, show_pictures, started};
+pub use on_page::{act, saved, sent, show_pictures, started, Sent};
 #[cfg(target_arch = "wasm32")]
 mod on_page {
     use super::*;
@@ -145,20 +145,33 @@ mod on_page {
         for e in [row.map(|e| e.unchecked_into::<web_sys::Element>()), top].into_iter().flatten() { if let Ok(Some(x)) = e.query_selector(".shot") { let _ = x.set_attribute("data-picture", id); } } show_pictures()
     }
 
+    /// The plate that goes out, as it is at that moment. The answer can come minutes later, when another one lies there and is sliced.
+    #[derive(Clone, Debug)]
+    pub struct Sent { nr: Value, plate: usize, ask: Value }
+    pub fn sent() -> Option<Sent> {
+        with(|a| {
+            let (s, c) = (&a.s, crate::costs::report(&a.s)); let x = &s.result["cost_facts"]; if x["filaments"].is_null() { return None }
+            let open = c["missing"].as_str().is_some_and(|t| !t.is_empty()); let cost = c["number"].as_f64().filter(|v| *v > 0.0 || !open);
+            let nozzle = s.presets["printer"]["nozzle_diameter"].as_f64().map(|v| v.to_string()).unwrap_or_default(); let on = x["printer"]["model"].as_str().filter(|t| !t.is_empty()).map_or_else(|| printer(s), str::to_string);
+            Some(Sent { nr: s.result["nr"].clone(), plate: s.plate(), ask: json!({"do": "start", "filaments": x["filaments"], "print": {"plate": s.plate() + 1, "printer": on, "nozzle": nozzle, "time": x["time"], "cost": cost, "currency": c["currency"], "cost_open": open, "parts": x["objects"].as_array().map_or(0, Vec::len)}}) })
+        })
+    }
     /// Writes a print down when it starts, or when its file is saved. `job`: the mark of the printer or of the station; the same one never makes two
     /// prints. `reported_by`: who tells Spoolman of it, when that is not this page.
-    pub async fn started(how: &str, name: &str, job: &str, state: &str, reported_by: &str) -> Option<String> {
-        if with(|a| a.s.result["cost_facts"]["filaments"].is_null()) { return None }
-        let plate = with(|a| a.s.plate()); let f = call("print.facts", json!({"plate": plate})).await.unwrap_or(json!({}));
-        let r = with(|a| {
-            let (s, c) = (&a.s, crate::costs::report(&a.s)); let x = &s.result["cost_facts"]; let open = c["missing"].as_str().is_some_and(|t| !t.is_empty()); let cost = c["number"].as_f64().filter(|v| *v > 0.0 || !open); let clean = [".gcode.3mf", ".gcode", ".3mf"].iter().find_map(|e| name.strip_suffix(e)).unwrap_or(name);
-            let nozzle = s.presets["printer"]["nozzle_diameter"].as_f64().map(|v| v.to_string()).unwrap_or_default(); let on = x["printer"]["model"].as_str().filter(|t| !t.is_empty()).map_or_else(|| printer(s), str::to_string);
-            ask(s, json!({"do": "start", "filaments": x["filaments"], "print": {"name": clean, "plate": plate + 1, "how": how, "job": job, "state": state, "reported_by": reported_by, "printer": on, "nozzle": nozzle, "time": x["time"], "cost": cost, "currency": c["currency"], "cost_open": open, "parts": x["objects"].as_array().map_or(0, Vec::len), "spots": f["spots"].as_array().cloned().unwrap_or_default()}}))
-        });
+    /// `of`: what was known when its file went out.
+    pub async fn started(how: &str, name: &str, job: &str, state: &str, reported_by: &str, of: Option<Sent>) -> Option<String> {
+        let Sent { nr, plate, ask: mut q } = of.or_else(sent)?;
+        // the engine only knows the plate as it is now
+        let still = || with(|a| a.s.sliced() && a.s.plate() == plate && a.s.result["nr"] == nr);
+        let f = if still() { call("print.facts", json!({"plate": plate})).await.unwrap_or(json!({})) } else { json!({}) };
+        let clean = [".gcode.3mf", ".gcode", ".3mf"].iter().find_map(|e| name.strip_suffix(e)).unwrap_or(name);
+        for (k, v) in [("name", json!(clean)), ("how", json!(how)), ("job", json!(job)), ("state", json!(state)), ("reported_by", json!(reported_by)), ("spots", json!(f["spots"].as_array().filter(|_| still()).cloned().unwrap_or_default()))] { q["print"][k] = v; }
+        let r = with(|a| ask(&a.s, q));
         let id = r["id"].as_str()?.to_string(); keep(); if with(|a| ask(&a.s, json!({"do": "print", "id": id}))["row"]["picture"] == true) { return Some(id) }
         // the picture comes after it: drawing one can take a while, and the print is written down without it as well
+        if !still() { return Some(id) }
         let path = "/out/print.png"; let f = call("print.facts", json!({"plate": plate, "picture": path})).await.unwrap_or(json!({}));
-        let shot = if f["picture"] == true { engine(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await.ok() } else { None };
+        let shot = if f["picture"] == true && still() { engine(vec![("type", "read".into()), ("path", path.into()), ("remove", true.into())], None).await.ok() } else { None };
         if let Some(d) = shot && let Some(b) = box_of(BOX).await {
             if let Ok(p) = web_sys::Response::new_with_opt_buffer_source(d.dyn_ref()) { let to = at(&id); to.push(&p); if later(&b, "put", &to).await.is_some() { with(|a| ask(&a.s, json!({"do": "print_set", "id": id, "field": "picture", "text": "1"}))); keep(); arrived(&id) } }
             if let Some(l) = later(&b, "keys", &Array::new()).await.and_then(|l| l.dyn_into::<Array>().ok()) { let l: Vec<JsValue> = l.iter().filter(|r| js_sys::Reflect::get(r, &"url".into()).ok().and_then(|u| u.as_string()).is_some_and(|u| u.contains("/stock/pictures/"))).collect(); for r in l.iter().take(l.len().saturating_sub(MOST)) { later(&b, "delete", &Array::of1(r)).await; } }
@@ -166,9 +179,9 @@ mod on_page {
         Some(id)
     }
     /// A print file that was saved; again on the same day it is the same print.
-    pub fn saved(name: String) {
+    pub fn saved(name: String, of: Option<Sent>) {
         let mark = with(|a| { let t = a.s.result["cost_facts"].to_string(); let h = t.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)); format!("file-{}-{h:016x}", js_sys::Date::new_0().to_iso_string().as_string().unwrap_or_default().chars().take(10).collect::<String>()) });
-        spawn_local(async move { started("file", &name, &mark, "unknown", "").await; });
+        spawn_local(async move { started("file", &name, &mark, "unknown", "", of).await; });
     }
 
     pub fn act(what: &str, value: &str) {

@@ -11,6 +11,8 @@ use std::collections::HashMap;
 /// All rules hold to within this, in millimeters.
 pub const EXACT: f64 = 1e-9;
 const MOST_ROUNDS: usize = 60;
+/// Up to so many equations at once the matrix is simply written out.
+const SMALL: usize = 48;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solved {
@@ -294,10 +296,97 @@ fn cholesky(a: &mut [f64], b: &mut [f64], n: usize) -> bool {
     b.iter().all(|v| v.is_finite())
 }
 
+/// The lower half of a symmetric matrix whose rows begin where their first number is. With neighbors side by side (`side_by_side`) the rows of a large
+/// drawing are short, and solving takes little more than writing them down.
+struct Narrow {
+    /// where each row begins: its first column, and its place in `at`
+    first: Vec<usize>,
+    start: Vec<usize>,
+    at: Vec<f64>,
+}
+impl Narrow {
+    fn new(first: Vec<usize>) -> Narrow {
+        let mut start = Vec::with_capacity(first.len() + 1);
+        let mut n = 0;
+        for (i, f) in first.iter().enumerate() { start.push(n); n += i + 1 - f }
+        start.push(n);
+        Narrow { first, start, at: vec![0.0; n] }
+    }
+    /// Solves A x = b in place, as `cholesky` does.
+    fn solve(&mut self, b: &mut [f64]) -> bool {
+        let n = self.first.len();
+        for i in 0..n {
+            let (done, rest) = self.at.split_at_mut(self.start[i]);
+            let f = self.first[i];
+            let row = &mut rest[..i + 1 - f];
+            for j in f..i {
+                let from = f.max(self.first[j]);
+                let other = &done[self.start[j]..self.start[j + 1]];
+                let d: f64 = row[from - f..j - f].iter().zip(&other[from - self.first[j]..j - self.first[j]]).map(|(a, b)| a * b).sum();
+                row[j - f] = (row[j - f] - d) / other[j - self.first[j]];
+            }
+            let (left, last) = row.split_at_mut(i - f);
+            let v = last[0] - left.iter().map(|v| v * v).sum::<f64>();
+            if v <= 0.0 || !v.is_finite() { return false }
+            last[0] = v.sqrt();
+        }
+        for i in 0..n {
+            let (f, row) = (self.first[i], &self.at[self.start[i]..self.start[i + 1]]);
+            let d: f64 = row[..i - f].iter().zip(&b[f..i]).map(|(a, b)| a * b).sum();
+            b[i] = (b[i] - d) / row[i - f];
+        }
+        for i in (0..n).rev() {
+            let (f, row) = (self.first[i], &self.at[self.start[i]..self.start[i + 1]]);
+            b[i] /= row[i - f];
+            let v = b[i];
+            for (b, a) in b[f..i].iter_mut().zip(row) { *b -= v * a }
+        }
+        b.iter().all(|v| v.is_finite())
+    }
+}
+/// An order of the equations in which those that share an unknown are near each other (Cuthill, McKee), and for each equation the others it shares one with.
+fn side_by_side(e: &[Equation], n: usize, ease: &[f64]) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let mut of: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (k, q) in e.iter().enumerate() { for (i, _) in &q.by { if ease[*i] > 0.0 && of[*i].last() != Some(&k) { of[*i].push(k) } } }
+    let near: Vec<Vec<usize>> = e.iter().enumerate().map(|(k, q)| {
+        let mut l: Vec<usize> = q.by.iter().filter(|(i, _)| ease[*i] > 0.0).flat_map(|(i, _)| of[*i].iter().copied()).filter(|o| *o != k).collect();
+        l.sort_unstable();
+        l.dedup();
+        l
+    }).collect();
+    let walk = |from: usize, seen: &mut [bool]| -> Vec<usize> {
+        let mut l = vec![from];
+        seen[from] = true;
+        let mut k = 0;
+        while k < l.len() {
+            let mut next: Vec<usize> = near[l[k]].iter().copied().filter(|o| !seen[*o]).collect();
+            next.sort_by_key(|o| near[*o].len());
+            for o in next { seen[o] = true; l.push(o) }
+            k += 1;
+        }
+        l
+    };
+    let mut order = Vec::with_capacity(e.len());
+    let mut seen = vec![false; e.len()];
+    for b in 0..e.len() {
+        if seen[b] { continue }
+        // from one end to the other: what is reached last from anywhere is an end
+        let group = walk(b, &mut seen);
+        for k in &group { seen[*k] = false }
+        order.extend(walk(group[group.len() - 1], &mut seen));
+    }
+    (order, near)
+}
+
+/// The same as `solve` for a finger that is still on its way: nobody asks yet what can still move, and counting that takes longer than all the rest.
+pub fn place(s: &mut Sketch, values: &dyn Fn(u32) -> Option<f64>, pull: &[(u32, [f64; 2])]) -> bool {
+    run(s, values, pull, None, false).is_ok()
+}
+
 /// Moves the points so that all rules hold. `pull`: points a finger draws to a place, as far as the rules allow.
 /// When that is impossible nothing is changed.
 pub fn solve(s: &mut Sketch, values: &dyn Fn(u32) -> Option<f64>, pull: &[(u32, [f64; 2])]) -> Result<Solved, Clash> {
-    run(s, values, pull, None)
+    run(s, values, pull, None, true)
 }
 
 /// The same after one size or rule has changed: only what it is about moves, then what hangs on that, and everything only
@@ -310,7 +399,7 @@ pub fn solve_after(s: &mut Sketch, values: &dyn Fn(u32) -> Option<f64>, rule: &R
     let groups: Vec<Vec<u32>> = s.rules.iter().map(|r| points(&r.rule)).chain(s.curves.iter().filter(|c| matches!(c.shape, Shape::Arc { .. })).map(|c| c.points())).collect();
     for layers in [1, 1, 2, 4, 8] {
         let mut t = from.clone();
-        if let Ok(r) = run(&mut t, values, &[], Some(&free)) {
+        if let Ok(r) = run(&mut t, values, &[], Some(&free), true) {
             *s = t;
             return Ok(r);
         }
@@ -324,11 +413,11 @@ pub fn solve_after(s: &mut Sketch, values: &dyn Fn(u32) -> Option<f64>, rule: &R
     // all but what should stay, then all
     let rest: Vec<u32> = s.points.iter().map(|p| p.id).chain(s.curves.iter().map(|c| c.id)).filter(|p| !anchor.contains(p)).collect();
     let mut t = from.clone();
-    if let Ok(r) = run(&mut t, values, &[], Some(&rest)) {
+    if let Ok(r) = run(&mut t, values, &[], Some(&rest), true) {
         *s = t;
         return Ok(r);
     }
-    let r = run(&mut from, values, &[], None);
+    let r = run(&mut from, values, &[], None, true);
     if r.is_ok() { *s = from }
     r
 }
@@ -396,7 +485,7 @@ fn first(s: &Sketch, rule: &Rule) -> (Vec<u32>, Vec<u32>) {
     }
 }
 
-fn run(s: &mut Sketch, values: &dyn Fn(u32) -> Option<f64>, pull: &[(u32, [f64; 2])], only: Option<&[u32]>) -> Result<Solved, Clash> {
+fn run(s: &mut Sketch, values: &dyn Fn(u32) -> Option<f64>, pull: &[(u32, [f64; 2])], only: Option<&[u32]>, count: bool) -> Result<Solved, Clash> {
     let mut u = Unknowns { points: HashMap::new(), radii: HashMap::new(), x: Vec::new() };
     for p in &s.points { u.points.insert(p.id, u.x.len()); u.x.extend(p.at) }
     for c in &s.curves { if let Shape::Circle { radius, .. } = c.shape { u.radii.insert(c.id, u.x.len()); u.x.push(radius) } }
@@ -424,18 +513,42 @@ fn run(s: &mut Sketch, values: &dyn Fn(u32) -> Option<f64>, pull: &[(u32, [f64; 
         if size(&now) < EXACT * 0.1 { break }
         // the shortest step that brings all to zero: J' (J J' + damping)^-1 r. The rows are short, so they are never written out
         let m = now.len();
-        let mut gram = vec![0.0; m * m];
-        for i in 0..m {
-            for (k, v) in &now[i].by { wide[*k] += v * ease[*k] }
-            for j in 0..=i { gram[i * m + j] = now[j].by.iter().map(|(k, v)| v * wide[*k]).sum() }
-            for (k, _) in &now[i].by { wide[*k] = 0.0 }
+        let mut gram = vec![0.0; if m > SMALL { 0 } else { m * m }];
+        let narrow = (m > SMALL).then(|| {
+            let (order, near) = side_by_side(&now, n, &ease);
+            let mut place = vec![0; m];
+            for (k, o) in order.iter().enumerate() { place[*o] = k }
+            let mut g = Narrow::new(order.iter().enumerate().map(|(k, o)| near[*o].iter().map(|j| place[*j]).fold(k, usize::min)).collect());
+            for (k, &i) in order.iter().enumerate() {
+                for (q, v) in &now[i].by { wide[*q] += v * ease[*q] }
+                for &j in near[i].iter().filter(|j| place[**j] < k).chain([&i]) { let p = g.start[k] + place[j] - g.first[k]; g.at[p] = now[j].by.iter().map(|(q, v)| v * wide[*q]).sum() }
+                for (q, _) in &now[i].by { wide[*q] = 0.0 }
+            }
+            (order, g)
+        });
+        if narrow.is_none() {
+            for i in 0..m {
+                for (k, v) in &now[i].by { wide[*k] += v * ease[*k] }
+                for j in 0..=i { gram[i * m + j] = now[j].by.iter().map(|(k, v)| v * wide[*k]).sum() }
+                for (k, _) in &now[i].by { wide[*k] = 0.0 }
+            }
         }
         let mut better = false;
         while damp < 1e9 {
-            let mut a = gram.clone();
-            for i in 0..m { a[i * m + i] += damp }
             let mut y: Vec<f64> = now.iter().map(|e| -e.value).collect();
-            if cholesky(&mut a, &mut y, m) {
+            let solved = if let Some((order, g)) = &narrow {
+                let mut a = Narrow { first: g.first.clone(), start: g.start.clone(), at: g.at.clone() };
+                for i in 0..m { let p = a.start[i + 1] - 1; a.at[p] += damp }
+                let mut z: Vec<f64> = order.iter().map(|i| y[*i]).collect();
+                let ok = a.solve(&mut z);
+                for (i, z) in order.iter().zip(z) { y[*i] = z }
+                ok
+            } else {
+                let mut a = gram.clone();
+                for i in 0..m { a[i * m + i] += damp }
+                cholesky(&mut a, &mut y, m)
+            };
+            if solved {
                 let mut x = u.x.clone();
                 for (e, y) in now.iter().zip(&y) { for (k, v) in &e.by { x[*k] += v * y * ease[*k] } }
                 for i in u.radii.values() { x[*i] = x[*i].max(1e-6) }
@@ -471,7 +584,7 @@ fn run(s: &mut Sketch, values: &dyn Fn(u32) -> Option<f64>, pull: &[(u32, [f64; 
         (p.0 - q.0).hypot(p.1 - q.1) < 1e-5 && (v[0] - w[0]).hypot(v[1] - w[1]) > 1e-3
     });
     if gone { return Err(Clash { open: s.rules.iter().rev().map(|r| r.id).take(1).collect() }) }
-    let (rank, twice, still) = said_twice(&now, n);
+    let (rank, twice, still) = if count { said_twice(&now, n) } else { (0, Vec::new(), vec![false; n]) };
     let settled = u.points.iter().filter(|(_, i)| still[**i] && still[**i + 1]).map(|p| *p.0).chain(u.radii.iter().filter(|(_, i)| still[**i]).map(|r| *r.0)).collect();
     for p in &mut s.points { let i = u.points[&p.id]; p.at = [u.x[i], u.x[i + 1]] }
     for c in &mut s.curves { if let Shape::Circle { radius, .. } = &mut c.shape { *radius = u.x[u.radii[&c.id]] } }
@@ -493,31 +606,47 @@ fn touched(e: &[Equation], n: usize, ease: &[f64]) -> Vec<bool> {
 
 /// How many equations say something of their own, the rules of which nothing is new, and the unknowns that are settled.
 fn said_twice(e: &[Equation], n: usize) -> (usize, Vec<u32>, Vec<bool>) {
-    let mut base: Vec<Vec<f64>> = Vec::new();
+    // Only what shares an unknown can say the same. So each direction is kept as the few numbers it has, and each unknown knows the directions it is part of.
+    let mut base: Vec<Vec<(usize, f64)>> = Vec::new();
+    let mut of: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut news: Vec<(u32, bool)> = Vec::new();
+    let mut r = vec![0.0; n];
     for q in e {
-        let mut r = vec![0.0; n];
+        let mut used: Vec<usize> = q.by.iter().map(|b| b.0).collect();
+        used.sort_unstable();
+        used.dedup();
         for (i, v) in &q.by { r[*i] += v }
-        let len = |r: &[f64]| r.iter().map(|v| v * v).sum::<f64>().sqrt();
-        let l = len(&r);
-        if l > 0.0 { for v in &mut r { *v /= l } }
+        let len = |r: &[f64], used: &[usize]| used.iter().map(|i| r[*i] * r[*i]).sum::<f64>().sqrt();
+        let l = len(&r, &used);
+        if l > 0.0 { for i in &used { r[*i] /= l } }
         // twice, for the rounding of the first time
         for _ in 0..2 {
-            for b in &base {
-                let d: f64 = r.iter().zip(b).map(|(a, b)| a * b).sum();
-                for (a, b) in r.iter_mut().zip(b) { *a -= d * b }
+            let mut others: Vec<usize> = used.iter().flat_map(|i| of[*i].iter().copied()).collect();
+            others.sort_unstable();
+            others.dedup();
+            for b in others {
+                let d: f64 = base[b].iter().map(|(i, v)| r[*i] * v).sum();
+                if d.abs() < 1e-17 { continue }
+                for (i, v) in &base[b] { r[*i] -= d * v }
+                used.extend(base[b].iter().map(|x| x.0));
             }
+            used.sort_unstable();
+            used.dedup();
         }
-        let l = len(&r);
+        let l = len(&r, &used);
         let new = l > 1e-7;
         if new {
-            for v in &mut r { *v /= l }
-            base.push(r);
+            let b: Vec<(usize, f64)> = used.iter().map(|i| (*i, r[*i] / l)).filter(|x| x.1.abs() > 1e-15).collect();
+            for (i, _) in &b { of[*i].push(base.len()) }
+            base.push(b);
         }
+        for i in used { r[i] = 0.0 }
         match news.iter_mut().find(|x| x.0 == q.rule) { Some(x) => x.1 |= new, None => news.push((q.rule, new)) }
     }
     // an unknown is settled when the equations alone can tell it: its own direction lies in what they span
-    let still = (0..n).map(|i| base.iter().map(|b| b[i] * b[i]).sum::<f64>() > 1.0 - 1e-7).collect();
+    let mut own = vec![0.0; n];
+    for (i, v) in base.iter().flatten() { own[*i] += v * v }
+    let still = own.iter().map(|v| *v > 1.0 - 1e-7).collect();
     (base.len(), news.into_iter().filter(|x| !x.1 && x.0 != 0).map(|x| x.0).collect(), still)
 }
 
@@ -544,4 +673,71 @@ pub fn try_rule(s: &mut Sketch, rule: Rule, values: &dyn Fn(&Rule) -> Option<f64
         t.rules.retain(|r| r.id != *other);
         run(&mut t).is_ok()
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use solidkit::rng::Rng;
+
+    /// Equations that hang together as those of a drawing do: most with neighbors, some with anything, some that say what others say.
+    fn some(r: &mut Rng, m: usize, n: usize) -> Vec<Equation> {
+        let mut e: Vec<Equation> = (0..m).map(|k| {
+            let at = k * n / m;
+            let by = (0..1 + r.below(5)).map(|_| (if r.chance(0.05) { r.below(n as u32) as usize } else { (at + r.below(8) as usize).min(n - 1) }, r.range(-1.0, 1.0))).collect();
+            Equation { rule: 1 + k as u32, value: r.range(-1.0, 1.0), by }
+        }).collect();
+        for k in 0..m / 10 { let (a, b) = (r.below(m as u32) as usize, r.below(m as u32) as usize); let by = e[a].by.iter().chain(&e[b].by).map(|(i, v)| (*i, v * 2.0)).collect(); e.push(Equation { rule: (m + k + 1) as u32, value: 0.0, by }) }
+        e
+    }
+    /// The same solution as with the whole matrix written out, in whatever order the equations come.
+    #[test]
+    fn a_narrow_matrix_gives_what_a_full_one_gives() {
+        let mut r = Rng::new(1);
+        for _ in 0..200 {
+            let (m, n) = (2 + r.below(90) as usize, 10 + r.below(150) as usize);
+            let (e, ease) = (some(&mut r, m, n), (0..n).map(|_| if r.chance(0.1) { 0.0 } else { 1.0 }).collect::<Vec<_>>());
+            let m = e.len();
+            let row = |q: &Equation| { let mut v = vec![0.0; n]; for (i, x) in &q.by { v[*i] += x } v };
+            let full: Vec<Vec<f64>> = e.iter().map(row).collect();
+            let gram = |i: usize, j: usize| (0..n).map(|k| full[i][k] * full[j][k] * ease[k]).sum::<f64>() + if i == j { 0.1 } else { 0.0 };
+            let mut a: Vec<f64> = (0..m * m).map(|k| gram(k / m, k % m)).collect();
+            let mut x: Vec<f64> = e.iter().map(|q| q.value).collect();
+            assert!(cholesky(&mut a, &mut x, m));
+            let (order, near) = side_by_side(&e, n, &ease);
+            let mut place = vec![0; m];
+            for (k, o) in order.iter().enumerate() { place[*o] = k }
+            let mut g = Narrow::new(order.iter().enumerate().map(|(k, o)| near[*o].iter().map(|j| place[*j]).fold(k, usize::min)).collect());
+            for k in 0..m { for j in g.first[k]..=k { let p = g.start[k] + j - g.first[k]; g.at[p] = gram(order[k], order[j]) } for j in 0..g.first[k] { assert!(gram(order[k], order[j]).abs() < 1e-15, "left out, but not nothing") } }
+            let mut y: Vec<f64> = order.iter().map(|i| e[*i].value).collect();
+            assert!(g.solve(&mut y));
+            for (k, i) in order.iter().enumerate() { assert!((y[k] - x[*i]).abs() < 1e-9 * (1.0 + x[*i].abs()), "{} {}", y[k], x[*i]) }
+        }
+    }
+    /// What is said twice, and what can't move any more, as it was counted with all numbers written out.
+    #[test]
+    fn counted_as_before() {
+        fn written_out(e: &[Equation], n: usize) -> (usize, Vec<u32>, Vec<bool>) {
+            let (mut base, mut news): (Vec<Vec<f64>>, Vec<(u32, bool)>) = (Vec::new(), Vec::new());
+            for q in e {
+                let mut r = vec![0.0; n];
+                for (i, v) in &q.by { r[*i] += v }
+                let len = |r: &[f64]| r.iter().map(|v| v * v).sum::<f64>().sqrt();
+                let l = len(&r);
+                if l > 0.0 { for v in &mut r { *v /= l } }
+                for _ in 0..2 { for b in &base { let d: f64 = r.iter().zip(b).map(|(a, b)| a * b).sum(); for (a, b) in r.iter_mut().zip(b) { *a -= d * b } } }
+                let l = len(&r);
+                if l > 1e-7 { for v in &mut r { *v /= l } base.push(r) }
+                news.push((q.rule, l > 1e-7));
+            }
+            let still = (0..n).map(|i| base.iter().map(|b| b[i] * b[i]).sum::<f64>() > 1.0 - 1e-7).collect();
+            (base.len(), news.into_iter().filter(|x| !x.1).map(|x| x.0).collect(), still)
+        }
+        let mut r = Rng::new(2);
+        for _ in 0..200 {
+            let (m, n) = (1 + r.below(80) as usize, 8 + r.below(90) as usize);
+            let e = some(&mut r, m, n);
+            assert_eq!(said_twice(&e, n), written_out(&e, n));
+        }
+    }
 }

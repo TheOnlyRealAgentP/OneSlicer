@@ -45,7 +45,7 @@ fun CollapsibleGizmoPanel(app: AppState, gizmo: String, modifier: Modifier = Mod
     val c = desk()
     Column(modifier) {
         Box(if (folded) Modifier.height(0.dp).clipToBounds() else Modifier.weight(1f, fill = false)) { GizmoPanel(app, gizmo) }
-        Row(Modifier.padding(top = if (folded) 0.dp else 4.dp).shadow(4.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(c.panel)
+        Row(Modifier.padding(top = if (folded) 0.dp else 4.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(16.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(16.dp))).background(c.panel)
             .clickable { folded = !folded }.heightIn(min = 32.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (folded) "▼" else "▲", style = deskText(11, color = c.textDim))
             Spacer(Modifier.width(8.dp))
@@ -86,7 +86,7 @@ fun GizmoPanel(app: AppState, gizmo: String, modifier: Modifier = Modifier) {
     fun input(field: String, axis: Int, value: Double) =
         app.projectCall("gizmo.input", jobj("field" to field, "axis" to axis, "value" to value, "coords" to coords, "uniform" to uniform))
     val c = desk()
-    Column(modifier.widthIn(max = 420.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+    Column(modifier.widthIn(max = 420.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // header: coordinate system + axis captions
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,14 +159,14 @@ private fun ValueRow(label: String, values: org.json.JSONArray?, unit: String, t
 
 @Composable
 private fun ResetIcon(tooltip: String, onClick: () -> Unit) {
-    Box(Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick), Alignment.Center) { OrcaIcon("undo", 18.dp) }
+    Box(Modifier.size(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(onClick = onClick), Alignment.Center) { OrcaIcon("undo", 18.dp) }
 }
 
 @Composable
 fun PanelButton(text: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = desk()
-    Box(Modifier.height(32.dp).clip(RoundedCornerShape(4.dp)).background(if (primary && enabled) OrcaColors.fill else c.panel)
-        .border(1.dp, if (primary && enabled) OrcaColors.accent else c.border, RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp),
+    Box(Modifier.height(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (primary && enabled) OrcaColors.fill else c.panel)
+        .border(org.orcaport.mobile.ui.Skin.line, if (primary && enabled) OrcaColors.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp),
         Alignment.Center) {
         Text(text, style = deskText(13, color = if (!enabled) c.textDisabled else if (primary) OrcaColors.onAccent else c.text))
     }
@@ -189,7 +189,7 @@ private fun CutPanel(app: AppState, modifier: Modifier) {
     var asParts by remember { mutableStateOf(false) }
     val c = desk()
     fun set(a: JSONObject) = app.call("gizmo.cut_set", a) { if (it is JSONObject) { info = it; app.redraw() } }
-    Column(modifier.widthIn(max = 380.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel).verticalScroll(rememberScrollState())
+    Column(modifier.widthIn(max = 380.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel).verticalScroll(rememberScrollState())
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Mode"), Modifier.width(110.dp), style = deskText(13))
@@ -204,7 +204,7 @@ private fun CutPanel(app: AppState, modifier: Modifier) {
             Text(tr("Cut position"), Modifier.width(110.dp), style = deskText(13))
             LengthInput(info.optDouble("z"), Modifier.weight(1f), unit = false, name = tr("Cut position")) { set(JSONObject().put("z", it)) }
             UnitChip(app, Modifier.padding(start = 4.dp))
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = !info.optBoolean("initial")) { set(JSONObject().put("reset", true)) },
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(enabled = !info.optBoolean("initial")) { set(JSONObject().put("reset", true)) },
                 Alignment.Center) { OrcaIcon("undo", 18.dp, alpha = if (info.optBoolean("initial")) 0.35f else 1f) }
         }
         // Shift + drag on the desktop: here a switch, then a one-finger drag draws the line
@@ -228,7 +228,7 @@ private fun CutPanel(app: AppState, modifier: Modifier) {
         Text(tr("After cut") + ":", style = deskText(13))
         @Composable fun partRow(label: String, marker: Color, keep: Boolean, onKeep: (Boolean) -> Unit, place: Boolean, onPlace: (Boolean) -> Unit, flip: Boolean, onFlip: (Boolean) -> Unit) =
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).background(marker, RoundedCornerShape(2.dp))); Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(12.dp).background(marker, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(2.dp)))); Spacer(Modifier.width(6.dp))
                 Text(label, Modifier.width(90.dp), style = deskText(13))
                 DeskCheck(keep, enabled = !asParts, onChange = onKeep); Text(tr("Keep"), style = deskText(13))
                 DeskCheck(place, enabled = keep && !asParts) { onPlace(it); if (it) onFlip(false) }; Text(tr("Place on cut"), style = deskText(13))
@@ -265,12 +265,12 @@ private fun ConnectorsPanel(app: AppState, info: JSONObject, modifier: Modifier,
     val c = desk()
     fun set(k: String, v: Any) = app.call("gizmo.cut_connector_params", jobj(k to v)) { if (it is JSONObject) { onInfo(it); app.redraw() } }
     fun num(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
-    Column(modifier.widthIn(max = 380.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel).verticalScroll(rememberScrollState())
+    Column(modifier.widthIn(max = 380.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel).verticalScroll(rememberScrollState())
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Connectors"), Modifier.weight(1f), style = deskText(13, color = Color(0xFFF1754E)))
             val has = info.optInt("connectors") > 0
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = has) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(enabled = has) {
                 app.call("gizmo.cut_connectors_clear") { if (it is JSONObject) { onInfo(it); app.redraw() } }
             }, Alignment.Center) { OrcaIcon("undo", 18.dp, alpha = if (has) 1f else 0.35f) }
         }
@@ -377,7 +377,7 @@ private fun AlignSection(app: AppState, objectAxes: Boolean) {
     @Composable fun AlignButton(type: Int, icon: String, tip: String) {
         val b = buttons.optJSONObject(type.toString()) ?: JSONObject()
         val enabled = b.optBoolean("enabled")
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)).clickable {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable {
             if (enabled) app.projectCall("align.run", jobj("type" to type, "parent" to toParent, "object_cs" to objectAxes))
             else app.toast = tr(tip) + b.optString("why").takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
         }, Alignment.Center) { OrcaIcon(if (dark) "${icon}_dark" else icon, 18.dp, darkVariant = false, alpha = if (enabled) 1f else 0.3f) }
@@ -421,7 +421,7 @@ private fun CutShortcuts(rows: List<Pair<String, String>>) {
     val c = desk()
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { open = !open },
+        Box(Modifier.size(28.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(14.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(14.dp))).clickable { open = !open },
             Alignment.Center) { Text("?", style = deskText(13, color = c.textDim)) }
     }
     if (open) Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

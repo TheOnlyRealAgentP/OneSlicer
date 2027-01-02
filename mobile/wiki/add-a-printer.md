@@ -52,6 +52,7 @@ What you need:
 | Bambu Lab | LAN Only Mode, Developer Mode, access code | [Bambu Lab](bambu-lab.md) |
 | Creality K1, K2, Hi, Ender-3 V3 | only the address | [Creality](creality.md) |
 | Klipper (Voron, Sovol, Qidi and others) | the address, sometimes a key | [Klipper and OctoPrint](klipper-octoprint.md) |
+| Prusa with PrusaLink | user name and password | [Prusa](prusa.md) |
 | OctoPrint and others | address and key, under **Other connection** | [Klipper and OctoPrint](klipper-octoprint.md#octoprint) |
 | all others | a memory card or USB stick | [Card and USB](card-and-usb.md) |
 
@@ -59,17 +60,31 @@ No maker's cloud is used, and no account.
 
 ## What you see then {#state}
 
-![The page Device with a connected K2 Plus: its state and temperatures, the filaments in the CFS, and the button to print the current plate](pictures/device.webp "A simulated printer. Real ones look the same, but were not tried yet.")
+![The page Device with a connected K2 Plus: its state and temperatures, the filaments in the CFS, and the button to print the current plate](pictures/device.webp "A simulated printer. Of the real ones only a K2 Plus was connected so far.")
 
 - state, temperatures, progress and the time that is left,
-- the loaded filaments, with **Use these filaments in the project**,
+- the loaded filaments, how damp it is in the filament unit, and **Take over what is loaded**,
 - **Pause**, **Resume** and **Stop**.
+
+## Camera {#camera}
+
+Press **Show the camera** on the page **Device**. It stays on for this printer until you press **Camera off**, and it only runs while you look at this page. Below the picture are the switch for the printer's light, **Save the picture** and **Whole screen**. Nothing is recorded, and the picture stays in your network.
+
+| Camera | Android | Linux | OneSlicer Lite |
+| --- | --- | --- | --- |
+| Creality K2 series | yes | not yet | through a [print station](print-station.md#camera) |
+| older Creality K1, Bambu Lab A1 and P1, most cameras of Klipper printers | yes | yes | no |
+| other Bambu Lab printers | not yet | not yet | no |
+
+Is the picture black? Most of these cameras see nothing without the printer's light.
+
+> The camera of a real K2 Plus was seen with the same method, in a browser on a computer. All others were only tried with simulated printers.
 
 ## Print {#print}
 
 1. Slice the plate.
 2. Press the arrow beside **Export G-code file** and choose **Print**, or open **Device**.
-3. Choose a slot for each filament.
+3. Check which filament comes from which slot. [How to read and change the picture](filament-units.md#join)
 4. Press **Print**. The program asks **Is the plate empty?** Look at the printer before you answer.
 
 ![The box Print the current plate with the slots of the CFS, leveling, and the buttons Print and Only send](pictures/print.webp "Only send puts the file on the printer without starting it.")

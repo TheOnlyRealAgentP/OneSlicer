@@ -38,10 +38,10 @@ fun BoxScope.BenchmarkDialog(app: AppState, b: JSONObject) {
         val wide = LocalConfiguration.current.screenWidthDp >= 600
         // a corner of the 3D view, away from the model (next to the sidebar on a tablet)
         Column(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = if (wide) 412.dp else 16.dp, bottom = 20.dp).width(360.dp)
-            .background(desk().panel, RoundedCornerShape(6.dp)).border(1.dp, desk().border, RoundedCornerShape(6.dp))) {
+            .background(desk().panel, RoundedCornerShape(Skin.corner(6.dp))).border(Skin.line, desk().border, RoundedCornerShape(Skin.corner(6.dp)))) {
             Text(b.optString("title"), Modifier.padding(start = 15.dp, top = 10.dp), style = deskText(13, color = desk().textDim))
             Text(b.optString("status"), Modifier.padding(start = 15.dp, end = 15.dp, top = 15.dp), style = deskText(14))
-            LinearProgressIndicator({ b.optInt("progress") / 100f }, Modifier.padding(15.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+            LinearProgressIndicator({ b.optInt("progress") / 100f }, Modifier.padding(15.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(Skin.corner(4.dp))),
                 color = OrcaColors.accent)
             Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 15.dp), horizontalArrangement = Arrangement.End) {
                 PanelButton(b.optString("cancel").ifEmpty { tr("Cancel") }) { app.call("benchmark.cancel"); app.redraw() }
@@ -51,13 +51,13 @@ fun BoxScope.BenchmarkDialog(app: AppState, b: JSONObject) {
     }
     // show_report
     Dialog(onDismissRequest = { app.benchmark = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.widthIn(max = 900.dp).background(desk().panel, RoundedCornerShape(6.dp))) {
+        Column(Modifier.widthIn(max = 900.dp).background(desk().panel, RoundedCornerShape(Skin.corner(6.dp)))) {
             Text(b.optString("title"), Modifier.padding(start = 16.dp, top = 12.dp), style = deskText(15))
             if (b.optString("error").isNotEmpty())
                 Text(b.optString("error"), Modifier.padding(start = 15.dp, end = 15.dp, top = 15.dp).widthIn(max = 500.dp), style = deskText(14))
             val report = b.optString("report")
             if (report.isNotEmpty())
-                Box(Modifier.padding(start = 15.dp, end = 15.dp, top = 15.dp).heightIn(max = 560.dp).border(1.dp, desk().border)
+                Box(Modifier.padding(start = 15.dp, end = 15.dp, top = 15.dp).heightIn(max = 560.dp).border(Skin.line, desk().border)
                     .verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(10.dp)) {
                     Text(report, style = deskText(12).copy(fontFamily = FontFamily.Monospace), softWrap = false)
                 }

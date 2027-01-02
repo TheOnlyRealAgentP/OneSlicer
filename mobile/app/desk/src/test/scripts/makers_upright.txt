@@ -8,11 +8,14 @@ click Models
 until Useful objects
 click Make your own
 sleep 500
+click Search
+type qr code
+sleep 700
 wheel 500 1200 12
 until QR code
 sleep 1200
 shot /w/tmp/desk/makers-up.png
-click Make it#5
+click Make it
 until What it says
 click Wi-Fi
 until Name of the network

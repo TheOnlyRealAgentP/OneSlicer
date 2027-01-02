@@ -198,6 +198,8 @@ def good(w):
     w('drawing.svg', b'<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="20mm" viewBox="0 0 30 20"><path fill="#ff8800" d="M2 2h26v16H2z M8 6v8h14V6z" fill-rule="evenodd"/><circle cx="15" cy="10" r="2.5"/></svg>')
     w('names \u00fc \u7acb\u65b9 \U0001f419 \'quote" $x.stl', stl(CUBE))
     two = ONE + f'<object id="2" type="model">{mesh_xml(ball(8, 16, 9))}</object><object id="3" type="model"><components><component objectid="1"/><component objectid="2" transform="1 0 0 0 1 0 0 0 1 10 10 20"/></components></object>'
+    quarters = ''.join(f'<object id="{i + 1}" type="model">{mesh_xml(box(x, y, 0, x + 30, y + 30, 12))}</object>' for i, (x, y) in enumerate([(0, 0), (30, 0), (0, 30), (30, 30)]))
+    w('quarters.3mf', threemf(model_xml(quarters + '<object id="5" type="model"><components>' + ''.join(f'<component objectid="{i}"/>' for i in range(1, 5)) + '</components></object>', '<item objectid="5" transform="1 0 0 0 1 0 0 0 1 100 100 0"/>')))   # one object of four parts, for colors
     w('assembly.3mf', threemf(model_xml(two, '<item objectid="3" transform="1 0 0 0 1 0 0 0 1 100 100 0"/><item objectid="1" transform="0.5 0 0 0 0.5 0 0 0 0.5 30 30 0"/>')))
     w('inches.3mf', threemf(model_xml(f'<object id="1" type="model">{mesh_xml(box(0, 0, 0, 1, 1, 1))}</object>', '<item objectid="1"/>', unit='inch')))
     w('models.zip', zipped([('a/cube.stl', stl(CUBE)), ('b/small.stl', stl(CUBE[:0] + box(0, 0, 0, 5, 5, 5))), ('readme.txt', 'hello')]))
@@ -407,6 +409,9 @@ def hostile(w):
     w('settings_bed_empty.3mf', full(printable_area='[]')); w('settings_bed_line.3mf', full(printable_area='["0x0", "100x0"]')); w('settings_bed_nan.3mf', full(printable_area='["nanx0", "100x0", "100x100", "0xinf"]')); w('settings_bed_huge.3mf', full(printable_area='["0x0", "1e30x0", "1e30x1e30", "0x1e30"]'))
     w('settings_million_filaments.3mf', full(filament_colour='[' + ', '.join(['"#FFFFFF"'] * 100_000) + ']')); w('settings_code.3mf', full(machine_start_gcode='"' + '{if 1}' * 20_000 + '"'))
     w('settings_loop_code.3mf', full(machine_start_gcode='"{' + '(' * 100_000 + '1' + ')' * 100_000 + '}"'))
+    w('settings_signs_code.3mf', full(before_layer_change_gcode='"G92 E0\\n{' + '-' * 100_000 + '1}"')); w('settings_nots_name.3mf', full(filename_format='"{if ' + 'not ' * 100_000 + 'true}a{endif}"', before_layer_change_gcode='"G92 E0"'))
+    # a condition is read as soon as the file is opened
+    w('settings_loop_condition.3mf', full(compatible_printers_condition='"' + '(' * 100_000 + '1==1' + ')' * 100_000 + '"', compatible_machine_expression_group='["' + '(' * 100_000 + '1==1' + ')' * 100_000 + '"]'))
     w('model_settings_bad.3mf', s('<?xml version="1.0"?><config><object id="1"><metadata key="extruder" value="999999"/><part id="1" subtype="normal_part"><metadata key="matrix" value="nan nan"/></part></object><plate><metadata key="plater_id" value="-5"/><model_instance><metadata key="object_id" value="99"/><metadata key="instance_id" value="-1"/></model_instance></plate></config>', 'Metadata/model_settings.config'))
     w('many_plates.3mf', s('<?xml version="1.0"?><config>' + ''.join(f'<plate><metadata key="plater_id" value="{i}"/></plate>' for i in range(1, 5001)) + '</config>', 'Metadata/model_settings.config'))
     # print files, drawings

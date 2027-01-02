@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Insignia PLA @System",
+	"inherits": "Insignia PLA @base",
+	"from": "system",
+	"setting_id": "aJBqTbBZAdIin3vE",
+	"instantiation": "true",
+	"compatible_printers": []
+}

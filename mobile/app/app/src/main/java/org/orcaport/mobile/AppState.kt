@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.orcaport.mobile.engine.Engine
@@ -46,6 +47,12 @@ class AppState(ctx: Context) {
     init { org.orcaport.mobile.ui.OrcaAssets.resources = engine.resourcesDir }
     /** the filament at home and the prints made with it (lookkit) */
     val shelf by lazy { org.orcaport.mobile.look.Shelf(this) }
+    /** AMS, CFS, MMU3 and the others: what the printer has, and what is in it */
+    val units = org.orcaport.mobile.printers.FilamentUnits(this)
+    val filling = org.orcaport.mobile.printers.PutIntoSlot(this)
+    /** the part of the phone that reads the tags of spools; null on a device without one */
+    var tags by mutableStateOf<org.orcaport.mobile.printers.TagReader?>(null)
+    val scan = org.orcaport.mobile.printers.TagScan(this)
     /** the person's own Spoolman, and every print that starts from here written down */
     val spoolman by lazy { org.orcaport.mobile.printers.Spoolman(engine, scope) { shelf.later(it) } }
     private val diary by lazy { org.orcaport.mobile.printers.Diary(engine, scope, printers, object : org.orcaport.mobile.printers.PrintBook {
@@ -96,6 +103,17 @@ class AppState(ctx: Context) {
             ctx.startActivity(android.content.Intent.createChooser(i, name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) { toast = e.message }
         progress = null
+    }
+    /** a small file of ours as it is, such as a maker somebody made */
+    fun shareText(name: String, text: String) = scope.launch {
+        val ctx = appContext ?: return@launch
+        try {
+            val f = java.io.File(java.io.File(ctx.cacheDir, "export").apply { mkdirs() }, name)
+            f.writeText(text)
+            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/octet-stream").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.startActivity(android.content.Intent.createChooser(i, name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) { toast = e.message }
     }
     fun shareGcode() = scope.launch { val plate = project.optInt("current_plate"); val name = runCatching { engine.call("slice.gcode_name", jobj("plate" to plate)) as String }.getOrDefault("plate.gcode"); share(name, "slice.export_gcode", jobj("plate" to plate)) }
     fun shareProject() = share(project.optString("project").ifEmpty { "Untitled" }.removeSuffix(".3mf") + ".3mf", "project.save", JSONObject())
@@ -196,10 +214,8 @@ class AppState(ctx: Context) {
     var cloudPaneEvent by mutableStateOf<org.json.JSONObject?>(null)
     /** Help > About */
     var about by mutableStateOf(false)
-    /** a newer release of this app (UpdateVersionDialog; "update_available" from update.check) */
-    var updateAvailable by mutableStateOf<JSONObject?>(null)
-    /** Help > Check for Updates (GUI_App::check_new_version_sf), at startup without the "newest version" message */
-    fun checkUpdates(byUser: Boolean) = call("update.check", jobj("version" to BuildConfig.VERSION_NAME, "by_user" to if (byUser) 1 else 0))
+    /** is there a newer OneSlicer? */
+    val updates by lazy { Updates(this) }
 
     /** the settings mode changed outside the settings pages (Speed Dial's "Mode: ..."): the pages reload */
     var modeVersion by mutableIntStateOf(0)
@@ -214,6 +230,8 @@ class AppState(ctx: Context) {
     var troubleshoot by mutableStateOf(false)
     /** "Clean or Thrifty": the panel is open, and what the choices cost (prepare/ColorChangeDialog.kt). */
     var colorAsk by mutableStateOf(false)
+    /** the panel was opened to choose where the old color goes: that comes first */
+    var colorPlace by mutableStateOf(false)
     /** the guided examples, and what their steps watch: finished slices and print files that left the program */
     val examples = org.orcaport.mobile.examples.Examples(this)
     var slices by mutableIntStateOf(0)
@@ -602,7 +620,8 @@ class AppState(ctx: Context) {
             r.optString("error").takeIf { it.isNotEmpty() }?.let { toast = it }
 
             shelf.warm(); printers.beforePrint = { plate, of, go -> shelf.guard(plate, of = of, go = go) }
-            printers.sheetOf = shelf::sheet; printers.spoolOf = { facts, i -> shelf.hangs(facts, i + 1) }
+            printers.saveFile = { name, bytes -> saveDocument(name) { uri -> scope.launch { toast = runCatching { withContext(Dispatchers.IO) { appContext!!.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) } }; tr("Saved") }.getOrElse { tr("The file could not be written.") } } } }
+            printers.pictureOf = shelf::look; printers.sheetOf = shelf::sheet; printers.spoolOf = { facts, i -> shelf.hangs(facts, i + 1) }
             spoolman.onPlace = { station.reportsChanged() }; station.reports = { spoolman.on }
             schema = engine.obj("config.schema")
             val lists = engine.obj("layout.lists")
@@ -632,7 +651,7 @@ class AppState(ctx: Context) {
             settled = true
             // GUI_App::on_init_inner: filament presets a profile update moved away from their printers (not after the wizard)
             if (!firstRun) call("presets.migrate_legacy", jobj("by_user" to false))
-            checkUpdates(false)
+            if (!firstRun) updates.check(byHand = false)
             call("cloud.state") { if (it is JSONObject) cloud = it }
         } catch (e: Exception) {
             startupError = e.message ?: e.toString()
@@ -661,7 +680,7 @@ class AppState(ctx: Context) {
                 sliceEvent = data
                 val plate = data.optInt("plate")
                 when (data.optString("state")) {
-                    "done", "error", "empty", "canceled" -> { sliceResults[plate] = data; if (data.optString("state") == "done") slices++ }
+                    "done", "error", "empty", "canceled" -> { sliceResults[plate] = data; if (data.optString("state") == "done") { slices++; printers.resliced(plate) } }
                     "warning" -> data.optString("text").takeIf { it.isNotEmpty() && it !in sliceWarnings }?.let { sliceWarnings += it }
                 }
                 if (data.has("warnings")) { val w = data.getJSONArray("warnings"); for (i in 0 until w.length()) w.optString(i).takeIf { it !in sliceWarnings }?.let { sliceWarnings += it } }
@@ -710,7 +729,6 @@ class AppState(ctx: Context) {
                 data.optBoolean("slice") -> { tab = MainTab.Preview; slice() }
                 else -> { val b = JSONObject((benchmark ?: JSONObject()).toString()); for (k in data.keys()) b.put(k, data.get(k)); benchmark = b }
             }
-            "update_available" -> updateAvailable = data
             "info_dialog" -> menuDialog = JSONObject().put("ui", "message").put("title", data.optString("title")).put("text", data.optString("text"))
             "network_test" -> {
                 if (data.optInt("job", -1) >= 0) networkTestResults[data.optInt("job")] = data.optString("text")
@@ -782,7 +800,7 @@ class AppState(ctx: Context) {
     /** What becomes of a model that comes in: "plate", "print", "edit", or "" to ask. */
     var afterDownload by mutableStateOf("")
         private set
-    init { printers.onPresets = { presets = it; redraw() } }
+    init { printers.onPresets = { presets = it; redraw() }; printers.orderHint = { units.plan?.optString("why")?.takeIf { units.order == "file" } }; printers.lookAtSlots = { id -> printers.current = id; units.lookAt(id) }; printers.filling = filling }
     private fun modelPrefs() = appContext?.getSharedPreferences("models", Context.MODE_PRIVATE)
     fun loadAfterDownload() { afterDownload = modelPrefs()?.getString("after_download", "").orEmpty() }
     fun afterDownload(what: String) { afterDownload = what; modelPrefs()?.edit()?.putString("after_download", what)?.apply() }

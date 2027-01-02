@@ -1,0 +1,61 @@
+# An object of the shelf brings its own walls and infill. Nothing changes until somebody chooses a strength; then the choice counts for it too
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @System"]}
+project.load {"paths": ["${models}/good/table.stl"]}
+objconfig.set {"obj": 0, "key": "wall_loops", "value": "4"}
+objconfig.set {"obj": 0, "key": "sparse_infill_density", "value": "30%"}
+objconfig.set {"obj": 0, "key": "enable_support", "value": "0"}
+strength.values {"print": ["wall_loops", "sparse_infill_density", "enable_support"], "filament": []}
+expect {"at": "/on_plate", "is": 1}
+expect {"at": "/parts", "count": 1}
+expect {"at": "/parts/0/values/wall_loops", "is": "4"}
+expect {"at": "/parts/0/values/sparse_infill_density", "is": "30%"}
+expect {"at": "/choice", "is": ""}
+keep {"name": "parts", "at": "/parts"}
+slice
+gcode "as_it_comes.gcode"
+cost.facts {"plate": 0}
+keep {"name": "own", "at": "/filaments/0/grams"}
+# another strength beside the project: with what the part has for itself, and without it
+compare.slice {"plate": 0, "id": "kept", "values": {"wall_loops": "2", "sparse_infill_density": "10%"}}
+wait {"event": "compare", "with": {"id": "kept", "state": "done"}}
+expect {"at": "/cost_facts/filaments/0/grams", "is": "${own}"}
+compare.slice {"plate": 0, "id": "light", "values": {"wall_loops": "2", "sparse_infill_density": "10%"}, "drop": ["wall_loops", "sparse_infill_density"]}
+wait {"event": "compare", "with": {"id": "light", "state": "done"}}
+keep {"name": "light", "at": "/cost_facts/filaments/0/grams"}
+# nobody notices: the slice is still the one of this plate, and the part has its values
+project.state
+expect {"at": "/plates/0/sliced", "is": true}
+strength.values {"print": ["wall_loops", "sparse_infill_density", "enable_support"], "filament": []}
+expect {"at": "/parts", "is": "${parts}"}
+# the person chooses
+strength.set {"print": {"sparse_infill_density": ["10%"]}, "choice": "light", "parts_drop": ["wall_loops", "sparse_infill_density"]}
+strength.values {"print": ["wall_loops", "sparse_infill_density"], "filament": []}
+expect {"at": "/parts", "count": 0}
+expect {"at": "/on_plate", "is": 1}
+project.state
+expect {"at": "/plates/0/sliced", "is": false}
+slice
+cost.facts {"plate": 0}
+expect {"at": "/filaments/0/grams", "is": "${light}"}
+# back by its name: all of it is there again, and the plate takes what it took (sliced again, two milligrams can be different: it is so without this too)
+strength.set {"print": {"sparse_infill_density": ["15%"]}, "choice": "", "parts": "${parts}"}
+strength.values {"print": ["wall_loops", "sparse_infill_density", "enable_support"], "filament": []}
+expect {"at": "/parts", "is": "${parts}"}
+slice
+cost.facts {"plate": 0}
+expect {"at": "/filaments/0/grams", "min": 6.42, "max": 6.46}
+# supports that the person turns on are made, whatever the part says
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+slice
+cost.facts {"plate": 0}
+expect {"at": "/filaments/0/grams", "min": 6.42, "max": 6.46}
+strength.set {"parts_drop": ["enable_support"]}
+slice
+cost.facts {"plate": 0}
+expect {"at": "/filaments/0/grams", "min": 7}
+project.undo
+strength.values {"print": ["enable_support"], "filament": []}
+expect {"at": "/parts/0/values/enable_support", "is": "0"}
+# a part that is gone by now is passed over; one without a number is no part
+strength.set {"parts": [{"id": 1, "values": {"wall_loops": "3"}}]}
+! strength.set {"parts": [{"vol": 0}]}

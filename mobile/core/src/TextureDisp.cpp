@@ -6,6 +6,7 @@
 #include <GLES3/gl3.h>
 #include <algorithm>
 #include <cfloat>
+#include <chrono>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -36,6 +37,7 @@
 #include "libslic3r/AABBTreeIndirect.hpp"
 #include "libslic3r/MeshBoolean.hpp"
 #include "libslic3r/TextureBake/TextureBakeDebug.hpp"
+#include "libslic3r/TextureBake/TextureBakeSubdivide.hpp"
 #include "libslic3r/Color.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/FilamentMixer.hpp"
@@ -171,9 +173,21 @@ public:
     public:
         void update_status(int st, const std::string &msg = "")
         {
-            orca::Host::event("progress", {{"text", st >= 100 ? std::string() : msg}, {"percent", st}, {"cancel", "texdisp.cancel"}});
+            m_last = {{"text", st >= 100 ? std::string() : msg}, {"percent", st}, {"cancel", "texdisp.cancel"}};
+            tell();
         }
-        bool was_canceled() const { return g_cancel.load(); }
+        bool was_canceled()
+        {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+            // without threads "Cancel" is only heard while something is reported (web/src/Host_web.cpp)
+            if (!m_last.is_null() && std::chrono::steady_clock::now() - m_told > std::chrono::milliseconds(200)) tell();
+#endif
+            return g_cancel.load();
+        }
+    private:
+        void tell() { m_told = std::chrono::steady_clock::now(); orca::Host::event("progress", m_last); }
+        nlohmann::json                        m_last;
+        std::chrono::steady_clock::time_point m_told;
     };
     virtual ~Job() = default;
     virtual void process(Ctl &ctl) = 0;
@@ -861,6 +875,11 @@ public:
 #include "slic3r/GUI/TextureDisp.inc.bcls"
 TextureDisplacementBakeVolume texture_displacement_bake_volume(const ModelVolume &volume, const std::vector<TextureDisplacementLayer> &layers,
                                                                const TextureDisplacementOptions &options, const Vec3d &texture_anchor, float resting_drop);
+// What the memory allows (texdisp.limits; 0: as much as there is). A program is given memory until the device is full, a web page only so much,
+// and on a phone the finest relief of a large part needs more than that: then the triangles are larger, instead of the page being ended.
+static size_t g_most_refined = 0;   // triangles while it is worked out
+static int    g_most_kept_k  = 0;   // thousands of triangles of the result: it has to be sliced, too
+static TextureDisplacementOptions fitting(const ModelVolume &volume, TextureDisplacementOptions options);
 #include "slic3r/GUI/TextureDisp.inc.bake"
 #include "slic3r/GUI/TextureDisp.inc.bfn"
 #include "slic3r/GUI/TextureDisp.inc.pcls"
@@ -872,6 +891,83 @@ static GLGizmoTextureDisplacement &gizmo()
 {
     static GLGizmoTextureDisplacement g;
     return g;
+}
+
+// the edge length the relief is worked out with: chosen from the size of the part, unless the project says one
+static float edge_of(const ModelVolume &volume, const TextureDisplacementOptions &options)
+{
+    return options.v2_refine_mm > 0.f ? std::max(0.01f, options.v2_refine_mm)
+                                      : std::max(0.05f, recommend_v2_resolution(volume.mesh().its, volume.texture_displacement_layers, texture_displacement_volume_to_world(volume)).edge_mm);
+}
+// a painted triangle by the squares of its sides, at the size it is printed, and how much of it is painted
+struct Painted { double ab, bc, ca, share; };
+static std::vector<Painted> painted_triangles(const ModelVolume &volume)
+{
+    std::vector<Painted> out;
+    std::vector<uint8_t> region;
+    std::array<GLGizmoTextureDisplacement::LayerPaintMap, TEXTURE_DISPLACEMENT_MAX_LAYERS> paint;
+    if (!gizmo().collect_paint_region(volume.mesh(), gizmo().facets_data_of(volume), region, &paint)) return out;
+    const Transform3d           frame = texture_displacement_bake_frame(texture_displacement_volume_to_world(volume));
+    const indexed_triangle_set &its   = volume.mesh().its;
+    const auto                  area  = [](const Vec3f &a, const Vec3f &b, const Vec3f &c) { return double((b - a).cross(c - a).norm()); };
+    for (size_t t = 0; t < its.indices.size() && t < region.size(); ++t) {
+        if ((region[t] & REFINE_PAINTED) == 0) continue;
+        std::array<Vec3f, 3> p;
+        std::array<Vec3d, 3> q;
+        for (size_t i = 0; i < 3; ++i) q[i] = frame * (p[i] = its.vertices[size_t(its.indices[t][int(i)])]).cast<double>();
+        double share = 0.;
+        for (const auto &layer : paint) {
+            if (layer.full.empty()) continue;
+            if (layer.full[t]) share = 1.;
+            double pieces = 0.;
+            for (int k = layer.part_start[t]; k < layer.part_start[t + 1]; ++k) pieces += area(layer.part[size_t(k)][0], layer.part[size_t(k)][1], layer.part[size_t(k)][2]);
+            share += pieces / std::max(1e-12, area(p[0], p[1], p[2]));
+        }
+        out.push_back({(q[1] - q[0]).squaredNorm(), (q[2] - q[1]).squaredNorm(), (q[0] - q[2]).squaredNorm(), std::min(1., share)});
+    }
+    return out;
+}
+// How many triangles one of them becomes: the same cuts as in TextureBakeSubdivide.cpp, each side that is too long in its middle, until none is.
+// With three of them cut the four new ones are all half as large, so this is quick for a large triangle, too.
+static double cut_into(double ab, double bc, double ca, double most, int passes)
+{
+    const bool sab = ab > most, sbc = bc > most, sca = ca > most;
+    if (passes == 0 || !(sab || sbc || sca)) return 1.;
+    if (sab && sbc && sca) return 4. * cut_into(ab / 4, bc / 4, ca / 4, most, passes - 1);
+    // the line from a corner to the middle of the side across from it, squared
+    const auto middle = [](double x, double y, double across) { return (2 * x + 2 * y - across) / 4; };
+    const auto next   = [&](double x, double y, double z) { return cut_into(x, y, z, most, passes - 1); };
+    if (int(sab) + int(sbc) + int(sca) == 1) {
+        if (sab) { const double m = middle(bc, ca, ab); return next(ab / 4, m, ca) + next(ab / 4, bc, m); }
+        if (sbc) { const double m = middle(ab, ca, bc); return next(ab, bc / 4, m) + next(m, bc / 4, ca); }
+        const double m = middle(ab, bc, ca);
+        return next(ab, m, ca / 4) + next(m, bc, ca / 4);
+    }
+    // two: the corner between them is cut off, and what is left once more
+    if (!sbc) std::swap(ab, bc); else if (!sca) std::swap(ab, ca);   // now `ab` is the one that stays
+    const double m = middle(ab, ca, bc);
+    return next(ab, bc / 4, m) + next(m, ab / 4, ca / 4) + next(ca / 4, ab / 4, bc / 4);
+}
+static double refined_triangles(const std::vector<Painted> &painted, float edge)
+{
+    double n = 0.;
+    for (const Painted &p : painted) n += std::max(1., p.share * cut_into(p.ab, p.bc, p.ca, double(edge) * edge, TextureBake::SUBDIVIDE_MAX_ITERATIONS));
+    return n;
+}
+static std::map<size_t, float> g_coarser;   // the parts whose relief had to be made with a longer edge than wanted, and that edge
+static TextureDisplacementOptions fitting(const ModelVolume &volume, TextureDisplacementOptions options)
+{
+    g_coarser.erase(volume.id().id);
+    if (g_most_refined == 0 || !options.pipeline_v2) return options;
+    const std::vector<Painted> painted = painted_triangles(volume);
+    const double allowed = double(g_most_refined) / double(std::max<size_t>(1, gizmo().painted_parts().size()));
+    float        edge    = edge_of(volume, options);
+    if (refined_triangles(painted, edge) > allowed) {
+        while (edge < 5.f && refined_triangles(painted, edge) > allowed) edge *= 1.1f;
+        options.v2_refine_mm = g_coarser[volume.id().id] = edge;
+    }
+    if (g_most_kept_k > 0 && (options.v2_max_triangles_k == 0 || (options.v2_max_triangles_k < 0 ? 750 : options.v2_max_triangles_k) > g_most_kept_k)) options.v2_max_triangles_k = g_most_kept_k;
+    return options;
 }
 
 TextureDisplacementLayer *GLGizmoTextureDisplacement::active_layer()
@@ -1083,7 +1179,7 @@ void GLGizmoTextureDisplacement::queue_preview_job()
 
     m_preview_job_running = true;
     std::shared_ptr<std::atomic<uint64_t>> current = m_preview_generation;
-    std::thread([input, generation, current, entry_colors] {
+    auto work = [input, generation, current, entry_colors] {
         std::vector<uint8_t> triangle_color;
         TextureColorRequest  color_request;
         TextureColorRequest *color = nullptr;
@@ -1143,13 +1239,27 @@ void GLGizmoTextureDisplacement::queue_preview_job()
                 g.queue_preview_job();
             }
         });
-    }).detach();
+    };
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    work();   // a web page without threads
+#else
+    std::thread(std::move(work)).detach();
+#endif
 }
 
 // UVEditorCanvas::render's input: the view, the islands as drawn (island_uv), what is selected / hovered, the gesture's dial
-nlohmann::json UVEditorCanvas::export_view()
+nlohmann::json UVEditorCanvas::export_view(uint64_t have)
 {
     using nlohmann::json;
+    // Which triangles there are changes seldom, and on a large part it is most of what is told. Who names the mark of what it has already
+    // (`have`) gets those lists only when they are others.
+    uint64_t   shape = 1469598103934665603ull;
+    const auto stir  = [&shape](const void *data, size_t bytes) { for (size_t i = 0; i + 4 <= bytes; i += 4) shape = (shape ^ *reinterpret_cast<const uint32_t *>(static_cast<const char *>(data) + i)) * 1099511628211ull; };
+    if (!m_islands.indices.empty()) stir(m_islands.indices.data(), m_islands.indices.size() * sizeof(m_islands.indices[0]));
+    if (!m_islands.vertex_island.empty()) stir(m_islands.vertex_island.data(), m_islands.vertex_island.size() * sizeof(m_islands.vertex_island[0]));
+    shape = (shape >> 12) | 1;   // it has to fit into a number of JavaScript, and 0 is for "nothing"
+    const bool same  = have == shape;
+    const auto round = [](float v) { return std::round(double(v) * 1e6) / 1e6; };
     if (m_needs_fit && m_size.GetWidth() > 1) fit_view_to_content();
     update_status();   // render() does it every frame
     float half_w, half_h;
@@ -1157,12 +1267,14 @@ nlohmann::json UVEditorCanvas::export_view()
     json uvs = json::array(), tris = json::array(), vi = json::array(), edges = json::array();
     for (size_t i = 0; i < m_islands.uvs.size(); ++i) {
         const Vec2f p = island_uv(i);
-        uvs.push_back(p.x());
-        uvs.push_back(p.y());
+        uvs.push_back(round(p.x()));
+        uvs.push_back(round(p.y()));
     }
-    for (const Vec3i32 &t : m_islands.indices) { tris.push_back(t[0]); tris.push_back(t[1]); tris.push_back(t[2]); }
-    for (int v : m_islands.vertex_island) vi.push_back(v);
-    for (const auto &[a, b] : m_islands.boundary_edges) { edges.push_back(a); edges.push_back(b); }
+    if (!same) {
+        for (const Vec3i32 &t : m_islands.indices) { tris.push_back(t[0]); tris.push_back(t[1]); tris.push_back(t[2]); }
+        for (int v : m_islands.vertex_island) vi.push_back(v);
+        for (const auto &[a, b] : m_islands.boundary_edges) { edges.push_back(a); edges.push_back(b); }
+    }
     json fills = json::array();
     for (const ColorRGBA &c : m_island_fill_colors) fills.push_back({c.r(), c.g(), c.b(), c.a()});
     json sel_edges = json::array();
@@ -1176,7 +1288,7 @@ nlohmann::json UVEditorCanvas::export_view()
     if (m_background_dirty) { m_background_dirty = false; ++m_background_revision; }
     Vec2f lo(0.f, 0.f), hi(1.f, 1.f);
     if (m_tile_enabled) framed_bounds(lo, hi);
-    return {{"pan", {m_pan.x(), m_pan.y()}}, {"half", {half_w, half_h}}, {"uvs", uvs}, {"tris", tris}, {"vertex_island", vi},
+    return {{"shape", shape}, {"same", same}, {"pan", {m_pan.x(), m_pan.y()}}, {"half", {half_w, half_h}}, {"uvs", uvs}, {"tris", tris}, {"vertex_island", vi},
             {"boundary", edges}, {"islands", m_islands.island_count}, {"fills", fills}, {"selection", m_selection},
             {"selected", m_selected_island}, {"hover_island", m_hover_island}, {"hover_vertex", m_hover_vertex},
             {"hover_edge", {m_hover_edge.first, m_hover_edge.second}}, {"mode", int(m_select_mode)}, {"sel_vertices", m_sel_vertices},
@@ -1326,7 +1438,7 @@ nlohmann::json GLGizmoTextureDisplacement::state()
             {"painted", any_part_painted()}, {"has_uv", mv != nullptr && mv->has_texture_uv()},
             {"only_visible", m_project_only_visible}, {"wireframe", orca::Painter::get().wireframe()},
             {"projector", {{"open", m_projector.shown}, {"opacity", m_projector_opacity}}},
-            {"adjust_placement", m_adjust_texture_mode},
+            {"adjust_placement", m_adjust_texture_mode}, {"coarser", mv != nullptr && g_coarser.count(mv->id().id) > 0 ? g_coarser[mv->id().id] : 0.f},
             {"layers", layers}, {"max_layers", TEXTURE_DISPLACEMENT_MAX_LAYERS}, {"library", library}, {"options", opts},
             {"palette_colors", n_colors}, {"palette_filaments", n_filaments}, {"max_mixes", max_mixes},
             // the panel's plurals (on_render_input_window)
@@ -1576,8 +1688,9 @@ static json td_uv(const json &a)
         g_uv_canvas.on_key(evt);
     }
     g.process_uv_commands();
+    if (!g.m_show_uv_editor) g_uv_shown = false;   // on the desktop the pane closes itself and only tells the tool
     json st = g.state();
-    if (g_uv_shown) st["uv_view"] = g_uv_canvas.export_view();
+    if (g_uv_shown) st["uv_view"] = g_uv_canvas.export_view(a.value("have", uint64_t(0)));
     return st;
 }
 
@@ -1701,6 +1814,11 @@ static Commands reg({
          return st;
      }},
 });
+static Commands reg_limits({{"texdisp.limits", [](const json &a) {
+    Slic3r::GUI::td::g_most_refined = a.value("refined", size_t(0));
+    Slic3r::GUI::td::g_most_kept_k  = a.value("kept_k", 0);
+    return json(nullptr);
+}}});
 static PureCommands pure({{"texdisp.cancel", [](const json &) { Slic3r::GUI::td::g_cancel = true; return json(); }}});
 
 } // namespace orca

@@ -12,6 +12,9 @@ pub mod crypt;
 pub mod direct;
 #[cfg(feature = "server")]
 mod ffi;
+/// What is said about a filament and its slot, also from the same file.
+#[path = "../../printers/src/joining.rs"]
+pub mod joining;
 /// The conversation with Marlin over a cable, also from the same file: the page speaks it through Web Serial.
 #[path = "../../printers/src/marlin.rs"]
 pub mod marlin;
@@ -35,6 +38,9 @@ pub mod settings;
 #[path = "../../printers/src/spoolman.rs"]
 pub mod spoolman;
 pub mod talk;
+/// The table of filament units, also from the same file.
+#[path = "../../printers/src/units.rs"]
+pub mod units;
 #[cfg(feature = "web")]
 pub mod web;
 pub mod wire;

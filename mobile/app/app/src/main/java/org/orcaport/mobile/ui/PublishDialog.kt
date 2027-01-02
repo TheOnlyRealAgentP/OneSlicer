@@ -86,7 +86,7 @@ fun PublishDialog(app: AppState) {
     val sections = st.optJSONArray("sections") ?: JSONArray()
     val sel = st.optInt("selected").coerceIn(0, (sections.length() - 1).coerceAtLeast(0))
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.widthIn(max = 820.dp).fillMaxWidth(0.92f).fillMaxHeight(0.9f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
+        Column(Modifier.widthIn(max = 820.dp).fillMaxWidth(0.92f).fillMaxHeight(0.9f).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
                 org.orcaport.mobile.ui.CloseKey(FrameColors.text, close)
@@ -137,7 +137,7 @@ private fun FilterBar(st: JSONObject, s: JSONObject, act: (Array<Pair<String, An
     val pseudo = st.optString("pseudo")
     val filtering = text.isNotEmpty() || pseudo.isNotEmpty()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(4.dp)).background(c.field).border(1.dp, c.border, RoundedCornerShape(4.dp))
+        Row(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).background(c.field).border(Skin.line, c.border, RoundedCornerShape(Skin.corner(4.dp)))
             .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             OrcaIcon("search", 16.dp); Spacer(Modifier.width(6.dp))
             Box(Modifier.weight(1f)) {
@@ -192,7 +192,7 @@ private fun TabItem(title: String, selected: Boolean, indicator: Boolean, icon: 
 private fun SlotChip(hex: String, slot: Int) {
     val col = parseColor(hex) ?: Color(0xFFD9D9D9)
     val light = (col.red * 0.299f + col.green * 0.587f + col.blue * 0.114f) > 0.6f
-    Box(Modifier.size(20.dp).background(col, RoundedCornerShape(3.dp)).border(1.dp, Color(0x33000000), RoundedCornerShape(3.dp)), Alignment.Center) {
+    Box(Modifier.size(20.dp).background(col, RoundedCornerShape(Skin.corner(3.dp))).border(Skin.line, Color(0x33000000), RoundedCornerShape(Skin.corner(3.dp))), Alignment.Center) {
         if (slot >= 0) Text("${slot + 1}", style = deskText(11, FontWeight.Bold, if (light) Color.Black else Color.White))
     }
 }
@@ -218,11 +218,11 @@ private fun ColumnScope.SectionPage(app: AppState, sec: JSONObject, sectionIndex
         // the extruder switch of the printer tab (MultiSwitchButton)
         val inner = sec.optJSONArray("switch_inner")
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
-            Row(Modifier.clip(RoundedCornerShape(15.dp)).border(1.dp, c.border, RoundedCornerShape(15.dp)).padding(2.dp)) {
+            Row(Modifier.clip(RoundedCornerShape(Skin.corner(15.dp))).border(Skin.line, c.border, RoundedCornerShape(Skin.corner(15.dp))).padding(2.dp)) {
                 for (k in 0 until switch.length()) {
                     val i = inner?.optInt(k) ?: k
                     val on = i == selInner
-                    Box(Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) OrcaColors.fill else Color.Transparent)
+                    Box(Modifier.clip(RoundedCornerShape(Skin.corner(13.dp))).background(if (on) OrcaColors.fill else Color.Transparent)
                         .clickable { act(arrayOf("what" to "inner", "section" to sectionIndex, "index" to i)) }.padding(horizontal = 14.dp, vertical = 5.dp)) {
                         Text(switch.getString(k), style = deskText(13, color = if (on) OrcaColors.onAccent else c.text))
                     }

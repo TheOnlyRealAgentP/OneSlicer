@@ -70,7 +70,7 @@ pub use on_page::{given, looked, sending, told};
 #[cfg(target_arch = "wasm32")]
 mod on_page {
     use super::*;
-    use crate::{page::{render, window, with}, prints_box::started, state::Dialog, stock_box::{What, keep}};
+    use crate::{page::{render, window, with}, prints_box::{Sent, started}, state::Dialog, stock_box::{What, keep}};
     use std::{cell::{Cell, RefCell}, collections::VecDeque};
     use wasm_bindgen_futures::spawn_local;
 
@@ -81,14 +81,14 @@ mod on_page {
     thread_local! {
         static LINE: RefCell<VecDeque<Print>> = const { RefCell::new(VecDeque::new()) };
         static BUSY: Cell<bool> = const { Cell::new(false) };
-        /// the file that was just handed over: the plate in front of us is that print
-        static SENDING: RefCell<Option<String>> = const { RefCell::new(None) };
+        /// the file that was just handed over, and the plate as it was then
+        static SENDING: RefCell<Option<(String, Option<Sent>)>> = const { RefCell::new(None) };
     }
     fn read<T: serde::de::DeserializeOwned>(key: &str) -> Option<T> { serde_json::from_str(&window().local_storage().ok()??.get_item(key).ok()??).ok() }
     fn store<T: serde::Serialize>(key: &str, v: Option<&T>) { if let Ok(Some(s)) = window().local_storage() { let _ = match v { Some(v) => s.set_item(key, &serde_json::to_string(v).unwrap_or_default()), None => s.remove_item(key) }; } }
     fn shown() { if with(|a| matches!(a.s.dialog, Some(Dialog::Stock(What::Prints | What::Spools)))) { render() } }
 
-    pub fn sending(name: Option<String>) { SENDING.replace(name); }
+    pub fn sending(name: Option<String>, of: Option<Sent>) { SENDING.replace(name.map(|n| (n, of))); }
     /// The station tells of a print of this browser.
     pub fn told(p: Print) {
         LINE.with_borrow_mut(|l| l.push_back(p));
@@ -98,8 +98,8 @@ mod on_page {
                 let mut known: Vec<String> = read(KNOWN).unwrap_or_default();
                 if known.contains(&stand(&p)) { continue }
                 let new = !known.iter().any(|k| k.starts_with(&p.mark));
-                let ours = new && p.how == "station" && SENDING.with_borrow(|s| s.as_deref() == Some(p.name.as_str()));
-                let id = if ours { SENDING.replace(None); started(&p.how, &p.name, &p.mark, "printing", &p.reported_by).await } else { None };
+                let ours = new && p.how == "station" && SENDING.with_borrow(|s| s.as_ref().is_some_and(|s| s.0 == p.name));
+                let id = if ours { let of = SENDING.take().and_then(|s| s.1); started(&p.how, &p.name, &p.mark, "printing", &p.reported_by, of).await } else { None };
                 let id = id.or_else(|| with(|a| { let q = start(&a.s, &p); ask(&a.s, q) })["id"].as_str().map(str::to_string));
                 let Some(id) = id else { continue };
                 for q in after(&p, &id) { with(|a| ask(&a.s, q)); }
@@ -117,9 +117,9 @@ mod on_page {
     }
 
     /// A printer has taken the file directly and prints it.
-    pub fn given(name: String, reported_by: &'static str) {
+    pub fn given(name: String, reported_by: &'static str, of: Option<Sent>) {
         let mark: String = (0..4).map(|_| format!("{:08x}", (js_sys::Math::random() * 4_294_967_296.0) as u32)).collect();
-        spawn_local(async move { if let Some(id) = started("sent", &name, &mark, "printing", reported_by).await { store(FOLLOWED, Some(&Followed { id, file: name, at: (js_sys::Date::now() / 1000.0) as i64, ..Followed::default() })); shown(); } });
+        spawn_local(async move { if let Some(id) = started("sent", &name, &mark, "printing", reported_by, of).await { store(FOLLOWED, Some(&Followed { id, file: name, at: (js_sys::Date::now() / 1000.0) as i64, ..Followed::default() })); shown(); } });
     }
     /// That printer was looked at.
     pub fn looked(p: &Printer) {

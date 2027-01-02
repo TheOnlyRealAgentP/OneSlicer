@@ -81,6 +81,24 @@ sudo apt install ./oneslicer_*_amd64.deb
 
 Your settings and presets are in `~/.local/share/oneslicer`.
 
+## New versions {#updates}
+
+On Android and Linux, OneSlicer looks for a newer version when it starts. If there is one, a card at the top says what is new. It never stops you:
+
+- **Download** opens your browser with the one file that fits your device. Install it over the old one. Your settings and presets stay.
+- **What's new** opens the page of that version.
+- **Skip this version** stays quiet until the next one comes.
+
+To look at any time, open the menu and choose **Help**, then **Check for Updates**.
+
+To switch it off, take away the tick at the bottom of the card, or open **Preferences**, **Online**, and switch off **Look for a new version at every start**.
+
+It looks in one place only: the [OneSlicer page on GitHub](https://github.com/TheOnlyRealAgentP/OneSlicer/releases). It never offers versions of OrcaSlicer or other programs, and it never installs anything by itself.
+
+*From Google Play:* Google Play keeps the app up to date, so OneSlicer doesn't look itself.
+
+OneSlicer Lite is always the newest version when you load the page.
+
 ## What the versions can't do
 
 Not everything is possible everywhere. A web page can't run Python plugins, for example. The [table of all three](what-each-can-do.md) has the rest.

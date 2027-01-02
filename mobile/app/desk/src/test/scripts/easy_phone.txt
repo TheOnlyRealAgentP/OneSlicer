@@ -1,0 +1,43 @@
+# The richer Easy in a window as narrow as a phone: the box on the first step, what it is for, which way it pulls, the fold
+# window 360x780
+ready 120
+until Creality K1C 0.4 nozzle
+size 360 780
+sleep 2500
+engine project.load {"paths":["/w/tmp/desk/hanger.stl"]}
+sleep 3000
+until Part of it hangs in the air
+shot /w/tmp/desk/easy-phone-1.png
+click Settings
+sleep 1500
+press Make the panel larger or smaller
+sleep 900
+shot /w/tmp/desk/easy-phone-2.png
+press What is it for?
+sleep 900
+click Carries a load
+sleep 500
+shot /w/tmp/desk/easy-phone-3.png
+click Take it
+sleep 1800
+until Which way does it pull?
+click Up
+sleep 1500
+until It pulls the layers apart
+shot /w/tmp/desk/easy-phone-4.png
+wheel 180 520 4
+sleep 700
+click Lay it on its side
+sleep 2500
+until Flat on the plate, nothing hangs, the pull runs along the layers, closed model
+wheel 180 520 40
+sleep 700
+click More for this part
+sleep 700
+wheel 180 520 7
+sleep 700
+shot /w/tmp/desk/easy-phone-5.png
+close
+sleep 1200
+maybe No
+sleep 1200

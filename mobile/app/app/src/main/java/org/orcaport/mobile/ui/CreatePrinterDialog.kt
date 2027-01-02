@@ -71,7 +71,7 @@ fun CreatePrinterDialog(app: AppState, onClose: () -> Unit) {
     }
     val s = st
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth(0.95f).heightIn(max = 760.dp), shape = RoundedCornerShape(6.dp), color = c.panel) {
+        Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth(0.95f).heightIn(max = 760.dp), shape = RoundedCornerShape(Skin.corner(6.dp)), color = c.panel) {
             Column(Modifier.padding(16.dp)) {
                 Text(tr("Create Printer/Nozzle"), style = deskText(16))
                 Spacer(Modifier.height(8.dp))

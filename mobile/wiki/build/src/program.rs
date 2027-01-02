@@ -12,7 +12,7 @@ pub fn address(h: &str) -> Res<String> {
 
 /// Where the words on the screens are written: the app, the page and those parts of the engine that speak.
 const SPEAKERS: &[&str] = &["app/app/src/main/java", "app/ui/src/commonMain/kotlin", "app/desk/src/main", "core/src", "lookkit/src", "web/pagekit/src", "web/page"];
-const ENGINE: &[&str] = &["src/slic3r/GUI", "src/slic3r/Utils", "src/libslic3r", "src/cadkit/src", "src/cadkit/lessons", "src/examples/src", "src/makers/src", "src/lessons/src", "src/printers/src", "src/station/src", "src/pluginkit/src", "src/platekit/src", "src/modelsites/src"];
+const ENGINE: &[&str] = &["src/slic3r/GUI", "src/slic3r/Utils", "src/libslic3r", "src/cadkit/src", "src/cadkit/lessons", "src/examples/src", "src/makers/src", "src/lessons/src", "src/printers/src", "src/station/src", "src/pluginkit/src", "src/platekit/src", "src/modelsites/src", "resources/makers"];
 
 /// Every text the program can show, as far as it stands between quotes in the source; also the pieces between the tags of HTML.
 pub fn words(at: &Places) -> HashSet<String> {

@@ -68,13 +68,13 @@ fun OrcaTheme(content: @Composable () -> Unit) {
     else if (dark) OrcaExtraColors(Color(0xFFB2B3B5), OrcaColors.modified, Color(0xFF2B2B2B), Color(0xFF36363B), Color(0xFF4D4D54), Color(0xFF2D2D31))
     else OrcaExtraColors(Color(0xFF363636), OrcaColors.modified, Color.White, Color(0xFFF1F1F1), Color(0xFFDBDBDB), Color(0xFFEDEDED))
     // the letters and the corners of the new look
-    val font = if (p != null) bench.theme.sansFamily() else null
+    val font = if (p != null) bench.theme.sansFamily(Skin.form.letters) else null
     val base = if (font == null) Typography() else Typography().run {
         copy(displayLarge.copy(fontFamily = font), displayMedium.copy(fontFamily = font), displaySmall.copy(fontFamily = font), headlineLarge.copy(fontFamily = font), headlineMedium.copy(fontFamily = font),
             headlineSmall.copy(fontFamily = font, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), titleLarge.copy(fontFamily = font), titleMedium.copy(fontFamily = font), titleSmall.copy(fontFamily = font),
             bodyLarge.copy(fontFamily = font), bodyMedium.copy(fontFamily = font), bodySmall.copy(fontFamily = font), labelLarge.copy(fontFamily = font), labelMedium.copy(fontFamily = font), labelSmall.copy(fontFamily = font))
     }
-    val corner = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+    val corner = androidx.compose.foundation.shape.RoundedCornerShape(Skin.corner(4.dp))
     val shapes = if (p != null) androidx.compose.material3.Shapes(corner, corner, corner, corner, corner) else androidx.compose.material3.MaterialTheme.shapes
     val typo = base.copy(
         bodyMedium = base.bodyMedium.copy(fontSize = 14.sp),

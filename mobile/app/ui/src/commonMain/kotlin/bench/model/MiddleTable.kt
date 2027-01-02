@@ -25,7 +25,7 @@ val MIDDLE: List<DefGroup> by lazy(LazyThreadSafetyMode.NONE) {
         )),
         DefGroup("infill", "Infill", Icons.Infill, listOf(
             num("sparse_infill_density", "Amount of infill", "How much of the inside is filled. 15 % is enough for most parts, 40 % for loaded ones.", Draw.InfillAmount, "%", 0, 100, 5, 4, 0, "print"),
-            choice("sparse_infill_pattern", "Pattern of the infill", "Gyroid is equally strong in all directions. Lightning only holds up the top and saves material.", Draw.InfillPattern, "Grid" to "grid", "Gyroid" to "gyroid", "Lines" to "line", "Triangles" to "tri-hexagon", "Honeycomb" to "honeycomb", "Cubic" to "cubic", "Lightning" to "lightning", home = "print"),
+            choice("sparse_infill_pattern", "Pattern of the infill", "Gyroid is equally strong in all directions. Lightning only holds up the top and saves material.", Draw.InfillPattern, "Grid" to "grid", "Gyroid" to "gyroid", "Lines" to "line", "Tri-hexagon" to "tri-hexagon", "Honeycomb" to "honeycomb", "Cubic" to "cubic", "Lightning" to "lightning", home = "print"),
             choice("graded_infill", "Lighter inside", "Infill is needed near the walls and under the top. Further inside less will do. For Grid and Cubic.", Draw.Lighter, "Same everywhere" to "off", "Dense near walls and top" to "walls_and_top", "Dense only under the top" to "top", home = "print"),
         )),
         DefGroup("supports", "Supports", Icons.Supports, listOf(

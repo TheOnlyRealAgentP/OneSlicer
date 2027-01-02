@@ -31,6 +31,23 @@ Preview &Preview::get()
     return p;
 }
 
+// The pictures are made by the processor, without a graphics chip (GL thread).
+bool drawn_by_processor()
+{
+    // a browser tells what draws only when it is asked in its own way
+    std::string by;
+    for (const GLenum name : {GLenum(GL_RENDERER), GLenum(0x9246) /* UNMASKED_RENDERER_WEBGL */}) {
+#ifndef __EMSCRIPTEN__
+        if (name != GL_RENDERER) break;
+#endif
+        if (const char *t = reinterpret_cast<const char *>(glGetString(name))) by += t;
+    }
+    while (glGetError() != GL_NO_ERROR) {}
+    bool software = false;
+    for (const char *name : {"SwiftShader", "llvmpipe", "softpipe", "Software", "Basic Render"}) software |= by.find(name) != std::string::npos;
+    return software;
+}
+
 void Preview::gl_created()
 {
     std::lock_guard<std::mutex> l(m_mutex);
@@ -44,18 +61,7 @@ void Preview::gl_created()
     m_loaded_plate = -1;
     m_has_data = false;
     m_pending = true;
-    // a browser tells what draws only when it is asked in its own way
-    std::string by;
-    for (const GLenum name : {GLenum(GL_RENDERER), GLenum(0x9246) /* UNMASKED_RENDERER_WEBGL */}) {
-#ifndef __EMSCRIPTEN__
-        if (name != GL_RENDERER) break;
-#endif
-        if (const char *t = reinterpret_cast<const char *>(glGetString(name))) by += t;
-    }
-    while (glGetError() != GL_NO_ERROR) {}
-    bool software = false;
-    for (const char *name : {"SwiftShader", "llvmpipe", "softpipe", "Software", "Basic Render"}) software |= by.find(name) != std::string::npos;
-    m_pace.renderer(software);
+    m_pace.renderer(drawn_by_processor());
 }
 
 std::map<int, ColorRGBA> look_paths();   // LookView.cpp

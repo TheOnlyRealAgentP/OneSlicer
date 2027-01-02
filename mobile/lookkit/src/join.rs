@@ -64,6 +64,7 @@ pub fn join(s: &mut Stock, h: &mut History, os: &Stock, oh: &History) -> Joined 
         }
     }
     let gone = &s.deleted; s.spools.retain(|x| gone.get(&x.id).is_none_or(|at| *at < x.changed));
+    s.one_each();
     for (p, m) in &os.slots { for (slot, id) in m { if let Some(id) = here.get(id) && s.get(id).is_some() && s.place(id).is_none() && s.in_slot(p, *slot).is_none() { s.hang(p, *slot, Some(&id.clone())) } } }
 
     // ---- the prints

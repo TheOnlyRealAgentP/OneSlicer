@@ -74,7 +74,7 @@ class ProSettings(private val app: AppState) {
                 val page = tr(p.title); val group = tr(g.title).ifEmpty { page }
                 fun put(line: Line, key: String, name: String, value: String, unit: String, kind: RawKind, help: String, old: String?, enabled: Boolean = true, none: Boolean? = null, options: List<String> = emptyList(), free: Boolean = false, word: String = "") {
                     var id = "${tab.name}/$key/$page"; while (id in lines) id += "'"
-                    lines[id] = line; rows += RawSetting(tab, page, group, key, name, value, unit, kind, options, help, old, enabled && gone == null, none, free, word, id, gone)
+                    lines[id] = line; rows += RawSetting(tab, page, group, key, name, value, unit, kind, options, help, old, enabled && gone == null, none, free, word, id, gone, if (kind == RawKind.Choice && options.size == line.words.size) line.words.map { it.second } else emptyList())
                 }
                 if (r.line is LayoutLine.Custom) {
                     val key = r.line.key

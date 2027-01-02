@@ -2,7 +2,9 @@
 //!
 //! Every command returns at once. What takes time gets a number (`job`) and reports with events.
 
+mod fill;
 mod spools;
+mod units;
 
 use crate::error::{Error, Kind, Result};
 #[cfg(feature = "later")]
@@ -23,6 +25,8 @@ use crate::secret::Scrubber;
 use crate::secret::Secret;
 use crate::send::{self, Step, Wish};
 use crate::session::{LinkState, News, Session};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -92,6 +96,7 @@ struct Inner {
     journal: Mutex<Journal>,
     queue: Mutex<Queue>,
     spools: Mutex<spools::Spools>,
+    filled: Mutex<crate::fill::Filled>,
     changed: AtomicBool,
     listeners: RwLock<Vec<Listener>>,
 }
@@ -448,6 +453,7 @@ impl Hub {
             journal: Mutex::new(Journal::load(config.folder.as_ref().map(|f| f.join("journal.json")))),
             queue: Mutex::new(Queue::load(config.folder.as_ref().map(|f| f.join("queue")))),
             spools: Mutex::new(spools::Spools::load(config.folder.as_ref().map(|f| f.join("spoolman.json")))),
+            filled: Mutex::new(crate::fill::Filled::load(config.folder.as_ref().map(|f| f.join("slots.json")))),
             changed: AtomicBool::new(false),
             listeners: RwLock::default(),
         });
@@ -497,20 +503,35 @@ impl Hub {
                 Ok(json!({"slots": crate::slots::propose(&filaments, &status.slots)}))
             }
             "printers.presets" => {
-                let status = inner.printer(args)?.snapshot().status;
-                let known: Vec<_> = args
-                    .list("presets")
-                    .iter()
-                    .map(|p| crate::slots::Known {
+                let session = inner.printer(args)?;
+                let (id, status) = (&session.target.id, session.snapshot().status);
+                let list = |key: &str| -> Vec<_> {
+                    let one = |p: &Value| crate::slots::Known {
                         name: p.text("name").unwrap_or_default(),
                         material: p.text("material").unwrap_or_default(),
-                    })
-                    .collect();
-                let loaded = |s: &&crate::model::Slot| s.filled == crate::model::Filled::Loaded;
-                let boxes: Vec<_> = status.slots.iter().filter(loaded).filter(|s| !s.external).collect();
+                    };
+                    args.list(key).iter().map(one).collect()
+                };
+                // `hidden`: those the person has not switched on
+                let (known, hidden) = (list("presets"), list("hidden"));
+                // a slot nobody knows anything about is asked for, so it is in the list too
+                let there = |s: &&crate::model::Slot| s.filled != crate::model::Filled::Empty;
+                let boxes: Vec<_> = status.slots.iter().filter(there).filter(|s| !s.external).collect();
                 // without a filament box there is only the spool holder
-                let slots = if boxes.is_empty() { status.slots.iter().filter(loaded).collect() } else { boxes };
-                Ok(slots.iter().map(|s| json!({"id": s.id, "material": s.material, "color": s.colors.first(), "preset": crate::slots::preset(s, &known).map(|k| &k.name)})).collect())
+                let slots = if boxes.is_empty() {
+                    status.slots.iter().filter(there).filter(|s| s.filled == crate::model::Filled::Loaded).collect()
+                } else {
+                    boxes
+                };
+                let one = |s: &&crate::model::Slot| {
+                    let found = inner.setting(id, s, &known, &hidden);
+                    let mine = inner.spool_in(id, s);
+                    let (material, name, brand) =
+                        mine.as_ref().map_or((&s.material, &s.name, &s.brand), |m| (&m.material, &m.name, &m.brand));
+                    json!({"id": s.id, "label": s.label, "unit": s.unit, "fresh": found.is_some_and(|(_, off)| off), "filled": s.filled == crate::model::Filled::Loaded, "material": material, "name": name, "brand": brand, "spool": mine.as_ref().map(|m| &m.id),
+                        "color": s.colors.first(), "colors": s.colors, "percent": s.percent, "preset": found.map(|(k, _)| &k.name)})
+                };
+                Ok(slots.iter().map(one).collect())
             }
             "printers.send" => self.send(args),
             "printers.queue" => Ok(inner.queue_json()),
@@ -519,6 +540,15 @@ impl Hub {
                 let change = args.at("change").as_u64().ok_or_else(|| wrong("change missing"))?;
                 Ok(json!(lock(&inner.journal).told(args.raw("mark").unwrap_or_default(), change)))
             }
+            "printers.setting" => crate::fill::setting(args),
+            // what stands on the tag of a spool: `message` (NDEF) or `memory` of the chip, as base64; null: nothing that is known
+            "printers.tag" => {
+                let bytes = |key: &str| args.raw(key).filter(|t| t.len() < 20_000).and_then(|t| STANDARD.decode(t).ok());
+                let tag = bytes("message").and_then(|b| crate::tag::message(&b)).or_else(|| crate::tag::memory(&bytes("memory")?));
+                Ok(tag.map_or(Value::Null, |t| t.json()))
+            }
+            _ if command.starts_with("printers.fill") => self.fill(command, args),
+            _ if command.starts_with("printers.unit") => self.units(command, args),
             _ if command.starts_with("printers.queue_") => self.queue(command, args),
             _ if command.starts_with("printers.spoolman") => self.spoolman(command, args),
             "printers.cancel" => {
@@ -553,6 +583,7 @@ impl Hub {
             "printers.forget" => {
                 let id = args.raw("id").ok_or_else(|| wrong("id missing"))?;
                 inner.trust.forget(id);
+                lock(&inner.filled).forget_printer(id);
                 if lock(&inner.queue).without(id) {
                     inner.tell_queue();
                 }
@@ -583,7 +614,7 @@ impl Hub {
         out["address"] = json!(if usb { session.target.unit.clone() } else { session.target.address.text() });
         let mut status = now.status;
         self.0.count_parts(&session.target.id, &mut status);
-        out["status"] = status.json();
+        out["status"] = self.0.status_json(&session.target.id, &status);
         out
     }
 
@@ -643,7 +674,7 @@ impl Hub {
                     if lock(&inner.queue).follow(&name, Some(&status), Instant::now()) {
                         inner.tell_queue();
                     }
-                    inner.tell("printer_status", json!({"id": name, "status": status.json()}));
+                    inner.tell("printer_status", json!({"id": name, "status": inner.status_json(&name, &status)}));
                 }
             }
         });

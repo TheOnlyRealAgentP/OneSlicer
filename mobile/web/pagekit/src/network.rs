@@ -8,7 +8,7 @@ use crate::{
     models::Browser,
     place::Place,
     state::State,
-    words::{clock, escape as esc, megabytes, number, short_preset},
+    words::{clock, escape as esc, megabytes, number},
 };
 use station::wire::{BROWSERS, Filament, Job, Printer, Slot, Stage, Trouble, fits, propose};
 use std::fmt::Write;
@@ -38,12 +38,16 @@ pub struct Made {
     pub name: String,
     pub bytes: f64,
     pub project: bool,
-    /// the slice and the plate it is of
-    pub mark: String,
+    /// the slice and the plate it is of: every slice has a number of its own
+    pub mark: u64,
     pub plate: usize,
     /// every filament of the project, and whether this plate has it
     pub filaments: Vec<Filament>,
     pub used: Vec<bool>,
+    /// what it needs of each
+    pub grams: Vec<f64>,
+    /// the address of a small picture of the plate, once it is drawn
+    pub shot: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -74,9 +78,16 @@ pub struct Net {
     /// the chosen printer, and for each filament its slot
     pub printer: String,
     pub slots: Vec<Option<String>>,
+    /// the filaments these slots were chosen for, and whether the plate has them
+    pub of: Vec<(Filament, bool)>,
+    /// the slice that was looked at last
+    pub nr: u64,
+    /// a filament that was touched, and the warnings somebody has said yes to
+    pub touch: crate::feeding::Touch,
     /// the person wants no leveling before the print; without a word it is done, as the printers do it themselves
     pub unlevel: bool,
-    pub timelapse: bool,
+    /// nothing until somebody touches it: then it stays as it is set at the printer
+    pub timelapse: Option<bool>,
     /// it was sliced for another model, and that is fine
     pub other: bool,
     pub made: Option<Made>,
@@ -91,8 +102,14 @@ pub struct Net {
     pub queue: Option<station::wire::Queue>,
     pub starting: Option<crate::queueing::Starting>,
     pub here: crate::queueing::Here,
+    /// what the printers told last, when the connection is gone: for the question about their filament units
+    pub last: Vec<Printer>,
     /// "Bed level" is open
     pub bed: Option<crate::mesh_box::Bed>,
+    /// the camera of this printer is open
+    pub camera: Option<crate::camera_box::Watch>,
+    /// a spool is put into a slot
+    pub fill: Option<crate::fill_box::Filling>,
     /// "Skip a part" is open
     pub skip: Option<crate::skipping::Skipping>,
 }
@@ -132,6 +149,16 @@ impl Net {
         let first = l.iter().find(|p| p.id == last).or(if l.len() == 1 { l.first() } else { None }).or_else(|| l.iter().find(|p| !p.model.is_empty() && fits(model, &p.model)));
         self.printer = first.map(|p| p.id.clone()).unwrap_or_default();
     }
+    /// The print file of another slice takes the place of the one before. A slot that was chosen stays only while its filament is still the same.
+    pub fn takes(&mut self, new: Made) {
+        let of: Vec<(Filament, bool)> = new.filaments.iter().cloned().zip(new.used.iter().copied()).collect();
+        // a yes was said to what was in front of us then: to an empty plate, to a slot, to another printer
+        if self.nr != new.mark { self.touch.yes.clear(); (self.nr, self.asking, self.other) = (new.mark, false, false); }
+        if self.of != of { self.touch = Default::default(); }
+        for (i, slot) in self.slots.iter_mut().enumerate() { if self.of.get(i) != of.get(i) { *slot = None; } }
+        (self.made, self.of) = (Some(new), of);
+        self.suggest();
+    }
     /// Slots for the filaments of the file: what was chosen and is still there stays, the rest is proposed.
     pub fn suggest(&mut self) {
         let (Some(p), Some(m)) = (self.chosen(), &self.made) else { return self.slots.clear() };
@@ -144,7 +171,7 @@ impl Net {
     /// Every filament the plate needs has a slot, or the printer has none to choose from.
     pub fn complete(&self) -> bool {
         let (Some(p), Some(m)) = (self.chosen(), &self.made) else { return false };
-        !can(p, "slots") || m.used.iter().enumerate().all(|(i, used)| !used || self.slots.get(i).is_some_and(Option::is_some))
+        !can(p, "slots") || crate::feeding::complete(p, &m.filaments, &m.used, &self.slots, &self.touch)
     }
     /// the job is on its way
     pub fn running(&self) -> bool {
@@ -167,7 +194,7 @@ fn model(p: &Printer) -> String {
 /// the slots a filament may come from: those with something in them; the spool holder feeds only a print with one filament
 fn offered<'a>(p: &'a Printer, used: &[bool]) -> impl Iterator<Item = &'a Slot> {
     let one = used.iter().filter(|u| **u).count() == 1;
-    p.slots.iter().filter(move |s| s.filled != Some(false) && (!s.external || one))
+    p.slots.iter().filter(move |s| s.filled != Some(false) && (!s.external || s.beside || one))
 }
 
 fn state_words(p: &Printer) -> String {
@@ -231,6 +258,8 @@ pub fn dialog(s: &State) -> (&'static str, String) {
     if n.job.is_some() { return ("Print", job(s)) }
     match n.link {
         Link::Pairing | Link::Opening => ("Print", format!(r#"<div class="for" role="status"><p>{}</p><progress aria-label="Connecting"></progress><p class="q">If the browser asks whether this page may use devices in your network, allow it. It is needed for this.</p>{}</div>"#, if n.link == Link::Pairing { "Connecting".to_string() } else { format!("Connecting to {}", n.name()) }, button("wide", "cancel", "cancel", "Cancel"))),
+        Link::Open if n.camera.is_some() => ("Camera", crate::camera_box::shown(n.camera.as_ref().unwrap(), n.printers.iter().find(|p| n.camera.as_ref().is_some_and(|w| w.printer == p.id)))),
+        Link::Open if n.fill.is_some() => crate::fill_box::shown(s, n.fill.as_ref().unwrap()),
         Link::Open if n.bed.is_some() => ("Bed level", crate::mesh_box::shown(n.bed.as_ref().unwrap())),
         Link::Open if n.skip.is_some() => ("Skip a part", crate::skipping::shown(n)),
         Link::Open if n.starting.is_some() => ("Out of the queue", crate::queueing::start(n)),
@@ -293,6 +322,7 @@ fn choose(s: &State) -> String {
         None if s.sliced() => {}
         _ => o += r#"<p class="q">Slice a plate, then print it from here.</p>"#,
     }
+    if let Some(p) = n.chosen() { o += &crate::fill_box::button(p); o += &crate::camera_box::button(p); }
     if n.chosen().is_some_and(|p| p.online && can(p, "mesh")) { o += &button("wide", "bed", "bed", "Bed level"); }
     o += &crate::queueing::shown(n);
     if n.way == Way::Cable {
@@ -307,23 +337,6 @@ fn left(s: Option<u64>) -> String {
     s.filter(|l| *l > 0).map_or(String::new(), |l| format!(", {} left", clock(l as f64)))
 }
 
-/// Which filament comes from which slot; `name`: whose fields these are.
-pub fn feeds(p: &Printer, filaments: &[Filament], used: &[bool], slots: &[Option<String>], name: &str) -> String {
-    let mut o = String::from(r#"<ul class="feeds">"#);
-    for (i, f) in filaments.iter().enumerate().filter(|(i, _)| used.get(*i) == Some(&true)) {
-        let now = slots.get(i).cloned().flatten();
-        let slot = now.as_ref().and_then(|id| p.slots.iter().find(|x| x.id == *id));
-        let held = slot.map(|x| x.material.to_uppercase()).unwrap_or_default();
-        let warn = if slot.is_none() { "Choose a slot" } else if !held.is_empty() && !held.contains(&f.material.to_uppercase()) { "Another material than it was sliced for" } else { "" };
-        let _ = write!(o, r#"<li><i style="background:{}"></i><label for="{name}-{i}"><b>{}</b>{}</label><i style="background:{}"></i><select id="{name}-{i}" data-do="{name}:{i}"><option value="">Choose</option>"#, color(&f.color), esc(&f.material), if warn.is_empty() { format!("<small>Filament {}</small>", i + 1) } else { format!(r#"<small class="warns">{warn}</small>"#) }, slot.map_or("transparent".into(), |x| color(&x.color)));
-        for x in offered(p, used) {
-            let what = if x.name.is_empty() { x.material.clone() } else { short_preset(&x.name).to_string() };
-            let _ = write!(o, r#"<option value="{}"{}>{}{}</option>"#, esc(&x.id), if now.as_deref() == Some(&x.id) { " selected" } else { "" }, esc(if x.external { "Spool holder" } else { &x.label }), if what.is_empty() { String::new() } else { format!(": {}", esc(&what)) });
-        }
-        o += "</select></li>";
-    }
-    o + "</ul>"
-}
 /// Which filament comes from which slot, and off it goes.
 fn order(s: &State, p: &Printer) -> String {
     let n = &s.net;
@@ -334,18 +347,15 @@ fn order(s: &State, p: &Printer) -> String {
     if other {
         let _ = write!(o, r#"<div class="say warn"><b>Sliced for another printer</b><p>This plate is for {}, the printer is a {}. The size of the plate and the way it starts can be wrong.</p></div>{}"#, esc(&s.choice.model), esc(&p.model), tick("other", "Print it all the same", n.other));
     } else if p.model.is_empty() { let _ = write!(o, r#"<p class="q">This printer does not say what it is. The plate was sliced for {}.</p>"#, esc(&s.choice.model)); }
-    if can(p, "slots") { o += &feeds(p, &m.filaments, &m.used, &n.slots, "net-slot"); }
-    if can(p, "level_bed") { o += &tick("level", "Level the plate first", !n.unlevel); }
-    if can(p, "timelapse") { o += &tick("timelapse", "Record a time-lapse video", n.timelapse); }
+    if can(p, "slots") { o += &crate::feeding::feeds(p, &m.filaments, &m.used, &m.grams, &n.slots, &n.touch, "net-slot", m.shot.as_deref()); }
+    if can(p, "level_bed") { o += &tick("level", "Level the plate first", !n.unlevel); if !n.unlevel { o += r#"<p class="q">Suggested by OneSlicer. The printer measures its plate, which takes a few minutes.</p>"#; } }
+    if can(p, "timelapse") { o += &tick("timelapse", "Record a time-lapse video", n.timelapse.or(p.timelapse).unwrap_or(false)); if n.timelapse.is_none() && p.timelapse.is_some() { o += r#"<p class="q">As it is set on the printer.</p>"#; } }
     let f = |k: &str| s.result[k].as_f64().unwrap_or(0.);
     let fine = !other || n.other;
     let ready = p.is_free() && n.complete() && fine && can(p, "start");
     if p.online && !p.is_free() { o += r#"<p class="q">The printer is busy with another print. This file can go there now and be started later.</p>"#; }
     let off = |yes: bool| if yes { "" } else { " disabled" };
     o + &format!(r#"<p class="q">{}, {}, {} g</p><button class="main" id="net-print" data-do="net:ask"{}>{}<span>Print</span></button>"#, esc(&m.name), clock(f("time")), number(f("weight"), 1), off(ready), icon("printer")) + &if n.way == Way::Cable { String::new() } else { format!(r#"<button class="wide" id="net-send" data-do="net:send"{}>Only send the file</button>"#, off(p.online && fine)) } + &if n.queue.is_some() { format!(r#"<button class="wide" id="net-wait" data-do="net:wait"{}>Add to queue</button>"#, off(fine)) } else { String::new() }
-}
-fn color(c: &str) -> String {
-    if c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()) { c.into() } else { "transparent".into() }
 }
 
 fn empty(s: &State) -> String {
@@ -424,7 +434,7 @@ mod tests {
         let mut s = sample();
         s.choice.model = "Bambu Lab A1".into();
         let f = |m: &str, c: &str| Filament { material: m.into(), color: c.into(), slot: None };
-        s.net = Net { known: Some("Workshop <i>".into()), link: Link::Open, able: true, printers: p, largest: 1 << 30, made: Some(Made { name: "part.gcode.3mf".into(), bytes: 1e6, project: true, filaments: vec![f("PLA", "#D32F2F"), f("PLA", "#112233")], used: vec![true, false], ..Default::default() }), ..Default::default() };
+        s.net = Net { known: Some("Workshop <i>".into()), link: Link::Open, able: true, printers: p, largest: 1 << 30, made: Some(Made { name: "part.gcode.3mf".into(), bytes: 1e6, project: true, filaments: vec![f("PLA", "#D32F2F"), f("PLA", "#112233")], grams: vec![], used: vec![true, false], ..Default::default() }), ..Default::default() };
         s.net.choose("", "Bambu Lab A1");
         s.net.suggest();
         s
@@ -500,16 +510,38 @@ mod tests {
         assert_eq!(s.net.slots, [Some("2".into()), None], "the same material, the nearest color");
         let h = dialog(&s).1;
         sound(&h);
-        assert!(h.contains("Spool holder: PLA") && !h.contains("A4") && h.contains("Shed &lt;b&gt;") && !h.contains("disabled") && h.matches("net-slot:").count() == 1, "{h}");
+        assert!(h.contains("The spool holder, PLA") && h.contains("Shed &lt;b&gt;") && !h.contains("disabled") && h.matches("feed:touch:net-slot:").count() == 1, "{h}");
         // another choice stays when the printer tells its state again
         s.net.slots[0] = Some("1".into());
         s.net.suggest();
         assert_eq!(s.net.slots[0].as_deref(), Some("1"));
-        assert!(dialog(&s).1.contains("Another material"));
+        assert!(dialog(&s).1.contains("Slot A2 has PETG, the plate wants PLA.") && !s.net.complete());
         s.net.slots[0] = None;
         assert!(!s.net.complete() && dialog(&s).1.contains("Choose a slot") && dialog(&s).1.contains(r#"id="net-print" data-do="net:ask" disabled"#));
     }
 
+    #[test]
+    fn another_slice_has_its_own_slots_and_its_own_yes() {
+        let mut s = open(vec![printer(json!({}))]);
+        let m = s.net.made.clone().unwrap();
+        s.net.takes(m.clone());
+        s.net.slots[0] = Some("1".into());
+        s.net.touch.yes.push("PETG in place of PLA".into());
+        // the box was closed and opened again: all stays
+        (s.net.made, s.net.other) = (None, true);
+        s.net.takes(m.clone());
+        assert_eq!((s.net.slots[0].as_deref(), s.net.touch.yes.len(), s.net.other), (Some("1"), 1, true));
+        // sliced again with the same filaments: the slot stays, but each yes has to be said for this plate, and an open question closes
+        s.net.asking = true;
+        s.net.takes(Made { mark: 2, name: "two.gcode.3mf".into(), ..m.clone() });
+        assert_eq!((s.net.slots[0].as_deref(), s.net.touch.yes.len(), s.net.other, s.net.asking), (Some("1"), 0, false, false));
+        assert!(dialog(&s).1.contains("two.gcode.3mf"));
+        // another color: its slot is looked for anew, and nobody has said yes to it
+        let mut other = Made { mark: 3, ..m.clone() };
+        other.filaments[0].color = "#FFFFFF".into();
+        s.net.takes(other);
+        assert!(s.net.slots[0].as_deref() != Some("1") && s.net.touch.yes.is_empty(), "{:?}", s.net.slots);
+    }
     #[test]
     fn only_a_free_and_fitting_printer_prints() {
         let off = |s: &State| dialog(s).1.contains(r#"data-do="net:ask" disabled"#);

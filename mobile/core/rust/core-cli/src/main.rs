@@ -48,7 +48,7 @@ slice.export_gcode, project.save ...); core/src has them all. The other steps:
   answer   {\"if\": TEXT, \"button\": LABEL, \"reply\": {...}, \"times\"}   answers a dialog that contains the text
   wait     {\"event\", \"with\": {...}, \"limit\"}           waits for an event
   cancel   {\"do\": COMMAND, \"with\": {...}, \"after_ms\", \"within_ms\"}   runs a command, presses its Cancel button; it has to end in time (1000)
-  expect   {\"at\": \"/json/pointer\", \"is\"|\"not\"|\"min\"|\"max\"|\"count\"|\"count_min\"|\"has\"|\"exists\": ...}   checks the last result
+  expect   {\"at\": \"/json/pointer\", \"is\"|\"not\"|\"min\"|\"max\"|\"near\"|\"count\"|\"count_min\"|\"has\"|\"exists\": ...}   checks the last result
   keep     {\"name\", \"at\"}    puts a part of the last result into ${name}
   copy {\"file\", \"to\"}, same {\"file\", \"as\"}, show, write {\"file\", \"at\"}, idle {\"ms\"}, sleep {\"ms\"}
 A `!` in front means: this step has to fail. ${out}, ${here} (the script's folder) and --set names are filled in.

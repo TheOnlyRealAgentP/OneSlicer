@@ -58,6 +58,7 @@ namespace Slic3r {
 
 class SlicingErrors;
 
+class InsidePurge;
 class GCode;
 class Layer;
 class ModelObject;
@@ -1201,6 +1202,7 @@ public:
     bool                        has_belt_purge_tower() const;
     const WipeTowerData&        wipe_tower_data(size_t filaments_cnt = 0) const;
     const ToolOrdering& 		tool_ordering() const { return m_tool_ordering; }
+    const InsidePurge*          inside_purge() const { return m_inside_purge.get(); }
 
     void update_filament_maps_to_config(std::vector<int> f_maps, std::vector<int> f_volume_maps = std::vector<int>{}, std::vector<int> f_nozzle_maps = std::vector<int>{});
     // Write-back for a selector (per-layer planned) grouping result. When a filament actually
@@ -1571,6 +1573,7 @@ private:
 
     // Following section will be consumed by the GCodeGenerator.
     ToolOrdering 							m_tool_ordering;
+    std::shared_ptr<const InsidePurge>      m_inside_purge;
     WipeTowerData                           m_wipe_tower_data {m_tool_ordering};
 
     // Estimated print time, filament consumed.

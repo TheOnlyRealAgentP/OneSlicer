@@ -63,7 +63,53 @@ impl Small {
     }
 }
 
-#[derive(Debug, Default)]
+/// Many boxes, each of their six numbers in a list of its own: so the processor compares several at a time, and going through all of a part takes less than
+/// making a tree of it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Boxes([Vec<f32>; 6]);
+
+impl Boxes {
+    pub fn new(n: usize, f: impl Fn(usize) -> Box3 + Sync + Send) -> Boxes {
+        let all: Vec<Small> = par::make(n, |i| Small::of(&f(i)));
+        Boxes(std::array::from_fn(|k| all.iter().map(|b| b.0[k]).collect()))
+    }
+    /// Calls `f` for all boxes, in order, for which each of these holds: number `k` is at most `v` (or at least, for the upper corner).
+    #[inline]
+    fn each<const N: usize>(&self, tests: [(usize, f32); N], f: &mut impl FnMut(u32)) {
+        const GROUP: usize = 32;
+        let n = self.0[0].len();
+        let lists = tests.map(|t| &self.0[t.0][..n]);
+        let good = |i: usize| (0..N).all(|k| if tests[k].0 < 3 { lists[k][i] <= tests[k].1 } else { lists[k][i] >= tests[k].1 });
+        let mut first = 0;
+        while first + GROUP <= n {
+            let mut all = [true; GROUP];
+            for k in 0..N {
+                let l: &[f32; GROUP] = lists[k][first..first + GROUP].try_into().unwrap_or(&[0.0; GROUP]);
+                let v = tests[k].1;
+                if tests[k].0 < 3 { for i in 0..GROUP { all[i] &= l[i] <= v } } else { for i in 0..GROUP { all[i] &= l[i] >= v } }
+            }
+            if all.iter().fold(false, |a, b| a | b) {
+                (0..GROUP).filter(|i| all[*i]).for_each(|i| f((first + i) as u32));
+            }
+            first += GROUP;
+        }
+        (first..n).filter(|i| good(*i)).for_each(|i| f(i as u32));
+    }
+    /// Those that touch this box.
+    pub fn touching(&self, b: &Box3) -> Vec<u32> {
+        let b = Small::of(b).0;
+        let mut out = Vec::new();
+        self.each([(0, b[3]), (3, b[0]), (1, b[4]), (4, b[1]), (2, b[5]), (5, b[2])], &mut |i| out.push(i));
+        out
+    }
+    /// Those that a line along an axis can go through: `u` and `v` are the other two axes, `p` a point of it.
+    pub fn on_line(&self, [u, v]: [usize; 2], p: Vec3, mut f: impl FnMut(u32)) {
+        let p = Small::of(&Box3::of([p])).0;
+        self.each([(u, p[u + 3]), (u + 3, p[u]), (v, p[v + 3]), (v + 3, p[v])], &mut f);
+    }
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Bvh {
     /// Triangle numbers in the order of the leaves.
     order: Vec<u32>,
@@ -124,15 +170,24 @@ fn spread(mut x: u32) -> u32 {
 
 impl Bvh {
     pub fn new(pos: &[Vec3], tri: &[[u32; 3]]) -> Bvh {
-        let n = tri.len();
+        Bvh::of(pos, tri, None, crate::body::bounds_of(pos))
+    }
+    /// Only these triangles, by their own numbers. Looking through all of a part once is far quicker than putting them in order, and what changes it is
+    /// mostly small. What is asked of it must not reach out of the region these were chosen for.
+    pub fn some(pos: &[Vec3], tri: &[[u32; 3]], near: Vec<u32>) -> Bvh {
+        let around = near.iter().fold(Box3::EMPTY, |b, &t| tri[t as usize].iter().fold(b, |b, &v| b.with(pos[v as usize])));
+        Bvh::of(pos, tri, Some(near), around)
+    }
+    fn of(pos: &[Vec3], tri: &[[u32; 3]], list: Option<Vec<u32>>, around: Box3) -> Bvh {
+        let n = list.as_ref().map_or(tri.len(), Vec::len);
         if n == 0 {
             return Bvh::default();
         }
-        let around = crate::body::bounds_of(pos);
         let size = around.size().largest().max(1e-300);
         // Middle of the box of each triangle: better than the center of mass for long thin triangles.
         let cells = 1023.99 / size;
-        let mut keys: Vec<u64> = par::make(n, |t| {
+        let mut keys: Vec<u64> = par::make(n, |i| {
+            let t = list.as_ref().map_or(i, |l| l[i] as usize);
             let [a, b, c] = tri[t].map(|v| pos[v as usize]);
             let m = ((a.min(b).min(c) + a.max(b).max(c)) * 0.5 - around.min) * cells;
             (curve_place([m.x as u32, m.y as u32, m.z as u32]) as u64) << 32 | t as u64
@@ -384,6 +439,17 @@ impl Bvh {
         }
     }
 
+    /// The first and last leaf below a node.
+    #[inline]
+    fn leaves(&self, n: Node) -> (u64, u64) {
+        let wide = (WIDE as u64).pow(n.level);
+        (u64::from(n.at) * wide, (u64::from(n.at) + 1) * wide - 1)
+    }
+
+    /// The same for a tree with itself: each pair once, the smaller leaf first.
+    pub fn own_pairs<T: Send + Sync + Copy + Default>(&self, margin: f64, most: usize, job: &Job, f: impl Fn(u32, u32, &mut Vec<T>) + Sync) -> Result<Vec<T>> {
+        self.pairs_of(self, true, margin, most, job, |a, b, out| if a <= b { f(a, b, out) })
+    }
     /// Runs `f(a, b, out)` for all pairs of leaves (a of `self`, b of `other`) whose boxes, grown by `margin`, touch.
     /// The result is in the same order for any number of threads. `most` limits the length of the result.
     pub fn pairs<T: Send + Sync + Copy + Default>(
@@ -394,11 +460,26 @@ impl Bvh {
         job: &Job,
         f: impl Fn(u32, u32, &mut Vec<T>) + Sync,
     ) -> Result<Vec<T>> {
+        self.pairs_of(other, false, margin, most, job, f)
+    }
+    /// `once`: pairs whose first leaf surely comes after the second one are left out.
+    fn pairs_of<T: Send + Sync + Copy + Default>(
+        &self,
+        other: &Bvh,
+        once: bool,
+        margin: f64,
+        most: usize,
+        job: &Job,
+        f: impl Fn(u32, u32, &mut Vec<T>) + Sync,
+    ) -> Result<Vec<T>> {
         if self.is_empty() || other.is_empty() {
             return Ok(Vec::new());
         }
         let grow = high(margin);
         let touch = |a: Node, b: Node| {
+            if once && self.leaves(a).0 > self.leaves(b).1 {
+                return false;
+            }
             let mut x = *self.get(a);
             for k in 0..3 {
                 x.0[k] = (x.0[k] - grow).next_down();
@@ -534,6 +615,11 @@ mod tests {
         let a = Bvh::new(&p, &t);
         let j = Job::new();
         let run = |most| a.pairs(&a, 0.0, most, &j, |i, k, o| o.push((i, k))).map(|v| v.len()).map_err(|e| e.kind);
+        let own = |most| a.own_pairs(0.0, most, &j, |i, k, o| o.push((i, k)));
+        let (mut once, mut all) = (own(usize::MAX).unwrap(), a.pairs(&a, 0.0, usize::MAX, &j, |i, k, o| if i <= k { o.push((i, k)) }).unwrap());
+        once.sort_unstable();
+        all.sort_unstable();
+        assert!(once == all && once.len() > 1000, "each pair once: {} {}", once.len(), all.len());
         assert_eq!(run(1000), Err(ErrorKind::TooLarge));
         assert!(run(usize::MAX).is_ok_and(|n| n > 1000));
         j.cancel();

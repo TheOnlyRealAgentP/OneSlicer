@@ -1,0 +1,49 @@
+# No tower: after a change of filament the old color goes into infill and supports before a visible line begins
+printer {"name": "Creality K1C_CFS-C 0.4 nozzle", "filaments": ["CR-PLA @K1C_CFS-C-all", "CR-PLA @K1C_CFS-C-all"]}
+presets.filament_color {"slot": 0, "color": "#101010"}
+presets.filament_color {"slot": 1, "color": "#F8F8F8"}
+project.load {"paths": ["${models}/good/ledge.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/ledge.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+config.set {"type": "print", "key": "enable_prime_tower", "value": "0"}
+arrange {}
+slice
+gcode "off.gcode"
+config.set {"type": "print", "key": "purge_inside", "value": "1"}
+slice
+gcode "on.gcode"
+# not denser: more is left over, and it is said
+config.set {"type": "print", "key": "purge_inside_density", "value": "0%"}
+slice
+gcode "not_denser.gcode"
+# hardly any inside: a warning
+config.set {"type": "print", "key": "sparse_infill_density", "value": "2%"}
+slice
+write {"file": "short.json"}
+gcode "short.gcode"
+colors.inside {}
+expect {"at": "/short/0/layer", "is": 0}
+expect {"at": "/layers", "min": 50}
+# the ways out of it, sliced beside the project: what each takes is known before one chooses
+compare.slice {"id": "thrifty", "values": {"flush_multiplier": "0.3"}}
+wait {"event": "compare", "with": {"id": "thrifty", "state": "done"}, "limit": 60}
+compare.slice {"id": "tower", "values": {"purge_inside": "0", "enable_prime_tower": "1", "flush_into_infill": "1"}}
+wait {"event": "compare", "with": {"id": "tower", "state": "done"}, "limit": 60}
+colors.inside {}
+expect {"at": "/on", "is": true}
+# with supports there is more room
+presets.discard {"type": "print"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/table.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/table.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+config.set {"type": "print", "key": "enable_prime_tower", "value": "0"}
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+config.set {"type": "print", "key": "purge_inside", "value": "1"}
+arrange {}
+slice
+gcode "supports.gcode"
+# with a tower it does nothing
+config.set {"type": "print", "key": "enable_prime_tower", "value": "1"}
+slice
+gcode "tower.gcode"

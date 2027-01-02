@@ -160,7 +160,7 @@ private fun ColumnScope.ChooseMaterials(s: UiState, a: Actions, lanes: Lanes) {
     val wide = lanes.width >= 700.dp
     Txt("Tick what you have. More can be added at any time.", Modifier.padding(bottom = Gap.m), color = c.ink2)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        Column(Modifier.border(1.dp, c.line, Corner.control)) {
+        Column(Modifier.border(Bench.outline, c.line, Corner.control)) {
             if (wide) Row(Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(horizontal = Gap.l, vertical = 6.dp)) { Spacer(Modifier.width(36.dp)); for ((n, w) in listOf("Material" to 1f, "Good for" to 2.2f)) Section(n, Modifier.weight(w)); for (n in listOf("Nozzle", "Plate")) Txt(n, Modifier.width(80.dp), Bench.type.small, c.ink3, 1, androidx.compose.ui.text.style.TextAlign.End) }
             for (m in s.materials) {
                 val on = s.options["have:${m.id}"] ?: false
@@ -195,100 +195,11 @@ private fun ColumnScope.ChooseMode(s: UiState, a: Actions, lanes: Lanes) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap.m)) { for (m in Mode.entries) card(m, Modifier.weight(1f)) } else Column(verticalArrangement = Arrangement.spacedBy(Gap.s)) { for (m in Mode.entries) card(m, Modifier.fillMaxWidth()) }
         Txt("This can be changed at any time. No value is lost by it.", Modifier.padding(top = Gap.m), Bench.type.note, c.ink2)
-        Section("Colors", Modifier.padding(top = Gap.xl, bottom = Gap.s))
-        SchemeStrip(s, a, lanes)
+        Section("Look", Modifier.padding(top = Gap.xl, bottom = Gap.s))
+        LookStrip(s, a, if (lanes.width < 600.dp) 2 else 4)
         Spacer(Modifier.height(Gap.l))
     }
 }
-
-// ---- colors and layout -----------------------------------------------------------------------------------------------------
-
-@Composable
-private fun schemes(s: UiState): List<Triple<String, String, Pair<Palette, Palette>>> {
-    val p = LocalPlatform.current
-    val dev = p.deviceColors(true)
-    fun own(d: Boolean) = p.schemes.from(s.look.own.toArgb(), null, false, d)
-    fun device(d: Boolean) = dev?.let { p.schemes.from(it.main.toArgb(), it.gray?.toArgb(), it.strong, d) }
-    val own = remember(s.look.own) { own(true) to own(false) }
-    val device = remember(dev) { device(true) to device(false) }
-    return SCHEMES.map { Triple(it.id, it.name, it.dark to it.light) } + listOfNotNull(
-        if (device.first != null && device.second != null) Triple(Look.DEVICE, "Match my device", device.first!! to device.second!!) else null,
-        if (own.first != null && own.second != null) Triple(Look.OWN, "My color", own.first!! to own.second!!) else null)
-}
-
-/** A scheme as a small piece of the app itself, half dark, half light. */
-@Composable
-fun SchemePicture(dark: Palette, light: Palette, modifier: Modifier = Modifier) = Row(modifier) {
-    for (p in listOf(dark, light)) Column(Modifier.weight(1f).fillMaxHeight().background(p.sceneGround)) {
-        Box(Modifier.fillMaxWidth().height(7.dp).background(p.frame))
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-            Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Box(Modifier.size(30.dp, 20.dp).background(p.scenePlate).border(1.dp, p.sceneRim), Alignment.Center) { Box(Modifier.size(12.dp, 10.dp).background(p.sceneModel).border(1.5.dp, p.sceneSelect)) } }
-            Column(Modifier.weight(0.8f).fillMaxHeight().background(p.panel).padding(5.dp), Arrangement.spacedBy(4.dp)) { Box(Modifier.fillMaxWidth(0.9f).height(3.dp).background(p.ink)); Box(Modifier.fillMaxWidth(0.6f).height(3.dp).background(p.ink3)); Box(Modifier.fillMaxWidth().height(9.dp).background(p.mainSoft).mark(true, p.signal, Side.Start)) }
-        }
-        Row(Modifier.fillMaxWidth().height(12.dp).background(p.frame).padding(2.dp)) { Spacer(Modifier.weight(1f)); Box(Modifier.weight(0.8f).fillMaxHeight().background(p.main)) }
-    }
-}
-
-@Composable
-private fun SchemeCard(id: String, name: String, p: Pair<Palette, Palette>, on: Boolean, a: Actions, s: UiState, modifier: Modifier, picture: Dp) {
-    val c = Bench.colors
-    Column(modifier.press({ a.look(s.look.copy(scheme = id)) }, role = Role.RadioButton, selected = on, fill = if (on) c.mainSoft else c.field, edge = if (on) c.signal else c.line, edgeWidth = if (on) 1.5.dp else 1.dp).padding(1.5.dp)) {
-        SchemePicture(p.first, p.second, Modifier.fillMaxWidth().height(picture))
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) { Txt(name, Modifier.weight(1f), Bench.type.strong, lines = 1); if (on) Ico(Icons.Check, size = 18.dp, color = c.signal) }
-    }
-}
-
-@Composable
-private fun SchemeStrip(s: UiState, a: Actions, lanes: Lanes) {
-    val cols = if (lanes.width < 600.dp) 2 else 4
-    Column(verticalArrangement = Arrangement.spacedBy(Gap.s)) { for (row in schemes(s).take(if (cols == 2) 4 else 8).chunked(cols)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap.s)) { for (x in row) SchemeCard(x.first, x.second, x.third, x.first == s.look.scheme, a, s, Modifier.weight(1f), 64.dp); repeat(cols - row.size) { Spacer(Modifier.weight(1f)) } } }
-}
-
-@Composable
-fun LookPage(s: UiState, a: Actions) = PageFrame("Colors and layout", a::back) { lanes ->
-    val c = Bench.colors
-    val cols = when { lanes.width < 600.dp -> 2; lanes.width < 1100.dp -> 4; else -> 4 }
-    @Composable fun cards(m: Modifier) = Column(m, Arrangement.spacedBy(Gap.m)) {
-        Segments(listOf("As the device", "Dark", "Light"), s.look.light.ordinal, { a.look(s.look.copy(light = Light.entries[it])) }, Modifier.widthIn(max = 420.dp).fillMaxWidth())
-        for (row in schemes(s).chunked(cols)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap.m)) { for (x in row) SchemeCard(x.first, x.second, x.third, x.first == s.look.scheme, a, s, Modifier.weight(1f), if (cols == 2) 72.dp else 96.dp); repeat(cols - row.size) { Spacer(Modifier.weight(1f)) } }
-        if (s.look.scheme == Look.OWN || lanes.frame == Frame.Wide) OwnColor(s, a)
-    }
-    @Composable fun switches(m: Modifier) = Column(m) {
-        Section("Units", Modifier.padding(start = Gap.l, top = Gap.l, bottom = Gap.xs))
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Gap.l), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = Gap.m)) { Txt("Size of things", style = Bench.type.strong); Txt("Layer heights, nozzles and speeds stay in mm: printers and presets use them", style = Bench.type.note, color = c.ink2) }
-            bench.parts.UnitSwitch({ a.option("inches", it) })
-        }
-        Section("Layout", Modifier.padding(start = Gap.l, top = Gap.l, bottom = Gap.xs))
-        SwitchRow("Settings on the other side", s.look.leftHanded, { a.look(s.look.copy(leftHanded = it)) }, note = "Where the column with printer, filament and settings stands")
-        SwitchRow("Narrow rows", s.look.dense, { a.look(s.look.copy(dense = it)) }, note = "For a mouse, more on one screen")
-        SwitchRow("No motion", s.look.still, { a.look(s.look.copy(still = it)) }, note = "Always off when the system asks for that")
-        if (bench.model.Has.Classic in s.has) SwitchRow("New look (preview)", true, { a.classic("off") }, note = "Off: the screens as they were before")
-        Section("Reading", Modifier.padding(start = Gap.l, top = Gap.l, bottom = Gap.xs))
-        Txt("The size of the text follows the setting of your device, up to twice as large.", Modifier.padding(horizontal = Gap.l), Bench.type.note, c.ink2)
-        Txt("Every scheme is measured: text has a contrast of at least 4.5 to 1, High contrast at least 7 to 1.", Modifier.padding(horizontal = Gap.l).padding(top = Gap.s), Bench.type.note, c.ink2)
-    }
-    if (lanes.frame == Frame.Wide) Row(Modifier.fillMaxSize()) {
-        cards(Modifier.weight(1f).fillMaxHeight().background(c.ground).verticalScroll(rememberScrollState()).padding(Gap.xl))
-        switches(Modifier.width(lanes.right).fillMaxHeight().line(c.line, Side.Start).verticalScroll(rememberScrollState()))
-    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { cards(Modifier.padding(Gap.l)); switches(Modifier); Spacer(Modifier.height(Gap.xl)) }
-}
-
-/** The hues side by side; a scheme is made from any of them, its lightness is set by rule. */
-@Composable
-private fun OwnColor(s: UiState, a: Actions) {
-    val c = Bench.colors
-    Column(Modifier.fillMaxWidth().background(c.panel, Corner.control).border(1.dp, c.line, Corner.control).padding(Gap.l)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Swatch(s.look.own, size = 28.dp); Spacer(Modifier.width(Gap.m)); Column(Modifier.weight(1f)) { Txt("My color", style = Bench.type.strong); Txt("Pick any color. The rest of the scheme is made to fit it.", style = Bench.type.note, color = c.ink2) } }
-        Spacer(Modifier.height(Gap.m))
-        val hues = remember { List(24) { Color.hsv(it * 15f, 0.72f, 0.92f) } }
-        Row(Modifier.fillMaxWidth().height(40.dp).border(1.dp, c.edge, Corner.control).padding(1.dp)) {
-            for ((i, h) in hues.withIndex()) { val on = i == hues.indices.minBy { kotlin.math.abs(hue(hues[it]) - hue(s.look.own)) }; Box(Modifier.weight(1f).fillMaxHeight().background(h).press({ a.look(s.look.copy(scheme = Look.OWN, own = h)) }, label = "Color ${i + 1}", selected = on, hover = h, pressed = h, fill = h, shape = RectangleShape).then(if (on) Modifier.border(2.dp, c.panel).padding(2.dp).border(2.dp, c.ink) else Modifier)) }
-        }
-    }
-}
-
-private fun hue(c: Color): Float { val mx = maxOf(c.red, c.green, c.blue); val mn = minOf(c.red, c.green, c.blue); val d = mx - mn; if (d < 1e-4f) return 0f; val h = when (mx) { c.red -> (c.green - c.blue) / d % 6; c.green -> (c.blue - c.red) / d + 2; else -> (c.red - c.green) / d + 4 }; return (h * 60 + 360) % 360 }
 
 // ---- the five model sites ----------------------------------------------------------------------------------------------------
 
@@ -300,9 +211,9 @@ fun SitesPage(s: UiState, a: Actions) = PageFrame("Find a model", a::back) { lan
         Column(Modifier.widthIn(max = 920.dp).fillMaxWidth().padding(if (lanes.frame == Frame.Phone) Gap.l else Gap.xl)) {
             Txt("Each site opens here with its own pages. Sign in there if you like. A model you download comes straight onto the plate.", color = c.ink2)
             Spacer(Modifier.height(Gap.l))
-            Column(Modifier.border(1.dp, c.line, Corner.control)) {
+            Column(Modifier.border(Bench.outline, c.line, Corner.control)) {
                 for (x in s.sites) TableRow({ a.page(Page.Site, x.id) }, min = 64.dp) {
-                    Box(Modifier.size(40.dp).background(c.field, Corner.control).border(1.dp, c.edge, Corner.control), Alignment.Center) { Txt(x.name.take(2), style = Bench.type.strong) }
+                    Box(Modifier.size(40.dp).background(c.field, Corner.control).border(Bench.outline, c.edge, Corner.control), Alignment.Center) { Txt(x.name.take(2), style = Bench.type.strong) }
                     Spacer(Modifier.width(Gap.l))
                     Column(Modifier.weight(1f).padding(vertical = Gap.s)) { Txt(x.name, style = Bench.type.strong, lines = 1); Txt(if (wide) x.host else x.note, style = Bench.type.note, color = if (wide) c.ink3 else c.ink2) }
                     if (wide) Txt(x.note, Modifier.weight(1.6f).padding(horizontal = Gap.m), Bench.type.body, c.ink2, 2)
@@ -328,7 +239,7 @@ fun SitePage(s: UiState, a: Actions) = Window { lanes, bars ->
             IconBtn(Icons.Close, "Back to the plate", { a.go(bench.model.Step.Model) }); if (!narrow) Upright(24.dp)
             IconBtn(Icons.Back, "Page before", { control.back() })
             if (!narrow) IconBtn(Icons.Refresh, "Load again", { control.reload() })
-            Row(Modifier.weight(1f).padding(horizontal = Gap.xs).height(36.dp).background(c.field, Corner.control).border(1.dp, c.line, Corner.control).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).padding(horizontal = Gap.xs).height(36.dp).background(c.field, Corner.control).border(Bench.outline, c.line, Corner.control).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Ico(Icons.Lock, size = 14.dp, color = c.ink3, label = "Safe connection"); Spacer(Modifier.width(Gap.s)); Txt(site.host, style = Bench.type.strong, lines = 1); if (!narrow) Txt("/model/bearing-bracket", style = Bench.type.body, color = c.ink3, lines = 1)
             }
             // ads of the sites: hidden with one switch, on small screens an icon that is on or off

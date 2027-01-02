@@ -1,0 +1,27 @@
+# Looking into a part in the design tool: it is cut open in the picture, and only there. What is cut away can't be touched.
+project.new
+cad.view {"on": true}
+cad.open_file {"path": "${here}/../files/bracket.stl", "name": "bracket"}
+cad.call {"do": "settle", "seconds": 90}
+expect {"at": "/section", "is": null}
+keep {"name": "volume", "at": "/volume"}
+picture {"file": "whole.png", "width": 1200, "height": 800, "view": "iso"}
+
+# from the front, through the middle of the holes that are next to it
+cad.call {"do": "section", "way": "front"}
+expect {"at": "/section/way", "is": "front"}
+expect {"at": "/section/whole", "min": 49.99, "max": 50.01}
+expect {"at": "/volume", "is": "${volume}"}
+picture {"file": "front.png", "width": 1200, "height": 800, "view": "iso"}
+cad.call {"do": "section", "value": "12.5"}
+expect {"at": "/section/value", "is": "12.5"}
+picture {"file": "typed.png", "width": 1200, "height": 800, "view": "iso"}
+cad.call {"do": "section", "way": "flip"}
+expect {"at": "/section/value", "is": "37.5"}
+picture {"file": "flipped.png", "width": 1200, "height": 800, "view": "iso"}
+cad.call {"do": "section", "way": "side"}
+picture {"file": "side.png", "width": 1200, "height": 800, "view": "iso"}
+cad.call {"do": "section", "way": "top"}
+picture {"file": "top.png", "width": 1200, "height": 800, "view": "iso"}
+cad.call {"do": "section", "way": "off"}
+expect {"at": "/section", "is": null}

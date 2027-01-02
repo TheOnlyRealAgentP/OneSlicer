@@ -19,6 +19,7 @@ pub struct Frame {
 struct Job {
     size: (u32, u32),
     limit: Duration,
+    first: bool,
     reply: SyncSender<Result<Frame, String>>,
 }
 
@@ -34,10 +35,11 @@ impl ViewThread {
     }
 
     /// Draws until the picture is finished and stays the same. The answer comes through the channel.
-    pub fn draw(&self, size: (u32, u32), limit: Duration) -> Receiver<Result<Frame, String>> {
+    /// `first`: only one frame, as somebody sees it who is turning the view.
+    pub fn draw(&self, size: (u32, u32), limit: Duration, first: bool) -> Receiver<Result<Frame, String>> {
         let (reply, answer) = sync_channel(1);
         // a view thread that ended drops `reply`, which the caller sees
-        let _ = self.jobs.send(Job { size, limit, reply });
+        let _ = self.jobs.send(Job { size, limit, first, reply });
         answer
     }
 }
@@ -51,7 +53,7 @@ fn work(core: Core, inbox: Receiver<Job>) {
             None => core.open_view(job.size.0, job.size.1).map_err(|e| e.to_string()),
         };
         let result = opened.and_then(|v| {
-            let frame = finished_frame(&v, job.limit);
+            let frame = finished_frame(&v, job.limit, job.first);
             view = Some(v);
             frame
         });
@@ -59,7 +61,7 @@ fn work(core: Core, inbox: Receiver<Job>) {
     }
 }
 
-fn finished_frame(view: &View, limit: Duration) -> Result<Frame, String> {
+fn finished_frame(view: &View, limit: Duration, first: bool) -> Result<Frame, String> {
     let (width, height) = view.size();
     let start = Instant::now();
     let (mut rgba, mut before) = (Vec::new(), Vec::new());
@@ -71,7 +73,7 @@ fn finished_frame(view: &View, limit: Duration) -> Result<Frame, String> {
         let last_ms = t.elapsed().as_secs_f64() * 1000.;
         frames += 1;
         // the view leaves out what the engine is just changing, so one frame proves nothing
-        if !again && rgba == before {
+        if first || (!again && rgba == before) {
             return Ok(Frame { width, height, rgba, renderer: view.renderer(), frames, last_ms });
         }
         if start.elapsed() > limit {

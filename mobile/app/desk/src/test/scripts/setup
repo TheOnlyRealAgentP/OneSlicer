@@ -9,6 +9,11 @@ click Creality K1C
 sleep 700
 click Finish
 until Creality K1C 0.4 nozzle
+# asked once for a printer that can have a filament unit
+until What feeds the filament into your K1C?
+click One spool on the holder
+sleep 400
+click Use it
 sleep 4000
 close
 sleep 1200

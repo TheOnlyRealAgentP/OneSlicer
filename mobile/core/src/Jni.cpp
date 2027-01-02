@@ -68,6 +68,20 @@ Java_org_orcaport_mobile_engine_Native_pure(JNIEnv *env, jclass, jstring cmd, js
 #include "PluginMaker.hpp"
 extern "C" JNIEXPORT jboolean JNICALL Java_org_orcaport_mobile_engine_Native_pluginBusy(JNIEnv *, jclass) { return orca::plugin_holds_engine(); }
 
+// the newest picture of a printer's camera (Printers.cpp): a JPEG or PNG, null when there is none
+#include <vector>
+namespace orca { std::vector<uint8_t> printers_take_picture(const std::string &id); }
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_org_orcaport_mobile_engine_Native_printerPicture(JNIEnv *env, jclass, jstring id)
+{
+    const std::vector<uint8_t> picture = orca::printers_take_picture(jstr(env, id));
+    if (picture.empty()) return nullptr;
+    const jsize size = jsize(picture.size());
+    jbyteArray  r    = env->NewByteArray(size);
+    if (r != nullptr) env->SetByteArrayRegion(r, 0, size, reinterpret_cast<const jbyte *>(picture.data()));
+    return r;
+}
+
 // _L() for the app's own strings: the same gettext catalog as the engine (read-only once loaded, any thread)
 #include "I18n.hpp"
 extern "C" JNIEXPORT jstring JNICALL

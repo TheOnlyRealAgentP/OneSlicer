@@ -6,7 +6,9 @@ use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, wr
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
 use crate::json::{self, Look};
-use crate::model::{Action, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, Reports, Slot, State, Status, Storage, Target};
+use crate::model::{
+    Action, Air, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, Reports, Slot, State, Status, Storage, Target, UnitNow,
+};
 use crate::net::Net;
 use crate::net::http::{Feed, Http, Login, Reply};
 use crate::net::url::Place;
@@ -476,7 +478,11 @@ fn status(raw: &Value, facts: &Facts) -> Status {
         // not in Moonraker's list, but there
         out.camera = CameraKind::WebRtc;
     }
-    out.slots = slots(raw, facts);
+    (out.slots, out.units) = slots(raw, facts);
+    let mmu = raw.key("mmu");
+    if mmu.is_object() {
+        out.refill = mmu.flag("endless_spool_enabled").or_else(|| mmu.flag("endless_spool"));
+    }
     if out.state == State::Offline {
         let words =
             raw.raw("webhooks.state_message").and_then(|m| m.lines().next()).map(json::clean).filter(|m| !m.is_empty() && hook != "ready");
@@ -488,6 +494,9 @@ fn status(raw: &Value, facts: &Facts) -> Status {
         out.problems.push(Problem { code: "print".into(), text: words, ..Problem::default() });
     }
     out.can = vec![Can::Upload, Can::Start, Can::Pause, Can::Stop, Can::Nozzle, Can::Speed];
+    if matches!(out.units.first().map(|u| u.kind), Some("happy_hare" | "qidi_box")) {
+        out.can.push(Can::PickSlots);
+    }
     if out.bed.is_some() {
         out.can.push(Can::Bed);
     }
@@ -519,25 +528,95 @@ fn status(raw: &Value, facts: &Facts) -> Status {
     out
 }
 
-fn slots(raw: &Value, facts: &Facts) -> Vec<Slot> {
-    let lanes = lanes(&facts.lanes);
-    if !lanes.is_empty() {
-        return lanes;
-    }
+fn slots(raw: &Value, facts: &Facts) -> (Vec<Slot>, Vec<UnitNow>) {
+    let one = |kind, name: &str, slots: Vec<Slot>| {
+        let unit = UnitNow::new(kind, name, slots.len());
+        if slots.is_empty() { (slots, Vec::new()) } else { (slots, vec![unit]) }
+    };
     if facts.creality {
-        return creality(raw);
+        let slots = creality(raw);
+        let mut units: Vec<UnitNow> = Vec::new();
+        for s in slots.iter().filter(|s| !s.external) {
+            match units.last_mut().filter(|u| u.label == s.unit) {
+                Some(u) => u.slots += 1,
+                None => units.push(UnitNow::new("cfs", s.unit.clone(), 1)),
+            }
+        }
+        for unit in &mut units {
+            let place = format!("box.T{}", unit.label.strip_prefix("CFS ").unwrap_or("1"));
+            let number = |key: &str| raw.at(&format!("{place}.{key}")).as_str().and_then(|t| t.trim().parse::<f64>().ok());
+            unit.air = number("dry_and_humidity")
+                .or_else(|| number("humidity"))
+                .filter(|h| (1.0..=100.0).contains(h))
+                .map(|h| Air::Percent(h as u8));
+            unit.degrees = number("temperature").filter(|t| (1.0..=120.0).contains(t));
+        }
+        return (slots, units);
     }
     let mmu = raw.key("mmu");
-    if mmu.is_object() {
-        return happy_hare(mmu);
+    if mmu.int("num_gates").is_some_and(|n| n > 0) {
+        return one("happy_hare", "MMU", happy_hare(mmu));
+    }
+    let lanes = lanes(&facts.lanes);
+    if !lanes.is_empty() {
+        return one("afc", "AFC", lanes);
     }
     if raw.at("print_task_config.filament_exist").is_array() {
-        return snapmaker(raw);
+        return one("u1", "", snapmaker(raw));
     }
     if raw.at("save_variables.variables").is_object() && raw.as_object().is_some_and(|o| o.keys().any(|k| k.starts_with("box_stepper "))) {
-        return qidi(raw, &facts.qidi);
+        let slots = qidi(raw, &facts.qidi);
+        let units = slots.chunks(4).map(|s| UnitNow::new("qidi_box", s[0].unit.clone(), s.len())).collect();
+        return (slots, units);
     }
-    Vec::new()
+    Default::default()
+}
+
+/// The order that tells the printer which slot each filament comes from.
+#[derive(Debug, PartialEq)]
+struct SlotOrder {
+    lines: String,
+    /// where the printer shows that it has understood: one of its objects, and what stands in it then
+    object: &'static str,
+    then: Vec<(String, Value)>,
+}
+
+/// `None` when there is nothing to tell. Both systems keep the choice for the next print, as they do when it is made on their
+/// own screens.
+fn slot_order(status: &Status, raw: &Value, options: &Options) -> Result<Option<SlotOrder>> {
+    let kind = status.units.first().map(|u| u.kind).unwrap_or_default();
+    let mut chosen = Vec::new();
+    for (tool, filament) in options.filaments.iter().enumerate() {
+        let Some(id) = filament.slot.as_deref() else { continue };
+        let slot = status.slots.iter().find(|s| s.id == id).and_then(|s| s.id.parse::<i64>().ok());
+        chosen.push((tool, slot.ok_or_else(|| Error::new(Kind::Argument).detail("no such slot"))?));
+    }
+    let count = status.slots.len();
+    if chosen.is_empty() || !matches!(kind, "happy_hare" | "qidi_box") {
+        return Ok(None);
+    }
+    if chosen.iter().any(|(tool, _)| *tool >= count) {
+        return Err(Error::new(Kind::Unsupported)
+            .say("The print has more filaments than the printer has slots.")
+            .hint("Join some of its colors, then slice it again."));
+    }
+    if kind == "happy_hare" {
+        // the whole map at once; tools the print does not use stay as they are
+        let old = raw.at("mmu.ttg_map");
+        let mut map: Vec<i64> = (0..count as i64).map(|i| old.get(i as usize).and_then(json::integer).unwrap_or(i)).collect();
+        chosen.iter().for_each(|(tool, slot)| map[*tool] = *slot);
+        let text = map.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let then = vec![("ttg_map".into(), json!(map))];
+        return Ok(Some(SlotOrder { lines: format!("MMU_TTG_MAP MAP={text} QUIET=1"), object: "mmu", then }));
+    }
+    // the value is read like a line of Python, so it keeps its own quotes
+    let mut lines = String::from("SAVE_VARIABLE VARIABLE=enable_box VALUE=1");
+    let mut then = vec![("variables.enable_box".to_owned(), json!(1))];
+    for (tool, slot) in &chosen {
+        lines += &format!("\nSAVE_VARIABLE VARIABLE=value_t{tool} VALUE=\"'slot{slot}'\"");
+        then.push((format!("variables.value_t{tool}"), json!(format!("slot{slot}"))));
+    }
+    Ok(Some(SlotOrder { lines, object: "save_variables", then }))
 }
 
 fn slot(index: i64, label: String, filled: Filled) -> Slot {
@@ -559,6 +638,9 @@ fn lanes(value: &Value) -> Vec<Slot> {
         slot.colors = lane.raw("color").and_then(json::color).into_iter().filter(|_| !material.is_empty()).collect();
         slot.brand = lane.text("vendor_name").unwrap_or_default();
         slot.temps = degrees(lane.int("nozzle_temp"));
+        slot.name = lane.text("name").unwrap_or_default();
+        // what is left on the spool; 0 when nobody has weighed it
+        slot.grams = lane.num("weight").filter(|w| *w > 0.0 && *w < 20_000.0 && !material.is_empty());
         slot.material = material;
         out.push((index, slot));
     }
@@ -790,7 +872,20 @@ impl Link for Moonraker {
             Action::Pause => self.call_or("printer.print.pause", json!({}), long, |s| s.state == State::Paused).map(drop),
             Action::Resume => self.call_or("printer.print.resume", json!({}), long, |s| s.state == State::Printing).map(drop),
             Action::Stop => self.call_or("printer.print.cancel", json!({}), long, |s| !s.state.has_job()).map(drop),
-            Action::Start { file, .. } => {
+            Action::Start { file, options, .. } => {
+                if let Some(order) = slot_order(&self.status, &self.raw, options)? {
+                    self.call("printer.gcode.script", script(order.lines))?;
+                    // nothing is printed before the printer itself shows the right slots
+                    let mut objects = json!({});
+                    objects[order.object] = Value::Null;
+                    let now = self.call("printer.objects.query", json!({"objects": objects}))?;
+                    let now = now.at("status").key(order.object);
+                    if order.then.iter().any(|(place, wanted)| now.at(place) != wanted) {
+                        return Err(Error::new(Kind::Refused)
+                            .say("The printer did not take the choice of slots, so nothing was started.")
+                            .hint("Choose the slots at the printer, and print from there."));
+                    }
+                }
                 self.call_or("printer.print.start", json!({"filename": file}), long, |s| s.state.has_job())?;
                 Ok(())
             }
@@ -852,7 +947,7 @@ impl Link for Moonraker {
                 self.call_or("printer.gcode.script", script(format!("G28{axes}")), long, |_| false).map(drop)
             }
             Action::Refresh => self.learn(),
-            Action::Light { .. } => Err(super::unsupported()),
+            Action::Light { .. } | Action::Refill { .. } | Action::Fill { .. } => Err(super::unsupported()),
         }
     }
 
@@ -956,7 +1051,8 @@ impl Uploader for Sender {
         let sum = file.sha256(&self.http.net)?;
         let size = file.size;
         let feed = Feed { before: Vec::new(), file: &mut file.file, from: 0, size, after: Vec::new(), told };
-        let print = if start.is_some() { "true" } else { "false" };
+        // with a choice of slots the printer has to hear that first, and is told to print afterwards
+        let print = if start.is_some_and(|o| !o.wants_slots()) { "true" } else { "false" };
         let fields = [("root", "gcodes"), ("checksum", sum.as_str()), ("print", print)];
         let reply =
             self.http.post("/server/files/upload").wait(self.http.net.limits.digest).multipart(&fields, "file", name, feed).send()?;

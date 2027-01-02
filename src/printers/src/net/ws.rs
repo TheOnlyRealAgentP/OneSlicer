@@ -1,6 +1,7 @@
 //! WebSocket client (RFC 6455), as much as printers need: text and binary messages, in pieces or whole.
 
 use super::http::{Head, Http};
+use super::watch::{Out, Watcher};
 use super::{Conn, tls};
 use crate::error::{Error, Kind, Result};
 use base64::Engine;
@@ -22,6 +23,7 @@ pub struct Ws {
     /// The parts of a message that came in pieces: first code, bytes so far.
     part: Option<(u8, Vec<u8>)>,
     max: usize,
+    watch: Watcher,
     pub heard: Instant,
 }
 
@@ -125,10 +127,11 @@ impl Ws {
             return Err(Error::new(Kind::WrongPrinter).detail("WebSocket: wrong answer to the greeting"));
         }
         let (conn, buf) = stream.into_parts();
-        Ok(Self { conn, buf, part: None, max, heard: Instant::now() })
+        Ok(Self { conn, buf, part: None, max, watch: http.net.watch.clone(), heard: Instant::now() })
     }
 
     pub fn send_text(&mut self, text: &str) -> Result<()> {
+        self.watch.goes(Out::Words(text))?;
         self.send(1, text.as_bytes())
     }
 
@@ -148,6 +151,10 @@ impl Ws {
         loop {
             while let Some(frame) = Frame::take(&mut self.buf, self.max)? {
                 if let Some(message) = self.handle(frame)? {
+                    self.watch.came("ws", 0, match &message {
+                        Message::Text(text) => text.as_bytes(),
+                        Message::Binary(bytes) => bytes,
+                    });
                     return Ok(Some(message));
                 }
             }

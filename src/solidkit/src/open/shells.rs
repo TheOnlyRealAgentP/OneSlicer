@@ -87,7 +87,7 @@ impl Mender<'_> {
     pub fn whole(&self, s: &Soup) -> Result<Body> {
         let (pos, tri, patch) = (s.pos.clone(), s.tri.clone(), s.patch.clone());
         let twin = partners(&pos, &tri)?;
-        let mut raw = Raw { twin, pos, tri, patch, patches: self.patches.to_vec(), grain: self.grain, proven: 0 };
+        let mut raw = Raw { twin, pos, tri, patch, patches: self.patches.to_vec(), grain: self.grain, proven: 0, fresh: None };
         separate(&mut raw)?;
         Body::checked(raw)
     }
@@ -132,8 +132,10 @@ impl Mender<'_> {
 
     /// The skin without flakes, the number of crossings, the triangles to look at again, and where the answer is in doubt.
     fn attempt(&self, s: &Soup, tol: f64, back: bool) -> Result<(Body, usize, Vec<u32>, Vec<Box3>)> {
+        crate::watch::lap("");
         let a = arrange::skin(&s.pos, &s.tri, &s.patch, self.patches, tol, self.grain.max(tol), back, self.job)?;
         let b = Body::checked(a.raw)?;
+        crate::watch::lap("skin: body");
         let Some(crumb) = crumbs(&b, CRUMB) else { return Ok((b, a.crossings, a.touched, a.doubt)) };
         let (raw, list) = b.some_shells(|v| !crumb[v as usize]);
         if list.is_empty() {
@@ -143,8 +145,8 @@ impl Mender<'_> {
         Ok((Body::checked(raw)?, a.crossings, touched, a.doubt))
     }
 
-    /// The solids that these closed surfaces enclose. Those that run the other way are cavities.
-    fn solids(&self, list: Vec<Soup>, depth: u32, report: &mut Report) -> Result<Vec<Solid>> {
+    /// The solids that these closed surfaces enclose. Those that run the other way are cavities. `crossed`: it is known that they run through themselves.
+    fn solids(&self, list: Vec<Soup>, depth: u32, crossed: bool, report: &mut Report) -> Result<Vec<Solid>> {
         let (mut shells, mut holes) = (Vec::new(), Vec::new());
         for mut p in list {
             let volume = p.volume();
@@ -152,7 +154,9 @@ impl Mender<'_> {
                 p.turn();
                 holes.push((-volume, p));
             } else {
-                shells.push((volume, self.simple(&p)?, p));
+                crate::watch::lap("solids: pieces");
+                shells.push((volume, if crossed { None } else { self.simple(&p)? }, p));
+                crate::watch::lap("solids: simple");
             }
         }
         shells.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -172,7 +176,7 @@ impl Mender<'_> {
                     Ok(b) if depth < 3 && b.misplaced_shells().1 > 0 => {
                         let mut s = Soup { pos: b.pos.clone(), tri: b.tri.clone(), patch: b.patch.clone() };
                         s.weld(&mut Report::default());
-                        out.extend(self.solids(s.pieces(), depth + 1, report)?);
+                        out.extend(self.solids(s.pieces(), depth + 1, false, report)?);
                     }
                     Ok(b) => out.push(Solid::from_raw(b.raw())?),
                     Err(e) if stop(&e) => return Err(e),
@@ -186,7 +190,7 @@ impl Mender<'_> {
             if !holes.is_empty() {
                 let mut all = Vec::new();
                 for h in holes {
-                    all.extend(if depth < 3 { self.solids(vec![h], depth + 1, report)? } else { Vec::new() });
+                    all.extend(if depth < 3 { self.solids(vec![h], depth + 1, false, report)? } else { Vec::new() });
                 }
                 s = combined(&s, &joined(&all, false, self.job)?.solid, Op::Cut, false, self.job)?.solid;
             }
@@ -231,12 +235,12 @@ impl Mender<'_> {
         Ok(out.into_iter().map(|h| h.into_iter().map(|h| h.soup).collect()).collect())
     }
 
-    /// The whole way for a surface that is closed.
-    pub fn solid(&self, s: &Soup, report: &mut Report) -> Result<Raw> {
+    /// The whole way for a surface that is closed. `crossed`: as a whole it runs through itself.
+    pub fn solid(&self, s: &Soup, crossed: bool, report: &mut Report) -> Result<Raw> {
         let list = s.pieces();
         let n = list.len();
         let before = report.count(Repair::CrossingsResolved);
-        let all = joined(&self.solids(list, 0, report)?, false, self.job)?.solid;
+        let all = joined(&self.solids(list, 0, crossed && n == 1, report)?, false, self.job)?.solid;
         if all.is_empty() {
             return Err(no(arrange::NOTHING));
         }

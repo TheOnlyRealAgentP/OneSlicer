@@ -48,6 +48,8 @@ const USEFUL: f64 = 0.002;
 const PIECES: usize = 32;
 /// Models with more places to try than this are checked for sculptures on the way.
 const LARGE: usize = 20_000;
+/// With so many places to begin at it is a scan or a figure, unless real faces turn up.
+const FIGURE: usize = 300_000;
 /// A sculpture goes on over sides that turn by less: the cosine of 15 degrees.
 const EVEN: f64 = 0.965_925_8;
 /// A kink: the cosines of 25 and 1.5 degrees.
@@ -1049,7 +1051,8 @@ pub(super) fn find(solid: &Solid, tolerance: Option<f64>, step: u32, report: &mu
             }
             match hit {
                 Some((s, list, far)) => {
-                    misses = 0;
+                    // Specks are found everywhere on a smooth figure. In a large model only a real face says that it is worth going on.
+                    if list.len() >= SOME || seeds.len() <= FIGURE { misses = 0 } else { misses += 1 }
                     let full = if list.len() >= ENOUGH { f.spread(s.clone(), t, usize::MAX) } else { None };
                     let (s, list, far) = full.unwrap_or((s, list, far));
                     crate::watch::lap("main: full");
@@ -1341,7 +1344,7 @@ fn build(f: &Finder, step: u32, keep: HashSet<u32>, tries: u32) -> Result<Option
         .map(|(i, x)| Patch::new(step, i as u32, if x.0 == NONE { Surface::Free } else { f.found[x.0 as usize].0.clone() }))
         .collect();
     let patch = f.of.iter().map(|&x| number[&if x == NONE { NONE } else { group.leader(x) }]).collect();
-    let raw = Raw { pos, tri: b.tri.clone(), twin: b.twin.clone(), patch, patches, grain: b.grain, proven: b.pos.len() as u32 };
+    let raw = Raw { pos, tri: b.tri.clone(), twin: b.twin.clone(), patch, patches, grain: b.grain, proven: b.pos.len() as u32, fresh: None };
     let s = Solid::from_raw(raw)?;
     let moved: Vec<u32> =
         (0..b.tri.len() as u32).filter(|&t| b.tri[t as usize].iter().any(|&v| worst[v as usize] > 0.2 * tol)).collect();

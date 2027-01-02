@@ -58,7 +58,7 @@ fn printer(s: &State) -> String {
     let name = s.presets["printer"]["name"].as_str().unwrap_or("");
     let shown = if let Some(n) = crate::own_plate::name(s) { n.to_string() } else if s.choice.model.is_empty() { printer_name(name).0 } else { s.choice.model.clone() };
     let sub = if crate::own_plate::name(s).is_some() { esc(&s.choice.model) } else if s.conf["printer"]["is_user"] == true { esc(short_preset(name)) } else { "Printer".into() };
-    format!(r#"<section class="box" aria-label="Printer"><button class="row" id="printer" data-do="printer">{}<span><small>{sub}</small><b>{}</b></span>{}{}</button>{}</section>"#, icon("printer"), esc(&shown), count(s.changes("printer").len()), icon("right"), printer_choices(s))
+    format!(r#"<section class="box" aria-label="Printer"><button class="row" id="printer" data-do="printer">{}<span><small>{sub}</small><b>{}</b></span>{}{}</button>{}</section>"#, icon("printer"), esc(&shown), count(s.changes("printer").len()), icon("right"), printer_choices(s) + &crate::feeding::row(s))
 }
 fn materials(s: &State) -> String {
     let slots = s.materials();
@@ -70,7 +70,7 @@ fn materials(s: &State) -> String {
             if slots.len() > 1 { tool(&format!("mat-del-{i}"), &format!("slot-remove:{i}"), "minus", &format!("Remove material {}", i + 1)) } else { String::new() },
             if i + 1 == slots.len() && i < 15 { tool("slot-add", "slot-add", "plus", "Add a material") } else { String::new() });
     }
-    o + &crate::mixing::rows(s) + &crate::purging::row(s) + "</section>"
+    o + &crate::mixing::rows(s) + &crate::purging::row(s) + &crate::feeding::below(s) + "</section>"
 }
 
 // ---- how it is printed -----------------------------------------------------------------------------------------------------------------
@@ -111,7 +111,7 @@ fn presets(s: &State, kind: &str) -> String {
 
 /// What stands below: also shown alone while something is typed into the search.
 pub fn list(s: &State) -> String {
-    if s.mode() == Mode::Pro { units_found(s) + &pro(s) } else { middle_list(s) }
+    crate::easy_box::found(s) + &if s.mode() == Mode::Pro { units_found(s) + &pro(s) } else { middle_list(s) }
 }
 
 // ---- Intermediate --------------------------------------------------------------------------------------------------------------------------
@@ -174,9 +174,9 @@ fn units_only(s: &State) -> String {
 /// The drawing of a setting at a value. The amount of infill is drawn in its pattern.
 fn shown<'a>(s: &State, d: &Def, value: &str, text: &'a str) -> Shown<'a> {
     let v = d.read(value).unwrap_or(match value { "Engineering Plate" => 1., "Supertack Plate" => 2., _ => 0. });
-    let second = if d.key() == "sparse_infill_density" { middle::def("sparse_infill_pattern").and_then(|p| p.read(s.now("sparse_infill_pattern"))).unwrap_or(1.) } else { 0. };
-    let choice = if d.kind == What::Number { i64::from(d.draw == crate::drawings::Draw::Brim && s.now("brim_type") != "no_brim") } else { v as i64 };
-    Shown { value: v, choice, second, text }
+    let second = if d.key() == "sparse_infill_density" { middle::def("sparse_infill_pattern").map_or(0., |_| crate::infill::index(s.now("sparse_infill_pattern")) as f64) } else { 0. };
+    let choice = if d.kind == What::Number { i64::from(d.draw == crate::drawings::Draw::Brim && s.now("brim_type") != "no_brim") } else if d.draw == crate::drawings::Draw::InfillPattern { crate::infill::index(value) as i64 } else { v as i64 };
+    Shown { value: v, choice, second, text, dot: 0. }
 }
 /// While a scale is dragged: (tile, large drawing, the number in the field, how far along the scale in percent).
 pub fn draft(s: &State, d: &Def, value: f64) -> (String, String, String, f64) {
@@ -336,9 +336,10 @@ fn pro(s: &State) -> String {
 }
 
 /// what the drawing of a row says
-fn row_drawing(r: &Row, text: &str, big: bool) -> Option<String> {
-    let (d, value, choice, second) = middle::drawing(&r.key, &r.value)?;
-    let sh = Shown { value, choice, second, text };
+fn row_drawing(s: &State, r: &Row, text: &str, big: bool) -> Option<String> {
+    let (d, value, choice, mut second) = middle::drawing(&r.key, &r.value)?;
+    if d == crate::drawings::Draw::InfillAmount { second = crate::infill::index(s.now("sparse_infill_pattern")) as f64 }
+    let sh = Shown { value, choice, second, text, dot: 0. };
     Some(if big { large(d, sh) } else { tile(d, sh, 30.) })
 }
 /// how a value reads
@@ -357,7 +358,7 @@ fn row(s: &State, tab: &str, i: usize, r: &Row) -> String {
     let off = !r.enabled && r.none != Some(true) || r.hidden.is_some();
     let dis = if off || r.none == Some(true) { " disabled" } else { "" };
     let name = esc(&r.name);
-    let mut o = format!(r#"<div class="raw{}{}{}" id="raw-{id}"><button class="name" id="open-{id}" data-do="open-set:{id}" aria-expanded="{}">{}<span>{name}</span></button>"#, if is_open { " open" } else { "" }, if r.changed { " changed" } else { "" }, if off { " off" } else { "" }, on(is_open), row_drawing(r, "", false).unwrap_or_default());
+    let mut o = format!(r#"<div class="raw{}{}{}" id="raw-{id}"><button class="name" id="open-{id}" data-do="open-set:{id}" aria-expanded="{}">{}<span>{name}</span></button>"#, if is_open { " open" } else { "" }, if r.changed { " changed" } else { "" }, if off { " off" } else { "" }, on(is_open), row_drawing(s, r, "", false).unwrap_or_default());
     if let Some(none) = r.none { let _ = write!(o, r#"<label class="own"><input type="checkbox" id="use-{id}" data-do="use:{tab}:{i}"{}{} aria-label="{name}: a value of its own for this material"></label>"#, if none { "" } else { " checked" }, if r.hidden.is_some() { " disabled" } else { "" }); }
     let v = if r.none == Some(true) { String::new() } else { esc(&r.value) };
     let does = format!(r#"id="raw-now-{id}" data-do="raw:{tab}:{i}" aria-label="{name}"{dis}"#);
@@ -376,7 +377,7 @@ fn row(s: &State, tab: &str, i: usize, r: &Row) -> String {
         let said = format!("{} {}", say(r, &r.value), r.unit).trim().to_string();
         o += r#"<div class="body">"#;
         if r.none == Some(true) { let _ = write!(o, r#"<p class="q">{}{}. Tick it to give this material a value of its own.</p>"#, if r.by_print { "The print settings decide" } else { "The printer decides" }, if r.instead.is_empty() { String::new() } else { format!(": {}", esc(format!("{} {}", say(r, &r.instead), r.unit).trim())) }); }
-        if let Some(d) = row_drawing(r, if r.none == Some(true) { "" } else { &said }, true) { let _ = write!(o, "<div>{d}</div>"); }
+        if let Some(d) = row_drawing(s, r, if r.none == Some(true) { "" } else { &said }, true) { let _ = write!(o, "<div>{d}</div>"); }
         if !r.help.is_empty() { let _ = write!(o, "<p>{}</p>", esc(&r.help).replace('\n', "<br>")); }
         if r.changed { let one = format!("{}#{}", r.key, r.at); let all = &s.conf["print"]["values"][r.key.as_str()]; let old = if s.scope.is_some() { all.as_str().or(all[r.at].as_str()) } else { s.before[tab][one.as_str()].as_str().or(s.before[tab][r.key.as_str()].as_str()) }; if let Some(old) = old { let _ = write!(o, r#"<p class="q">{} {}{}.</p>"#, if s.scope.is_some() { "All others have" } else { "The preset has" }, esc(&say(r, old)), if r.unit.is_empty() { String::new() } else { format!(" {}", esc(&r.unit)) }); } }
         if r.kind == Kind::Own { o += r#"<p class="q">This one has a window of its own in the program; here it can only be read.</p>"#; }

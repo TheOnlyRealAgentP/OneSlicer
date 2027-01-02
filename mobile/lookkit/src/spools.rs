@@ -87,6 +87,9 @@ pub struct Spool {
     pub unsaid: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub theirs: Vec<String>,
+    /// the numbers of the tags on it (RFID, NFC), as `tag` writes them; a spool can carry two
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     /// milliseconds since 1970 of the last change by a person: the newer one wins when two stocks are joined. Taking filament
     /// off for a print is not one.
     pub changed: i64,
@@ -134,6 +137,7 @@ impl Spool {
         self.empty = self.empty.filter(|v| v.is_finite() && (0.0..=HEAVY).contains(v)); self.price = self.price.filter(|v| v.is_finite() && (0.0..=1e8).contains(v));
         for t in [&mut self.brand, &mut self.kind, &mut self.name, &mut self.color_name, &mut self.preset, &mut self.note] { if t.chars().count() > 500 { *t = t.chars().take(500).collect() } if t.trim().len() != t.len() { *t = t.trim().to_string() } }
         if color(&self.color).is_none() { self.color = "#808080".into() } else { self.color = self.color.to_ascii_uppercase() }
+        let mut tags: Vec<String> = self.tags.iter().filter_map(|t| tag(t)).collect(); tags.sort(); tags.dedup(); tags.truncate(TAGS); self.tags = tags;
         for d in [&mut self.opened, &mut self.dried] { if !d.is_empty() && !crate::days::is_day(d) { d.clear() } }
     }
     /// "Inland PLA+": the brand is not said twice
@@ -147,6 +151,14 @@ impl Spool {
     /// two spools of the same: one can take the place of the other
     pub fn same(&self, o: &Spool) -> bool { self.group() == o.group() }
     pub fn group(&self) -> (String, String, String, &str) { (self.brand.to_lowercase(), self.kind.to_lowercase(), self.name.to_lowercase(), &self.color) }
+}
+
+/// so many tags at most on one spool
+pub const TAGS: usize = 8;
+/// The number of a tag, 4 to 10 bytes in hex, however it was written: "04:a1:b2:c3" is "04A1B2C3".
+pub fn tag(t: &str) -> Option<String> {
+    let t: String = t.chars().filter(|c| !matches!(c, ':' | '-' | ' ')).collect::<String>().to_ascii_uppercase();
+    ((8..=20).contains(&t.len()) && t.len() % 2 == 0 && t.bytes().all(|b| b.is_ascii_hexdigit())).then_some(t)
 }
 
 /// "#RRGGBB" as three numbers
@@ -187,7 +199,7 @@ impl Stock {
     /// "Three more of these": new and closed, like the ones in the shop.
     pub fn copies(&mut self, id: &str, count: usize, now: i64, seed: u32) -> Vec<String> {
         let Some(s) = self.get(id) else { return Vec::new() };
-        let new = Spool { left: s.full, opened: String::new(), dried: String::new(), note: String::new(), ..s.clone() };
+        let new = Spool { left: s.full, opened: String::new(), dried: String::new(), note: String::new(), tags: Vec::new(), ..s.clone() };
         self.add(new, count, now, seed)
     }
     /// Changes one; false when it is not there.
@@ -232,6 +244,20 @@ impl Stock {
         self.slots.retain(|_, p| !p.is_empty());
     }
     pub fn in_slot(&self, printer: &str, slot: u32) -> Option<&Spool> { self.get(self.slots.get(printer)?.get(&slot)?) }
+    /// the spool with this tag on it
+    pub fn tagged(&self, uid: &str) -> Option<&Spool> { self.spools.iter().find(|s| s.tags.iter().any(|t| t == uid)) }
+    /// Takes a tag off the spool that has it; whose it was.
+    pub fn untag(&mut self, uid: &str, now: i64) -> Option<String> {
+        let mut was = None;
+        for s in &mut self.spools { if s.tags.iter().any(|t| t == uid) { s.tags.retain(|t| t != uid); s.changed = now.max(s.changed + 1).max(s.set + 1); was = Some(s.id.clone()); } }
+        was
+    }
+    /// a tag is on one spool: where two stocks say different things, the one that was changed later is right
+    pub fn one_each(&mut self) {
+        let mut best: HashMap<String, (i64, usize)> = HashMap::new();
+        for (i, s) in self.spools.iter().enumerate() { for t in &s.tags { let e = best.entry(t.clone()).or_insert((s.changed, i)); if s.changed > e.0 { *e = (s.changed, i) } } }
+        for (i, s) in self.spools.iter_mut().enumerate() { s.tags.retain(|t| best.get(t).is_none_or(|b| b.1 == i)) }
+    }
     /// where it hangs
     pub fn place(&self, id: &str) -> Option<(&str, u32)> { self.slots.iter().find_map(|(p, m)| m.iter().find(|(_, v)| *v == id).map(|(k, _)| (p.as_str(), *k))) }
 

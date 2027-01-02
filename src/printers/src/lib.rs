@@ -17,8 +17,10 @@ pub mod error;
 pub mod facts;
 pub mod family;
 pub mod ffi;
+pub mod fill;
 pub mod find;
 pub mod hub;
+pub mod joining;
 pub mod journal;
 pub mod json;
 pub mod marks;
@@ -39,6 +41,8 @@ pub mod slots;
 pub mod spoolman;
 #[cfg(feature = "standins")]
 pub mod standin;
+pub mod tag;
+pub mod units;
 pub mod zip;
 
 pub use error::{Error, Kind, Result};

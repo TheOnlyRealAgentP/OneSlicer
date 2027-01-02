@@ -442,9 +442,9 @@ impl<'a> Runner<'a> {
     }
 
     /// Lets the view thread draw until the picture stays the same; the engine's calls go on meanwhile.
-    fn draw(&mut self, size: (u32, u32)) -> Result<Frame, Failure> {
+    fn draw(&mut self, size: (u32, u32), first: bool) -> Result<Frame, Failure> {
         let core = self.engine.core().clone();
-        let answer = self.view.get_or_insert_with(|| ViewThread::start(core)).draw(size, self.settings.limit);
+        let answer = self.view.get_or_insert_with(|| ViewThread::start(core)).draw(size, self.settings.limit, first);
         loop {
             match answer.recv_timeout(Duration::from_millis(20)) {
                 Ok(r) => return Ok(r?),
@@ -471,7 +471,7 @@ impl<'a> Runner<'a> {
         self.pump(Duration::ZERO);
         self.seen.retain(|e| e.kind != "preview");
         self.engine.core().view("preview_set", &set)?;
-        self.draw(self.settings.picture)?;
+        self.draw(self.settings.picture, false)?;
         self.pump(Duration::ZERO);
         let info = self.seen.iter().rev().find(|e| e.kind == "preview").map(|e| e.data.clone());
         match info {
@@ -490,7 +490,8 @@ impl<'a> Runner<'a> {
         }
         let side = |k: &str, d: u32| args[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(d);
         let size = (side("width", self.settings.picture.0), side("height", self.settings.picture.1));
-        self.draw(size)?; // the camera's commands need to know the window's size and the bed
+        let first = args["first"] == true;
+        if !first { self.draw(size, false)?; } // the camera's commands need to know the window's size and the bed
         for (key, action, arg) in [("view", "view", "name"), ("zoom_to", "zoom_to", "what")] {
             if let Some(v) = args.get(key) {
                 core.view(action, &json!({arg: v}))?;
@@ -499,7 +500,7 @@ impl<'a> Runner<'a> {
         if let Some(camera) = args.get("camera") {
             core.view("camera", camera)?;
         }
-        let frame = self.draw(size)?;
+        let frame = self.draw(size, first)?;
         write_png(&path, &frame)?;
         let first = &frame.rgba[..3];
         if frame.rgba.chunks_exact(4).all(|p| &p[..3] == first) {
@@ -552,7 +553,7 @@ impl<'a> Runner<'a> {
         }
         self.engine.core().view("preview", &json!({"on": objects == 0, "plate": 0}))?;
         let size = self.settings.picture;
-        self.draw(size)?;
+        self.draw(size, false)?;
         out["said"] = json!(self.shared.peek_messages());
         Ok(out)
     }
@@ -685,6 +686,11 @@ fn holds(found: &Value, test: &str, want: &Value) -> Result<bool, Failure> {
         "not" => found != want,
         "min" => number(found)? >= number(want)?,
         "max" => number(found)? <= number(want)?,
+        // a number and how far away from it is still fine
+        "near" => match want.as_array().map(Vec::as_slice) {
+            Some([want, limit]) => (number(found)? - number(want)?).abs() <= number(limit)?,
+            _ => return Err("\"near\" wants [NUMBER, LIMIT]".into()),
+        },
         "count" => count(found) as u64 == want.as_u64().unwrap_or(u64::MAX),
         "count_min" => count(found) as u64 >= want.as_u64().unwrap_or(u64::MAX),
         "has" => match found {
@@ -692,7 +698,7 @@ fn holds(found: &Value, test: &str, want: &Value) -> Result<bool, Failure> {
             Value::Array(a) => a.iter().any(|x| includes(x, want)),
             other => includes(other, want),
         },
-        other => return Err(format!("\"{other}\" is no test: is, not, min, max, count, count_min, has, exists").into()),
+        other => return Err(format!("\"{other}\" is no test: is, not, min, max, near, count, count_min, has, exists").into()),
     })
 }
 
@@ -706,6 +712,8 @@ mod tests {
         let ok = |at: &str, t: &str, w: Value| holds(v.pointer(at).unwrap(), t, &w).unwrap();
         assert!(ok("/a/0", "is", json!(1.0)) && !ok("/a/0", "is", json!(2)));
         assert!(ok("/a/1", "min", json!(2.5)) && ok("/a/1", "max", json!(2.5)) && !ok("/a/1", "min", json!(3)));
+        assert!(ok("/a/1", "near", json!([2.4, 0.2])) && !ok("/a/1", "near", json!([2.4, 0.01])));
+        assert!(holds(&v["s"], "near", &json!([1, 1])).is_err() && holds(&v["a"][0], "near", &json!(1)).is_err());
         assert!(ok("/a", "count", json!(3)) && ok("/a", "has", json!("x")) && !ok("/a", "has", json!("y")));
         assert!(ok("/s", "has", json!("o w")) && ok("", "has", json!({"s": "hello world"})) && ok("/s", "not", json!("")));
         assert!(holds(&v["s"], "min", &json!(1)).is_err() && holds(&v, "bigger", &json!(1)).is_err());

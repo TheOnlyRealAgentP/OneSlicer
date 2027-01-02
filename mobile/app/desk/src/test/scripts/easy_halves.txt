@@ -1,0 +1,58 @@
+# Too tall for the printer and too long to lie down: cut in two with pins, smaller, and each one step back; the use "Just a test" has a quality of its own
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 900
+sleep 1500
+files /w/tmp/desk/tall_bar.stl
+key CONTROL+I
+sleep 3000
+until 150 mm too tall for the K1C
+until It is 400 mm high, the printer prints up to 250 mm.
+shot /w/tmp/desk/easy-tall.png
+click Cut it in two, with pins
+sleep 4000
+until Everything fits
+engine look.check
+answered "obj":1
+shot /w/tmp/desk/easy-halves.png
+click Back: Cut in two
+sleep 2000
+until 150 mm too tall for the K1C
+click Make it 62 %
+sleep 2000
+until Everything fits
+click Back: Make it smaller
+sleep 2000
+until 150 mm too tall for the K1C
+press What is it for?
+sleep 700
+click Just a test
+until With this: Light, 2 walls, thick layers.
+click Take it
+sleep 3000
+until Light, 2 walls
+engine strength.values {"print":["sparse_infill_density","layer_height"],"filament":[]}
+answered "v":"10%"
+answered "v":"0.24"
+click Back: Just a test
+sleep 3000
+until What is it for?
+engine strength.values {"print":["sparse_infill_density","layer_height"],"filament":[]}
+answered "v":"15%"
+answered "v":"0.2"
+# everything in Easy is found by the search, in every mode
+press Pro
+sleep 1500
+key CONTROL+F
+sleep 1800
+type deadline
+sleep 900
+shot /w/tmp/desk/easy-search.png
+until Ready by
+click The finest quality that is done in time
+sleep 900
+until When do you need it? Every quality is sliced, and the finest that is done in time is offered.
+close
+sleep 1200
+maybe No
+sleep 1200

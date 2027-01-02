@@ -259,3 +259,64 @@ fn dragging_shows_the_same_part_as_letting_go() {
     d.add(shape(Kind::Hole, &[], Place::at(300.0, 0.0), How::Cuts, base));
     compare(&mut c, &d);
 }
+
+/// The quick picture while a finger drags does everything in one go that it can: added, cut away, edges made round. It has to be the same part as step by
+/// step, whatever lies on what, and the same words.
+#[test]
+fn the_quick_picture_is_the_same_part() {
+    let mut r = solidkit::rng::Rng::new(5);
+    let store = Store::default();
+    let (mut together, mut looks, mut too_large) = (0, 0, 0);
+    for round in 0..std::env::var("ROUNDS").map_or(40, |n| n.parse().unwrap()) {
+        let mut d = Design::default();
+        d.names.push(("thick".into(), "10 mm".into()));
+        let thick = |f: &str| Num::Formula { f: f.into() };
+        let base = d.add(shape(Kind::Box, &[("width", 90.0), ("depth", 70.0), ("height", 10.0)], Place::at(0.0, 0.0), How::New, 0));
+        d.change(base, |w| if let What::Shape { sizes, .. } = w { sizes[2].1 = thick("thick") });
+        let mut c = Computer::default();
+        // on a grid of places: often apart, sometimes on each other; now and then something that misses or is swallowed
+        for _ in 0..4 + r.below(14) {
+            let (x, y) = (-36.0 + 12.0 * f64::from(r.below(7)) + 0.5 * f64::from(r.below(6)), -26.0 + 13.0 * f64::from(r.below(5)));
+            let kind = r.below(7);
+            let at = |lift: &str| Place { lift: thick(lift), ..Place::at(x, y) };
+            match kind {
+                0 | 1 => { d.add(shape(Kind::Hole, &[("diameter", 3.0 + f64::from(r.below(8)))], at("thick"), How::Cuts, base)); }
+                2 => { d.add(shape(Kind::Box, &[("width", 6.0), ("depth", 5.0), ("height", 4.0)], at("thick"), How::Cuts, base)); }
+                3 | 4 => { d.add(shape(Kind::Cylinder, &[("diameter", 5.0 + f64::from(r.below(5))), ("height", 9.0)], at("thick - 1"), How::Adds, base)); }
+                5 => { d.add(shape(Kind::Box, &[("width", 7.0), ("depth", 7.0), ("height", if r.chance(0.2) { 1.0 } else { 6.0 })], at("thick - 1"), How::Adds, base)); }
+                _ => {
+                    let s = c.compute(&d, &store, &Job::new()).unwrap();
+                    let s = &s.bodies[0].solid;
+                    let all: Vec<u32> = (0..s.edges().len() as u32).filter(|e| !s.edges()[*e as usize].smooth).collect();
+                    let edges = vec![EdgeRef::of(s, all[r.below(all.len() as u32) as usize]).unwrap()];
+                    d.add(What::Blend { body: base, edges, bevel: r.chance(0.3), size: (0.5 + 0.5 * f64::from(r.below(3))).into(), other: 0.0.into() });
+                }
+            }
+        }
+        for t in ["12 mm", "7.5 mm"] {
+            d.names[0].1 = t.into();
+            let live = Computer::default().compute_for(&d, &store, &Job::new(), true).unwrap();
+            let exact = Computer::default().compute(&d, &store, &Job::new()).unwrap();
+            let first = Computer::default().first_look(&d, &store, &Job::new());
+            looks += usize::from(first.is_some());
+            // what is too large is shown as large as it fits while a finger pulls, and only then left out with a word
+            if exact.notes.iter().any(|n| n.most.is_some()) {
+                assert!(live.bodies[0].solid.check(&Job::new()).unwrap().is_clean(), "round {round}");
+                too_large += 1;
+                continue;
+            }
+            if let Some(f) = first {
+                let (f, e) = (&f.bodies[0].solid, &exact.bodies[0].solid);
+                assert!((f.volume() - e.volume()).abs() < 1e-6 * e.volume(), "round {round}: {} {}", f.volume(), e.volume());
+            }
+            assert_eq!(live.notes, exact.notes, "round {round}");
+            let (a, b) = (&live.bodies[0].solid, &exact.bodies[0].solid);
+            assert!((a.volume() - b.volume()).abs() < 1e-6 * b.volume(), "round {round}: {} {}", a.volume(), b.volume());
+            assert!(a.deviation_from(b, &Job::new()).unwrap().largest < 0.02, "round {round}");
+            assert_eq!((live.shapes.len(), live.extras.len()), (exact.shapes.len(), exact.extras.len()), "round {round}");
+            together += usize::from(a.fingerprint() != b.fingerprint());
+        }
+    }
+    println!("in one go {together}, first looks {looks}, too large {too_large}");
+    assert!(together > 20 && looks > 10, "hardly anything was done in one go: {together}, {looks}");
+}

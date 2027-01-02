@@ -1041,3 +1041,104 @@ fn noise_from_everywhere() {
     }
     house.until("quiet", || Client::open(&pass, PAGE).is_ok());
 }
+
+/// The camera stands in somebody's home: nobody sees it until it was switched on at the station. Then only the greeting goes through
+/// here, and the answer comes to the browser that asked.
+/// The page puts one of its spools into a slot; only the browser that asked hears of it, and all see the slot.
+#[test]
+fn a_spool_is_put_into_a_slot() {
+    use station::wire::{Fill, Filled, Spool};
+    let house = House::new(&["creality-real", "moonraker"]);
+    let (mut page, hello) = house.open(&house.pair("Chrome"));
+    let (mut other, _) = house.open(&house.pair("Firefox"));
+    let k2 = |list: &[station::wire::Printer]| list.iter().find(|p| p.id == "creality-real").unwrap().clone();
+    let slot = |p: &station::wire::Printer| p.slots.iter().find(|s| s.label == "1D").unwrap().clone();
+    let before = match slot(&k2(&hello.printers)) {
+        s if s.id == "1-3" => s,
+        s => panic!("{s:?}"),
+    };
+    assert!(k2(&hello.printers).can.contains(&"fill".to_owned()));
+    let ask = |what: Fill| Request::Fill { printer: "creality-real".into(), slot: "1-3".into(), what };
+    let spool = |name: &str| Spool {
+        id: "a".into(),
+        brand: "Polymaker".into(),
+        name: name.into(),
+        material: "PLA".into(),
+        color: "#2060FF".into(),
+        preset: "Mine".into(),
+    };
+    let put = |name: &str, yes: Option<&str>| Fill::Put { spool: spool(name), yes: yes.map(str::to_owned) };
+    fn answer(page: &mut Client) -> Filled {
+        news(page, "an answer", |n| if let News::Filled { printer, slot, is } = n { (printer == "creality-real" && slot == "1-3").then_some(is) } else { None })
+    }
+    page.ask(ask(put("PolyTerra PLA", None))).unwrap();
+    let asked = answer(&mut page);
+    assert_eq!((asked.state.as_str(), asked.number.as_str(), asked.name.as_str(), asked.lines.len()), ("ask", "00001", "Generic PLA", 2), "{asked:?}");
+    page.ask(ask(put("PolyTerra PLA", Some("00001")))).unwrap();
+    let done = answer(&mut page);
+    assert_eq!((done.state.as_str(), done.back, &done.trouble), ("done", true, &None), "{done:?}");
+    for page in [&mut page, &mut other] {
+        let hung = news(page, "the slot", |n| if let News::Printers(list) = n { slot(&k2(&list)).mine } else { None });
+        assert_eq!((hung.title.as_str(), hung.preset.as_str()), ("Polymaker PolyTerra PLA", "Mine"));
+    }
+    page.ask(ask(Fill::Back)).unwrap();
+    assert_eq!(answer(&mut page).text, "Slot 1D is as it was before: Generic PLA.");
+    news(&mut page, "the old slot", |n| if let News::Printers(list) = n { (slot(&k2(&list)) == before).then_some(()) } else { None });
+    // there is nothing to put back any more, and nothing to leave
+    page.ask(ask(Fill::Back)).unwrap();
+    assert!(answer(&mut page).trouble.is_some());
+    page.ask(ask(Fill::Leave)).unwrap();
+    // a printer without this, one that is not there, and a spool without a color
+    let other_one = |printer: &str| Request::Fill { printer: printer.into(), slot: "1-3".into(), what: put("PLA", None) };
+    assert_eq!(page.ask(other_one("nobody")).unwrap_err().kind, "not_found");
+    page.ask(other_one("moonraker")).unwrap();
+    assert!(news(&mut page, "a word", |n| if let News::Filled { is, .. } = n { is.trouble } else { None }).kind != "internal");
+    let bare = Fill::Put { spool: Spool { color: String::new(), ..spool("PLA") }, yes: None };
+    assert!(page.ask(ask(bare)).is_err());
+    // the other browser was told nothing but the state of the printers
+    other.ask(Request::Hello).unwrap();
+    assert!(!other.news.iter().any(|n| matches!(n, News::Filled { .. })));
+}
+
+#[test]
+fn the_camera_only_when_it_is_switched_on() {
+    let house = House::new(&["creality-k2", "moonraker"]);
+    let (mut page, hello) = house.open(&house.pair("Chrome"));
+    let (mut other, _) = house.open(&house.pair("Firefox"));
+    let k2 = |list: &[station::wire::Printer]| list.iter().find(|p| p.id == "creality-k2").unwrap().clone();
+    assert_eq!((k2(&hello.printers).camera.as_deref(), k2(&hello.printers).light), (Some("webrtc"), None));
+    assert_eq!(k2(&hello.printers).firmware, "1.3.3.46");
+    assert_eq!(house.station.call("station.state", &json!({})).unwrap()["camera"], false);
+    let greet = |sdp: &str| Request::Camera { printer: "creality-k2".into(), sdp: sdp.into() };
+    let light = |on: bool| Request::Light { printer: "creality-k2".into(), on };
+    assert_eq!(page.ask(greet("v=0 hello")).unwrap_err().kind, "camera_off");
+    assert_eq!(page.ask(light(true)).unwrap_err().kind, "camera_off");
+
+    assert_eq!(house.station.call("station.camera", &json!({"camera": true})).unwrap()["camera"], true);
+    let now = news(&mut page, "the light", |n| if let News::Printers(list) = n { k2(&list).light } else { None });
+    page.ask(greet("v=0 hello")).unwrap();
+    let answer =
+        news(
+            &mut page,
+            "the answer",
+            |n| if let News::Camera { printer, sdp, trouble } = n { Some((printer, sdp, trouble)) } else { None },
+        );
+    assert_eq!(answer, ("creality-k2".into(), "answer to v=0 hello".into(), None));
+    page.ask(light(!now)).unwrap();
+    news(&mut page, "the other light", |n| if let News::Printers(list) = n { k2(&list).light.filter(|l| *l != now) } else { None });
+    // what is no greeting does not get to the printer
+    for bad in ["", "GET / HTTP/1.1", &format!("v=0{}", "x".repeat(70_000))] {
+        assert!(page.ask(greet(bad)).is_err(), "{}", bad.len());
+    }
+    assert_eq!(page.ask(Request::Camera { printer: "nobody".into(), sdp: "v=0".into() }).unwrap_err().kind, "not_found");
+    // a camera of another kind says so
+    page.ask(Request::Camera { printer: "moonraker".into(), sdp: "v=0".into() }).unwrap();
+    let why = news(&mut page, "a word", |n| if let News::Camera { trouble, .. } = n { trouble } else { None });
+    assert_eq!(why.kind, "unsupported");
+    // and off again
+    house.station.call("station.camera", &json!({"camera": false})).unwrap();
+    assert_eq!(page.ask(greet("v=0 hello")).unwrap_err().kind, "camera_off");
+    // the other browser was told nothing of all this
+    other.ask(Request::Hello).unwrap();
+    assert!(!other.news.iter().any(|n| matches!(n, News::Camera { .. })));
+}

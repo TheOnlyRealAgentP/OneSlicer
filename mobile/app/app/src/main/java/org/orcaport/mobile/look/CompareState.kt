@@ -46,7 +46,7 @@ class CompareState(private val app: AppState) {
     private fun sliced() = app.sliceResults[plate]?.takeIf { it.optString("state") == "done" && app.look?.stillSliced == true }?.optJSONObject("cost_facts")
     private fun fill() {
         if (facts.length() == 0) return   // the engine has not said yet what the settings are: "Strong" would be made of zero walls
-        val q = JSONObject(facts.toString()).put("kind", kind).put("own", JSONArray(chosen.toList())); val l = Lookkit.ask("compare", q.toString())?.let { JSONObject(it) }?.optJSONArray("list").objects()
+        val q = JSONObject(facts.toString()).put("kind", kind).put("own", JSONArray(chosen.toList())).put("ways", ways); val l = Lookkit.ask("compare", q.toString())?.let { JSONObject(it) }?.optJSONArray("list").objects()
         val was = rows.associateBy { it.optString("id") }; rows.clear()
         // the plate is sliced: how it is now need not be sliced again; what was compared already stays
         val done = sliced()
@@ -60,14 +60,21 @@ class CompareState(private val app: AppState) {
         "start" -> start(); "stop" -> stop()
         "use" -> use(id)
     } }
-    private fun start() {
+    /** "Ready by" tries the qualities here as well and stops as soon as the finest that is done in time is known */
+    fun tried(of: String = "quality"): List<JSONObject> = if (kind == of) rows.toList() else emptyList()
+    /** where the old color can go on this printer; compared when there is a choice */
+    private val ways get() = app.purge?.optJSONObject("inside")?.let { Lookkit.ask("old_color_ways", it.toString()) }?.let { JSONArray(it) } ?: JSONArray()
+    val busy get() = running
+    fun find(enough: () -> Boolean) { app.scope.launch { kind = "quality"; open().join(); start(enough) } }
+    private fun start(enough: () -> Boolean = { false }) {
         if (running || app.slicing) return
         running = true; run = app.scope.launch {
             try {
                 for (i in rows.indices) {
+                    if (enough()) break
                     if (rows[i].optString("state") == "done") continue
                     val r = rows[i]; val wait = CompletableDeferred<JSONObject>(); answer = wait; set(i, "state" to "slicing", "percent" to 0, "text" to "")
-                    if (app.engine.call("compare.slice", jobj("plate" to plate, "id" to r.optString("id"), "preset" to r.optString("preset"), "values" to r.optJSONObject("values"))) != true) { set(i, "state" to "waiting"); break }
+                    if (app.engine.call("compare.slice", jobj("plate" to plate, "id" to r.optString("id"), "preset" to r.optString("preset"), "values" to r.optJSONObject("values"), "drop" to (r.optJSONArray("drop") ?: JSONArray()))) != true) { set(i, "state" to "waiting"); break }
                     val e = wait.await(); set(i, "state" to e.optString("state"), "text" to e.optString("text"), "facts" to e.optJSONObject("cost_facts"))
                     // the cards of Easy show it too
                     if (r.optString("id").startsWith("strength:") && e.optString("state") == "done") e.optJSONObject("cost_facts")?.let { app.look?.sliced(r.optString("id").substringAfter(':'), it) }; if (e.optString("state") == "canceled") break
@@ -90,6 +97,6 @@ class CompareState(private val app: AppState) {
     val ui by derivedStateOf {
         val t = Lookkit.ask("compare", jobj("rows" to JSONArray(rows.toList()), "prices" to app.shelf.prices, "tag" to app.shelf.tag, "inches" to Units.inches).toString())?.let { JSONObject(it) } ?: JSONObject()
         Compare(kind, t.optJSONArray("rows").objects().map { r -> val b = r.optJSONObject("best"); CompareRow(r.optString("id"), r.optString("name"), r.optString("about"), r.optBoolean("now"), r.optString("state"), r.optDouble("percent", 0.0).toInt(), r.optString("text"), r.optString("time"), r.optString("time_diff"), r.optString("grams"), r.optString("grams_diff"), r.optString("cost"), r.optString("cost_diff"), Triple(b?.optBoolean("time") == true, b?.optBoolean("grams") == true, b?.optBoolean("cost") == true)) },
-            t.optString("say"), running, if (kind == "own") facts.optJSONArray("presets").objects().map { it.optString("name") to it.optString("label").ifEmpty { it.optString("name") }.substringBefore(" @") } else emptyList(), chosen.toList(), error ?: if (app.slicing) "The plate is being sliced. Compare when that is done." else null)
+            t.optString("say"), running, if (kind == "own") facts.optJSONArray("presets").objects().map { it.optString("name") to it.optString("label").ifEmpty { it.optString("name") }.substringBefore(" @") } else emptyList(), chosen.toList(), error ?: if (app.slicing) "The plate is being sliced. Compare when that is done." else null, ways.length() > 1)
     }
 }

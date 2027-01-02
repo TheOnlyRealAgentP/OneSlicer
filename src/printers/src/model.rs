@@ -69,7 +69,7 @@ impl Family {
         Family::Usb,
     ];
     #[cfg(not(feature = "later"))]
-    pub const ALL: &'static [Family] = &[Family::Creality, Family::Moonraker, Family::Bambu, Family::Usb];
+    pub const ALL: &'static [Family] = &[Family::Creality, Family::Moonraker, Family::Bambu, Family::PrusaLink, Family::Usb];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -416,11 +416,20 @@ pub struct Slot {
     pub brand: String,
     pub colors: Vec<String>,
     pub percent: Option<u8>,
+    /// What is left, for printers that know the weight.
+    pub grams: Option<f64>,
     pub temps: Option<(u16, u16)>,
+    /// What the printer calls this filament in a list of its own, and the pressure advance it goes with.
+    pub number: String,
+    pub pressure: Option<f64>,
+    /// The printer has read this from a tag on the spool; nobody typed it in.
+    pub tag: bool,
     /// In use right now.
     pub active: bool,
     /// Not in a box: the spool feeds the printer directly.
     pub external: bool,
+    /// Such a spool can take part in a print together with those in the boxes.
+    pub beside: bool,
 }
 
 impl Slot {
@@ -436,9 +445,13 @@ impl Slot {
             "colors": self.colors,
             "active": self.active,
             "external": self.external,
+            "beside": self.beside,
         });
         if let Some(percent) = self.percent {
             out["percent"] = json!(percent.min(100));
+        }
+        if let Some(grams) = self.grams {
+            out["grams"] = json!(tenth(grams));
         }
         if let Some((min, max)) = self.temps {
             out["temps"] = json!([min, max]);
@@ -448,6 +461,79 @@ impl Slot {
 }
 
 /// Something the person should know about.
+/// The air in a filament unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Air {
+    Percent(u8),
+    /// 5 is dry, 1 is damp, as an AMS says it
+    Level(u8),
+}
+
+impl Air {
+    pub fn word(self) -> &'static str {
+        // the limits of Bambu Lab for the units that measure in percent
+        match self {
+            Air::Percent(0..40) | Air::Level(4..) => "dry",
+            Air::Percent(40..60) | Air::Level(3) => "a little damp",
+            _ => "damp",
+        }
+    }
+}
+
+/// A filament unit, as the printer reports it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnitNow {
+    /// `id` in the table of `units.rs`
+    pub kind: &'static str,
+    /// as its slots call it: `CFS 1`
+    pub label: String,
+    /// 0: the printer does not say how many
+    pub slots: u8,
+    pub air: Option<Air>,
+    pub degrees: Option<f64>,
+    pub drying: bool,
+    /// minutes, while it dries and says so
+    pub dry_left: Option<u32>,
+}
+
+impl UnitNow {
+    pub fn new(kind: &'static str, label: impl Into<String>, slots: usize) -> Self {
+        let slots = u8::try_from(slots).unwrap_or(u8::MAX);
+        Self { kind, label: label.into(), slots, air: None, degrees: None, drying: false, dry_left: None }
+    }
+
+    fn json(&self) -> Value {
+        let mut out = json!({"kind": self.kind, "label": self.label, "slots": self.slots, "drying": self.drying});
+        if let Some(air) = self.air {
+            out["air"] = json!(air.word());
+            if let Air::Percent(percent) = air {
+                out["humidity"] = json!(percent);
+            }
+        }
+        if let Some(degrees) = self.degrees {
+            out["degrees"] = json!(tenth(degrees));
+        }
+        if let Some(minutes) = self.dry_left {
+            out["dry_left"] = json!(minutes);
+        }
+        out
+    }
+}
+
+/// The units of a printer as the table counts them: `AMS 2 Pro` twice, `AMS HT` once.
+pub fn has(units: &[UnitNow]) -> Vec<crate::units::Has> {
+    let mut out: Vec<crate::units::Has> = Vec::new();
+    for now in units {
+        let Some(unit) = crate::units::unit(now.kind) else { continue };
+        match out.iter_mut().find(|h| h.unit.id == now.kind) {
+            Some(h) => h.count = h.count.saturating_add(1),
+            // 0: the printer does not say how many, so the usual number is assumed until somebody says otherwise
+            None => out.push(crate::units::Has { unit, count: 1, slots: if now.slots == 0 { unit.slots[0] } else { now.slots } }),
+        }
+    }
+    out
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Problem {
     /// The number the maker of the printer gave it.
@@ -492,6 +578,10 @@ pub enum Can {
     Mesh,
     /// It reports to a Spoolman by itself and can be told from which spool it prints.
     Spool,
+    /// Whether it goes on with another spool of the same material can be switched.
+    Refill,
+    /// It can be told what hangs in its slots.
+    Fill,
     /// Start options.
     PickSlots,
     LevelBed,
@@ -519,6 +609,8 @@ impl Can {
             Can::MaySkip => "may_skip",
             Can::Names => "names",
             Can::Spool => "spool",
+            Can::Refill => "refill",
+            Can::Fill => "fill",
             Can::Move => "move",
             Can::Mesh => "mesh",
             Can::PickSlots => "slots",
@@ -570,6 +662,12 @@ pub struct Status {
     pub bed: Option<Heat>,
     pub chamber: Option<Heat>,
     pub slots: Vec<Slot>,
+    /// The filament units these slots are in.
+    pub units: Vec<UnitNow>,
+    /// It goes on with another spool of the same material when one runs out; `None`: it does not say.
+    pub refill: Option<bool>,
+    /// It films its prints: a setting that the printer keeps, and that a print from here should not change unasked.
+    pub timelapse: Option<bool>,
     pub problems: Vec<Problem>,
     pub storage: Option<Storage>,
     pub light: Option<bool>,
@@ -593,6 +691,9 @@ impl Status {
             "bed": heat(&self.bed),
             "chamber": heat(&self.chamber),
             "slots": self.slots.iter().map(Slot::json).collect::<Vec<_>>(),
+            "units": self.units.iter().map(UnitNow::json).collect::<Vec<_>>(),
+            "refill": self.refill,
+            "timelapse": self.timelapse,
             "problems": self.problems.iter().map(|p| json!({"code": p.code, "text": p.text, "link": p.link, "mild": p.mild})).collect::<Vec<_>>(),
             "storage": self.storage.map_or(Value::Null, |s| json!({"free": s.free, "total": s.total, "missing": s.missing})),
             "light": self.light,
@@ -707,6 +808,17 @@ pub enum Action {
     Light {
         on: bool,
     },
+    /// Whether the print goes on with another spool of the same material when one runs out. The printer keeps it.
+    Refill {
+        on: bool,
+    },
+    /// What hangs in this slot, see `fill.rs`. Not from outside: what the printer knows and what was there has to be looked up first.
+    Fill {
+        slot: String,
+        entry: crate::fill::Entry,
+        /// `#RRGGBB`, or empty
+        color: String,
+    },
     /// Percent.
     Speed {
         percent: u16,
@@ -758,6 +870,8 @@ impl Action {
             Action::ClearProblem => "clear_problem",
             Action::Skip { .. } => "skip",
             Action::Spool { .. } => "spool",
+            Action::Refill { .. } => "refill",
+            Action::Fill { .. } => "fill",
             Action::Move { .. } => "move",
             Action::Home { .. } => "home",
             Action::Refresh => "refresh",
@@ -777,6 +891,8 @@ impl Action {
             Action::ClearProblem => Can::ClearProblem,
             Action::Skip { .. } => Can::Skip,
             Action::Spool { .. } => Can::Spool,
+            Action::Refill { .. } => Can::Refill,
+            Action::Fill { .. } => Can::Fill,
             Action::Move { .. } | Action::Home { .. } => Can::Move,
             Action::Refresh => return None,
         })
@@ -803,6 +919,7 @@ impl Action {
             "bed" => Action::Bed { degrees: degrees()? },
             "chamber" => Action::Chamber { degrees: degrees()? },
             "light" => Action::Light { on: value.flag("on").ok_or_else(|| wrong("on missing"))? },
+            "refill" => Action::Refill { on: value.flag("on").ok_or_else(|| wrong("on missing"))? },
             "speed" => {
                 let percent =
                     value.int("percent").filter(|p| (10..=500).contains(p)).ok_or_else(|| wrong("percent missing or out of range"))?;

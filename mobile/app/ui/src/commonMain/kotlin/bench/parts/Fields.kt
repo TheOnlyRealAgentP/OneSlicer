@@ -229,7 +229,7 @@ fun SearchField(text: String, onText: (String) -> Unit, hint: String, modifier: 
 
 /** A key on the keyboard. */
 @Composable
-fun Keys(text: String, modifier: Modifier = Modifier) = Txt(text, modifier.border(1.dp, Bench.colors.line, Corner.mark).padding(horizontal = 5.dp, vertical = 1.dp), Bench.type.small, Bench.colors.ink3, 1)
+fun Keys(text: String, modifier: Modifier = Modifier) = Txt(text, modifier.border(Bench.outline, Bench.colors.line, Corner.mark).padding(horizontal = 5.dp, vertical = 1.dp), Bench.type.small, Bench.colors.ink3, 1)
 
 /** Text of several lines, for code and notes. */
 @Composable
@@ -245,7 +245,7 @@ fun CodeField(text: String, onText: (String) -> Unit, name: String, modifier: Mo
 @Composable
 fun NumberPad(value: String, unit: String, name: String, onKey: (String) -> Unit, onSet: () -> Unit, modifier: Modifier = Modifier, hint: String? = null, setText: String = "Set") {
     val c = Bench.colors
-    Column(modifier.width(264.dp).background(c.raised, Corner.card).border(1.dp, c.edge, Corner.card).padding(Gap.m)) {
+    Column(modifier.width(264.dp).background(c.raised, Corner.card).border(Bench.outline, c.edge, Corner.card).padding(Gap.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt(name, Modifier.weight(1f), Bench.type.strong)
             if (hint != null) Txt(hint, style = Bench.type.small, color = c.ink3)

@@ -4,7 +4,7 @@
 //! neighbor, running the other way. Every way to make a `Body` ends in `Body::checked`, which proves that the mesh is
 //! closed, oriented and manifold before anybody sees it.
 
-use crate::bvh::Bvh;
+use crate::bvh::{Boxes, Bvh};
 use crate::error::{Error, ErrorKind, Result};
 use crate::geom::{Box3, Transform, Vec3};
 use crate::measure::Mass;
@@ -12,13 +12,15 @@ use crate::par;
 use crate::surface::Surface;
 use crate::topology::Topology;
 use rayon::prelude::*;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 
 /// Coordinates may be this large, in millimeters.
 pub const FARTHEST: f64 = 100_000.0;
 /// Smaller numbers are taken as zero; keeps the exact arithmetic away from underflow.
 const TINY: f64 = 1e-40;
+/// In parts with fewer triangles than this nothing is left unlooked at.
+pub(crate) const SMALL: usize = 20_000;
 /// The tolerance relative to the largest coordinate: 2^-22.
 pub const GRAIN: f64 = 1.0 / 4_194_304.0;
 
@@ -77,6 +79,12 @@ pub(crate) struct Body {
     mass: OnceLock<Mass>,
     shells: OnceLock<(Vec<u32>, usize)>,
     first: OnceLock<Vec<u32>>,
+    /// A box around each triangle, a little too large at most.
+    boxes: OnceLock<Boxes>,
+    /// The triangles that are new since somebody looked last whether the surface runs through itself. `None`: nobody knows, so all of them.
+    fresh: Option<Vec<u32>>,
+    /// Somebody has looked, and it was all right.
+    seen: AtomicBool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -119,6 +127,8 @@ pub(crate) struct Raw {
     pub grain: f64,
     /// The first corners whose fans need no proof: their triangles are those of a proven solid, all of them, in the same order.
     pub proven: u32,
+    /// See `Body::fresh`.
+    pub fresh: Option<Vec<u32>>,
 }
 
 /// For every side its twin. Fails if a side has none or more than one.
@@ -240,6 +250,9 @@ impl Body {
             mass: OnceLock::new(),
             shells: OnceLock::new(),
             first: OnceLock::new(),
+            boxes: OnceLock::new(),
+            fresh: raw.fresh,
+            seen: AtomicBool::new(false),
         };
         body.prove(raw.proven)?;
         Ok(body)
@@ -338,6 +351,24 @@ impl Body {
             Some(now)
         })
     }
+    /// The triangles somebody still has to look at: does the surface run through itself there? `None`: all of them.
+    pub fn unseen(&self) -> Option<&[u32]> {
+        if self.seen.load(Relaxed) { Some(&[]) } else { self.fresh.as_deref() }
+    }
+    /// For a part made from this one, whose triangles have new numbers (`u32::MAX`: gone): what nobody has looked at yet. Of a small part that nobody knows
+    /// anything about that is everything; a large one stays unknown.
+    pub fn unseen_as(&self, number: &[u32]) -> Option<Vec<u32>> {
+        let new = |t: &u32| Some(number[*t as usize]).filter(|n| *n != u32::MAX);
+        match self.unseen() {
+            Some(l) => Some(l.iter().filter_map(new).collect()),
+            None if self.tri.len() < SMALL => Some((0..self.tri.len() as u32).filter_map(|t| new(&t)).collect()),
+            None => None,
+        }
+    }
+    /// All of `unseen` was looked at and is all right.
+    pub fn looked_at(&self) {
+        self.seen.store(true, Relaxed);
+    }
     /// For each corner the lowest side that starts there.
     pub fn first_sides(&self) -> &[u32] {
         once(&self.first, || {
@@ -352,6 +383,22 @@ impl Body {
     }
     pub fn bvh(&self) -> &Bvh {
         once(&self.bvh, || Bvh::new(&self.pos, &self.tri))
+    }
+    pub fn boxes(&self) -> &Boxes {
+        once(&self.boxes, || {
+            Boxes::new(self.tri.len(), |t| {
+                let [a, b, c] = self.corners(t as u32);
+                Box3 { min: a.min(b).min(c), max: a.max(b).max(c) }
+            })
+        })
+    }
+    /// The triangles whose boxes touch this one.
+    pub fn reaching_into(&self, region: &Box3) -> Vec<u32> {
+        self.boxes().touching(region)
+    }
+    /// A tree of only those, see `Bvh::some`.
+    pub fn near(&self, region: &Box3) -> Bvh {
+        Bvh::some(&self.pos, &self.tri, self.reaching_into(region))
     }
     pub fn mass(&self) -> &Mass {
         once(&self.mass, || crate::measure::mass(self))
@@ -418,6 +465,7 @@ impl Body {
             patches: self.patches.clone(),
             grain: self.grain,
             proven: corners,
+            fresh: self.unseen().map(|f| f.iter().map(|&t| number[t as usize]).filter(|&n| n != u32::MAX).collect()),
         };
         (raw, list)
     }
@@ -430,6 +478,7 @@ impl Body {
             patches: self.patches.clone(),
             grain: self.grain,
             proven: 0,
+            fresh: None,
         }
     }
 }
@@ -517,6 +566,7 @@ impl Solid {
             patches,
             grain: b.grain * size,
             proven: b.pos.len() as u32,
+            fresh: b.unseen().map(<[u32]>::to_vec),
         };
         if det > 0.0 {
             raw.tri = b.tri.clone();

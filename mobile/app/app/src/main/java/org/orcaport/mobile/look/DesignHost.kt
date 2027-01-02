@@ -48,9 +48,12 @@ class DesignHost(private val app: AppState, private val st: LookState) {
     /** Something is new in the design tool. AppState says so: it is the one reader of the engine's events, a second one would take some away from it. */
     fun changed() { news.trySend(Unit) }
     private var scene = -1L
+    /** where the part is cut open: that changes the picture, but not the scene */
+    private var cut = 0L
     private var finished = false
     /** the view has to be fitted to what is shown, as soon as that is there */
     private var fit = false
+    private var early = false
     /** the box around everything, and whether all of it was in sight before the last command */
     private var box: Pair<P3, P3>? = null
     private var sight: Boolean? = null
@@ -98,9 +101,11 @@ class DesignHost(private val app: AppState, private val st: LookState) {
         val more = st.mode != bench.model.Mode.Easy
         if (j.has("many") && j.optBoolean("many") != more) send(jobj("do" to "pen_more", "on" to more))
         sheets = maxOf(sheets, j.optLong("sheet")); stage = j.optLong("stage")
-        val settled = j.optBoolean("settled"); val number = j.optLong("scene")
-        finished = settled && j.optLong("drawn", -1) == number
+        val settled = j.optBoolean("settled"); val number = j.optLong("scene"); val place = j.optLong("cut")
+        finished = settled && j.optLong("drawn", -1) == number && j.optLong("cut_drawn") == place
         fun corner(k: String) = j.optJSONArray(k)!!.let { P3(it.optDouble(0).toFloat(), it.optDouble(1).toFloat(), it.optDouble(2).toFloat()) }
+        // a model on its way, or a part with many steps, can be seen before it is done: the view goes there once
+        if (settled) early = false else if (fit && !early && j.optBoolean("looks")) { early = true; box = (corner("low") to corner("high")).takeIf { it.first != it.second }; look() }
         if (settled) {
             // with the drawings that are to be seen, so there can be something to look at without any part
             val empty = box == null
@@ -116,7 +121,7 @@ class DesignHost(private val app: AppState, private val st: LookState) {
             app.scope.launch { try { (app.engine.pure("cad.call", jobj("do" to "paper_lines")) as? JSONObject)?.let { onPaper = readPaper(it) } } catch (e: CancellationException) { throw e } catch (e: Exception) { paperNumber = -1 } }
         }
         // the 3D view draws only when it is told to
-        if (number != scene || !finished) { scene = number; app.redraw() }
+        if (number != scene || place != cut || !finished) { scene = number; cut = place; app.redraw() }
     }
     private var sent: Job? = null
     private fun send(command: JSONObject) = app.scope.launch { if (sight == null) sight = box?.let(::inSight); try { ask(command) } catch (e: Exception) { app.toast = e.message }; changed() }.also { sent = it }
@@ -269,6 +274,10 @@ class DesignHost(private val app: AppState, private val st: LookState) {
             "straight" -> state.pen?.let { Native.vpView("along ${it.out.x} ${it.out.y} ${it.out.z}"); app.redraw() }
             "pen" -> send(jobj("do" to "pen", "tool" to about))
             "compare" -> send(jobj("do" to "compare", "on" to (about == "on")))
+            // only the picture is cut open, never the part
+            "section" -> send(jobj("do" to "section", "way" to about))
+            "section_to" -> send(jobj("do" to "section", "deep" to (about.toDoubleOrNull() ?: return)))
+            "section_typed" -> send(jobj("do" to "section", "value" to about))
             "select" -> send(jobj("do" to "select", "step" to (about.toIntOrNull() ?: return)))
             // calls overtake each other: the number says which sheet is meant (Session::new_sheet, Session::open_for)
             "new" -> { along = emptyList(); send(jobj("do" to "new", "sheet" to ++sheets)) }
@@ -322,6 +331,8 @@ class DesignHost(private val app: AppState, private val st: LookState) {
             places = report?.optJSONArray("places")?.let { l -> (0 until l.length()).mapNotNull { i -> (l.optJSONArray(i)?.optJSONArray(0).point() ?: return@mapNotNull null) to (l.optJSONArray(i)?.optJSONArray(1).point() ?: return@mapNotNull null) } }.orEmpty(),
             compared = j.optJSONObject("compared")?.let { CadCompared(it.optDouble("added"), it.optDouble("removed"), it.p("size"), it.optDouble("volume")) },
             which = j.optLong("which"), kind = j.word("kind"),
+            firstLook = j.optBoolean("first_look"),
+            inside = j.optJSONObject("section")?.let { bench.model.CadInside(it.optString("way"), it.optDouble("deep"), it.optDouble("whole"), it.optString("value")) },
             filament = j.optJSONArray("filament").objects().map(::sentence), mates = j.optJSONArray("mates").words(), again = j.word("again"),
             names = j.optJSONArray("names").objects().map { bench.model.CadName(it.optString("name"), it.optString("label"), it.optString("value"), it.optString("unit")) },
             pick = j.optJSONObject("pick")?.let { bench.model.CadPick(it.optString("name"), it.optJSONArray("options").words(), it.optInt("now")) },

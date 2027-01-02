@@ -6,8 +6,11 @@
 use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, wrong_sort};
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
+use crate::fill::Entry;
 use crate::json::{self, Look};
-use crate::model::{Action, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, Slot, State, Status, Storage, Target};
+use crate::model::{
+    Action, Air, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, Slot, State, Status, Storage, Target, UnitNow,
+};
 use crate::net::Net;
 use crate::net::http::{Feed, Http, Login};
 use crate::net::url::{self, Place};
@@ -70,8 +73,12 @@ pub struct Creality {
     probed: Option<Instant>,
     /// When the filament boxes were asked for last. Some printers without boxes hang up when asked.
     boxes_asked: Option<Instant>,
+    /// It hangs up when it is asked how its boxes are set.
+    no_config: bool,
     no_boxes: bool,
     files: Option<Vec<String>>,
+    /// The list of filaments, once somebody asked for it: a K2 Plus sends nearly half a megabyte.
+    filaments: Vec<Entry>,
     /// The file being printed, and its parts once somebody asked.
     job: String,
     plan: Plan,
@@ -110,8 +117,10 @@ impl Creality {
             beat: Instant::now(),
             probed: None,
             boxes_asked: None,
+            no_config: false,
             no_boxes: false,
             files: None,
+            filaments: Vec::new(),
             job: String::new(),
             plan: Plan::default(),
             picture: String::new(),
@@ -129,10 +138,18 @@ impl Creality {
         }
         out.get("spaceInfo")?;
         out.ask_boxes()?;
-        // the answers belong to the first picture people see, but nobody has to wait long for them
+        // the boxes belong to the first picture people see, but nobody has to wait long for them; about the room for files a
+        // K2 Plus (1.1.8.2) never answers, so that one may come whenever it likes
         let end = Instant::now() + Duration::from_millis(1500);
-        while Instant::now() < end && !(out.raw.has("_free") && (out.no_boxes || out.raw.has("boxsInfo"))) {
+        while Instant::now() < end && !(out.no_boxes || out.raw.has("boxsInfo")) {
             out.listen(Duration::from_millis(100))?;
+        }
+        if !out.status.units.is_empty() {
+            out.ask_more()?;
+            let end = Instant::now() + Duration::from_millis(700);
+            while Instant::now() < end && !out.no_config && !out.raw.has("boxConfig") {
+                out.listen(Duration::from_millis(100))?;
+            }
         }
         Ok(out)
     }
@@ -158,7 +175,21 @@ impl Creality {
             return Ok(());
         }
         self.boxes_asked = Some(Instant::now());
-        self.get("boxsInfo")
+        self.get("boxsInfo")?;
+        self.ask_more()
+    }
+
+    /// Only a printer that has told of its boxes is asked more about them: some hang up on what they do not know.
+    fn ask_more(&mut self) -> Result<()> {
+        if self.no_config || self.status.units.is_empty() {
+            return Ok(());
+        }
+        self.boxes_asked = Some(Instant::now());
+        self.get("boxConfig")?;
+        if self.status.units.iter().any(|u| u.kind == "cfs_2") {
+            self.send("get", json!({"materialBinStatus": {"addr": -1}}))?;
+        }
+        Ok(())
     }
 
     /// Like [`hear`](Self::hear), but survives printers that hang up after some orders and questions.
@@ -166,6 +197,7 @@ impl Creality {
         match self.hear(wait) {
             Err(e) if e.kind == Kind::Lost && self.boxes_asked.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) => {
                 self.no_boxes = !self.raw.has("boxsInfo");
+                self.no_config = !self.raw.has("boxConfig");
                 self.boxes_asked = None;
                 self.reconnect()
             }
@@ -207,6 +239,10 @@ impl Creality {
     fn take(&mut self, mut value: Value) {
         if let Some(files) = file_paths(&value) {
             self.files = Some(files);
+        }
+        let filaments = filaments(&value);
+        if !filaments.is_empty() {
+            self.filaments = filaments;
         }
         // answers are wrapped, reports are not
         if let Some(megabytes) = value.num("result.canUseSize").filter(|m| *m >= 0.0) {
@@ -304,6 +340,32 @@ impl Creality {
             format!("{root}/printer_data/gcodes/")
         });
         Ok(folder + name)
+    }
+
+    /// The order for one slot, as the maker's own page writes it. An entry without a name empties what the printer knows.
+    fn fill_order(&self, slot: &str, entry: &Entry, color: &str) -> Result<Value> {
+        let place = slot.split_once('-').and_then(|(unit, place)| Some((unit.parse::<i64>().ok()?, place.parse::<i64>().ok()?)));
+        let (unit, place) = place.ok_or_else(|| Error::new(Kind::NotFound).detail(json::clean(slot)))?;
+        let boxes = self.raw.list("boxsInfo.materialBoxs");
+        let now = boxes.iter().find(|b| b.int("id") == Some(unit)).ok_or_else(|| Error::new(Kind::NotFound).detail("no such box"))?;
+        // never a whole number: that is how the maker's page sends them
+        let degrees = |t: u16| if entry.material.is_empty() { 0.0 } else { f64::from(t) + 1e-8 };
+        let mut out = json!({
+            "boxId": unit,
+            "id": place,
+            "rfid": entry.number,
+            "type": entry.material,
+            "vendor": entry.brand,
+            "name": entry.name,
+            "color": color.strip_prefix('#').map_or_else(String::new, |digits| format!("#0{}", digits.to_ascii_lowercase())),
+            "minTemp": degrees(entry.temps.0),
+            "maxTemp": degrees(entry.temps.1),
+            "pressure": entry.pressure,
+        });
+        if now.raw("materialBoxName").is_some_and(|name| box_kind(name).0 == "cfs_mini") {
+            out["boxType"] = now.at("type").clone();
+        }
+        Ok(out)
     }
 
     fn know(&mut self, plan: Plan, pictures: bool) {
@@ -524,8 +586,9 @@ pub fn status(raw: &Value) -> Status {
         Some(0) if device == 1 && !file.is_empty() && percent.is_some_and(|p| p > 0.0 && p < 100.0) => {
             (State::Printing, "Changing filament")
         }
-        Some(0) if changing => (State::Busy, "Changing filament"),
-        Some(0) if device == 7 => (State::Busy, "Moving to the start position"),
+        // between two prints the state stays what the last print left, and only this says that something moves
+        Some(0 | 2..=4) if changing => (State::Busy, "Changing filament"),
+        Some(0 | 2..=4) if device == 7 => (State::Busy, "Homing"),
         Some(0) if !file.is_empty() && percent.is_some_and(|p| p >= 100.0) => (State::Finished, ""),
         Some(0) => (State::Idle, ""),
         Some(2) => (State::Finished, ""),
@@ -556,7 +619,7 @@ pub fn status(raw: &Value) -> Status {
     if raw.num("boxTemp").is_some_and(|t| t != 0.0) || is_k2(code) {
         out.chamber = Heat::new(raw.num("boxTemp"), raw.num("targetBoxTemp").filter(|_| is_k2(code)), raw.num("maxBoxTemp")).known();
     }
-    out.slots = slots(raw);
+    (out.slots, out.units) = (slots(raw), units(raw));
     out.light = raw.flag("lightSw");
     out.speed = raw.int("curFeedratePct").and_then(|s| u16::try_from(s).ok()).filter(|s| *s > 0);
     out.storage = raw.at("_free").as_u64().map(|free| Storage { free: Some(free), ..Storage::default() });
@@ -576,9 +639,19 @@ pub fn status(raw: &Value) -> Status {
     }
     if raw.has("videoElapse") {
         out.can.push(Can::Timelapse);
+        out.timelapse = raw.flag("videoElapse");
     }
     if out.slots.iter().any(|s| !s.external) {
         out.can.push(Can::PickSlots);
+        out.refill = raw.flag("boxConfig.autoRefill");
+    }
+    if out.refill.is_some() {
+        out.can.push(Can::Refill);
+    }
+    // the holder alone was never tried
+    let free = !state.has_job() && !matches!(state, State::Busy | State::Unknown);
+    if free && out.slots.iter().any(|s| !s.external && s.filled == Filled::Loaded) {
+        out.can.push(Can::Fill);
     }
     out.can.push(Can::Names);
     let pictures = raw.flag("_pictures") == Some(true);
@@ -608,6 +681,11 @@ const PICTURES: [&str; 5] =
 /// The printer leaves out parts by their numbers in a picture, which has to be in the print file.
 fn has_pictures(raw: &Value) -> bool {
     raw.list("features").iter().any(|f| f.as_str() == Some("printInfo.objectExclusionInfoFromImage"))
+}
+
+/// It measures how much is on the spools.
+fn tells_rest(raw: &Value) -> bool {
+    raw.list("features").iter().any(|f| f.as_str() == Some("printSettings.filamentRemaining"))
 }
 
 /// The printer's mark for "no filament".
@@ -709,25 +787,27 @@ fn slots(raw: &Value) -> Vec<Slot> {
     for unit in boxes.iter().take(32) {
         let Some(id) = unit.int("id").filter(|id| (0..1000).contains(id)) else { continue };
         let external = unit.int("type") == Some(1);
-        let name = match raw.raw("boxsInfo.name").unwrap_or_default() {
-            "MF040" => "CFS Lite",
-            "MF046" => "CFS Mini",
-            "MF049" => "CFS Nano",
-            _ => "CFS",
-        };
+        if !external && unit.int("state") == Some(0) {
+            continue; // it was there once
+        }
+        // several kinds at one printer: then each says its own
+        let (kind_of_box, name) = box_kind(unit.raw("materialBoxName").or_else(|| raw.raw("boxsInfo.name")).unwrap_or_default());
         for material in unit.list("materials").iter().take(16) {
             let Some(place) = material.int("id").filter(|p| (0..100).contains(p)) else { continue };
             let kind = material.text("type").unwrap_or_default();
             let filled = match material.int("state") {
                 Some(0) => Filled::Empty,
+                // it says so of the holder even when nobody has told it what hangs there
+                _ if external && kind.is_empty() => Filled::Unknown,
                 Some(1 | 2) => Filled::Loaded,
                 _ if kind.is_empty() => Filled::Unknown,
                 _ => Filled::Loaded,
             };
             let empty = filled == Filled::Empty && !external;
             let degrees = |key: &str| material.int(key).and_then(|t| u16::try_from(t).ok()).filter(|t| *t > 0);
-            // a spool of the maker tells how much is left, others say 0
-            let percent = material.int("percent").and_then(|p| u8::try_from(p).ok()).filter(|p| (1..=100).contains(p) && !external);
+            // Only a spool with a chip (2) tells how much is left. One that a person has set (1) says 100 until it is empty.
+            let measured = material.int("state") == Some(2) && (kind_of_box == "cfs_c" || tells_rest(raw)) && !external;
+            let percent = material.int("percent").and_then(|p| u8::try_from(p).ok()).filter(|p| (1..=100).contains(p) && measured);
             out.push(Slot {
                 id: format!("{id}-{place}"),
                 label: if external { "Spool holder".into() } else { format!("{id}{}", char::from(b'A' + (place % 26) as u8)) },
@@ -746,13 +826,66 @@ fn slots(raw: &Value) -> Vec<Slot> {
                 name: if empty { String::new() } else { material.text("name").unwrap_or_default() },
                 brand: if empty { String::new() } else { material.text("vendor").unwrap_or_default() },
                 percent,
+                grams: None,
                 temps: degrees("minTemp").zip(degrees("maxTemp")),
+                number: if empty { String::new() } else { material.text("rfid").unwrap_or_default() },
+                pressure: material.num("pressure").filter(|p| (0.0..10.0).contains(p)),
+                tag: material.int("state") == Some(2) && !external,
                 active: material.flag("selected") == Some(true),
                 external,
+                // one print cannot take from the box and from the holder
+                beside: false,
             });
         }
     }
     out
+}
+
+/// The list of filaments out of an answer, without the thousand settings of each.
+fn filaments(value: &Value) -> Vec<Entry> {
+    let one = |material: &Value| {
+        let base = material.at("base");
+        let degrees = |key: &str| base.int(key).and_then(|t| u16::try_from(t).ok()).unwrap_or(0);
+        Some(Entry {
+            number: base.text("id")?,
+            brand: base.text("brand").unwrap_or_default(),
+            name: base.text("name")?,
+            // spelled like this in all versions
+            material: base.text("meterialType")?,
+            temps: (degrees("minTemp"), degrees("maxTemp")),
+            pressure: material.num("kvParam.pressure_advance").filter(|p| (0.0..10.0).contains(p)).unwrap_or(0.0),
+        })
+    };
+    value.list("retMaterials").iter().take(2000).filter_map(one).collect()
+}
+
+/// The kinds of boxes by the number of their model, as Creality Print has them: the name in `units.rs`, and for people.
+fn box_kind(number: &str) -> (&'static str, &'static str) {
+    match number {
+        "MF040" => ("cfs_lite", "CFS Lite"),
+        "MF042" => ("cfs_2", "CFS 2"),
+        "MF046" => ("cfs_mini", "CFS Mini"),
+        "MF049" | "MF054" => ("cfs_nano", "CFS Nano"),
+        "MF050" => ("cfs_c", "CFS-C"),
+        _ => ("cfs", "CFS"),
+    }
+}
+
+fn units(raw: &Value) -> Vec<UnitNow> {
+    let boxes: Vec<&Value> =
+        raw.list("boxsInfo.materialBoxs").iter().take(32).filter(|b| b.int("type") != Some(1) && b.int("state") != Some(0)).collect();
+    let one = |unit: &&Value| {
+        let id = unit.int("id")?;
+        let (kind, name) = box_kind(unit.raw("materialBoxName").or_else(|| raw.raw("boxsInfo.name")).unwrap_or_default());
+        let label = if boxes.len() > 1 { format!("{name} {id}") } else { name.to_owned() };
+        let mut out = UnitNow::new(kind, label, unit.list("materials").len().clamp(1, 16));
+        out.air = unit.int("humidity").and_then(|h| u8::try_from(h).ok()).filter(|h| (1..=100).contains(h)).map(Air::Percent);
+        out.degrees = unit.num("temp").filter(|t| (1.0..=120.0).contains(t));
+        // each half of a CFS 2 by itself; 1: started by a person, 2: by the box
+        out.drying = raw.list("materialBinStatus").iter().any(|b| b.int("addr") == Some(id) && matches!(b.int("mode"), Some(1 | 2)));
+        Some(out)
+    };
+    boxes.iter().filter_map(one).collect()
 }
 
 impl Link for Creality {
@@ -820,6 +953,43 @@ impl Link for Creality {
                 self.set(json!({"lightSw": i32::from(*on)}))?;
                 self.until(short, |s| s.status.light == Some(*on))?;
             }
+            Action::Refill { on } => {
+                // the printer takes all of its settings for the box at once, so the others go back as they are
+                let mut all = json!({"autoRefill": i32::from(*on)});
+                // which ones there are differs from one software to the next
+                for (key, now) in self.raw.at("boxConfig").as_object().into_iter().flatten().filter(|(key, _)| *key != "autoRefill") {
+                    all[key.as_str()] = now.clone();
+                }
+                self.set(json!({"boxConfig": all}))?;
+                let done = self.until(short, |s| s.status.refill == Some(*on))?;
+                if !done {
+                    self.get("boxConfig")?;
+                    self.until(short, |s| s.status.refill == Some(*on))?;
+                }
+            }
+            Action::Fill { slot, entry, color } => {
+                let order = self.fill_order(slot, entry, color)?;
+                let of = |s: &Self| s.status.slots.iter().find(|now| now.id == *slot).cloned();
+                let before = of(self).and_then(|now| now.colors.first().cloned());
+                self.set(json!({"modifyMaterial": order}))?;
+                // it tells all slots by itself as soon as it has written this one
+                let shows = |s: &Self| of(s).is_some_and(|now| entry.shown(color, &now));
+                if !self.until(Duration::from_secs(4), shows)? {
+                    self.ask_boxes()?;
+                    if !self.until(Duration::from_secs(5), shows)? {
+                        // it may have made another color of it; what counts is what it says now
+                        let other = of(self).and_then(|now| {
+                            let new = now.colors.first().cloned().unwrap_or_default();
+                            (before.as_ref() != Some(&new) && entry.shown(&new, &now)).then_some(())
+                        });
+                        other.ok_or_else(|| {
+                            Error::new(Kind::Timeout)
+                                .say("The printer has not confirmed this.")
+                                .hint("Look at its screen what it shows for this slot.")
+                        })?;
+                    }
+                }
+            }
             Action::Speed { percent } => {
                 self.set(json!({"setFeedratePct": percent}))?;
                 self.until(short, |s| s.status.speed == Some(*percent))?;
@@ -874,6 +1044,18 @@ impl Link for Creality {
     fn parts(&mut self, _net: Net) -> Result<Layout> {
         self.ask_parts()?;
         Ok(Layout::Known(self.plan.clone()))
+    }
+
+    fn filaments(&mut self) -> Result<Vec<Entry>> {
+        if self.filaments.is_empty() {
+            self.get("reqMaterials")?;
+            if !self.until(Duration::from_secs(12), |s| !s.filaments.is_empty())? {
+                return Err(Error::new(Kind::Timeout)
+                    .say("The printer did not send its list of filaments.")
+                    .hint("Choose the filament for this slot at its screen."));
+            }
+        }
+        Ok(self.filaments.clone())
     }
 
     fn camera(&mut self, net: Net) -> Result<Camera> {
@@ -961,13 +1143,13 @@ mod tests {
         json!({
             "model": "F008", "hostname": "K2Plus-0000", "state": 0, "deviceState": 0, "nozzleTemp": "25.310000", "targetNozzleTemp": 0, "maxNozzleTemp": 350,
             "bedTemp0": "24.1", "targetBedTemp0": 0, "maxBedTemp": 120, "boxTemp": 27, "targetBoxTemp": 0, "maxBoxTemp": 60, "cfsConnect": 1, "lightSw": 1,
-            "video": 1, "webrtcSupport": 1, "curFeedratePct": 100, "err": {"errcode": 0, "key": 0, "value": ""}, "printFileName": "", "materialStatus": 0,
+            "video": 1, "webrtcSupport": 1, "features": ["videoInfo.videoEncryption", "printSettings.filamentRemaining"], "curFeedratePct": 100, "err": {"errcode": 0, "key": 0, "value": ""}, "printFileName": "", "materialStatus": 0,
             "modelVersion": "printer hw ver:;printer sw ver:;DWIN hw ver:CR0CN240110C10;DWIN sw ver:1.1.3.13;",
             "boxsInfo": {"name": "MF003", "materialBoxs": [
                 {"id": 0, "state": 0, "type": 1, "materials": [{"id": 0, "vendor": "Generic", "type": "PLA", "name": "Generic PLA", "color": "#0ffffff", "minTemp": 190, "maxTemp": 240, "percent": 100, "state": 1, "selected": 0}]},
                 {"id": 1, "state": 1, "type": 0, "temp": 25, "humidity": 40, "materials": [
-                    {"id": 0, "vendor": "Creality", "type": "PLA", "name": "Hyper PLA", "color": "#0ff0000", "minTemp": 190, "maxTemp": 240, "percent": 80, "state": 1, "selected": 1},
-                    {"id": 1, "vendor": "Creality", "type": "PETG", "name": "Hyper PETG", "color": "#000ff00", "percent": 0, "state": 2},
+                    {"id": 0, "vendor": "Creality", "type": "PLA", "name": "Hyper PLA", "color": "#0ff0000", "minTemp": 190, "maxTemp": 240, "percent": 80, "state": 2, "selected": 1},
+                    {"id": 1, "vendor": "Creality", "type": "PETG", "name": "Hyper PETG", "color": "#000ff00", "percent": 100, "state": 1},
                     {"id": 2, "vendor": "", "type": "", "name": "", "color": "#0ffffff", "state": 0},
                     {"id": 3, "vendor": "x", "type": "ABS", "color": "#00000ff,#0ffff00", "state": 1}
                 ]}
@@ -1042,7 +1224,12 @@ mod tests {
             assert_eq!(print(json!({"state": number})).state, want, "{number}");
             assert_eq!(print(json!({"state": number.to_string()})).state, want, "as text: {number}");
         }
-        assert_eq!(with(json!({"deviceState": 7})).stage, "Moving to the start position");
+        // a real K2 Plus: the last print is still "finished" while it homes
+        for state in [0, 2, 4] {
+            let s = with(json!({"deviceState": 7, "state": state}));
+            assert_eq!((s.state, s.stage.as_str()), (State::Busy, "Homing"), "{state}");
+        }
+        assert_eq!(print(json!({"state": 1, "deviceState": 7})).state, State::Printing);
     }
 
     #[test]

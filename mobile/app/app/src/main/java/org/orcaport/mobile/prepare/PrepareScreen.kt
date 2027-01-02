@@ -221,7 +221,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
         if (!preview) ObjectLabels(app)
         if (!preview && (app.gizmo == "Measure" || app.gizmo == "Assemble")) MeasureLabels(app)
         // the "<>" button that hides the sidebar (MainFrame collapse)
-        if (!preview || Skin.on && !isCompact()) Box(Modifier.padding(6.dp).size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onCollapse), Alignment.Center) {
+        if (!preview || Skin.on && !isCompact()) Box(Modifier.padding(6.dp).size(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(onClick = onCollapse), Alignment.Center) {
             OrcaIcon(if (collapsed) "expand_btn" else "collapse_btn", 20.dp, tint = desk().text)   // white on a light bed otherwise
         }
         if (!preview && app.assembleView) AssembleToolbar(app, Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -233,7 +233,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
         if (!preview && !app.assembleView && Skin.on) app.look?.let { org.orcaport.mobile.look.LookNotices(app, it, Modifier.align(Alignment.BottomStart).padding(start = 64.dp, end = 12.dp, bottom = 12.dp)) }
         SliceNotification(app, preview, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (preview) 60.dp else 120.dp))
         app.progress?.let { p ->
-            Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(6.dp), color = desk().panel, shadowElevation = 6.dp) {
+            Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp)), color = desk().panel, shadowElevation = 6.dp) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(22.dp), color = OrcaColors.accent); Spacer(Modifier.width(12.dp)); Text(p, style = deskText(14))
                     if (app.progressPercent >= 0) Text("  ${app.progressPercent}%", style = deskText(14, color = desk().textDim))
@@ -307,7 +307,7 @@ private fun PlateKey(app: AppState, plate: Int, current: Boolean, count: Int, mo
     val c = desk()
     val locked = app.project.optJSONArray("plates")?.optJSONObject(plate)?.optBoolean("locked") ?: false
     Box(modifier) {
-        Row(Modifier.heightIn(min = 36.dp).background(c.panel, RoundedCornerShape(3.dp)).border(1.dp, if (current) OrcaColors.accent else c.border, RoundedCornerShape(3.dp))
+        Row(Modifier.heightIn(min = 36.dp).background(c.panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).border(org.orcaport.mobile.ui.Skin.line, if (current) OrcaColors.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp)))
             .clickable { if (!current) app.projectCall("plate.select", jobj("plate" to plate)); open = true }.padding(start = 9.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Plate") + " ${plate + 1}", style = deskText(13, FontWeight.SemiBold)); if (locked) OrcaIcon("lock_normal", 14.dp, Modifier.padding(start = 4.dp)); OrcaIcon("drop_down", 16.dp)
         }
@@ -337,7 +337,7 @@ private fun MainToolbar(app: AppState, modifier: Modifier, high: (androidx.compo
     // a tablet held upright has the height for a second and a third row: then every tool is in sight
     val rows = fit < 40.dp && fit * 3 >= 44.dp && maxHeight > maxWidth && !isCompact()
     val d = LocalDensity.current
-    val box = Modifier.onSizeChanged { high(with(d) { it.height.toDp() }) }.clip(RoundedCornerShape(6.dp)).background(c.panel.copy(alpha = 0.95f))
+    val box = Modifier.onSizeChanged { high(with(d) { it.height.toDp() }) }.clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).background(c.panel.copy(alpha = 0.95f))
     val all: @Composable () -> Unit = {
         ToolIcon("toolbar_open", "Add") { app.openImporter() }
         if (Skin.on) ToolIcon("design", if (hasSel) "Edit the shape" else "Design a part") { app.look?.let { l -> if (hasSel) l.item("${app.project.optJSONArray("selection")?.optJSONObject(0)?.optInt("obj")}", "edit") else l.page(bench.model.Page.Design) } }
@@ -387,12 +387,12 @@ private fun AssembleToolbar(app: AppState, modifier: Modifier) {
     val hasSel = (app.project.optJSONArray("selection")?.length() ?: 0) > 0
     val c = desk()
     Box(modifier) {
-        Row(Modifier.align(Alignment.TopStart).padding(start = 44.dp).height(36.dp).clip(RoundedCornerShape(18.dp))
+        Row(Modifier.align(Alignment.TopStart).padding(start = 44.dp).height(36.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(18.dp)))
             .background(c.panel.copy(alpha = 0.95f)).clickable { app.setAssembleView(false) }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             OrcaIcon("assemble_return", 9.dp, height = 18.dp, darkVariant = false, tint = c.text); Spacer(Modifier.width(6.dp)); Text(tr("Return"), style = deskText(14))
         }
-        Row(Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(6.dp)).background(c.panel.copy(alpha = 0.95f)).padding(horizontal = 4.dp, vertical = 2.dp),
+        Row(Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).background(c.panel.copy(alpha = 0.95f)).padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {
             for ((icon, name) in listOf("toolbar_move" to "Move", "toolbar_rotate" to "Rotate", "toolbar_measure" to "Measure",
                 "toolbar_assembly" to "Assemble", "mmu_segmentation" to "Color painting"))
@@ -406,7 +406,7 @@ private fun ToolIcon(icon: String, tooltip: String, enabled: Boolean = true, sel
     // the examples point at this one
     val named = when (icon) { "toolbar_flatten" -> "tool:layflat"; "toolbar_orient" -> "tool:orient"; "toolbar_cut" -> "tool:cut"; "toolbar_variable_layer_height" -> "tool:heights"; "toolbar_arrange" -> "arrange"; else -> null }
     val mark = if (named != null) Modifier.lessonTarget(named) else Modifier
-    Box(mark.size(toolSize).clip(RoundedCornerShape(4.dp)).background(if (selected) desk().selection else Color.Transparent)
+    Box(mark.size(toolSize).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (selected) desk().selection else Color.Transparent)
         .clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = tr(tooltip) }, Alignment.Center) {
         OrcaIcon(icon, toolSize * 34f / 44f, alpha = if (enabled) 1f else 0.35f)
     }
@@ -449,7 +449,7 @@ private fun ImexGhostPopup(app: AppState, g: JSONObject, onDismiss: () -> Unit) 
     val c = desk()
     val px = with(LocalDensity.current) { 16.dp.roundToPx() }   // ~16px off the finger, as off the cursor
     Popup(offset = IntOffset(g.optDouble("x").toInt() + px, g.optDouble("y").toInt() + px), onDismissRequest = onDismiss) {
-        Column(Modifier.shadow(4.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(c.panel).padding(10.dp)) {
+        Column(Modifier.shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).background(c.panel).padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 g.optString("swatch").takeIf { it.isNotEmpty() }?.let {
                     Box(Modifier.size(18.dp).background(runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrDefault(Color.Gray)))
@@ -489,14 +489,14 @@ private fun SectionViewButton(app: AppState) {
     fun send(cmd: String, args: JSONObject = JSONObject()) = app.call(cmd, args) { if (it is JSONObject) { st = it; app.redraw() } }
     val active = st.optBoolean("active")
     Box {
-        Box(Modifier.size(40.dp).then(if (Skin.on) Modifier.border(1.dp, desk().border, RoundedCornerShape(3.dp)).clip(RoundedCornerShape(3.dp)) else Modifier.shadow(2.dp, CircleShape).clip(CircleShape)).background(desk().panel)
+        Box(Modifier.size(40.dp).then(if (Skin.on) Modifier.border(org.orcaport.mobile.ui.Skin.line, desk().border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))) else Modifier.shadow(2.dp, CircleShape).clip(CircleShape)).background(desk().panel)
             .combinedClickable(onClick = { open = !open }, onLongClick = { send("section.toggle") }), Alignment.Center) {
             OrcaIcon(if (active) "canvas_section_active" else "canvas_section", 24.dp)
         }
         if (open) Popup(alignment = Alignment.BottomStart, offset = IntOffset(0, with(LocalDensity.current) { -50.dp.roundToPx() }),
             onDismissRequest = { open = false }) {
             val c = desk()
-            Row(Modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+            Row(Modifier.shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)
                 .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Section view"), style = deskText(14))
                 Spacer(Modifier.width(10.dp))
@@ -570,7 +570,7 @@ private fun ObjectLabels(app: AppState) {
 
 @Composable
 private fun RoundButton(icon: String, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).then(if (Skin.on) Modifier.border(1.dp, desk().border, RoundedCornerShape(3.dp)).clip(RoundedCornerShape(3.dp)) else Modifier.shadow(2.dp, CircleShape).clip(CircleShape)).background(desk().panel).clickable(onClick = onClick), Alignment.Center) {
+    Box(Modifier.size(40.dp).then(if (Skin.on) Modifier.border(org.orcaport.mobile.ui.Skin.line, desk().border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))) else Modifier.shadow(2.dp, CircleShape).clip(CircleShape)).background(desk().panel).clickable(onClick = onClick), Alignment.Center) {
         OrcaIcon(icon, 24.dp)
     }
 }
@@ -584,7 +584,7 @@ private fun ObjectInfo(app: AppState, modifier: Modifier) {
     val small = isCompact() || isShort()
     LaunchedEffect(info.optString("text"), small) { if (small && info.optString("errors").isEmpty()) { kotlinx.coroutines.delay(5000); shown = false } }
     if (!shown) return
-    Row(modifier.widthIn(max = 460.dp).border(2.dp, OrcaColors.accent, RoundedCornerShape(4.dp)).background(desk().panel, RoundedCornerShape(4.dp))
+    Row(modifier.widthIn(max = 460.dp).border(2.dp, OrcaColors.accent, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(desk().panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
         .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) {
         Column(Modifier.weight(1f, fill = false)) {
             // bbl_show_objectsinfo_notification: the text, the <Error> part in the error colour
@@ -607,7 +607,7 @@ private fun SliceNotification(app: AppState, preview: Boolean, modifier: Modifie
         LaunchedEffect(app.slicing) { if (app.slicing) app.call("tips.get", jobj("nav" to if (tip == null) "random" else "next")) { if (it is JSONObject) tip = it } }
         if (app.slicing) {
             val ev = app.sliceEvent
-            Column(Modifier.shadow(3.dp, RoundedCornerShape(4.dp)).background(desk().panel, RoundedCornerShape(4.dp))) {
+            Column(Modifier.shadow(3.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(desk().panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))) {
                 NotificationBox {
                     Column(Modifier.weight(1f)) {
                         Text(ev?.optString("text").takeIf { !it.isNullOrEmpty() } ?: "Slicing...", style = deskText(14), maxLines = 2)
@@ -645,7 +645,7 @@ private fun SliceNotification(app: AppState, preview: Boolean, modifier: Modifie
 
 @Composable
 private fun NotificationBox(bar: Color = OrcaColors.accent, content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.shadow(3.dp, RoundedCornerShape(4.dp)).background(desk().panel, RoundedCornerShape(4.dp)).height(IntrinsicSize.Min)) {
+    Row(Modifier.shadow(3.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(desk().panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).height(IntrinsicSize.Min)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(bar))
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, content = content)
     }
@@ -771,7 +771,7 @@ private fun DragCanvas(colors: JSONArray, order: MutableList<Int>) {
     val chip = 30.dp; val gap = 18.dp
     val d = LocalDensity.current
     val step = with(d) { (chip + gap).toPx() }
-    Row(Modifier.border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(6.dp).pointerInput(order.size) {
+    Row(Modifier.border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).padding(6.dp).pointerInput(order.size) {
         detectDragGestures(onDragStart = { o -> dragging = (o.x / step).toInt().coerceIn(0, order.size - 1); dragX = o.x },
             onDragEnd = {
                 val target = (dragX / step).toInt().coerceIn(0, order.size - 1)
@@ -783,8 +783,8 @@ private fun DragCanvas(colors: JSONArray, order: MutableList<Int>) {
             if (i > 0) Box(Modifier.width(gap), Alignment.Center) { Text("→", style = deskText(12, color = c.textDim)) }
             val col = org.orcaport.mobile.settings.parseColor(colors.optString(f - 1)) ?: Color.Gray
             val lum = 0.299 * col.red + 0.587 * col.green + 0.114 * col.blue
-            Box(Modifier.size(chip).clip(RoundedCornerShape(4.dp)).background(col)
-                .border(if (i == dragging) 2.dp else 1.dp, if (i == dragging) OrcaColors.accent else c.border, RoundedCornerShape(4.dp)), Alignment.Center) {
+            Box(Modifier.size(chip).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(col)
+                .border(if (i == dragging) 2.dp else 1.dp, if (i == dragging) OrcaColors.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))), Alignment.Center) {
                 Text("$f", style = deskText(13, color = if (lum > 0.6) Color.Black else Color.White))
             }
         }
@@ -809,7 +809,7 @@ private fun BoxScope.PreviewOverlay(app: AppState) {
     val legend = pv.optJSONObject("legend") ?: JSONObject()
     // GCodeViewer::render_legend, at the top right left of the layer slider
     Column(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = if (Skin.on && !isCompact()) 184.dp else 96.dp, bottom = 64.dp).fillMaxHeight().widthIn(max = 460.dp), horizontalAlignment = Alignment.End) {
-        Column(Modifier.weight(1f, fill = false).then(if (Skin.on) Modifier.background(c.panel, RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)) else Modifier.shadow(2.dp, RoundedCornerShape(8.dp)).background(c.panel.copy(alpha = 0.92f), RoundedCornerShape(8.dp))).padding(8.dp)
+        Column(Modifier.weight(1f, fill = false).then(if (Skin.on) Modifier.background(c.panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))) else Modifier.shadow(2.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel.copy(alpha = 0.92f), RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp)))).padding(8.dp)
             .verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(32.dp).clickable { legendOpen = !legendOpen }, Alignment.Center) { OrcaIcon(if (legendOpen) "im_fold" else "im_unfold", 16.dp, tint = c.text) }
@@ -885,7 +885,7 @@ private fun LegendSections(app: AppState, sections: JSONArray) {
                         app.redraw()
                     } else Modifier).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         val col = r.optJSONArray("color")
-                        if (col != null) Box(Modifier.size(12.dp).background(Color(col.getInt(0), col.getInt(1), col.getInt(2)), RoundedCornerShape(2.dp)))
+                        if (col != null) Box(Modifier.size(12.dp).background(Color(col.getInt(0), col.getInt(1), col.getInt(2)), RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(2.dp))))
                         else Spacer(Modifier.width(12.dp))
                         Spacer(Modifier.width(8.dp))
                         val cols = r.getJSONArray("cols")
@@ -902,7 +902,7 @@ private fun LegendSections(app: AppState, sections: JSONArray) {
                     val pr = pairs.getJSONArray(k)
                     val cost = app.look?.cost
                     if (Skin.on && cost != null && pr.getString(0).removeSuffix(":") == tr("Cost")) {   // the whole of it, not only the presets' price of the filament
-                        Row(Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)).semantics(mergeDescendants = true) { role = androidx.compose.ui.semantics.Role.Button; contentDescription = "What it costs: ${cost.line}" }
+                        Row(Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).semantics(mergeDescendants = true) { role = androidx.compose.ui.semantics.Role.Button; contentDescription = "What it costs: ${cost.line}" }
                             .clickable { app.look?.page(bench.model.Page.Cost) }.heightIn(min = 36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(tr("Cost"), Modifier.width(161.dp), style = deskText(12)); Text(cost.line, style = deskText(13, androidx.compose.ui.text.font.FontWeight.SemiBold))
                             Spacer(Modifier.width(10.dp)); bench.icons.Ico(bench.icons.Icons.Right, size = 16.dp, color = c.textDim)
@@ -923,7 +923,7 @@ private fun LegendSections(app: AppState, sections: JSONArray) {
 private fun ToolPositionWindow(p: JSONObject, modifier: Modifier) {
     var shown by remember { mutableStateOf(false) }   // properties_shown
     val c = desk()
-    Column(modifier.shadow(2.dp, RoundedCornerShape(8.dp)).background(c.panel.copy(alpha = 0.92f), RoundedCornerShape(8.dp)).padding(10.dp)) {
+    Column(modifier.shadow(2.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel.copy(alpha = 0.92f), RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).padding(10.dp)) {
         if (shown) {
             val rows = p.optJSONArray("properties") ?: JSONArray()
             for (i in 0 until rows.length()) {
@@ -957,10 +957,10 @@ private fun GCodeWindow(app: AppState, currentLine: Long, count: Int) {
     var lines by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(currentLine, count) { if (currentLine > 0 && count > 0) app.call("preview.gcode_lines", jobj("count" to count)) { if (it is JSONArray) lines = it } }
     if (currentLine <= 0 || count <= 0 || lines.length() == 0) return
-    Column(Modifier.padding(top = 6.dp).shadow(2.dp, RoundedCornerShape(8.dp)).background(Color(0xCC2B2B2B), RoundedCornerShape(8.dp)).padding(8.dp)) {
+    Column(Modifier.padding(top = 6.dp).shadow(2.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(Color(0xCC2B2B2B), RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).padding(8.dp)) {
         for (i in 0 until lines.length()) {
             val l = lines.getJSONObject(i)
-            Row(Modifier.height(16.dp).then(if (l.optBoolean("current")) Modifier.border(1.dp, Color(0xFFE88A0E)) else Modifier).padding(horizontal = 2.dp)) {
+            Row(Modifier.height(16.dp).then(if (l.optBoolean("current")) Modifier.border(org.orcaport.mobile.ui.Skin.line, Color(0xFFE88A0E)) else Modifier).padding(horizontal = 2.dp)) {
                 Text("${l.optLong("id")} ", style = monoStyle.copy(color = Color(0xFFF4A460), fontSize = 11.sp))
                 Text(l.optString("command"), style = monoStyle.copy(color = Color(0xFFCCCC00), fontSize = 11.sp))
                 Text(l.optString("parameters"), style = monoStyle.copy(color = Color.White, fontSize = 11.sp))

@@ -1,0 +1,30 @@
+# Filament units: chosen as a picture, with what belongs to it; and the order for a printer that takes it from the file
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+until None, one spool on the holder
+click None, one spool on the holder
+until What feeds the filament into your K1C?
+sleep 500
+click CFS-C
+until The printer is told the slots when the print starts.
+shot /w/tmp/desk/unit_choose.png
+click Use it
+until 1 CFS-C
+sleep 1500
+shot /w/tmp/desk/unit_chosen.png
+# back to one spool: the plain printer again
+click 1 CFS-C
+until What feeds the filament into your K1C?
+sleep 500
+click One spool on the holder
+sleep 400
+click Use it
+until None, one spool on the holder
+sleep 800
+close
+sleep 1200
+maybe No
+sleep 1500
+maybe No
+sleep 1200

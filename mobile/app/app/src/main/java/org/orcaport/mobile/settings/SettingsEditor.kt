@@ -159,7 +159,7 @@ fun PageTabs(m: ParamsModel, pages: List<LayoutPage>) {
             Column(Modifier.clickable { m.page = i }.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(tr(p.title), style = deskText(14, if (sel) FontWeight.Bold else FontWeight.Normal, if (sel) c.text else c.textDim), maxLines = 1)
                 Spacer(Modifier.height(4.dp))
-                Box(Modifier.height(3.dp).width(if (sel) 48.dp else 0.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
+                Box(Modifier.height(3.dp).width(if (sel) 48.dp else 0.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(2.dp))).background(c.accent))
             }
         }
     }
@@ -250,9 +250,9 @@ fun ParamsContent(m: ParamsModel, pages: List<LayoutPage>, modifier: Modifier = 
 @Composable
 fun DeskSwitchN(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val c = desk()
-    Row(Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).border(1.dp, c.border, RoundedCornerShape(15.dp)).padding(2.dp)) {
+    Row(Modifier.height(30.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(15.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(15.dp))).padding(2.dp)) {
         labels.forEachIndexed { i, l ->
-            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(if (i == selected) OrcaColors.fill else Color.Transparent)
+            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(13.dp))).background(if (i == selected) OrcaColors.fill else Color.Transparent)
                 .clickable { onSelect(i) }.padding(horizontal = 12.dp), Alignment.Center) {
                 Text(l, style = deskText(12, color = if (i == selected) OrcaColors.onAccent else c.textDim))
             }
@@ -299,7 +299,7 @@ fun SettingsEditor(app: AppState, type: String, onClose: () -> Unit) {
     val compact = isCompact()
     Box(Modifier.fillMaxSize().background(Color(0x80000000)).systemBarsPadding().imePadding(), Alignment.Center) {
         Surface(if (compact) Modifier.fillMaxSize() else Modifier.widthIn(max = 980.dp).fillMaxWidth(0.92f).fillMaxHeight(0.94f),
-            shape = if (compact) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(6.dp), color = c.panel) {
+            shape = if (compact) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp)), color = c.panel) {
             Column {
                 Row(Modifier.fillMaxWidth().background(c.header).height(44.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), style = deskText(15))
@@ -348,7 +348,7 @@ fun PresetPicker(list: List<JSONObject>, selected: String, onDismiss: () -> Unit
     var brand by remember { mutableStateOf<String?>(null) }
     val c = desk()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth(0.94f).fillMaxHeight(0.85f), shape = RoundedCornerShape(6.dp), color = c.panel) {
+        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth(0.94f).fillMaxHeight(0.85f), shape = RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp)), color = c.panel) {
             Column {
                 Box(Modifier.padding(10.dp)) { DeskInput("", true, false, Modifier.fillMaxWidth(), placeholder = tr(if (more.isEmpty()) "Search" else "Search, also in all other brands"), onType = { filter = it }) { filter = it } }
                 fun JSONObject.brand() = optString("filament_vendor").ifEmpty { "Other" }
@@ -376,7 +376,7 @@ fun PresetPicker(list: List<JSONObject>, selected: String, onDismiss: () -> Unit
                                 // PresetComboBox::get_bmp: a filament's "Default color" (none when it has no default colour; the
                                 // names stay aligned when other rows have one)
                                 val swatch = p.optString("default_color").takeIf { it.isNotEmpty() }?.let { parseColor(it) }
-                                if (swatch != null) Box(Modifier.size(16.dp).background(swatch, RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)))
+                                if (swatch != null) Box(Modifier.size(16.dp).background(swatch, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))))
                                 else if (anySwatch) Spacer(Modifier.width(16.dp))
                                 if (swatch != null || anySwatch) Spacer(Modifier.width(8.dp))
                                 Text(p.optString("label"), Modifier.weight(1f), style = deskText(14, color = if (!p.optBoolean("compatible", true)) OrcaColors.error else c.text))
@@ -491,7 +491,7 @@ private fun RowView(
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 30.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(r.label, Modifier.weight(1f), style = deskText(14, color = if (st.isDirty(l.key, 0)) c.modified else c.text))
-                Box(Modifier.clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable { onCustom(l.key) }
+                Box(Modifier.clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable { onCustom(l.key) }
                     .padding(horizontal = 14.dp, vertical = 7.dp)) { Text(tr("Set") + " …", style = deskText(14)) }
             }
             return
@@ -521,7 +521,7 @@ private fun RowView(
                     sysDiff && st.j.optBoolean("has_parent") -> Box(Modifier.size(22.dp).clickable { keys.forEach { (k, i) -> reset(resetKey(k, i), "system") } }, Alignment.Center) { OrcaIcon("lock_open", 14.dp) }
                 }
             }
-            if (drawn) Box(Modifier.padding(end = 4.dp).size(30.dp).clickable { help = !help }) { bench.screens.SettingDrawing(first.key, now, Modifier.size(30.dp)) }
+            if (drawn) Box(Modifier.padding(end = 4.dp).size(30.dp).clickable { help = !help }) { bench.screens.SettingDrawing(first.key, now, Modifier.size(30.dp), pattern = st.value("sparse_infill_pattern", -1).orEmpty()) }
             if (single?.override == true) {   // filament override: checked = own value, unchecked = nil (value of the printer or the print settings)
                 val v = st.value(first.key, idxOf(first, extruder))
                 DeskCheck(v != null && v != "nil") { on ->
@@ -543,7 +543,7 @@ private fun RowView(
             }
         }
         if (fullWidth) Editor(first, st, schema, layout, extruder, Modifier.fillMaxWidth().padding(start = 26.dp), set, onCode, showLabel = false)
-        if (help && drawn && bench.screens.hasDrawing(first.key)) bench.screens.SettingDrawing(first.key, now, Modifier.fillMaxWidth().padding(start = 26.dp, top = 4.dp, bottom = 6.dp).height(116.dp), big = true, text = if (now.endsWith("%")) now else "$now ${firstDef.optString("sidetext").removeSuffix(" or %")}".trim())
+        if (help && drawn && bench.screens.hasDrawing(first.key)) bench.screens.SettingDrawing(first.key, now, Modifier.fillMaxWidth().padding(start = 26.dp, top = 4.dp, bottom = 6.dp).height(116.dp), big = true, text = if (now.endsWith("%")) now else "$now ${firstDef.optString("sidetext").removeSuffix(" or %")}".trim(), pattern = st.value("sparse_infill_pattern", -1).orEmpty())
         if (help && skin) keys.firstNotNullOfOrNull { (k, i) -> if (st.isEnabled(k, i)) null else st.why(k, i) }?.let { why ->
             Row(Modifier.padding(start = 26.dp, end = 4.dp, bottom = 6.dp)) { bench.icons.Ico(bench.icons.Icons.Info, Modifier.padding(end = 6.dp, top = 1.dp), 15.dp, OrcaColors.warning); Text(why, style = deskText(12, color = c.text)) }
         }
@@ -581,7 +581,8 @@ fun Editor(
                 val allowed = st.enums.optJSONArray(o.key)?.strings()?.toSet()
                 val pairs = all.indices.filter { allowed == null || all[it] in allowed }.map { all[it] to labels.getOrElse(it) { all[it] } }
                 DeskChoice(pairs.map { it.second }, pairs.indexOfFirst { it.first == v }, Modifier.fillMaxWidth(), enabled,
-                    display = pairs.firstOrNull { it.first == v }?.second ?: v) { set(o.key, setIdx, pairs[it].first) }
+                    display = pairs.firstOrNull { it.first == v }?.second ?: v,
+                    lead = if (bench.screens.isPattern(o.key)) { i -> bench.screens.SettingDrawing(o.key, pairs[i].first, Modifier.size(38.dp)) } else null) { set(o.key, setIdx, pairs[it].first) }
             }
             // PluginField: a row per picked capability (tap to change it, ✕ to remove), Add plugin
             d.optString("gui_type") == "plugin_picker" -> PluginPickerField(o.key, raw as? JSONArray ?: JSONArray(), enabled) { set(o.key, -1, it) }
@@ -603,8 +604,8 @@ fun Editor(
             type == "string" || type == "strings" -> {
                 val code = o.overrides.optBoolean("is_code", d.optBoolean("is_code")) || d.optBoolean("multiline") || o.overrides.optBoolean("multiline")
                 if (code) {
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 180.dp).clip(RoundedCornerShape(4.dp)).background(c.field)
-                        .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable(enabled = enabled) { onCode(o, idx) }.padding(8.dp)) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 180.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(c.field)
+                        .border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(enabled = enabled) { onCode(o, idx) }.padding(8.dp)) {
                         Text(v.ifEmpty { " " }, style = monoStyle.copy(fontSize = 11.sp, color = c.text), maxLines = 10, overflow = TextOverflow.Ellipsis)
                     }
                 } else DeskInput(v, enabled, false, Modifier.fillMaxWidth(), side) { set(o.key, setIdx, it) }
@@ -642,8 +643,8 @@ private fun SpinField(v: String, enabled: Boolean, side: String, d: JSONObject, 
 private fun ColorField(v: String, enabled: Boolean, onSet: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(parseColor(v) ?: desk().field, RoundedCornerShape(4.dp))
-            .border(1.dp, desk().border, RoundedCornerShape(4.dp)).clickable(enabled = enabled) { open = true })
+        Box(Modifier.size(36.dp).background(parseColor(v) ?: desk().field, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
+            .border(org.orcaport.mobile.ui.Skin.line, desk().border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(enabled = enabled) { open = true })
         Spacer(Modifier.width(8.dp))
         Text(v, style = deskText(12, color = desk().textDim))
     }
@@ -698,13 +699,13 @@ private fun PluginPickerField(key: String, values: JSONArray, enabled: Boolean, 
     val list = (0 until values.length()).map { values.optString(it) }.filter { it.isNotEmpty() }
     fun pick(then: (String) -> Unit) = app.call("plugins.pick", org.orcaport.mobile.engine.jobj("key" to key)) { r -> (r as? String)?.takeIf { it.isNotEmpty() }?.let(then) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp))
+        Box(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
             .clickable(enabled = enabled) { pick { onSet(JSONArray(list + it)) } }.padding(horizontal = 10.dp), Alignment.CenterStart) {
             Row(verticalAlignment = Alignment.CenterVertically) { OrcaIcon("param_add", 16.dp); Spacer(Modifier.width(6.dp)); Text(tr("Add plugin"), style = deskText(14)) }
         }
         list.forEachIndexed { i, name ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(4.dp)).background(c.field).border(1.dp, c.border, RoundedCornerShape(4.dp))
+                Row(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(c.field).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
                     .clickable(enabled = enabled) { pick { p -> onSet(JSONArray(list.toMutableList().also { it[i] = p })) } }.padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(name, Modifier.weight(1f), style = deskText(14), maxLines = 1)
@@ -722,7 +723,7 @@ private fun PluginConfigField(v: String, enabled: Boolean, onSet: (String) -> Un
     val count = runCatching { JSONArray(v.ifEmpty { "[]" }).length() }.getOrDefault(0)
     var open by remember { mutableStateOf(false) }
     val c = desk()
-    Box(Modifier.clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable(enabled = enabled) { open = true }
+    Box(Modifier.clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(enabled = enabled) { open = true }
         .padding(horizontal = 14.dp, vertical = 7.dp)) {
         Text(if (count == 0) tr("Configure") + "..." else tr("Configure (%d)").replace("%d", count.toString()), style = deskText(14))
     }

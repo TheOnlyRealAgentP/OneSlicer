@@ -2,7 +2,7 @@
 //   Cloud, Device, SendDialogs, PhysicalPrinter, NetworkTest, Updates    network connections (a web page cannot open them)
 //   Plugins, PluginsUi, PluginMaker, WebDialogs                          Python plugins, scripts after slicing
 //   QuickPrint                                                           one-tap print from the model sites
-//   Home, Troubleshoot, Benchmark, TextureDisp                           not needed for a first version
+//   Home, Troubleshoot, Benchmark                                        not needed for a first version
 #include <algorithm>
 #include <functional>
 #include <string>
@@ -15,7 +15,12 @@
 #include "Slicer.hpp"
 #include "libslic3r/Config.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Plater.hpp"
+#include "slic3r/plugin/PluginFsUtils.hpp"
+#include "slic3r/plugin/host/PluginResourceTextures.hpp"
+#include "wx/app.h"
+#include "wx/filedlg.h"
 
 namespace orca {
 void cloud_init() {}
@@ -26,9 +31,6 @@ void plugins_init() {}
 void plugins_gl_created() {}
 Benchmark &Benchmark::get() { static Benchmark b; return b; }
 bool Benchmark::frame() { return false; }
-void texture_disp_changed() {}
-int  texture_disp_mouse(int, double, double) { return -1; }
-void texture_disp_open(bool) {}
 
 PluginPause::PluginPause() {}
 PluginPause::~PluginPause() {}
@@ -55,9 +57,27 @@ void finish_copy(const PlateSlice &ps, const std::string &, const std::string &,
 
 namespace Slic3r {
 void prune_stale_plugin_overrides(DynamicConfig &, const std::string &) {}
+// textures that plug-ins bring along: there are none
+PluginResourceTextures             &PluginResourceTextures::instance() { static PluginResourceTextures none; return none; }
+std::vector<ResourceTextureEntry>   PluginResourceTextures::entries() const { return {}; }
+std::vector<std::string>            collect_resource_texture_files(const std::string &, const std::string &, std::string &) { return {}; }
 namespace GUI {
+// what a tool has to say goes the way of the other short messages
+void NotificationManager::push_notification(NotificationType, NotificationLevel, const std::string &text, const std::string &, std::function<bool(wxEvtHandler *)>, int)
+{
+    orca::Host::event("toast", {{"text", text}});
+}
 Model &Plater::model() { return orca::Core::get().model; }
 }
+}
+
+static wxApp g_app;
+wxApp *wxTheApp = &g_app;   // the app exists (looked at before its settings are read)
+// the file for a texture: the page asks the person and answers with its place in the engine
+int wxFileDialog::ShowModal()
+{
+    m_path = orca::Host::ask({{"kind", "open_file"}, {"title", m_message.ToStdString()}, {"wildcard", m_wildcard.ToStdString()}}).value("path", std::string());
+    return m_path.empty() ? wxID_CANCEL : wxID_OK;
 }
 
 void wx_call_after(std::function<void()> fn) { orca::Core::call_after(std::move(fn)); }

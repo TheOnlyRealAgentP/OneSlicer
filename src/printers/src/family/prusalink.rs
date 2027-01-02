@@ -4,7 +4,7 @@ use super::{Link, LocalFile, Sent, Uploader, plain_letter, safe_name, split_name
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
 use crate::json::Look;
-use crate::model::{Action, CameraKind, Can, Heat, Info, Job, Options, Problem, State, Status, Storage, Target};
+use crate::model::{Action, CameraKind, Can, Heat, Info, Job, Options, Problem, State, Status, Storage, Target, UnitNow};
 use crate::net::Net;
 use crate::net::http::{Feed, Http, Login, Reply};
 use crate::net::url::{self, Place};
@@ -18,6 +18,7 @@ pub struct PrusaLink {
     /// Where files go: `/usb` or `/local`.
     store: Store,
     job: Option<i64>,
+    units: Vec<UnitNow>,
     looked: Instant,
     camera: bool,
 }
@@ -57,6 +58,40 @@ fn refusal(reply: &Reply) -> Error {
     }
 }
 
+/// The printer as the firmware numbers it (`printer_model_data.hpp`).
+fn model(number: &str) -> Option<&'static str> {
+    Some(match number {
+        "1.3.0" => "MK3",
+        "1.3.1" => "MK3S",
+        "1.3.5" => "MK3.5",
+        "1.3.6" => "MK3.5S",
+        "1.3.9" => "MK3.9",
+        "1.3.10" => "MK3.9S",
+        "1.4.0" => "MK4",
+        "1.4.1" => "MK4S",
+        "2.1.0" => "MINI",
+        "3.1.0" => "XL",
+        "3.1.1" => "XL+",
+        "7.1.0" | "7.2.0" => "CORE One",
+        "7.10.0" => "CORE One INDX",
+        "8.1.0" => "CORE One L",
+        "8.10.0" => "CORE One L INDX",
+        _ => return None,
+    })
+}
+
+/// The unit, as far as the printer tells: that an MMU3 is switched on, or that it is one with INDX. Not how many tools it has,
+/// and nothing about what is in them.
+fn units(model: &str, facts: &Value) -> Vec<UnitNow> {
+    if model.ends_with("INDX") {
+        vec![UnitNow::new("indx", "INDX", 0)]
+    } else if facts.flag("mmu") == Some(true) {
+        vec![UnitNow::new("mmu3", "MMU3", 5)]
+    } else {
+        Vec::new()
+    }
+}
+
 impl PrusaLink {
     pub fn open(target: &Target, net: &Net) -> Result<Self> {
         if target.login.password.is_empty() && target.login.key.is_empty() {
@@ -85,13 +120,14 @@ impl PrusaLink {
             facts.text("name").or_else(|| facts.text("hostname")).or_else(|| version.text("hostname")).unwrap_or_else(|| "Prusa".into());
         let info = Info {
             name,
-            model: version.text("printer").or_else(|| version.text("text")).unwrap_or_else(|| "PrusaLink".into()),
+            model: version.raw("printer").and_then(model).unwrap_or("Prusa").into(),
             serial: facts.text("serial").unwrap_or_default(),
             firmware: version.text("firmware").or_else(|| version.text("server")).unwrap_or_default(),
             web: http.place.text(),
         };
         let mut out = Self {
             http,
+            units: units(&info.model, &facts),
             info,
             status: Status::default(),
             store: Store::default(),
@@ -123,6 +159,12 @@ impl PrusaLink {
         let job = if job.ok() && !job.body.is_empty() { job.json()? } else { Value::Null };
         self.job = job.int("id").or_else(|| state.int("job.id"));
         self.status = status(&state, &job);
+        self.status.units = self.units.clone();
+        if self.status.state == State::Attention && !self.units.is_empty() {
+            // it compares material and nozzle of every filament with its slots, and asks when something does not fit
+            self.status.problems[0].text =
+                "The printer waits for you at its screen. If it shows its list of filaments, check it and tap Print there.".into();
+        }
         self.status.storage = Some(self.store.facts);
         if self.camera {
             self.status.camera = CameraKind::Snapshots;
@@ -336,6 +378,17 @@ mod tests {
         let s = status(&json!({"printer": {"state": "ATTENTION"}}), &Value::Null);
         assert_eq!((s.state, s.job, s.problems.len()), (State::Attention, None, 1));
         assert_eq!(status(&json!({}), &json!([])).state, State::Unknown);
+    }
+
+    #[test]
+    fn what_it_tells_about_its_unit() {
+        let of = |number: &str, facts: Value| {
+            units(model(number).unwrap_or("Prusa"), &facts).iter().map(|u| (u.kind, u.slots)).collect::<Vec<_>>()
+        };
+        assert_eq!(of("7.10.0", json!({"mmu": false})), [("indx", 0)]);
+        assert_eq!(of("1.4.1", json!({"mmu": true})), [("mmu3", 5)]);
+        assert!(of("1.4.1", json!({"mmu": false})).is_empty() && of("3.1.0", json!({})).is_empty() && of("9.9.9", json!([])).is_empty());
+        assert_eq!((model("8.10.0"), model("1.3.10"), model("")), (Some("CORE One L INDX"), Some("MK3.9S"), None));
     }
 
     #[test]

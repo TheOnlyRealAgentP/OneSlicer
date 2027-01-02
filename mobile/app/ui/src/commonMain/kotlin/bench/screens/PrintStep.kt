@@ -162,7 +162,7 @@ private fun ColumnScope.ReadyPanel(s: UiState, a: Actions) {
 }
 
 @Composable
-private fun DeviceRow(s: UiState, a: Actions) = OpenRow("Device", { a.classic("device") }, note = "${s.ownPrinter}: state, camera, filaments", icon = { Ico(Icons.Printer, color = Bench.colors.ink2) }, min = 60.dp, divider = true)
+private fun DeviceRow(s: UiState, a: Actions) = OpenRow("Device", { a.classic("device") }, note = "${s.ownPrinter}: state and filaments", icon = { Ico(Icons.Printer, color = Bench.colors.ink2) }, min = 60.dp, divider = true)
 
 /** A printer that does not talk to the app: what the job is, and the ways to get it there. */
 @Composable
@@ -275,7 +275,7 @@ private fun Gauge(name: String, now: Int, goal: Int?, unit: String, past: List<F
 private fun CameraPicture(s: UiState, run: Running, modifier: Modifier) {
     val c = Bench.colors
     var size by remember { mutableStateOf(IntSize.Zero) }
-    Box(modifier.background(c.field, Corner.control).border(1.dp, c.line, Corner.control).padding(1.dp).onSizeChanged { size = it }) {
+    Box(modifier.background(c.field, Corner.control).border(Bench.outline, c.line, Corner.control).padding(1.dp).onSizeChanged { size = it }) {
         val i = s.items.firstOrNull()
         if (size.width > 10 && i != null) LocalPlatform.current.scene.View(
             SceneSpec(Eye(P3(i.x + 6f, i.y, 15f), 215f, 30f, 17f, 32f), Rect(0f, 0f, size.width.toFloat(), size.height.toFloat()), listOf(ScenePart(i.shape, i.x, i.y, 0f, i.turn, s.material.color, supports = i.supports)), s.printer.size.x to s.printer.size.y, false, s.corner, s.count, look = SceneLook.Solid, cut = run.layer * 0.2f), c, Bench.dark, Modifier.fillMaxSize())

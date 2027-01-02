@@ -166,7 +166,9 @@ pub(crate) use on_page::store;
 #[cfg(target_arch = "wasm32")]
 pub use on_page::{act, put_back};
 #[cfg(target_arch = "wasm32")]
-mod on_page {
+pub(crate) use on_page as run;
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod on_page {
     use super::*;
     use crate::{
         extra::run::{choose, forget, write},
@@ -183,21 +185,23 @@ mod on_page {
     use super::FOLDER;
     const BOX: &str = "oneslicer-plates";
 
-    fn at(name: &str) -> JsValue { format!("./plates/{}", js_sys::encode_uri_component(name)).into() }
+    fn at(folder: &str, name: &str) -> JsValue { format!("./{folder}/{}", js_sys::encode_uri_component(name)).into() }
     /// Before the first picture of the plate: the files of earlier visits are there again.
-    pub async fn put_back() {
+    pub async fn put_back() { put_back_into(BOX, FOLDER).await }
+    /// The files that lie in one of the browser's boxes, into a folder of the engine.
+    pub(crate) async fn put_back_into(from: &str, folder: &str) {
         let _ = async {
             // asking for a box makes one: who has no plate of their own gets none
             let caches = js_sys::Reflect::get(&crate::page::window(), &"caches".into()).ok()?;
-            if later(&caches, "has", &Array::of1(&BOX.into())).await? != true { return None }
-            let b = box_of(BOX).await?;
+            if later(&caches, "has", &Array::of1(&from.into())).await? != true { return None }
+            let b = box_of(from).await?;
             let keys: Array = later(&b, "keys", &Array::new()).await?.dyn_into().ok()?;
             for k in keys.iter() {
                 let r: web_sys::Response = later(&b, "match", &Array::of1(&k)).await?.dyn_into().ok()?;
                 let data = JsFuture::from(r.array_buffer().ok()?).await.ok()?;
                 let url = js_sys::Reflect::get(&k, &"url".into()).ok()?.as_string()?;
                 let name = js_sys::decode_uri_component(url.rsplit('/').next()?).ok()?.as_string()?;
-                let _ = ask(vec![("type", "write".into()), ("path", format!("{FOLDER}{name}").into()), ("data", data.clone())], Some(data)).await;
+                let _ = ask(vec![("type", "write".into()), ("path", format!("{folder}{name}").into()), ("data", data.clone())], Some(data)).await;
             }
             Some(())
         }.await;
@@ -209,10 +213,13 @@ mod on_page {
     }
     /// Into the engine, and into the browser's storage for the next visit: (name, path in the engine).
     pub(crate) async fn store(name: String, data: JsValue) -> Result<(String, String), String> {
-        let _ = async { let to = Array::of1(&at(&name)); to.push(&web_sys::Response::new_with_opt_buffer_source(Some(data.unchecked_ref())).ok()?.into()); later(&box_of(BOX).await?, "put", &to).await }.await;
+        keep_in(BOX, &name, data.clone()).await;
         let path = format!("{FOLDER}{name}");
         ask(vec![("type", "write".into()), ("path", path.as_str().into()), ("data", data.clone())], Some(data)).await?;
         Ok((name, path))
+    }
+    pub(crate) async fn keep_in(into: &str, name: &str, data: JsValue) {
+        let _ = async { let to = Array::of1(&at(if into == BOX { "plates" } else { "kept" }, name)); to.push(&web_sys::Response::new_with_opt_buffer_source(Some(data.unchecked_ref())).ok()?.into()); later(&box_of(into).await?, "put", &to).await }.await;
     }
     fn say_so(t: &str) {
         with(|a| a.s.own_plate.said = t.into());

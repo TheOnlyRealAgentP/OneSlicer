@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +50,9 @@ fun Sidebar(app: AppState, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.background(c.panel)) {
     val short = maxHeight < 900.dp
     val fill = if (short) Modifier.height(maxHeight * 0.85f) else Modifier
-    Column(if (short) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()) {
+    // with four filaments the settings have a narrow strip at first: whoever scrolls in it moves the printer and the filaments out of the way, and then the settings
+    val all = rememberScrollState(); val first = remember(all) { object : NestedScrollConnection { override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0f) Offset(0f, -all.dispatchRawDelta(-available.y)) else Offset.Zero } }
+    Column(if (short) Modifier.fillMaxWidth().nestedScroll(first).verticalScroll(all) else Modifier.fillMaxSize()) {
         // Printer
         SectionTitle("printer", "Printer") {
             BoxedIcon("monitor_signal_strong", "Connection") { app.openPrinterHost() }
@@ -93,12 +99,12 @@ private fun PrinterCard(app: AppState, p: JSONObject) {
     val dirty = p.optBoolean("dirty")
     Column(Modifier.padding(10.dp)) {
         Row(Modifier.height(IntrinsicSize.Min)) {
-            Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).border(1.dp, c.border, RoundedCornerShape(6.dp))
+            Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp)))
                 .clickable { app.presetList("printer") { a -> list = (0 until a.length()).map { a.getJSONObject(it) }; open = true } }
                 .padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val cover = p.optString("cover")
                 val bmp = remember(cover) { if (cover.isNotEmpty()) runCatching { BitmapFactory.decodeFile(cover)?.asImageBitmap() }.getOrNull() else null }
-                if (bmp != null) Image(bmp, null, Modifier.size(56.dp).clip(RoundedCornerShape(4.dp)))
+                if (bmp != null) Image(bmp, null, Modifier.size(56.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))))
                 else OrcaIcon("printer_thumbnail", 56.dp)
                 Spacer(Modifier.width(8.dp))
                 OrcaIcon("drop_down", 12.dp)
@@ -110,7 +116,7 @@ private fun PrinterCard(app: AppState, p: JSONObject) {
             // Variant (nozzle diameter of the same model)
             val variants = p.optJSONArray("variants")
             var vopen by remember { mutableStateOf(false) }
-            Column(Modifier.width(88.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp)).border(1.dp, c.border, RoundedCornerShape(6.dp))
+            Column(Modifier.width(88.dp).fillMaxHeight().clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp)))
                 .clickable(enabled = (variants?.length() ?: 0) > 1) { vopen = true }.padding(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(tr("Variant"), style = deskText(11, color = c.textDim))
@@ -189,15 +195,15 @@ private fun FilamentSection(app: AppState, st: JSONObject) {
         Spacer(Modifier.weight(0.01f))
         // Sidebar::enable_purge_mode_btn (TabPrinter::update)
         var purge by remember { mutableStateOf<JSONObject?>(null) }
-        if (area.optBoolean("purge_mode")) Text(tr("Purge mode"), Modifier.padding(end = 4.dp).clip(RoundedCornerShape(12.dp)).background(OrcaColors.fill)
+        if (area.optBoolean("purge_mode")) Text(tr("Purge mode"), Modifier.padding(end = 4.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(12.dp))).background(OrcaColors.fill)
             .clickable { app.call("purge_mode.get") { if (it is JSONObject) purge = it } }.padding(horizontal = 8.dp, vertical = 5.dp),
             style = deskText(12, color = OrcaColors.onAccent))
         purge?.let { p -> PurgeModeDialog(app, p) { purge = null } }
         val modified = area.optBoolean("flush_modified")
         // in Easy and Intermediate "Color changes" below stands for the table of flushing volumes
         if (multi && (!Skin.on || app.look?.mode == bench.model.Mode.Pro)) {
-            Text(tr("Flushing volumes"), Modifier.padding(end = 4.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (modified) c.panel else OrcaColors.fill).border(1.dp, if (modified) Color(0xFFFF6F00) else OrcaColors.fill, RoundedCornerShape(12.dp))
+            Text(tr("Flushing volumes"), Modifier.padding(end = 4.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(12.dp)))
+                .background(if (modified) c.panel else OrcaColors.fill).border(org.orcaport.mobile.ui.Skin.line, if (modified) Color(0xFFFF6F00) else OrcaColors.fill, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(12.dp)))
                 .clickable { if ("flushing" !in app.webDialogs) app.webDialogs.add("flushing") }.padding(horizontal = 8.dp, vertical = 5.dp),
                 style = deskText(12, color = if (modified) c.text else OrcaColors.onAccent))
         }
@@ -214,6 +220,7 @@ private fun FilamentSection(app: AppState, st: JSONObject) {
         }
         if (physical.size >= 2) MixedFilaments(app, area, fil, ::result)
         if (multi) ColorChangeRow(app)
+        app.units.rows?.let { bench.screens.UnitPart(it, app.units::act) }
     }
 }
 
@@ -223,11 +230,14 @@ private fun ColorChangeRow(app: AppState) {
     LaunchedEffect(app.project, app.sliceResults[app.project.optInt("current_plate")]) { app.loadPurge() }
     val p = app.purge ?: return
     val name = when (p.optString("now")) { "clean" -> "Clean"; "thrifty" -> "Thrifty"; else -> "Own factor" }
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp))
-        .clickable { app.colorAsk = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(tr("Color changes"), Modifier.weight(1f), style = deskText(14))
-        Text(tr(name) + (p.optJSONObject(p.optString("now"))?.let { " · " + purgeAmount(it) } ?: ""), style = deskText(14, FontWeight.SemiBold), maxLines = 1)
+    @Composable fun line(name: String, value: String, open: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
+        .clickable(onClick = open).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr(name), Modifier.weight(1f), style = deskText(14))
+        Text(value, style = deskText(14, FontWeight.SemiBold), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
+    line("Color changes", tr(name) + (p.optJSONObject(p.optString("now"))?.let { " · " + purgeAmount(it) } ?: "")) { app.colorPlace = false; app.colorAsk = true }
+    // whoever looks for "no purge tower" finds it here
+    app.oldColor()?.let { o -> line("Old color", o.optString("name") + o.optString("note").let { if (it.isEmpty()) "" else "\n$it" }) { app.colorPlace = true; app.colorAsk = true } }
 }
 
 /** one physical slot: the colour swatch with its number (colour picker), the preset combo, the edit button / action menu */
@@ -282,7 +292,7 @@ private fun FilamentSlot(app: AppState, slot: Int, f: JSONObject, multi: Boolean
 @Composable
 private fun SpoolAt(app: AppState, slot: Int) {
     val c = desk(); val x = app.shelf.hung.getOrNull(slot); val none = x?.spool == null
-    Box(Modifier.heightIn(min = 32.dp).widthIn(min = 32.dp).clip(RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)).clickable { app.shelf.choose(slot + 1) }.semantics(mergeDescendants = true) { contentDescription = if (none) "No spool is chosen for filament ${slot + 1}" else x!!.text; role = androidx.compose.ui.semantics.Role.Button }.padding(horizontal = 6.dp), Alignment.Center) {
+    Box(Modifier.heightIn(min = 32.dp).widthIn(min = 32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).clickable { app.shelf.choose(slot + 1) }.semantics(mergeDescendants = true) { contentDescription = if (none) "No spool is chosen for filament ${slot + 1}" else x!!.text; role = androidx.compose.ui.semantics.Role.Button }.padding(horizontal = 6.dp), Alignment.Center) {
         if (none) bench.icons.Ico(bench.icons.Icons.Spool, size = 18.dp, color = c.textDim) else Text("${x!!.number}", style = deskText(13, androidx.compose.ui.text.font.FontWeight.SemiBold))
     }
 }
@@ -296,7 +306,7 @@ fun FilamentSwatch(color: String, label: String, size: androidx.compose.ui.unit.
     val lum = 0.299 * mid.red + 0.587 * mid.green + 0.114 * mid.blue
     val bg = if (ramp != null && ramp.size > 1) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(ramp.reversed().map { parseColor(it) ?: Color.Gray }))
              else Modifier.background(col)
-    Box(Modifier.size(size).clip(RoundedCornerShape(3.dp)).then(bg).border(1.dp, c.border, RoundedCornerShape(3.dp))
+    Box(Modifier.size(size).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).then(bg).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp)))
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), Alignment.Center) {
         Text(label, style = deskText(if (size < 28.dp) 12 else 14, color = if (lum > 0.6) Color.Black else Color.White))
     }
@@ -309,7 +319,7 @@ private fun MixedFilaments(app: AppState, area: JSONObject, all: JSONArray, resu
     val mixed = area.optJSONArray("mixed") ?: JSONArray()
     val atLimit = area.optBoolean("at_limit")
     if (mixed.length() == 0) {
-        if (!atLimit) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(32.dp).clip(RoundedCornerShape(4.dp)).background(c.field)
+        if (!atLimit) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(c.field)
             .clickable { app.call("mixed.add") { result(it) } }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             OrcaIcon("add_filament", 16.dp); Spacer(Modifier.width(4.dp)); Text(tr("Add Mixed Filament"), style = deskText(13))
         }
@@ -341,14 +351,14 @@ private fun MixedSlot(app: AppState, k: Int, m: JSONObject, all: JSONArray, resu
         FilamentSwatch(m.optString("color"), "${cfg + 1}", ramp = ramp, onClick = edit)
         Spacer(Modifier.width(6.dp))
         // the components: swatch + ratio, "+" between them ("→" for a gradient, without ratios)
-        Row(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(4.dp)).background(c.field).border(1.dp, c.border, RoundedCornerShape(4.dp))
+        Row(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(c.field).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
             .clickable(onClick = edit).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 0 until comps.length()) {
                 if (i > 0) Text(if (gradient) "→" else "+", Modifier.padding(horizontal = 2.dp), style = deskText(12))
                 val id = comps.getInt(i)
                 val o = all.optJSONObject(id - 1)
                 if (o != null && id >= 1) FilamentSwatch(o.optString("color"), "$id", 20.dp) else
-                    Box(Modifier.size(20.dp).border(1.dp, c.textDim), Alignment.Center) { Text("—", style = deskText(12, color = c.textDim)) }
+                    Box(Modifier.size(20.dp).border(org.orcaport.mobile.ui.Skin.line, c.textDim), Alignment.Center) { Text("—", style = deskText(12, color = c.textDim)) }
                 if (!gradient) Text("${(ratios.optDouble(i, 0.0) * 100 + 0.5).toInt()}%", Modifier.padding(start = 1.dp), style = deskText(12), maxLines = 1, softWrap = false)
             }
         }
@@ -461,8 +471,8 @@ private fun PurgeModeDialog(app: AppState, p: JSONObject, onClose: () -> Unit) {
             for (i in 0 until options.length()) {
                 val o = options.getJSONObject(i)
                 val sel = o.optInt("mode") == mode
-                Column(Modifier.weight(1f).heightIn(min = 150.dp).clip(RoundedCornerShape(8.dp))
-                    .background(if (sel) Color(0xFFE5F0EE) else c.panel).border(if (sel) 2.dp else 1.dp, if (sel) OrcaColors.accent else Color(0xFFCECECE), RoundedCornerShape(8.dp))
+                Column(Modifier.weight(1f).heightIn(min = 150.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp)))
+                    .background(if (sel) Color(0xFFE5F0EE) else c.panel).border(if (sel) 2.dp else 1.dp, if (sel) OrcaColors.accent else Color(0xFFCECECE), RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp)))
                     .clickable { mode = o.optInt("mode") }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OrcaIcon(o.optString("icon"), 20.dp); Spacer(Modifier.width(8.dp))

@@ -185,14 +185,14 @@ pub fn logo(a: &Ask) -> Result<Made> {
         let whole = plate.rings(by);
         if level { vec![Piece { rings: whole.clone(), top: base - up, ..Default::default() }, Piece { rings: [whole, turned_over(&picture.rings(by))].concat(), top: base, ..Default::default() }] } else { vec![Piece { rings: whole, top: base, ..Default::default() }] }
     })?;
-    made.parts.push(Part { name: "Plate".into(), mesh, color: Some(ground), glow: None });
+    made.parts.push(Part { name: "Plate".into(), mesh, color: Some(ground), glow: None, drawn: None });
     let from = if level { base - up } else { base };
     for (n, (k, _)) in order.iter().enumerate() {
         go_on(a.job)?;
         let (f, z) = if heights { (shares.shape(|i| order[n..].iter().any(|o| o.0 == i)), from + n as f64 * up) } else { (shares.shape(|i| i == *k), from) };
         let mesh = body(z, |by| vec![Piece { rings: f.rings(by), top: z + up, ..Default::default() }])?;
         let color = colors.colors[*k];
-        made.parts.push(Part { name: format!("Color {}", n + 1), mesh, color: Some(color), glow: None });
+        made.parts.push(Part { name: format!("Color {}", n + 1), mesh, color: Some(color), glow: None, drawn: None });
         if heights { made.changes.push((z, color)) }
     }
     made.solid = base + up * order.len() as f64 <= 4.0;

@@ -1,0 +1,38 @@
+{
+	"type": "filament",
+	"name": "Insignia PETG @base",
+	"inherits": "fdm_filament_pet",
+	"from": "system",
+	"filament_id": "OFQ9FMKq",
+	"instantiation": "false",
+	"filament_vendor": [
+		"Insignia"
+	],
+	"nozzle_temperature": [
+		"250"
+	],
+	"nozzle_temperature_initial_layer": [
+		"250"
+	],
+	"nozzle_temperature_range_low": [
+		"240"
+	],
+	"nozzle_temperature_range_high": [
+		"260"
+	],
+	"hot_plate_temp": [
+		"70"
+	],
+	"hot_plate_temp_initial_layer": [
+		"70"
+	],
+	"textured_plate_temp": [
+		"70"
+	],
+	"textured_plate_temp_initial_layer": [
+		"70"
+	],
+	"filament_notes": [
+		"Nozzle 240 to 260 C, up to 300 mm/s from Best Buy's product page, January 2027; bed 60 to 70 C from 3dfilamentprofiles.com. Flow and cooling are general values for this material; calibrate them for the best result. The label on the box counts if it says something else."
+	]
+}

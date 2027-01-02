@@ -9,6 +9,8 @@ object Native {
     @JvmStatic external fun tr(s: String, ctx: String?): String
     /** a stateless command (core: PureCommands), answered on this thread without the engine lock */
     @JvmStatic external fun pure(cmd: String, args: String): String
+    /** the newest picture of this printer's camera, once; the event `printer_picture` tells of it */
+    @JvmStatic external fun printerPicture(id: String): ByteArray?
     /** a plugin works on the engine thread right now */
     @JvmStatic external fun pluginBusy(): Boolean
 

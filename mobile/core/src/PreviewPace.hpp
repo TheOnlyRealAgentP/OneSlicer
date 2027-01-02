@@ -9,6 +9,8 @@
 
 namespace orca {
 
+bool drawn_by_processor();   // Preview.cpp; GL thread
+
 class PreviewPace
 {
 public:

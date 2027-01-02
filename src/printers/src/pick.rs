@@ -9,7 +9,7 @@ pub fn sort(material: &str) -> String {
 }
 
 /// How different two colors look, 0 for the same. Weighted like the eye sees them.
-fn distance(a: &str, b: &str) -> Option<i64> {
+pub fn distance(a: &str, b: &str) -> Option<i64> {
     let parts = |text: &str| {
         let number = i64::from_str_radix(text.strip_prefix('#')?.get(..6)?, 16).ok()?;
         Some((number >> 16, number >> 8 & 255, number & 255))
@@ -30,7 +30,7 @@ pub struct Offer<'a> {
     pub material: &'a str,
     pub color: Option<&'a str>,
     pub loaded: bool,
-    /// the spool holder
+    /// the spool holder of a printer that cannot use it together with its boxes
     pub external: bool,
 }
 
@@ -44,7 +44,7 @@ pub fn pick(wanted: &[Wanted], offers: &[Offer]) -> Vec<Option<usize>> {
     let mut pairs = Vec::new();
     for (i, w) in wanted.iter().enumerate().filter(|(_, w)| w.used) {
         for (j, o) in offers.iter().enumerate() {
-            // the spool holder can only feed a print with one filament
+            // such a spool holder can only feed a print with one filament
             if o.loaded && sort(o.material) == sort(w.material) && (!o.external || used == 1) {
                 pairs.push((o.color.and_then(|c| distance(c, w.color)).unwrap_or(i64::MAX / 2), o.external, i, j));
             }
@@ -59,4 +59,51 @@ pub fn pick(wanted: &[Wanted], offers: &[Offer]) -> Vec<Option<usize>> {
         }
     }
     out
+}
+
+/// How well a setting fits the name of what is in a slot: 3 the same name, 2 with the brand before it, 1 the plain one of the material,
+/// 0 only the material. `None`: another material.
+fn fits(material: &str, name: &str, setting: &(&str, &str)) -> Option<i32> {
+    if material.is_empty() || sort(setting.1) != sort(material) {
+        return None;
+    }
+    // "Hyper PLA @Creality K2 Plus" is "HYPER PLA"
+    let plain = |name: &str| name.split('@').next().unwrap_or_default().trim().to_uppercase();
+    let (wanted, own) = (plain(name), plain(setting.0));
+    Some(if !wanted.is_empty() && own == wanted {
+        3
+    } else if !wanted.is_empty() && own.ends_with(&format!(" {wanted}")) {
+        2
+    } else {
+        let sort = sort(setting.1);
+        i32::from(own == format!("GENERIC {sort}") || own.ends_with(&format!(" GENERIC {sort}")))
+    })
+}
+
+/// The first of the best, and how well it fits.
+fn best(material: &str, name: &str, known: &[(&str, &str)]) -> Option<(i32, usize)> {
+    let mut best: Option<(i32, usize)> = None;
+    for (i, k) in known.iter().enumerate() {
+        if let Some(score) = fits(material, name, k).filter(|score| best.is_none_or(|(s, _)| *score > s)) {
+            best = Some((score, i));
+        }
+    }
+    best
+}
+
+/// The filament setting for what is in a slot: the same name if there is one, then the plain one of the material, then any
+/// of the material. `known`: name and material of each setting. `None` if nothing of this material is known.
+pub fn preset(material: &str, name: &str, known: &[(&str, &str)]) -> Option<usize> {
+    best(material, name, known).map(|(_, i)| i)
+}
+
+/// The same when there are more settings that the person has not switched on (`off`). One of those is taken if it is called like
+/// what is in the slot and none of `on` is, or if there is nothing else of this material. `Err`: the place in `off`.
+pub fn preset_of_all(material: &str, name: &str, on: &[(&str, &str)], off: &[(&str, &str)]) -> Option<Result<usize, usize>> {
+    match (best(material, name, on), best(material, name, off)) {
+        (Some((score, i)), _) if score >= 2 => Some(Ok(i)),
+        (_, Some((score, i))) if score >= 2 => Some(Err(i)),
+        (Some((_, i)), _) => Some(Ok(i)),
+        (None, other) => other.map(|(_, i)| Err(i)),
+    }
 }

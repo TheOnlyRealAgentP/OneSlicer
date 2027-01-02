@@ -17,21 +17,28 @@ sleep 900
 press Extra strong. Heavy loads
 sleep 1500
 shot /w/tmp/desk/strengths-phone-2.png
-wheel 180 520 9
-sleep 900
-click Tall and thin
-sleep 1500
-engine strength.values {"print":["tall_slowdown"],"filament":[]}
-answered "v":"thin"
-answered "choice":"extra+tall"
-shot /w/tmp/desk/strengths-phone-3.png
 wheel 180 520 3
 sleep 900
 click What changes
 sleep 900
 until Generic PLA has a value of its own: 3. It is in the settings of the material, under Setting Overrides.
 shot /w/tmp/desk/strengths-phone-4.png
-texts
+clickat 313 719
+sleep 900
+# the extras are folded until one is on
+wheel 180 520 20
+sleep 2000
+click More for this part
+sleep 1500
+wheel 180 520 13
+sleep 900
+shot /w/tmp/desk/strengths-phone-5.png
+click Tall and thin
+sleep 1500
+engine strength.values {"print":["tall_slowdown"],"filament":[]}
+answered "v":"thin"
+answered "choice":"extra+tall"
+shot /w/tmp/desk/strengths-phone-3.png
 close
 sleep 1200
 maybe No

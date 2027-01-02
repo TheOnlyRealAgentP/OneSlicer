@@ -37,7 +37,7 @@ impl State {
     /// what lies on the plate, and which extras are on: time and grams stand for that only
     pub fn plate_now(&self) -> String {
         let parts: Vec<Value> = self.parts().iter().map(|p| json!([p["name"], p["facets"], p["size"], p["extruder"], p["settings"], p["instances"]])).collect();
-        format!("{} {} {}", self.plate(), self.strengths.values["choice"].as_str().and_then(|t| t.split_once('+')).map_or("", |t| t.1), Value::from(parts))
+        format!("{} {} {}", self.plate(), self.strengths.values["choice"].as_str().and_then(|t| t.split_once('+')).map_or(String::new(), |t| t.1.split('+').filter(|w| !w.starts_with("for")).collect::<Vec<_>>().join("+")), Value::from(parts))
     }
     /// The plate was sliced with this strength; Compare tells it too.
     pub fn sliced_with(&mut self, id: &str, facts: &Value) {
@@ -52,7 +52,7 @@ impl State {
 fn text(v: &Value) -> String { esc(v.as_str().unwrap_or("")) }
 fn list(v: &Value) -> &[Value] { v.as_array().map_or(&[], |l| l) }
 fn drawing(c: &Value, w: f64, h: f64) -> String {
-    picture(Draw::Strength, Shown { value: c["walls"].as_f64().unwrap_or(0.), choice: i64::from(c["all_ways"] == true), second: c["infill"].as_f64().unwrap_or(0.), text: "" }, w, h, false, "draw")
+    crate::draw::piece(Draw::Strength, Shown { value: c["walls"].as_f64().unwrap_or(0.), choice: c["pattern"].as_i64().unwrap_or(0), second: c["infill"].as_f64().unwrap_or(0.), text: &format!("{} %", c["infill"].as_f64().unwrap_or(0.)), ..Shown::default() }, w, h, "draw")
 }
 fn extra_drawing(i: usize) -> String { picture(Draw::Extra, Shown { choice: i as i64, ..Shown::default() }, 52., 40., false, "draw") }
 /// the drawings have the order of all extras, also when one is not offered
@@ -60,30 +60,48 @@ fn place(id: &str) -> usize { crate::easy::EXTRAS.iter().position(|e| e.0 == id)
 fn notes(t: &Value, at: &str) -> String { list(&t["notes"]).iter().filter(|n| n["at"] == at).map(|n| format!(r#"<p class="hint">{}<span>{}</span></p>"#, icon("info"), text(&n["text"]))).collect() }
 fn with_unit(v: &str, unit: &str) -> String { if unit.is_empty() || v.parse::<f64>().is_err() { esc(v) } else { format!("{}<small> {}</small>", esc(v), esc(unit)) } }
 
-/// Easy: five cards, the extras, and what they change.
+/// Easy: five cards and Compare.
 pub fn easy(s: &State) -> String {
     let t = s.told(); let off = text(&t["strengths_off"]); let dis = if off.is_empty() { "" } else { " disabled" };
     let mut cards = String::new();
     for c in list(&t["cards"]) {
         let id = text(&c["id"]);
-        let _ = write!(cards, r#"<label class="card"><input type="radio" name="strength" id="strength-{id}" data-do="strength:{id}"{}{dis}>{}<b>{}</b><span>{}</span>{}</label>"#, if c["on"] == true { " checked" } else { "" }, drawing(c, 96., 50.), text(&c["name"]), text(&c["line"]), if c["known"] == "" { String::new() } else { format!(r#"<span class="known">{}</span>"#, text(&c["known"])) });
+        let _ = write!(cards, r#"<label class="card"><input type="radio" name="strength" id="strength-{id}" data-do="strength:{id}"{}{dis}>{}<b>{}</b><span>{}</span>{}</label>"#, if c["on"] == true { " checked" } else { "" }, drawing(c, 88., 76.), text(&c["name"]), text(&c["line"]), if c["known"] == "" { String::new() } else { format!(r#"<span class="known">{}</span>"#, text(&c["known"])) });
     }
-    let now = if t["strength"] == "" && off.is_empty() && t["lines"].is_array() && s.values["wall_loops"].is_object() { format!(r#"<p class="q">Now: {}</p>"#, text(&t["title"])) } else { String::new() };
-    let mut o = format!(r#"<section class="stand"><h2 id="h-strength">Strength <small>What it has to withstand</small>{}</h2>{}<div class="cards five" role="radiogroup" aria-labelledby="h-strength">{cards}</div>{now}{}</section>"#,
-        if t["changed"] == true && t["strength"] != "" { format!(r#"<i class="tag">{}</i>"#, text(&t["name"])) } else { String::new() }, if off.is_empty() { String::new() } else { format!(r#"<p class="hint">{}<span>{off}</span></p>"#, icon("info")) }, notes(&t, "strength"));
+    // the sixth place: what each of the five would take on this plate
+    let all = format!(r#"<button class="all" id="strength-compare" data-do="compare:strengths"{}>{}<b>Compare</b><span>Time, weight and cost</span></button>"#, if off.is_empty() && !s.parts().is_empty() { "" } else { " disabled" }, icon("compare"));
+    let now = if t["own"].is_null() && t["strength"] == "" && off.is_empty() && t["lines"].is_array() && s.values["wall_loops"].is_object() { format!(r#"<p class="q">Now: {}</p>"#, text(&t["title"])) } else { String::new() };
+    let o = format!(r#"<section class="stand"><h2 id="h-strength">Strength <small>What it has to withstand</small>{}</h2>{}<div class="cards five" role="radiogroup" aria-labelledby="h-strength">{cards}{all}</div>{now}{}{}</section>"#,
+        if t["changed"] == true && t["strength"] != "" { format!(r#"<i class="tag">{}</i>"#, text(&t["name"])) } else { String::new() }, if off.is_empty() { String::new() } else { format!(r#"<p class="hint">{}<span>{off}</span></p>"#, icon("info")) }, notes(&t, "strength"), own(&t));
+    o
+}
+/// Parts that bring their own walls and infill (own.rs): the strengths say nothing about them until one is chosen.
+fn own(t: &Value) -> String {
+    let x = &t["own"]; if x.is_null() { return String::new() }
+    format!(r#"<p class="hint" id="strength-own">{}<span>{}</span></p>{}"#, icon("info"), text(&x["text"]), x["button"].as_str().map_or(String::new(), |b| format!(r#"<button class="wide" id="strength-too" data-do="strength:{}">{}</button>"#, text(&x["strength"]), esc(b))))
+}
+
+/// Easy: the extras, and what all of it changes.
+pub fn extras(s: &State) -> String {
+    let t = s.told(); let mut o = String::new();
     let mut extras = String::new();
     for x in list(&t["extras"]) {
         let (id, off) = (text(&x["id"]), text(&x["off"]));
         let line = if !off.is_empty() { off.clone() } else if x["on"] == true && x["note"] != "" { text(&x["note"]) } else { text(&x["line"]) };
         let _ = write!(extras, r#"<label class="card extra"><input type="checkbox" id="extra-{id}" data-do="extra:{id}"{}{}>{}<span><b>{}</b><small>{line}</small></span><i class="box-of">{}</i></label>"#, if x["on"] == true { " checked" } else { "" }, if off.is_empty() { "" } else { " disabled" }, extra_drawing(place(&id)), text(&x["name"]), icon("check"));
     }
-    let _ = write!(o, r#"<section class="stand"><h2 id="h-extras">Extras <small>As many as you need</small></h2><div class="extras" role="group" aria-labelledby="h-extras">{extras}</div>{}"#, notes(&t, "extras"));
+    let _ = write!(o, r#"<section class="stand"><h2 id="h-extras">Extras <small>As many as you need</small></h2><div class="extras" role="group" aria-labelledby="h-extras">{extras}</div>{}</section>"#, notes(&t, "extras"));
+    o
+}
+/// Easy: every setting that comes from the strength and the extras, folded.
+pub fn what_changes(s: &State) -> String {
+    let t = s.told(); let mut o = String::new();
     if !list(&t["lines"]).is_empty() {
         let count = if t["count"] == "" { "Nothing: all of it is switched off".into() } else { text(&t["count"]) };
         let _ = write!(o, r#"<button class="row fold" id="what-changes" data-do="strengths-open" aria-expanded="{}"><span><b>What changes</b><small>{count}</small></span>{}</button>"#, s.strengths.open, icon(if s.strengths.open { "up" } else { "down" }));
         if s.strengths.open { o += r#"<ul class="what">"#; for l in list(&t["lines"]) { o += &read_line(l); } let _ = write!(o, "</ul>{}", notes(&t, "lines")); }
     }
-    o + "</section>"
+    if o.is_empty() { o } else { format!(r#"<section class="stand">{o}</section>"#) }
 }
 fn read_line(l: &Value) -> String {
     let (by, unit) = (text(&l["by"]), l["unit"].as_str().unwrap_or("")); let v = |k: &str| with_unit(l[k].as_str().unwrap_or(""), unit);
@@ -114,11 +132,12 @@ pub fn bar(s: &State) -> String {
         if v.open { " open" } else { "" }, if t["changed"] == true { " changed" } else { "" }, v.open, text(&t["title"]), if t["count"] == "" { "What it has to withstand, and what else".into() } else { text(&t["count"]) }, icon(if v.open { "up" } else { "down" }));
     if v.open {
         o += r#"<div class="five small" role="radiogroup" aria-label="Strength">"#;
-        for c in list(&t["cards"]) { let id = text(&c["id"]); let _ = write!(o, r#"<label class="card" title="{}"><input type="radio" name="strength" id="strength-{id}" data-do="strength:{id}"{}{}>{}<span>{}</span></label>"#, text(&c["line"]), if c["on"] == true { " checked" } else { "" }, if off.is_empty() { "" } else { " disabled" }, drawing(c, 62., 34.), text(&c["name"])); }
+        for c in list(&t["cards"]) { let id = text(&c["id"]); let _ = write!(o, r#"<label class="card" title="{}"><input type="radio" name="strength" id="strength-{id}" data-do="strength:{id}"{}{}>{}<span>{}</span></label>"#, text(&c["line"]), if c["on"] == true { " checked" } else { "" }, if off.is_empty() { "" } else { " disabled" }, drawing(c, 52., 38.), text(&c["name"])); }
         o += "</div>";
         if let Some(c) = list(&t["cards"]).iter().find(|c| c["on"] == true) { let _ = write!(o, r#"<p class="q">{}{}</p>"#, text(&c["line"]), if c["known"] == "" { String::new() } else { format!(" \u{b7} {}", text(&c["known"])) }); }
         if !off.is_empty() { let _ = write!(o, r#"<p class="hint">{}<span>{off}</span></p>"#, icon("info")); }
         o += &notes(&t, "strength");
+        o += &own(&t);
         o += r#"<div class="chips" role="group" aria-label="Extras">"#;
         for x in list(&t["extras"]) { let id = text(&x["id"]); let _ = write!(o, r#"<label class="card chip-of" title="{}"><input type="checkbox" id="extra-{id}" data-do="extra:{id}"{}{}>{}<span>{}</span></label>"#, text(if x["off"] == "" { &x["line"] } else { &x["off"] }), if x["on"] == true { " checked" } else { "" }, if x["off"] == "" { "" } else { " disabled" }, extra_drawing(place(&id)), text(&x["name"])); }
         o += "</div>";
@@ -167,7 +186,8 @@ pub fn difference(was: &Value, now: &Value) -> Option<Value> {
         let l = of(&f["values"], &n["values"]);
         if !l.is_empty() { filaments.insert(name.into(), Value::Object(l)); }
     }
-    (!print.is_empty() || !filaments.is_empty() || was["choice"] != now["choice"]).then(|| json!({"print": print, "filaments": filaments, "choice": was["choice"]}))
+    let parts = was["parts"].as_array().filter(|l| !l.is_empty() && was["parts"] != now["parts"]);
+    (!print.is_empty() || !filaments.is_empty() || was["choice"] != now["choice"] || parts.is_some()).then(|| { let mut q = json!({"print": print, "filaments": filaments, "choice": was["choice"]}); if let Some(l) = parts { q["parts"] = json!(l); } q })
 }
 #[cfg(target_arch = "wasm32")]
 pub use on_page::*;
@@ -192,7 +212,22 @@ mod on_page {
             return dialog(Some(Dialog::Replace(act.to_string())))
         }
         let only = act["strength"].is_string();
-        job(if only { "Changing the strength" } else { "" }, async move { with(|a| a.strength_only = only); send(r).await?; refresh().await });
+        let name = name_of(&act);
+        job(if only { "Changing the strength" } else { "" }, async move {
+            with(|a| { a.strength_only = only; if name != "line" { a.s.remember_step(&name) } });
+            // a use can have a quality of its own: thick layers for a test
+            let quality = r["quality"].as_str().and_then(|q| with(|a| a.s.qualities().iter().find(|x| x.id == q).map(|x| x.preset.clone()))).filter(|p| with(|a| a.s.prints["selected"] != p.as_str()));
+            send(r).await?; if let Some(p) = quality { select(json!({"type": "print", "name": p})).await?; } refresh().await
+        });
+    }
+    /// "Back: Outdoors": what was pressed, in the words of its card
+    fn name_of(act: &Value) -> String {
+        let is = |l: &[(&str, &str, &str)], id: &Value| l.iter().find(|x| *id == x.0).map_or(String::new(), |x| x.1.to_string());
+        if let Some(id) = act["for"].as_str() { return crate::purpose::of(id).map_or_else(|| "What it is for".into(), |p| p.name.into()) }
+        if act["strength"].is_string() { return is(&crate::easy::STRENGTHS, &act["strength"]) }
+        if act["extra"].is_string() { return is(&crate::easy::EXTRAS, &act["extra"]) }
+        if act["come"].is_string() { return "Supports".into() }
+        "line".into()
     }
     /// Other presets come: what the choice set goes before ("take") and comes back for the new ones ("put"), so that it belongs to them.
     pub async fn step(what: &str) -> Result<(), String> {
@@ -262,12 +297,12 @@ mod tests {
 
     #[test]
     fn easy_has_five_cards_and_the_extras() {
-        let mut s = with(""); let h = easy(&s); sound(&h);
+        let mut s = with(""); let h = easy(&s) + &what_changes(&s) + &extras(&s); sound(&h);
         assert_eq!((h.matches("name=\"strength\"").count(), h.matches("data-do=\"extra:").count()), (5, 4), "no Tall and thin: this engine has no such setting");
         assert!(h.contains(r#"id="strength-standard" data-do="strength:standard" checked"#) && !h.contains("What changes"));
         put(&mut s, json!({"strength": "impact"})); put(&mut s, json!({"extra": "water", "on": true}));
         s.sliced_with("impact", &json!({"time": 5880.0, "filaments": [{"grams": 33.2}]}));
-        s.strengths.open = true; let h = easy(&s); sound(&h);
+        s.strengths.open = true; let h = easy(&s) + &what_changes(&s) + &extras(&s); sound(&h);
         for t in ["What changes", "9 settings changed", "PLA breaks without warning.", "Not for food or drink.", "2 parts have values of their own", "1 h 38 min \u{b7} 33 g", "Nozzle temperature", "From Watertight"] { assert!(h.contains(t), "{t}: {h}"); }
         // the plate changed: the numbers are not those of this one
         s.project["objects"][0]["size"] = json!([1.0, 2.0, 3.0]); assert!(!easy(&s).contains("33 g"));
@@ -291,7 +326,7 @@ mod tests {
         let mut s = with("strong"); assert!(ways(&s).is_empty(), "no supports");
         for (k, v) in [("enable_support", "1"), ("support_type", "tree(auto)"), ("support_style", "default"), ("support_top_z_distance", "0.2"), ("support_interface_top_layers", "2")] { s.strengths.values["print"][k] = json!({"v": v, "p": if k == "enable_support" { "0" } else if k == "support_type" { "normal(auto)" } else { v }}); }
         let h = ways(&s); sound(&h); assert_eq!(h.matches("name=\"come\"").count(), 3); assert!(h.contains(r#"id="come-balanced" data-do="come:balanced" checked"#));
-        put(&mut s, json!({"come": "easy"})); let h = ways(&s); sound(&h); assert!(h.contains(r#"id="come-easy" data-do="come:easy" checked"#) && h.contains("Thin tips that touch the part little"), "{h}"); assert!(easy(&s).contains("What changes"));
+        put(&mut s, json!({"come": "easy"})); let h = ways(&s); sound(&h); assert!(h.contains(r#"id="come-easy" data-do="come:easy" checked"#) && h.contains("Thin tips that touch the part little"), "{h}"); assert!(what_changes(&s).contains("What changes"));
         s.strengths.values["filaments"] = json!([s.strengths.values["filaments"][0], {"name": "Generic PETG", "type": "PETG", "values": {}}]); assert!(ways(&s).contains("From the other filament"));
     }
 

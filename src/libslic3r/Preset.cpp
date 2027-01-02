@@ -1214,9 +1214,6 @@ static std::vector<std::string> s_Preset_print_options{
     "adaptive_infill_interior_density",
     "adaptive_infill_gradient",
     OWN_PRINT_OPTIONS
-    "graded_infill",
-    "graded_infill_depth",
-    "graded_infill_inside",
     "gyroid_optimized",
     "sparse_infill_pattern",
     "sparse_infill_smooth_factor",
@@ -1255,7 +1252,7 @@ static std::vector<std::string> s_Preset_print_options{
     "reduce_infill_retraction",
     "internal_solid_infill_pattern",
     "gap_fill_target",
-    "ironing_type", "ironing_min_area", "ironing_every_layers",
+    "ironing_type",
     "ironing_pattern",
     "ironing_flow",
     "ironing_speed",
@@ -1267,8 +1264,7 @@ static std::vector<std::string> s_Preset_print_options{
     "support_ironing_pattern",
     "support_ironing_flow",
     "support_ironing_spacing",
-    // slower toward the top
-    "tall_slowdown", "tall_slowdown_start_height", "tall_slowdown_end_height", "tall_slowdown_start_ratio", "tall_slowdown_end_ratio", "tall_slowdown_speed", "tall_slowdown_acceleration",
+
     "max_travel_detour_distance",
     "fuzzy_skin", "fuzzy_skin_thickness", "fuzzy_skin_point_distance", "fuzzy_skin_first_layer", "fuzzy_skin_noise_type", "fuzzy_skin_mode", "fuzzy_skin_scale", "fuzzy_skin_octaves", "fuzzy_skin_persistence", "fuzzy_skin_ripples_per_layer", "fuzzy_skin_ripple_offset", "fuzzy_skin_layers_between_ripple_offset",
     "max_volumetric_extrusion_rate_slope", "max_volumetric_extrusion_rate_slope_segment_length","extrusion_rate_smoothing_external_perimeter_only",
@@ -1566,15 +1562,6 @@ static std::vector<std::string> s_Preset_filament_options {/*"filament_colour", 
     // Filament ironing overrides
     "filament_ironing_flow", "filament_ironing_spacing", "filament_ironing_inset", "filament_ironing_speed",
     OWN_FILAMENT_OPTIONS
-    // What a filament sets instead of the print settings
-    "filament_print_outer_wall_speed", "filament_print_inner_wall_speed", "filament_print_sparse_infill_speed",
-    "filament_print_internal_solid_infill_speed", "filament_print_top_surface_speed", "filament_print_gap_infill_speed",
-    "filament_print_bridge_speed", "filament_print_overhang_1_4_speed", "filament_print_overhang_2_4_speed",
-    "filament_print_overhang_3_4_speed", "filament_print_overhang_4_4_speed", "filament_print_support_speed",
-    "filament_print_support_interface_speed", "filament_print_initial_layer_speed", "filament_print_initial_layer_infill_speed",
-    "filament_print_default_acceleration", "filament_print_outer_wall_acceleration", "filament_print_inner_wall_acceleration",
-    "filament_print_top_surface_acceleration", "filament_print_initial_layer_acceleration",
-    "filament_print_wall_loops",
     "filament_loading_speed", "filament_loading_speed_start",
     "filament_unloading_speed", "filament_unloading_speed_start", "filament_toolchange_delay", "filament_cooling_moves", "filament_stamping_loading_speed", "filament_stamping_distance",
     "filament_cooling_initial_speed", "filament_cooling_final_speed", "filament_ramming_parameters",
@@ -1636,7 +1623,7 @@ static std::vector<std::string> s_Preset_printer_options {
     "printhost_user", "printhost_password", "printhost_ssl_ignore_revoke", "thumbnails", "thumbnails_format",
     "use_relative_e_distances", "extruder_type", "use_firmware_retraction", "printer_notes",
     "grab_length", "support_object_skip_flush", "physical_extruder_map",
-    "cooling_tube_retraction",
+    "cooling_tube_retraction", OWN_PRINTER_OPTIONS
     "cooling_tube_length", "high_current_on_filament_swap", "parking_pos_retraction", "extra_loading_move", "wipe_tower_type", "purge_in_prime_tower", "enable_filament_ramming", "tool_change_on_wipe_tower", "wait_for_temp_on_wipe_tower",
     "z_offset",
     "disable_m73", "preferred_orientation", "emit_machine_limits_to_gcode", "pellet_modded_printer", "support_multi_bed_types", "use_3mf", "default_bed_type", "bed_mesh_min","bed_mesh_max","bed_mesh_probe_distance", "adaptive_bed_mesh_margin", "enable_long_retraction_when_cut","long_retractions_when_cut","retraction_distances_when_cut",

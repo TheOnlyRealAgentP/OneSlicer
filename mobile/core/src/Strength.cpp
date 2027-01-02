@@ -60,8 +60,22 @@ static std::string text_of(const json &v)
     return s;
 }
 
+// The parts of the plate that is shown, each with its own settings, and the settings of its pieces: fn(part, piece or -1, its settings).
+template<class F> static void parts_here(F fn)
+{
+    Plater &p = Plater::get();
+    if (p.current_plate < 0 || p.current_plate >= int(p.plates.size())) return;
+    std::set<int> seen;
+    for (const auto &[o, i] : p.plates[p.current_plate].instances) {
+        if (o < 0 || o >= int(p.model().objects.size()) || !seen.insert(o).second) continue;
+        ModelObject &mo = *p.model().objects[o];
+        fn(mo, -1, mo.config);
+        for (size_t v = 0; v < mo.volumes.size(); ++v) if (mo.volumes[v]->is_model_part()) fn(mo, int(v), mo.volumes[v]->config);
+    }
+}
+
 // {"print": [keys], "filament": [keys]} -> {"print": {key: {"v", "p"}}, "filaments": [{"name", "shown", "type", "values": {key: {"v", "p"}}}], "own": how
-// many parts have values of their own for these keys, "choice", "part": the slot of their filament, "nozzle"}. A setting with a value for each nozzle is a list.
+// many parts have values of their own for these keys, "parts": those of this plate with them (own.rs), "on_plate", "choice", "part": the slot of their filament, "nozzle"}. A setting with a value for each nozzle is a list.
 static json values(const json &a)
 {
     settle();
@@ -96,14 +110,52 @@ static json values(const json &a)
         const auto has = [&](const ModelConfig &c) { const auto l = c.keys(); return std::any_of(l.begin(), l.end(), [&](const std::string &k) { return keys.count(k) > 0; }); };
         own += has(o->config) || std::any_of(o->volumes.begin(), o->volumes.end(), [&](const ModelVolume *v) { return v->is_model_part() && has(v->config); });
     }
+    json parts = json::array();
+    int  on_plate = 0;
+    parts_here([&](ModelObject &o, int vol, const ModelConfigObject &c) {
+        on_plate += vol < 0;
+        json mine = json::object();
+        for (const std::string &k : c.keys()) if (keys.count(k)) mine[k] = list(c.option(k));
+        if (!mine.empty()) parts.push_back({{"id", o.id().id}, {"vol", vol}, {"name", o.name}, {"values", mine}});
+    });
     // the filament of the parts (that of the first one) and the nozzle: how supports come off depends on both
     int part = 1;
     for (const ModelObject *o : Plater::get().model().objects) { if (o->config.has("extruder")) part = std::max(1, o->config.extruder()); break; }
     const auto *nozzle = b.printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter");
-    return {{"print", print}, {"filaments", filaments}, {"own", own}, {"choice", s_choice}, {"part", part}, {"nozzle", nozzle && !nozzle->values.empty() ? nozzle->values.front() : 0.4}};
+    return {{"print", print}, {"filaments", filaments}, {"own", own}, {"parts", parts}, {"on_plate", on_plate}, {"choice", s_choice}, {"part", part}, {"nozzle", nozzle && !nozzle->values.empty() ? nozzle->values.front() : 0.4}};
 }
 
-// {"print": {key: [values]}, "filaments": {preset: {key: [values]}}, "choice": text}
+// What the parts of this plate have for themselves: "parts_drop": [keys] goes away, "parts" (as `values` told them) is there again. One step back for all
+// of it, and nothing at all when it is so already.
+static void of_parts(const json &a)
+{
+    Plater    &p    = Plater::get();
+    bool       done = false;
+    const auto step = [&] { if (!done) p.take_snapshot("Strength of the parts"); done = true; };
+    if (a.contains("parts_drop"))
+        parts_here([&](ModelObject &, int, ModelConfigObject &c) {
+            for (const std::string k : a["parts_drop"]) if (c.has(k)) { step(); c.erase(k); }
+        });
+    if (a.contains("parts"))
+        for (const json &part : a["parts"])
+            for (ModelObject *o : p.model().objects) {
+                if (o->id().id != part.at("id").get<size_t>()) continue;
+                const int vol = part.value("vol", -1);
+                if (vol >= int(o->volumes.size())) continue;
+                ModelConfigObject &c = vol < 0 ? o->config : o->volumes[vol]->config;
+                for (const auto &[key, value] : part.at("values").items()) {
+                    const ConfigOption *known = Core::get().preset_bundle->prints.default_preset().config.option(key);
+                    if (!known) continue;
+                    std::unique_ptr<ConfigOption> to(known->clone());
+                    if (!to->deserialize(text_of(value)) || (c.has(key) && *c.option(key) == *to)) continue;
+                    step();
+                    c.set_key_value(key, to.release());
+                }
+            }
+    if (done) p.changed();
+}
+
+// {"print": {key: [values]}, "filaments": {preset: {key: [values]}}, "choice": text, "parts_drop", "parts"}
 static json set(const json &a)
 {
     settle();
@@ -130,6 +182,7 @@ static json set(const json &a)
             if (mine.empty()) s_others.erase(name);
             others = true;
         }
+    of_parts(a);
     if (a.contains("choice")) s_choice = a["choice"].get<std::string>();
     if (others) Plater::get().changed();   // the present slice does not fit any more; the presets themselves know nothing of it
     return presets_state();

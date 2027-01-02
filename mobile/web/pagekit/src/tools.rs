@@ -16,7 +16,7 @@ pub const TOOLS: [(&str, &str, &str); 10] = [
     ("Support painting", "Supports", "supports"), ("Seam painting", "Seam", "seam"), ("Color painting", "Colors", "brush"),
 ];
 pub fn painting(tool: &str) -> bool {
-    tool.ends_with("painting")
+    tool.ends_with("painting") || tool == crate::texture::TOOL
 }
 const AXES: [&str; 3] = ["X", "Y", "Z"];
 
@@ -111,13 +111,13 @@ fn seg(name: &str, label: &str, items: &[(&str, &str)], now: &str, does: &str) -
     o + "</div>"
 }
 /// A slider for a length: its steps are those of a ruler, its value stays in mm.
-fn length_slider(s: &State, id: &str, name: &str, (from, to, step): (f64, f64, f64), v: f64) -> String {
+pub(crate) fn length_slider(s: &State, id: &str, name: &str, (from, to, step): (f64, f64, f64), v: f64) -> String {
     let (u, k) = (s.unit(), units::step(step, s.unit()));
     let (from, to) = if u == Unit::Mm { (from, to) } else { ((from / k).ceil() * k, (to / k).floor() * k) };
     let said = units::said(v, u, 2);
     format!(r#"<label class="slide"><span>{name}<output id="{id}-text">{said}</output></span><input type="range" id="{id}" data-do="{id}" data-length min="{from}" max="{to}" step="{k}" value="{v}" aria-label="{name}" aria-valuetext="{said}"></label>"#)
 }
-fn slider(id: &str, does: &str, name: &str, unit: &str, (from, to, step): (f64, f64, f64), v: f64) -> String {
+pub(crate) fn slider(id: &str, does: &str, name: &str, unit: &str, (from, to, step): (f64, f64, f64), v: f64) -> String {
     format!(r#"<label class="slide"><span>{name}<output id="{id}-text">{} {unit}</output></span><input type="range" id="{id}" data-do="{does}" min="{from}" max="{to}" step="{step}" value="{v}" aria-label="{name}" aria-valuetext="{} {unit}"></label>"#, number(v, 2), number(v, 2))
 }
 
@@ -125,7 +125,7 @@ fn slider(id: &str, does: &str, name: &str, unit: &str, (from, to, step): (f64, 
 pub fn toolbox(s: &State) -> String {
     let Some((tool, name, ic)) = TOOLS.iter().find(|t| t.0 == s.tool).map(|t| (t.0, t.1, t.2)).or_else(|| (s.tool == crate::inside::TOOL).then_some((crate::inside::TOOL, crate::inside::TOOL, "hollow"))).or_else(|| crate::extra::head(&s.tool).map(|h| (s.tool.as_str(), h.0, h.1))) else { return String::new() };
     let i = &s.info;
-    let sized = ["Move", "Scale", "Cut", "Text shape", "SVG", "Measure"].contains(&tool) || tool == crate::heights::TOOL && s.heights_by_hand == Some(true);
+    let sized = ["Move", "Scale", "Cut", "Text shape", "SVG", "Measure", crate::texture::TOOL].contains(&tool) || tool == crate::heights::TOOL && s.heights_by_hand == Some(true);
     let mut o = format!(r#"<header>{}<h2>{name}</h2>{}<button class="done" id="tool-done" data-do="tool:">Done</button></header>"#, icon(ic), if sized { unit_switch(s, "tool-unit") } else { String::new() });
     let nothing = !(0..s.parts().len()).any(|k| s.chosen(k));
     if nothing && !crate::extra::free(tool) { return o + r#"<p class="q" role="status">Press a part on the plate to choose it.</p>"#; }

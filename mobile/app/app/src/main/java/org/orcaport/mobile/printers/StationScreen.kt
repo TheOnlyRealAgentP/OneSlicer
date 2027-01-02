@@ -80,6 +80,15 @@ fun StationScreen(s: Station, titled: Boolean, printers: () -> Unit, back: () ->
                         Checkbox(s.keep, { s.keep(it) }); Text(tr("Keep it on: switch it on by itself when this program starts"))
                     }
                 }
+                Panel(null) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { s.camera(!s.camera) }, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Show the camera"), style = MaterialTheme.typography.titleMedium)
+                            Text(tr("The connected web pages can then see what the cameras of your printers see, and switch their light. The picture goes straight from the printer to the other device and stays in this network; that device then knows the printer's address."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Switch(s.camera, { s.camera(it) }, Modifier.semantics { contentDescription = "Show the camera" })
+                    }
+                }
                 Panel(tr("What it needs")) {
                     for (line in listOf("The device with the web page, this device and the printers in the same network.", "This program running. It may be in the background.", BROWSERS, "Bambu Lab printers: LAN Only Mode and Developer Mode, both switched on at the printer."))
                         Text("•  " + tr(line), color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -91,7 +91,7 @@ struct Shared {
 }
 
 #[derive(Clone, Debug)]
-pub struct Job(Arc<Shared>);
+pub struct Job(Arc<Shared>, bool);
 
 impl Default for Job {
     fn default() -> Self {
@@ -112,7 +112,16 @@ impl Job {
             clock: Clock::now(),
             asked: AtomicUsize::new(0),
             trip: AtomicUsize::new(usize::MAX),
-        }))
+        }), false)
+    }
+    /// The same job for something that is only looked at for a moment, until the real result is there: second opinions are left out (do rays find material where
+    /// it has to be, does a new face lie on another one), which takes more than half of the time. What comes out is nearly always the same, but nobody has
+    /// made sure of it: never keep it.
+    pub fn quickly(&self) -> Job {
+        Job(self.0.clone(), true)
+    }
+    pub(crate) fn is_quick(&self) -> bool {
+        self.1
     }
     pub fn cancel(&self) {
         self.0.canceled.store(true, Relaxed);

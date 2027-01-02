@@ -6,12 +6,13 @@
 //!
 //! | Command | Arguments | |
 //! |---|---|---|
-//! | `station.start` | `name`, `port`?, `ask`?, `names`?, `browsers`? | listens; answers with the state. `browsers`: what `station_keep` gave |
+//! | `station.start` | `name`, `port`?, `ask`?, `camera`?, `names`?, `browsers`? | listens; answers with the state. `browsers`: what `station_keep` gave |
 //! | `station.stop` | | files that are on their way from a page are dropped, one on its way to a printer still gets there |
-//! | `station.state` | | `{on, name, port, addresses, ask, code, browsers, jobs, asking}` |
+//! | `station.state` | | `{on, name, port, addresses, ask, camera, code, browsers, jobs, asking}` |
 //! | `station.code`, `.no_code` | | a new code for one browser, or none any more |
 //! | `station.remove` | `id` | forgets a browser and ends its connection |
 //! | `station.ask` | `ask`: `first` `always` `never` | when somebody has to tap "Print" here |
+//! | `station.camera` | `camera` | whether the paired pages may see the cameras; off at first |
 //! | `station.answer` | `job`, `yes` | the tap |
 //! | `station.names` | `names: {printer: name}`, `browsers`? | how the printers are called here |
 //!
@@ -55,6 +56,8 @@ const MOST_BROWSERS: usize = 20;
 const MOST_GUESTS: usize = 10;
 /// Files at the same time.
 const MOST_JOBS: usize = 4;
+/// The greeting of a player: a browser's has some thousand letters.
+const MOST_GREETING: usize = 64 << 10;
 /// How long the end of a job can still be asked for.
 const REMEMBER: Duration = Duration::from_secs(3600);
 /// of all browsers together, and only in memory
@@ -109,6 +112,8 @@ struct State {
     name: String,
     names: HashMap<String, String>,
     ask: Ask,
+    /// the paired pages may see the cameras
+    camera: bool,
     browsers: Vec<Browser>,
     code: Option<Code>,
     door: Option<door::Door>,
@@ -175,6 +180,7 @@ impl Station {
             name: String::new(),
             names: HashMap::new(),
             ask: Ask::default(),
+            camera: false,
             browsers: config.browsers.iter().take(MOST_BROWSERS).cloned().collect(),
             code: None,
             door: None,
@@ -253,11 +259,15 @@ impl Station {
                 let job = args["job"].as_u64().ok_or_else(|| wrong("job"))?;
                 inner.answer(job, args["yes"] == json!(true));
             }
-            "station.ask" | "station.names" => {}
+            "station.ask" | "station.names" | "station.camera" => {}
             _ => return Err(wrong("command")),
         }
         if let Some(ask) = args.get("ask").filter(|a| !a.is_null()) {
             lock(&inner.state).ask = serde_json::from_value(ask.clone()).map_err(|_| wrong("ask"))?;
+        }
+        if let Some(camera) = args["camera"].as_bool() {
+            lock(&inner.state).camera = camera;
+            inner.printers_changed();
         }
         if let Some(reports) = args["reports"].as_bool() {
             lock(&inner.state).reports = reports;
@@ -305,6 +315,7 @@ impl Inner {
             "port": state.door.as_ref().map(|d| d.port),
             "addresses": if state.door.is_some() { door::addresses() } else { Vec::new() },
             "ask": state.ask,
+            "camera": state.camera,
             "code": state.code.as_ref().map(|c| self.show(c, state.door.as_ref())),
             "browsers": browsers,
             "jobs": jobs,
@@ -393,6 +404,24 @@ impl Inner {
                 mesh: data["mesh"].clone(),
                 area: serde_json::from_value(data["area"].clone()).ok(),
                 trouble: data["error"].is_object().then(|| trouble(&data["error"])),
+            }),
+            "printer_camera" if matches!(data["state"].as_str(), Some("answer" | "error")) => self.answered(data, |printer| News::Camera {
+                printer,
+                sdp: data["sdp"].as_str().unwrap_or_default().to_owned(),
+                trouble: data["error"].is_object().then(|| trouble(&data["error"])),
+            }),
+            "printer_fill" => self.answered(data, |printer| {
+                let text = |key: &str| data[key].as_str().unwrap_or_default().to_owned();
+                let is = Filled {
+                    state: text("state"),
+                    lines: data["lines"].as_array().into_iter().flatten().filter_map(|l| l.as_str().map(str::to_owned)).collect(),
+                    number: text("number"),
+                    name: text("name"),
+                    text: text("text"),
+                    back: data["back"] == json!(true),
+                    trouble: data["error"].is_object().then(|| trouble(&data["error"])),
+                };
+                News::Filled { printer, slot: text("slot"), is }
             }),
             "printer_reply" => self.answered(data, |printer| {
                 let trouble = data["error"].is_object().then(|| trouble(&data["error"]));
@@ -519,7 +548,7 @@ impl State {
         let model = text(&info["model"]);
         let family = text(&p["family"]);
         let online = p["state"] == "online";
-        let running = &status["job"];
+        let (running, show) = (&status["job"], self.camera);
         let number = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
         let state = text(&status["state"]);
         let free = matches!(state.as_str(), "idle" | "finished" | "stopped" | "failed");
@@ -550,14 +579,20 @@ impl State {
             name: text(&s["name"]),
             color: text(&s["colors"][0]),
             percent: s["percent"].as_f64(),
+            grams: s["grams"].as_f64(),
+            colors: s["colors"].as_array().filter(|l| l.len() > 1).into_iter().flatten().take(8).map(text).collect(),
             external: s["external"] == json!(true),
+            beside: s["beside"] == json!(true),
             filled: s["filled"].as_bool(),
+            mine: serde_json::from_value(s["mine"].clone()).ok(),
+            lost: serde_json::from_value(s["lost"].clone()).ok(),
         };
         Some(Printer {
             name: name.unwrap_or_else(|| "Printer".into()),
             takes: if family == "bambu" { Takes::Project } else { Takes::Gcode },
             family,
             model,
+            firmware: tidy(&text(&info["firmware"]), 40),
             online,
             state: if state.is_empty() { "unknown".into() } else { state },
             stage: text(&status["stage"]),
@@ -574,9 +609,16 @@ impl State {
                 .into_iter()
                 .flatten()
                 .map(text)
-                .filter(|c| matches!(c.as_str(), "start" | "pause" | "stop" | "skip" | "may_skip" | "mesh" | "level_bed" | "timelapse" | "slots"))
+                .filter(|c| {
+                    matches!(c.as_str(), "start" | "pause" | "stop" | "skip" | "may_skip" | "mesh" | "level_bed" | "timelapse" | "slots" | "fill")
+                })
                 .collect(),
             slots: status["slots"].as_array().into_iter().flatten().map(slot).collect(),
+            units: status["units"].as_array().into_iter().flatten().filter_map(|u| serde_json::from_value(u.clone()).ok()).collect(),
+            refill: status["refill"].as_bool(),
+            timelapse: status["timelapse"].as_bool(),
+            camera: status["camera"].as_str().filter(|c| !matches!(*c, "" | "none")).map(str::to_owned),
+            light: status["light"].as_bool().filter(|_| show),
             mine,
             reports: status["spool"].is_object().then(|| SpoolNumber { number: status["spool"]["id"].as_i64() }),
             parts: Some(&status["parts"]).filter(|p| mine && p.is_object()).and_then(|p| serde_json::from_value(p.clone()).ok()),

@@ -44,6 +44,7 @@ OneSlicer stands on the work of many people:
 - [orcaslicer-android](https://github.com/LucasCoraca/orcaslicer-android) by Lucas Coraca, with which the Android app began.
 - [OpenCASCADE](https://dev.opencascade.org) for STEP files.
 - [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android), which taught the program what the chips in USB cables want to hear.
+- [Creality Print](https://github.com/CrealityOfficial/CrealityPrint) by Creality (AGPL-3.0): the steps of a filament change on the K2 Plus.
 - The font IBM Plex, under the SIL Open Font License. Many of the small pictures on buttons are from [Lucide](https://lucide.dev).
 
 The complete list with all licenses is in the program under **About OneSlicer**, and in the source.

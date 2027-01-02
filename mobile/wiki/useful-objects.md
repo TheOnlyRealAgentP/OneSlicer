@@ -12,6 +12,8 @@ OneSlicer brings 83 objects along that are useful in a home or a workshop. You s
 3. Press **Set sizes** on the card and change what you need.
 4. Press **Print it**. It lands on the plate, lying as it should be printed.
 
+Each object has the walls and the infill that suit it. You see them below the strengths, and a [strength that you choose](strength-and-time.md#profiles) takes their place.
+
 **Change it** opens the object in the [design tool](design-start.md), with all its steps. There you can change more than the sizes: another hole, a text, a rounded edge.
 
 The first cards are something else: they [make a thing from your photo, your text or a few numbers](makers.md).

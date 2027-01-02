@@ -1,7 +1,7 @@
 ---
 title: Klipper, OctoPrint and other connections
 short: Klipper and OctoPrint
-about: Connect Klipper printers with Moonraker, Mainsail or Fluidd, and OctoPrint, PrusaLink and other hosts to OneSlicer, also directly from the browser.
+about: Connect Klipper printers with Moonraker, Mainsail or Fluidd, and OctoPrint and other hosts to OneSlicer, also directly from the browser.
 ---
 
 ## Klipper with Moonraker {#klipper}
@@ -29,7 +29,7 @@ The printer makes up for small differences while it prints. If it is more than a
 
 Nothing is measured from here. Start that at the printer or in Mainsail or Fluidd, with a warm and empty plate.
 
-## OctoPrint, PrusaLink and others {#octoprint}
+## OctoPrint and others {#octoprint}
 
 These are under **Other connection** on the page **Device**. It is the way OrcaSlicer does it: the connection is kept with the printer, and the printer's own page can be opened.
 

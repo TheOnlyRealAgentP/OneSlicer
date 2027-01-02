@@ -168,5 +168,5 @@ fun Grip(name: String, modifier: Modifier = Modifier, on: Boolean = false, onCli
 @Composable
 fun BoxScope.SceneNote(text: String, at: Offset, tone: Tone? = null) {
     val c = Bench.colors
-    Txt(text, Modifier.onScene(at, 0.5f, 1.3f).background(c.panel, Corner.control).border(1.dp, if (tone != null) toneColors(tone).first else c.edge, Corner.control).padding(horizontal = 8.dp, vertical = 4.dp), Bench.type.small, if (tone != null) toneColors(tone).first else c.ink)
+    Txt(text, Modifier.onScene(at, 0.5f, 1.3f).background(c.panel, Corner.control).border(Bench.outline, if (tone != null) toneColors(tone).first else c.edge, Corner.control).padding(horizontal = 8.dp, vertical = 4.dp), Bench.type.small, if (tone != null) toneColors(tone).first else c.ink)
 }

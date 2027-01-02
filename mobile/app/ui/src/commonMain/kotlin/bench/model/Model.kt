@@ -14,11 +14,17 @@ import bench.theme.Look
 /** The path of every print. */
 enum class Step(val title: String) { Model("Prepare"), Settings("Settings"), Preview("Preview"), Print("Print") }
 
+/**
+ * The filament unit of the printer. [say]: "1 CFS", empty for none, null when nobody was asked yet. [ask]: a connected printer has another one than was chosen.
+ * [take]: it has told what is loaded. [order]: the order of the filaments decides about the slots. [changed]: what hangs there now instead of what was taken over
+ */
+@Immutable data class UnitRows(val say: String?, val why: String, val builtIn: Boolean, val ask: String?, val take: Boolean, val order: Boolean, val tools: Boolean, val changed: List<String>)
+
 /** How much is shown. It never changes a value. */
 enum class Mode(val title: String) { Easy("Easy"), Intermediate("Intermediate"), Pro("Pro") }
 
 /** What fills the window. [Path] is the 3D view with the four steps, everything else comes back to it. */
-enum class Page { Path, Welcome, Sites, Site, Learn, Look, Plugins, Design, Make, Command, Calibration, Cost, Spools, Prints, Compare }
+enum class Page { Path, Welcome, Sites, Site, Learn, Look, LookOwn, Plugins, Design, Make, Command, Calibration, Cost, Spools, Prints, Compare }
 
 enum class Load { Closed, Open, Delta }
 enum class Ready { Ready, Printing, Finished, Offline, Attention }
@@ -55,18 +61,21 @@ enum class PieceKind { Solid, Modifier, Negative, SupportsHere, NoSupports, Text
 
 @Immutable data class Quality(val id: String, val name: String, val layer: Float, val preset: String)
 /** What the part has to stand: one of five. [line] says what it is for, [known] time and grams of this plate where they are known. */
-@Immutable data class Strength(val id: String, val name: String, val walls: Int, val infill: Int, val line: String, val on: Boolean = false, val known: String = "", val waves: Boolean = false)
+@Immutable data class Strength(val id: String, val name: String, val walls: Int, val infill: Int, val line: String, val on: Boolean = false, val known: String = "", /** which of lookkit's patterns of infill */ val pattern: Int = 0)
 /** What it has to do beside that; several can be on. [off]: why it can do nothing now. */
 @Immutable data class Extra(val id: String, val name: String, val line: String, val on: Boolean = false, val off: String = "", val note: String = "")
 /** One setting that comes from the strength or an extra. [plain] and [group]: its name and place in Intermediate, if it has one. */
 @Immutable data class ProfileLine(val key: String, val of: String, val name: String, val plain: String, val group: String, val was: String, val to: String, val now: String, val unit: String, val number: Boolean, val by: String, val state: State, val own: String = "") { enum class State { On, Off, Hand } }
 /** One way how supports come off (easy.rs, come_off.rs). */
 @Immutable data class Way(val id: String, val name: String, val line: String, val on: Boolean = false)
+/** "Shelf bracket has its own: 4 walls", and the button that puts [strength] onto it too ("": there is none). */
+@Immutable data class OwnStrength(val text: String, val button: String, val strength: String)
 /** The strengths and extras and what they set (lookkit/src/easy.rs says all of it). */
 @Immutable data class Profile(
     val strengths: List<Strength> = emptyList(), val off: String = "", val extras: List<Extra> = emptyList(), val lines: List<ProfileLine> = emptyList(), val changed: Boolean = false, /** "Strong + Watertight" */ val title: String = "",
     /** "Strong, changed" */ val name: String = "", /** "9 settings changed" */ val count: String = "", /** where it stands (strength, extras, lines) and the sentence */ val notes: List<Pair<String, String>> = emptyList(), val open: Boolean = false,
     /** how supports come off, only when there are some */ val ways: List<Way> = emptyList(), val waysChanged: Boolean = false,
+    /** parts that bring their own walls and infill (own.rs) */ val own: OwnStrength? = null,
 ) { val strength get() = strengths.firstOrNull { it.on } }
 
 /** A setting in plain words. [keys] are the engine's names; the first one is shown and compared, the others follow it. */
@@ -106,6 +115,8 @@ data class RawSetting(
     val id: String = "${tab.name}/$page/$group/$key",
     /** it is not among the others now; this is why */
     val hidden: String? = null,
+    /** the engine's words for all [options], where they have drawings */
+    val words: List<String> = emptyList(),
 )
 
 enum class Tab(val title: String) { Print("Process"), Material("Filament"), Printer("Printer") }
@@ -164,6 +175,9 @@ sealed interface Ask {
     @Immutable data class Customized(val changes: List<Change>) : Ask
     /** every setting that the strength and the extras changed: the state has them */
     data object WhatChanges : Ask
+    /** "What is it for?", and the time a print has to be ready; the state has both */
+    @Immutable data class WhatFor(val pick: String? = null) : Ask
+    data object ReadyBy : Ask
     /** a strength would replace values that were set by hand; [act] is done when the person says so */
     @Immutable data class Replace(val say: String, val values: List<Change>, val act: String) : Ask
     /** which spool of "My spools" hangs in a filament slot, counted from 1 */
@@ -193,6 +207,8 @@ enum class Has { Calibration, Learn, Plugins, Search, Design, Sites, Fleet, Clas
 @Immutable
 data class UiState(
     val look: Look = Look(),
+    /** the program itself is under these pages and can be seen beside them (the wide arrangement) */
+    val over: Boolean = false,
     val mode: Mode = Mode.Easy,
     val page: Page = Page.Path,
     val step: Step = Step.Model,
@@ -211,7 +227,13 @@ data class UiState(
     val materials: List<Material> = emptyList(),
     val qualities: List<Quality> = emptyList(),
     val quality: String = "",
+    /** several colors through one nozzle: where the old color goes, and what that throws away ("" before slicing) */ val oldColor: Pair<String, String>? = null,
     val profile: Profile = Profile(),
+    /** what Easy has beside quality and strength */
+    val easy: Easy = Easy(),
+    val readyBy: ReadyBy? = null,
+    /** what of Easy the search found: where it leads, its name and what it is */
+    val easyHits: List<Triple<String, String, String>> = emptyList(),
     val supportsAuto: Boolean = true,
     val supportsNote: String = "",
     val groups: List<SettingGroup> = emptyList(),
@@ -254,6 +276,8 @@ data class UiState(
     val spools: Spools? = null,
     val prints: Prints? = null,
     val compare: Compare? = null,
+    /** the filament unit of the printer; nothing where there is none to choose */
+    val unit: UnitRows? = null,
     /** the filaments of the project with the spools that hang there */
     val hung: List<SpoolSlot> = emptyList(),
     val lesson: Lesson? = null,
@@ -303,6 +327,8 @@ data class UiState(
  */
 interface Actions {
     fun look(look: Look) {}
+    /** "save" a look ([text]: its lines) as a file, or "open" one */
+    fun lookFile(what: String, text: String) {}
     fun mode(mode: Mode) {}
     fun go(step: Step) {}
     fun page(page: Page, about: String? = null) {}
@@ -325,6 +351,8 @@ interface Actions {
     fun extra(id: String, on: Boolean) {}
     /** how supports come off */
     fun way(id: String) {}
+    /** "for" a use, "pull", "more", "back", "copies", "fill", "seam", "by" and what belongs to it, "wrong" */
+    fun easy(what: String, about: String = "") {}
     /** [to]: "on", "off" (as the preset has it) or a number. Says what is wrong with it. */
     fun profileLine(key: String, of: String, to: String): String? = null
     fun profileOpen(open: Boolean) {}

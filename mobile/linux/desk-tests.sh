@@ -4,7 +4,7 @@
 set -uo pipefail
 H=$(cd "$(dirname "$(readlink -f "$0")")" && pwd); S=${SLICERS:-$(cd "$H/../.." && pwd)}; export SLICERS=$S
 D=$H/../app/desk/src/test/scripts; T=$S/tmp/desk${LANE:+-$LANE}; O=$S/tmp/desk-tests; mkdir -p "$O" "$T"; J=$H/../app/desk/build/program
-cp "$H"/../core/tests/files/{bracket.stl,lamp_two_parts.3mf,painted_tee.3mf,gasket.svg,slot_no_unit.dxf,garage_a1.orca_printer} "$T/"; [ -e "$T/vase.stl" ] || python3 "$H/../core/tests/vase.py" "$T/vase.stl" >/dev/null
+cp "$H"/../core/tests/files/{bracket.stl,hanger.stl,tall_bar.stl,lamp_two_parts.3mf,painted_tee.3mf,gasket.svg,slot_no_unit.dxf,garage_a1.orca_printer} "$T/"; [ -e "$T/vase.stl" ] || python3 "$H/../core/tests/vase.py" "$T/vase.stl" >/dev/null
 [ -n "${LANE:-}" ] || [ -e "$T/waves.stl" ] || python3 "$H/../core/tests/waves.py" "$T/waves.stl"
 # Benchy as people download it, from the model that OrcaSlicer brings along (11 MB, so it is not kept here)
 [ -z "${LANE:-}" ] || cp -a --reflink=auto "$S"/tmp/desk/{benchy,waves}.stl "$T/"   # made once, in the shared folder, before the lanes begin
@@ -12,7 +12,7 @@ cp "$H"/../core/tests/files/{bracket.stl,lamp_two_parts.3mf,painted_tee.3mf,gask
   "$H/light.sh" 1.5 benchy "$H/core.sh" -q --data /w/tmp/desk/benchy-data /w/tmp/desk/benchy.steps > "$T/benchy.log" 2>&1; }
 # "# window 1056x1690" in a script: another size than that of a small laptop
 play() { local w; w=$(sed -n 's/^# window \([0-9x]*\).*/\1/p' "$1" | head -1); grep -v '^#' "$1" | timeout -k 5 "${LIMIT:-400}" "$H/try-desk.sh" ${3:-} -s "${w:-1480x924}" > "$2" 2>&1; }
-if [ ! -e "$O/start/ready" ] || [ "$J" -nt "$O/start/ready" ]; then
+if [ ! -e "$O/start/ready" ] || [ "$J/desk.jar" -nt "$O/start/ready" ] || [ "$D/setup" -nt "$O/start/ready" ]; then
   rm -rf "$O/start"; play "$D/setup" "$O/setup.log" -n; grep -aqE 'not there|never came' "$O/setup.log" && { echo "FAILED  setup"; grep -aE 'not there|never came' "$O/setup.log"; exit 1; }
   cp -a --reflink=auto "$T/data" "$O/start" && touch "$O/start/ready"
 fi

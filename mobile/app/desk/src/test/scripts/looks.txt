@@ -1,0 +1,51 @@
+# Look: one touch changes everything, in the dark and in the light; one's own begins as a copy, is changed beside the program, one step back is one thing, and it is there again in the list
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 900
+sleep 1500
+press Look
+until Blueprint
+click Sunset
+sleep 900
+shot /w/tmp/desk/looks-dark.png
+click Light
+sleep 900
+shot /w/tmp/desk/looks-light.png
+click Paper
+sleep 900
+key ESCAPE
+sleep 1200
+until Slice plate
+shot /w/tmp/desk/looks-paper.png
+press Look
+until Blueprint
+click Dark
+sleep 600
+click Neon
+sleep 600
+wheel 560 600 40
+sleep 600
+press Begin
+until Warmth
+until My look 1
+shot /w/tmp/desk/looks-own.png
+press Main color
+sleep 900
+press Main color
+sleep 600
+wheel 1290 700 40
+sleep 600
+click Typewriter
+sleep 900
+press Back one step
+sleep 900
+wheel 1290 700 60
+sleep 900
+press All looks
+until Blueprint
+wheel 560 600 60
+until My look 1
+close
+sleep 1200
+maybe No
+sleep 1200

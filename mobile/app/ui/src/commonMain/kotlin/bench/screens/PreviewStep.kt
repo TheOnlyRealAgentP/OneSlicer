@@ -195,7 +195,7 @@ private fun CodeWindow(s: UiState) {
     val c = Bench.colors
     Hair(Modifier.padding(top = Gap.s))
     Section("Print code", Modifier.padding(start = Gap.l, top = Gap.m, bottom = Gap.xs))
-    Column(Modifier.padding(horizontal = Gap.m).fillMaxWidth().background(c.field, Corner.control).border(1.dp, c.line, Corner.control).padding(vertical = 6.dp)) {
+    Column(Modifier.padding(horizontal = Gap.m).fillMaxWidth().background(c.field, Corner.control).border(Bench.outline, c.line, Corner.control).padding(vertical = 6.dp)) {
         s.code.forEachIndexed { i, l ->
             val now = i == s.code.size / 2
             Row(Modifier.fillMaxWidth().background(if (now) c.mainSoft else Color.Transparent).padding(horizontal = 8.dp)) {

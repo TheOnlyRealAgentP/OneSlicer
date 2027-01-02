@@ -22,6 +22,10 @@ pub struct Shelf {
     pub failed: bool,
     pub group: String,
     pub search: String,
+    /// the engine's list of makers, for the ones of one's own
+    pub own: Value,
+    /// "Make this a maker": what of the open design could stay open, while that is asked
+    pub candidates: Value,
     /// where the pictures and models lie
     pub base: String,
 }
@@ -98,8 +102,8 @@ pub fn aside(s: &State) -> Option<(usize, f64)> {
 
 // ---- the shelf ----------------------------------------------------------------------------------------------------------------------------
 
-fn shown(s: &State) -> Value {
-    ask(json!({"op": "shelf", "entries": s.shelf.entries, "group": s.shelf.group, "search": s.shelf.search}))
+pub(crate) fn shown(s: &State) -> Value {
+    ask(json!({"op": "shelf", "entries": s.shelf.entries, "group": s.shelf.group, "search": s.shelf.search, "own": s.shelf.own, "favorites": s.choice.favorites, "recent": s.choice.recent}))
 }
 /// The object with this id, and its file.
 pub fn object(s: &State, id: &str) -> Option<(Value, String)> {
@@ -111,7 +115,7 @@ fn fold(id: &str, name: &str, line: &str, ic: &str, open: bool) -> String {
     format!(r#"<button class="fold" id="fold-{id}" data-do="fold:{id}" aria-expanded="{open}" aria-controls="{id}">{}<span><b>{name}</b><small>{line}</small></span>{}</button>"#, icon(ic), icon(if open { "up" } else { "down" }))
 }
 fn picture(s: &State, file: &str) -> String {
-    if file.is_empty() { format!(r#"<span class="none">{}</span>"#, icon("layers")) } else { format!(r#"<img src="{}{}" alt="" loading="lazy" decoding="async" width="320" height="240">"#, esc(&s.shelf.base), esc(file)) }
+    if file.is_empty() { format!(r#"<span class="none">{}</span>"#, icon("layers")) } else { format!(r#"<img src="{}{}" alt="" loading="lazy" decoding="async" width="320" height="240">"#, if file.starts_with("data:") { String::new() } else { esc(&s.shelf.base) }, esc(file)) }
 }
 
 pub fn section(s: &State) -> String {
@@ -145,13 +149,39 @@ fn objects(s: &State) -> String {
     if x.entries.is_null() { return r#"<p class="q" aria-busy="true">Fetching the list</p>"#.into() }
     let l = shown(s);
     let group = |id: &str, name: &str, n: &Value| format!(r#"<button class="chip" id="shelf-{}" data-do="shelf:{id}" aria-pressed="{}">{}<b>{n}</b></button>"#, if id.is_empty() { "all" } else { id }, x.group == id, esc(name));
-    format!(r#"<div class="seek"><label class="find">{}<input type="search" id="shelf-search" data-do="shelf-search" value="{}" placeholder="Hook, box, clip" aria-label="Search the useful objects" autocomplete="off" enterkeyhint="search"></label></div><div class="chips" role="group" aria-label="Groups">{}{}</div><div id="shelf-hits">{}</div>"#,
+    let mine = if x.group != "maker" { String::new() } else {
+        format!(r#"<div class="chips"><button class="chip" id="own-ask" data-do="own-ask">Make this a maker</button><button class="chip" id="own-add" data-do="own-add">Add a maker file</button></div>{}"#, own_maker(&x.candidates, s.unit()))
+    };
+    format!(r#"<div class="seek"><label class="find">{}<input type="search" id="shelf-search" data-do="shelf-search" value="{}" placeholder="Hook, box, clip" aria-label="Search the useful objects" autocomplete="off" enterkeyhint="search"></label></div><div class="chips" role="group" aria-label="Groups">{}{}<button class="chip" id="shelf-surprise" data-do="surprise">Surprise me</button></div>{mine}<div id="shelf-hits">{}</div>"#,
         icon("search"), esc(&x.search), group("", "All", &l["all"]), l["groups"].as_array().into_iter().flatten().map(|g| group(text(g, "id"), text(g, "name"), &g["count"])).collect::<String>(), hits(s))
+}
+
+/// "Make this a maker": which sizes and texts of the open design stay open, what they are called and how far they go.
+fn own_maker(candidates: &Value, unit: crate::units::Unit) -> String {
+    let Some(l) = candidates.as_array() else { return String::new() };
+    let rows: String = l.iter().map(|q| {
+        let key = esc(text(q, "key"));
+        // lengths are shown and typed in the unit that is set
+        let size = q["kind"] == "size";
+        let shown = |k: &str| q[k].as_f64().map_or_else(String::new, |v| if size { crate::units::short(v, unit, 2).trim_end_matches(" mm").trim_end_matches(" in").to_string() } else { v.to_string() });
+        let value = match q["value"].as_f64() { Some(v) if size => crate::units::short(v, unit, 2), Some(v) => v.to_string(), None => text(q, "value").to_string() };
+        let limits = if q["kind"] == "text" { String::new() } else { format!(r#"<label class="line-num"><span>Smallest</span><input id="own-min-{key}" inputmode="decimal" value="{}"></label><label class="line-num"><span>Largest</span><input id="own-max-{key}" inputmode="decimal" value="{}"></label>"#, esc(&shown("min")), esc(&shown("max"))) };
+        format!(r#"<li><label class="switch"><span><b>{}</b><small>{}</small></span><input type="checkbox" role="switch" id="own-open-{key}"><i></i></label><div class="limits"><label class="typed"><span>Called</span><input type="text" id="own-label-{key}" value="{}" maxlength="40"></label>{limits}</div></li>"#, esc(text(q, "label")), esc(&value), esc(text(q, "label")))
+    }).collect();
+    format!(r#"<div class="own-maker"><h3>What may be changed in your maker?</h3><label class="typed"><span>Name of the maker</span><input type="text" id="own-name" maxlength="40" autocomplete="off"></label><ul>{rows}</ul><div class="acts"><button class="wide" id="own-save" data-do="own-save">Save the maker</button><button class="quiet" id="own-cancel" data-do="own-cancel">Cancel</button></div></div>"#)
+}
+
+/// The links below a card: mark it, and for one's own maker share or remove it.
+fn marks_of(s: &State, e: &Value) -> String {
+    let id = esc(text(e, "id"));
+    let on = s.choice.favorites.iter().any(|f| f == text(e, "id"));
+    let own = if e["own"] == true { format!(r#"<button class="cardlink" id="own-share-{id}" data-do="own-share:{id}">Share</button><button class="cardlink" id="own-remove-{id}" data-do="own-remove:{id}">Remove</button>"#) } else { String::new() };
+    format!(r#"<div class="cardlinks"><button class="cardlink" id="fav-{id}" data-do="fav:{id}" aria-pressed="{on}">{}</button>{own}</div>"#, if on { "Remove from favorites" } else { "Add to favorites" })
 }
 
 /// A maker begins with a question, so its card has one button.
 fn maker_card(s: &State, e: &Value) -> String {
-    format!(r#"<li>{}<b>{}</b><p>{}</p><div class="acts"><button class="wide" id="make-{3}" data-do="m-open:{3}" aria-label="Make it: {1}">Make it</button></div></li>"#, picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), text(e, "id"))
+    format!(r#"<li>{}<b>{}</b><p>{}</p>{4}<div class="acts"><button class="wide" id="make-{3}" data-do="m-open:{3}" aria-label="Make it: {1}">Make it</button></div></li>"#, picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), esc(text(e, "id")), marks_of(s, e))
 }
 pub fn hits(s: &State) -> String {
     let l = shown(s);
@@ -164,7 +194,8 @@ pub fn hits(s: &State) -> String {
         let open = crate::sizes::any(e) && s.sizes.open == id;
         let sizes = if crate::sizes::any(e) { format!(r#"<button class="quiet square" id="get-sizes-{id}" data-do="sizes:open:{id}" aria-expanded="{open}" aria-label="Other sizes: {}" title="Other sizes">{}</button>"#, esc(text(e, "name")), icon("ruler")) } else { String::new() };
         let change = if e["design"].is_string() { format!(r#"<button class="quiet" id="get-change-{id}" data-do="d-object:{id}" aria-label="Change it: {}">Change it</button>"#, esc(text(e, "name"))) } else { String::new() };
-        o += &format!(r#"<li{}>{}<b>{}</b><p>{}</p><small>{}</small>{}<div class="acts"><button class="wide" id="get-print-{id}" data-do="get:print:{id}" aria-label="Print it: {2}">Print it</button>{change}{sizes}<button class="quiet square" id="get-plate-{id}" data-do="get:plate:{id}" aria-label="Put on the plate: {2}" title="Put on the plate">{}</button></div></li>"#,
+        let links = marks_of(s, e);
+        o += &format!(r#"<li{}>{}<b>{}</b><p>{}</p><small>{}</small>{}{links}<div class="acts"><button class="wide" id="get-print-{id}" data-do="get:print:{id}" aria-label="Print it: {2}">Print it</button>{change}{sizes}<button class="quiet square" id="get-plate-{id}" data-do="get:plate:{id}" aria-label="Put on the plate: {2}" title="Put on the plate">{}</button></div></li>"#,
             if open { r#" class="open""# } else { "" }, picture(s, text(e, "picture")), esc(text(e, "name")), esc(text(e, "line")), if e["size"].as_array().is_some_and(|l| l.len() == 3) { s.size(&e["size"], 1.) } else { String::new() }, if open { crate::sizes::fields(s, e) } else { String::new() }, icon("onplate"));
     }
     o + "</ul>"

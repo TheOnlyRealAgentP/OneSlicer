@@ -73,7 +73,8 @@ impl Shelf {
     fn row(&self, s: &Spool, h: &Here, low: bool) -> Value {
         let share = if s.full > 0.0 { (s.left / s.full * 100.0).round() } else { 0.0 };
         json!({"id": s.id, "number": s.number, "title": s.title(), "color": s.color, "about": format!("{}{}", color_of(s), if s.kind.is_empty() || s.title().to_uppercase().contains(&s.kind.to_uppercase()) { String::new() } else { format!(", {}", s.kind) }),
-            "left": if s.unsaid { "not known".into() } else { h.grams(s.left) }, "about_left": s.empty_usual && !s.unsaid, "of": if s.unsaid { String::new() } else { format!("of {}", h.grams(s.full)) }, "share": share, "low": low, "gone": s.gone, "place": self.stock.place(&s.id).map(|(p, n)| format!("{p}, filament {n}")), "note": s.note})
+            "left": if s.unsaid { "not known".into() } else { h.grams(s.left) }, "about_left": s.empty_usual && !s.unsaid, "of": if s.unsaid { String::new() } else { format!("of {}", h.grams(s.full)) }, "share": share, "low": low, "gone": s.gone, "place": self.stock.place(&s.id).map(|(p, n)| format!("{p}, filament {n}")), "note": s.note,
+            "brand": s.brand, "name": s.name, "kind": s.kind, "preset": s.preset, "tags": s.tags})
     }
 
     /// `search`, `filter`: "all", "low", "gone" or a material; `sort`: "number", "name", "left"; `from`, `count`.
@@ -161,7 +162,12 @@ impl Shelf {
             if let Some(p) = s.price && s.full > 0.0 && (s.currency.is_empty() || s.currency == h.money.code) { prices.insert(n.to_string(), json!({"id": s.id, "number": s.number, "price": p, "grams": s.full})); }
             json!({"slot": n, "spool": s.id, "number": s.number, "title": s.title(), "spoolman": s.spoolman, "text": if s.unsaid { format!("Spool {}, not known how much is left", s.number) } else { format!("Spool {}, {}{} left", s.number, if s.empty_usual { "about " } else { "" }, h.grams(s.left)) }, "enough": enough, "odd": !kind.is_empty() && !s.kind.is_empty() && !s.kind.eq_ignore_ascii_case(kind), "other_color": !color.is_empty() && apart(&s.color, color) > 90})
         }).collect();
-        json!({"slots": slots, "short": short, "prices": prices, "any": self.stock.spools.iter().any(|s| !s.gone)})
+        // what else is there: of each material the fullest spool, for "Take ASA" in Easy
+        let mut owned: Vec<&Spool> = self.stock.spools.iter().filter(|s| !s.gone && !s.kind.is_empty() && s.left - self.promised(&s.id) >= 30.0).collect();
+        owned.sort_by(|a, b| a.kind.cmp(&b.kind).then(b.left.total_cmp(&a.left)).then(a.number.cmp(&b.number)));
+        owned.dedup_by(|a, b| a.kind == b.kind);
+        let owned: Vec<Value> = owned.into_iter().map(|s| json!({"id": s.id, "number": s.number, "kind": s.kind})).collect();
+        json!({"slots": slots, "short": short, "prices": prices, "any": self.stock.spools.iter().any(|s| !s.gone), "owned": owned})
     }
 
     /// The short form of "Add": color, price and weight, filled in with what is known already.
@@ -181,7 +187,7 @@ impl Shelf {
 
     pub fn ask(&mut self, q: &Value) -> Value {
         let h = Here::of(q); let t = |k: &str| q[k].as_str().unwrap_or(""); let id = t("id"); let was = self.dirty; self.dirty = (false, false);
-        let what = t("do"); let look = matches!(what, "spools" | "spool" | "new" | "choices" | "slots" | "prints" | "print" | "sums" | "machines" | "wear" | "spare" | "spoolman_owed" | "csv" | "prints_csv" | "backup");
+        let what = t("do"); let look = matches!(what, "spools" | "spool" | "new" | "choices" | "slots" | "tag" | "prints" | "print" | "sums" | "machines" | "wear" | "spare" | "spoolman_owed" | "csv" | "prints_csv" | "backup");
         if !look && (self.stock.newer() || self.history.newer()) { self.dirty = was; return json!({"error": "This was written by a newer version of the program. It can be looked at here, but not changed."}) }
         let done = |ok: bool| if ok { json!({"ok": true}) } else { json!({"error": "It is not there any more."}) };
         let r = match what {
@@ -201,6 +207,20 @@ impl Shelf {
             "today" => { let d = days::text(h.today); let dried = t("what") == "dried"; self.mark("the date"); self.dirty.0 = true; done(self.stock.change(id, h.now, |s| if dried { s.dried = d } else { s.opened = d })) }
             "gone" => { let on = q["on"] == true; self.mark(if on { "\"used up\"" } else { "taking it back" }); self.dirty.0 = true; if on { for p in self.stock.slots.values_mut() { p.retain(|_, v| v != id) } } done(self.stock.change(id, h.now, |s| s.gone = on)) }
             "delete" => { self.mark("deleting the spool"); self.dirty.0 = true; done(self.stock.delete(id, h.now).is_some()) }
+            // the tags on the spools: whose is this one, it belongs to that spool, it is taken off
+            "tag" | "tag_set" | "tag_drop" => {
+                let Some(uid) = spools::tag(t("uid")) else { self.dirty = was; return json!({"error": "This is not the number of a tag."}) };
+                match what {
+                    "tag" => json!({"spool": self.stock.tagged(&uid).map(|s| self.row(s, &h, false))}),
+                    "tag_drop" => { self.mark("the tag"); self.dirty.0 = true; done(self.stock.untag(&uid, h.now).is_some()) }
+                    _ => match self.stock.get(id) {
+                        None => done(false),
+                        Some(s) if s.tags.contains(&uid) => json!({"ok": true, "from": null}),
+                        Some(s) if s.tags.len() >= spools::TAGS => json!({"error": format!("There are {} tags on this spool already.", spools::TAGS)}),
+                        Some(_) => { self.mark("the tag"); self.dirty.0 = true; let from = self.stock.untag(&uid, h.now); self.stock.change(id, h.now, |s| s.tags.push(uid.clone())); json!({"ok": true, "from": from.and_then(|i| self.stock.get(&i)).map(|s| self.row(s, &h, false))}) }
+                    },
+                }
+            }
             "hang" => { let slot = q["slot"].as_u64().unwrap_or(0) as u32; self.mark("the choice of the spool"); self.dirty.0 = true; let new = q["id"].as_str().filter(|i| !i.is_empty()).map(str::to_string);
                 // slot 0: it is taken off, wherever it hangs
                 if slot == 0 { let id = new.unwrap_or_default(); for p in self.stock.slots.values_mut() { p.retain(|_, v| *v != id) } self.stock.slots.retain(|_, p| !p.is_empty()); return self.closed(was, json!({"ok": true})) } self.stock.hang(t("printer"), slot, new.as_deref()); let s = new.and_then(|i| self.stock.get(&i)); json!({"ok": true, "color": s.map(|s| &s.color), "preset": s.map(|s| &s.preset).filter(|p| !p.is_empty())}) }
@@ -384,6 +404,22 @@ mod tests {
         for (k, v) in [("price", "cheap"), ("full", "0"), ("full", ""), ("color", "red")] { s.dirty = (false, false); let mut q = json!({"do": "add", "filament": f}); q[k] = json!(v); let r = ask(&mut s, q); assert_eq!(r["field"], k); assert!(!s.dirty.0) } assert_eq!(s.stock.spools.len(), 3);
         // without a price, and of no filament at all
         ask(&mut s, json!({"do": "add", "filament": f, "price": ""})); assert_eq!(s.stock.spools[3].price, None); let r = ask(&mut s, json!({"do": "new", "filament": {}})); assert_eq!((r["title"].as_str(), r["price"]["value"].as_str()), (Some("Another filament"), Some(""))); assert_eq!(ask(&mut s, json!({"do": "add", "filament": {}, "color": "#FFFFFF"}))["ids"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn tags_on_spools() {
+        let mut s = shelf(); let a = add(&mut s, pla("#101010"), 2); let old = serde_json::to_value(&s.stock).unwrap(); assert!(!old.to_string().contains("tags"), "a file without tags looks as before");
+        assert_eq!(ask(&mut s, json!({"do": "tag", "uid": "04 a1:b2-c3"})), json!({"spool": null})); let r = ask(&mut s, json!({"do": "tag_set", "uid": "04:a1:b2:c3", "id": a[0]})); assert_eq!((r["ok"].as_bool(), &r["from"]), (Some(true), &Value::Null));
+        let r = ask(&mut s, json!({"do": "tag", "uid": "04A1B2C3"})); assert_eq!((r["spool"]["id"].as_str(), r["spool"]["brand"].as_str(), r["spool"]["kind"].as_str(), &r["spool"]["tags"]), (Some(a[0].as_str()), Some("Inland"), Some("PLA"), &json!(["04A1B2C3"])));
+        // it moves, and it is said from where; that can be taken back
+        let r = ask(&mut s, json!({"do": "tag_set", "uid": "04A1B2C3", "id": a[1]})); assert_eq!(r["from"]["id"], a[0].as_str()); assert!(s.stock.spools[0].tags.is_empty()); ask(&mut s, json!({"do": "undo"})); assert_eq!(s.stock.tagged("04A1B2C3").unwrap().id, a[0]);
+        for bad in ["", "04", "04A1B2C", "xyz", "04A1B2C304A1B2C304A1B2"] { assert!(ask(&mut s, json!({"do": "tag_set", "uid": bad, "id": a[0]}))["error"].is_string(), "{bad}"); } assert!(ask(&mut s, json!({"do": "tag_set", "uid": "04A1B2C3", "id": "nobody"}))["error"].is_string());
+        for i in 1..8 { assert_eq!(ask(&mut s, json!({"do": "tag_set", "uid": format!("0400000{i}"), "id": a[0]}))["ok"], true); } assert!(ask(&mut s, json!({"do": "tag_set", "uid": "04FFFFFF", "id": a[0]}))["error"].is_string(), "eight are enough"); assert_eq!(ask(&mut s, json!({"do": "tag_set", "uid": "04A1B2C3", "id": a[0]}))["ok"], true);
+        // one more of the same spool has no tag yet; the table that people share says nothing of tags, the backup does
+        ask(&mut s, json!({"do": "copy", "id": a[0], "count": 1})); assert!(s.stock.spools.last().unwrap().tags.is_empty()); assert!(!ask(&mut s, json!({"do": "csv"}))["text"].as_str().unwrap().contains("04A1B2C3")); let back = ask(&mut s, json!({"do": "backup"}))["text"].as_str().unwrap().to_string(); assert!(back.contains("04A1B2C3"));
+        // joined with an old copy where it was on the other spool: what was changed later is right
+        let mut o = shelf(); ask(&mut o, json!({"do": "import", "text": back})); assert_eq!(o.stock.tagged("04A1B2C3").unwrap().id, a[0]); ask(&mut s, json!({"do": "tag_set", "uid": "04A1B2C3", "id": a[1]})); let later = ask(&mut s, json!({"do": "backup"}))["text"].clone(); ask(&mut o, json!({"do": "import", "text": later}));
+        assert_eq!(o.stock.spools.iter().filter(|x| x.tags.iter().any(|t| t == "04A1B2C3")).map(|x| x.id.as_str()).collect::<Vec<_>>(), [a[1].as_str()]); assert_eq!(ask(&mut s, json!({"do": "tag_drop", "uid": "04A1B2C3"}))["ok"], true); assert_eq!(ask(&mut s, json!({"do": "tag", "uid": "04A1B2C3"}))["spool"], Value::Null);
     }
 
     #[test]

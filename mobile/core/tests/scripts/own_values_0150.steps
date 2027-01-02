@@ -1,0 +1,15 @@
+# A project that the released 0.15.0 saved (Linux, Creality K1C, the shelf bracket of the useful objects): its own walls and infill stay until somebody
+# chooses a strength. 0.15.0 itself printed it with 37.69 g of filament; when this was written the two print files were the same, line by line, but for times and names
+project.load {"paths": ["${here}/../files/shelf_bracket_0150.3mf"]}
+strength.values {"print": ["wall_loops", "sparse_infill_density", "enable_support"], "filament": []}
+expect {"at": "/parts/0/values/wall_loops", "is": "4"}
+expect {"at": "/parts/0/values/sparse_infill_density", "is": "30%"}
+expect {"at": "/parts/0/values/enable_support", "is": "0"}
+expect {"at": "/choice", "is": ""}
+slice
+cost.facts {"plate": 0}
+expect {"at": "/filaments/0/grams", "min": 37.68, "max": 37.7}
+strength.set {"print": {"wall_loops": ["6"], "sparse_infill_density": ["40%"]}, "choice": "extra", "parts_drop": ["wall_loops", "sparse_infill_density"]}
+slice
+cost.facts {"plate": 0}
+expect {"at": "/filaments/0/grams", "min": 44}

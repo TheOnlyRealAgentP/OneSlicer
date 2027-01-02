@@ -151,12 +151,12 @@ private fun UnsavedChangesAsk(ask: Ask) {
     var name by remember(ask) { mutableStateOf(r.optString("preset")) }
     fun reply(action: String) = ask.reply(JSONObject().put("action", action).put("selected", JSONArray(selected.toList())).put("name", name))
     Dialog(onDismissRequest = { reply("cancel") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.85f), shape = RoundedCornerShape(12.dp)) {
+        Surface(Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.85f), shape = RoundedCornerShape(Skin.corner(12.dp))) {
             Column(Modifier.padding(16.dp)) {
                 Text(tr("unsaved changes").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(tr("Preset \"%1%\" contains the following unsaved changes:").replace("%1%", r.optString("preset")), Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium)
-                LazyColumn(Modifier.weight(1f).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))) {
+                LazyColumn(Modifier.weight(1f).border(Skin.line, MaterialTheme.colorScheme.outline, RoundedCornerShape(Skin.corner(6.dp)))) {
                     items(all) { o ->
                         val k = o.optString("key")
                         Row(Modifier.fillMaxWidth().clickable { selected = if (k in selected) selected - k else selected + k }.padding(8.dp),
@@ -213,7 +213,7 @@ fun ColorPickerDialog(initial: Color?, opacity: Boolean = false, onDismiss: () -
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (p in PALETTE) {
                         val c = Color(android.graphics.Color.parseColor(p))
-                        Box(Modifier.size(30.dp).background(c, CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        Box(Modifier.size(30.dp).background(c, CircleShape).border(Skin.line, MaterialTheme.colorScheme.outline, CircleShape)
                             .clickable { val a = FloatArray(3); android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(p), a); h = a[0]; s = a[1]; v = a[2] })
                     }
                 }
@@ -230,7 +230,7 @@ fun ColorPickerDialog(initial: Color?, opacity: Boolean = false, onDismiss: () -
                     })
                 // hue
                 Box(Modifier.fillMaxWidth().height(28.dp)
-                    .background(Brush.horizontalGradient((0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) }), RoundedCornerShape(4.dp))
+                    .background(Brush.horizontalGradient((0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) }), RoundedCornerShape(Skin.corner(4.dp)))
                     .pointerInput(Unit) { detectTapGestures { h = (it.x / size.width * 360f).coerceIn(0f, 359.9f) } }
                     .pointerInput(Unit) { detectDragGestures { ch, _ -> h = (ch.position.x / size.width * 360f).coerceIn(0f, 359.9f) } })
                 if (opacity) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -239,7 +239,7 @@ fun ColorPickerDialog(initial: Color?, opacity: Boolean = false, onDismiss: () -
                     Text("${(solid * 100).roundToInt()} %", style = MaterialTheme.typography.bodyMedium)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).background(current.copy(alpha = solid), RoundedCornerShape(6.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)))
+                    Box(Modifier.size(36.dp).background(current.copy(alpha = solid), RoundedCornerShape(Skin.corner(6.dp))).border(Skin.line, MaterialTheme.colorScheme.outline, RoundedCornerShape(Skin.corner(6.dp))))
                     Spacer(Modifier.width(10.dp))
                     OutlinedTextField(hex, { t ->
                         hex = t
@@ -262,7 +262,7 @@ private fun CloudAuthAsk(ask: Ask) {
     val r = ask.request
     val handle = remember(ask) { WebPageHandle() }
     androidx.compose.ui.window.Dialog(onDismissRequest = { ask.reply(JSONObject()) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.width(820.dp).fillMaxHeight(0.92f).background(desk().panel, androidx.compose.foundation.shape.RoundedCornerShape(6.dp))) {
+        Column(Modifier.width(820.dp).fillMaxHeight(0.92f).background(desk().panel, androidx.compose.foundation.shape.RoundedCornerShape(Skin.corner(6.dp)))) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(r.optString("title", "Login")), Modifier.weight(1f), style = deskText(15))
                 TextButton(onClick = { ask.reply(JSONObject()) }) { Text("✕") }

@@ -5,6 +5,8 @@
 #include <Eigen/Core>
 #include <vector>
 
+#include "PreviewPace.hpp"
+
 namespace Slic3r { class Model; }
 
 namespace orca {
@@ -13,11 +15,14 @@ struct Camera;
 
 namespace cad_view {
 
+// when a part with very many triangles is drawn with few of them: while the view is turned, on a device that needs too long for all
+PreviewPace &pace();
+
 bool on();
 // phases of cadkit.h; true when the touch was taken
 bool touch(const Camera &cam, int phase, double px, double py);
-// GL thread, instead of the plate and its objects
-void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
+// GL thread, instead of the plate and its objects. True: once more in a moment, this was the light picture of a part that moves
+bool draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
 // the designs in the project file: gone with the project, there again when it is opened
 void project_closed();
 // models from a file were added: who made them and what is allowed stays known

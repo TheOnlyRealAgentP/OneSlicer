@@ -35,7 +35,7 @@ At the first connection the program remembers the certificate of the printer. If
 
 ## AMS {#ams}
 
-The slots of the AMS are shown with material and color. When you print, each filament of the project gets a slot. The program proposes the same material with the nearest color.
+The slots of the AMS are shown with material and color, and how damp it is in there. AMS, AMS lite, AMS 2 Pro and AMS HT are told apart by themselves. When you print, each filament of the project gets a slot: see [Filament units](filament-units.md).
 
 ## When it doesn't work {#problems}
 

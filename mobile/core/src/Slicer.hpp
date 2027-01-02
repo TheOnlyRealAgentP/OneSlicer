@@ -35,7 +35,7 @@ public:
     // start slicing plates (-1: all); returns false when a slice is already running
     bool start(int plate);
     // the plate with another preset and other values, for "Compare"; false when something is being sliced
-    bool compare(int plate, const std::string &preset, const nlohmann::json &values, const nlohmann::json &mark);
+    bool compare(int plate, const std::string &preset, const nlohmann::json &values, const nlohmann::json &drop, const nlohmann::json &mark);
     void cancel();
     bool running() const { return m_running; }
     PlateSlice *slice(int plate);
@@ -46,7 +46,7 @@ public:
 
 private:
     void run(std::vector<int> plates);
-    void run_compare(int plate, std::string preset, nlohmann::json values, nlohmann::json mark);
+    void run_compare(int plate, std::string preset, nlohmann::json values, nlohmann::json drop, nlohmann::json mark);
     void start_over(PlateSlice &ps);
     // the program ends: a thread that is still held here would abort it (std::thread), also one that is long done
     ~Slicer() { if (m_thread.joinable()) m_thread.detach(); }

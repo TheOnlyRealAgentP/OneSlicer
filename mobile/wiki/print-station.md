@@ -46,6 +46,12 @@ You do this once for each browser. After that the page finds the station by itse
 
 The page shows the progress. You can close it; the print goes on. Only the browser that started a print can pause or stop it, or [skip a part](while-it-prints.md#skip) that came loose. The printer's own buttons always work.
 
+## Camera {#camera}
+
+On the station, switch on **Show the camera**. It is off at first. Then the page has a button **Camera** for printers of Creality's K2 series. The picture goes straight from the printer to your browser, not through the station, and stays in your network. Every web page connected to this station can then see it, and switch the printer's light.
+
+The cameras of other printers can only be seen [in the app](add-a-printer.md#camera).
+
 ## Settings of the station {#settings}
 
 | Setting | What it does |
@@ -54,6 +60,7 @@ The page shows the progress. You can close it; the print goes on. Only the brows
 | **Always** | asks before every print |
 | **Never** | prints without asking on this device |
 | **Keep it on: switch it on by itself when this program starts** | the station is there after every start |
+| **Show the camera** | connected web pages can [see the cameras](#camera) and switch the light. Off at first |
 | **Remove** beside a web page | this browser can't print here any more |
 
 On Android a notification shows while the station is on. The app may be in the background. If Android ends it after some time, take OneSlicer out of the battery saver.
@@ -64,6 +71,7 @@ On Android a notification shows while the station is on. The app may be in the b
 - The code is never sent as it is. After five wrong tries it is worth nothing.
 - The connection is encrypted.
 - The page gets names, models and slots of your printers. It doesn't get addresses, serial numbers or access codes.
+- There is one exception: while it shows a [camera](#camera), the browser knows the address of that printer, because the picture comes from there.
 - A print file is deleted from the station when it is on the printer.
 
 One part of the encryption is a library that has not been checked by independent experts, as far as we know.

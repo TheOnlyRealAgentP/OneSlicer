@@ -9,13 +9,11 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+rayon = "1.12"   # solidkit brings it anyway; a design is computed by its threads, and a page is told how many it may have
 lessons = { path = "../lessons" }
 makers = { path = "../makers" }
 solidkit = { path = "../solidkit" }
 ttf-parser = "0.25"
-
-[target.'cfg(target_family = "wasm")'.dependencies]
-rayon = "1.12"   # solidkit brings it anyway; here it is told how many threads a page may have
 
 [profile.dev]
 opt-level = 1

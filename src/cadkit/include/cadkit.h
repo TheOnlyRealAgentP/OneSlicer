@@ -25,6 +25,8 @@ typedef struct {
     uint64_t geometry;                       /* changes when corners, triangles or lines do */
     const float *glow;                       /* one number for each corner, 0 to 1: how bright it is with light behind it; null: seen in the light of the room */
     uint32_t tint;                           /* 0 the part; when comparing 1 what was added, 2 what was taken away; 0x01RRGGBB: this color */
+    const uint32_t *light;                   /* few triangles with the same corners, for while the view is turned */
+    uint64_t light_count;                    /* 0: all can be drawn */
 } CadLayer;
 typedef struct CadScene CadScene;
 /* the scene if its number is not `known`, else null */
@@ -37,6 +39,8 @@ int32_t cad_bounds(double low[3], double high[3]);
 /* edges of a selected shape that cuts: pairs of points */
 const float *cad_scene_ghost(const CadScene *scene, uint64_t *points);
 void cad_scene_free(CadScene *scene);
+/* The part is shown cut open: a point is not drawn when x p.x + y p.y + z p.z > w. 0: it is not */
+int32_t cad_section(double plane[4]);
 
 /* Opens a mesh for editing, in the background. about: {"name", "page", "license", "author", "repair", "find_faces",
  * "unit", "tolerance"}, and for one of several parts of an object {"part": its name, "key": its number from 1} */

@@ -285,6 +285,8 @@ set(lisbslic3r_sources
     GCode/ExtrusionProcessor.hpp
     GCode/FilamentOverrides.cpp
     GCode/FilamentOverrides.hpp
+    GCode/InsidePurge.cpp
+    GCode/InsidePurge.hpp
     GCode/OverhangFan.cpp
     GCode/OverhangFan.hpp
     GCode/TallSlowdown.cpp

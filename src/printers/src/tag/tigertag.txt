@@ -1,0 +1,351 @@
+b|1|Atome3D
+b|500|Hobby Lobby
+b|628|Buddy3D
+b|1068|SainSmart
+b|1120|Proto-Pasta
+b|1421|3DJake
+b|1621|DoPro 3D
+b|1636|Reprapper
+b|2049|Inslogic
+b|2517|Smart Materials 3D
+b|2542|Recycling Fabrik
+b|2833|Xstrand
+b|3132|Hatchbox
+b|3308|American Filament
+b|3575|Conjure
+b|3608|Filazoo
+b|3924|FiloAlfa
+b|4011|QIDI Tech
+b|4048|Owa
+b|4344|MatterHackers
+b|4356|Landu
+b|4538|G&G
+b|4565|Valment
+b|4700|Filforme
+b|4742|Insignia
+b|5048|Marswork
+b|5942|Filamix
+b|6112|NextShapes
+b|6305|Markforged
+b|7432|Aliz
+b|7674|Extrudr
+b|7812|Jayo
+b|7980|Fillamentum
+b|8163|Sakata3D
+b|8182|Fiberlogy
+b|8303|GST3D
+b|8384|Taulman3D
+b|8496|CaiLab
+b|8503|E3D
+b|8586|NinjaTek
+b|8675|SOVB 3D
+b|8756|BlueCast
+b|8921|Duramic 3D
+b|8990|Ice Filaments
+b|9192|3D Solutech
+b|9299|FDPlast
+b|9394|Gizmo Dorks
+b|9596|Ziro
+b|9798|AMOLEN
+b|11379|Filaments.ca
+b|11429|3D4Makers
+b|11474|FilamentOn
+b|11501|InnovateFil
+b|11750|VOXELPLA
+b|12345|MakerBot
+b|12373|ZYLtech
+b|12498|Forshape
+b|12635|Snapmaker
+b|13061|GratKit
+b|13667|RS Pro
+b|14250|Jessie (Printed Solid)
+b|14896|Figutech
+b|14982|3D-Fuel
+b|15248|3DK Berlin
+b|15899|Kimya
+b|15962|Anycubic
+b|16162|Material4Print
+b|16433|3DKordo (Everfil)
+b|17095|Sting3D
+b|17689|Professional Lab
+b|18065|Forward AM
+b|18629|PrintoMax 3D
+b|19265|CC3D
+b|19868|3DPower
+b|19961|Rosa3D
+b|20523|Raise3D
+b|20644|Filamatrix
+b|20851|Tronxy
+b|20922|Unveil Form
+b|21210|Spool-Craft
+b|21492|Eolas Prints
+b|21569|3Dmensionals
+b|22239|Aurapol
+b|22652|Spectrum
+b|22997|Majkl3D
+b|23180|Matter3D
+b|23181|ArianePlast
+b|23456|Monoprice
+b|24147|Cookiecad
+b|24363|Tecbears
+b|26145|3DMA
+b|26379|Formlabs
+b|26380|Unger
+b|26595|Sovol
+b|26956|Creality
+b|27187|California Filament
+b|27793|Justmaker
+b|28055|TAGin3D
+b|28136|Polar Filament
+b|28940|Eryone
+b|28988|KINGROON
+b|29045|Yousu
+b|29302|IIIDMAX
+b|30075|Uzy Filament
+b|30128|Princore
+b|31367|3D Printing Canada
+b|31438|Wondermaker
+b|31781|Filament 3D
+b|32348|Addnorth
+b|32587|Amazon
+b|33566|Siraya Tech
+b|33594|DEEPLEE
+b|33788|Verbatim
+b|34409|3DTrcek
+b|34567|Push Plastic
+b|34597|EconoFil
+b|35123|Bambu Lab
+b|35501|Zortrax
+b|35517|NFIL3D
+b|35740|Nabaili 3D
+b|35857|Nobufil
+b|35882|Phrozen
+b|36366|LDO
+b|36702|Tianse
+b|37434|Winkle
+b|38533|Lotactree
+b|38953|Tucab
+b|39002|GreenGate3D
+b|39382|Longer
+b|39652|3DXTech
+b|39851|3DFILS
+b|40403|Filament2Print
+b|40853|Subink
+b|41444|Make Market
+b|41564|XYZprinting
+b|41847|OneFil
+b|41932|Jamg He
+b|42911|UltiMaker
+b|43431|Das Filament
+b|43488|Devil Design
+b|44630|NIT
+b|45233|NEXAFORGE
+b|45589|iBOSS
+b|45670|Panchroma
+b|45678|Atomic Filament
+b|45993|U3Print
+b|46010|AceAddity
+b|46203|Overture
+b|46392|Prusament
+b|46915|SunDots
+b|47122|Zimple3D
+b|47560|Wanhao
+b|47930|eSUN
+b|48261|Gsun3D
+b|48804|R3D
+b|49784|GIANTARM
+b|50187|3DHoJor
+b|50266|IEMAI
+b|50311|G3D Pro
+b|50600|Bavaria Filaments
+b|50604|Polymaker
+b|51139|FusRock
+b|51443|BASF
+b|51857|Sunlu
+b|51978|Inland
+b|52222|ColorFabb
+b|52300|Swissfil
+b|52412|Phaetus
+b|52467|Geeetech
+b|52757|Yumi
+b|53043|FormFutura
+b|53146|EPAX
+b|53640|Magigoo
+b|53856|Lattice Medical
+b|54112|Kexcelled
+b|54487|NAGA
+b|54744|HERZ
+b|55195|CR-3D
+b|55229|Filament PM
+b|55763|Nanovia
+b|55869|Biqu
+b|56780|Fiberon
+b|56789|Coex 3D
+b|57209|FrancoFil
+b|57221|Filamentcore
+b|57632|ELEGOO
+b|57839|ALL3DP
+b|58231|IC3D
+b|58351|CCTREE
+b|58410|AzureFilm
+b|58863|iSANMATE
+b|58972|Tinmorry
+b|59210|YourDroid
+b|59597|Filamentive
+b|60073|3D Lac
+b|60882|Recreus
+b|62276|SmartPrint
+b|62436|Ambrosia
+b|62674|OVV3D
+b|62754|Fusion Filament
+b|62835|Epelay
+b|62968|3D Saga
+b|63024|Multicomp Pro
+b|63141|Redline-Filament
+b|63340|Flashforge
+b|63438|MECPOW
+b|63757|Copper3D
+b|64012|ColorVision
+b|64036|Synbotron
+b|64457|YXPOLYER
+b|64852|AllTo3D
+b|65178|Smart3DPT
+b|65535|Generic
+m|425|ABS-CF|ABS-CF
+m|735|ABS-AF|ABS
+m|1173|PA6-GF|PA6-GF
+m|1680|PE-GF|PE-GF
+m|2053|PA12-GF|PA12-GF
+m|3368|PC-ABS|PC
+m|3481|PCTG-GF|PCTG-GF
+m|4587|PC-PBT|PC
+m|5238|PETG-PTFE|PETG
+m|5733|TPU-AMS|TPU
+m|6605|PA11-GF|PA11-GF
+m|7649|PETG HS|PETG
+m|7951|PETG-rCF|PETG-CF
+m|8345|PLA+ Silk|PLA
+m|8504|PPA-CF|PPA-CF
+m|9456|PLA Marble|PLA
+m|9483|PVA|PVA
+m|9691|EVA|EVA
+m|10122|PEKK-CF|PEKK-CF
+m|10187|PHA|PHA
+m|10222|MABS|ABS
+m|10272|PSU|PSU
+m|10478|Castable Filament|Castable Filament
+m|10602|PLA Silk|PLA
+m|10738|PC-PTFE|PC
+m|11053|PET-CF|PET-CF
+m|11506|PLA-AERO|PLA
+m|12216|PEEK-GF|PEEK-GF
+m|12264|PA6-CF|PA6-CF
+m|12844|ASA|ASA
+m|12878|CoPE|CoPE
+m|13850|PPA|PPA
+m|14508|PEI-9085|PEI
+m|15041|PCTG|PCTG
+m|18130|PS|PS
+m|18451|PA11-CF|PA11-CF
+m|18703|PETP|PET
+m|18775|PE-CF|PE-CF
+m|18922|PLA-ESD|PLA
+m|20073|PVC|PVC
+m|20562|ABS|ABS
+m|20588|PC-CF|PC-CF
+m|21307|SBS|SBS
+m|22652|PAHT-GF|PAHT-GF
+m|22678|PET-GF|PET-GF
+m|23080|PAHT|PAHT
+m|24115|SEBS|SEBS
+m|24116|TPC|TPC
+m|24270|PPS-CF|PPS-CF
+m|24629|PLA High Speed|PLA
+m|26029|HIPS|HIPS
+m|27268|PCTPE|PCPTFE
+m|27635|PE|PE
+m|27676|ASA-CF|ASA-CF
+m|28110|SBC|SBC
+m|29272|PA11|PA11
+m|29815|PEEK|PEEK
+m|30458|PC|PC
+m|30594|PA-GF|PA-GF
+m|30884|PP|PP
+m|31011|ASA-AERO|ASA
+m|33173|Conductive|Conductive
+m|33514|PEBU H Foam|TPU
+m|33958|TPE|TPE
+m|34049|BVOH|BVOH
+m|34409|TPS|TPS
+m|34944|PETG-GF|PETG-GF
+m|35100|ASA-GF|ASA-GF
+m|35377|PEI-9085-GF|PEI-GF
+m|37101|PEBU|TPU
+m|38219|PLA|PLA
+m|38250|PEI-1010-GF|PEI-1010-GF
+m|38256|PETG|PETG
+m|39667|PA12-CF|PA12-CF
+m|39944|PA-CF|PA-CF
+m|41134|PEI-9085-CF|PEI-CF
+m|42623|PMMA|PMMA
+m|42962|PP-GF|PP-GF
+m|43518|TPU|TPU
+m|45962|PVB|PVB
+m|46154|PPS|PPS
+m|46276|PPA-GF|PPA-GF
+m|46591|PLA+|PLA
+m|47651|PC-PBT-CF|PC-CF
+m|48001|PLA Wood|PLA
+m|48047|TPU High Speed|TPU
+m|48310|PLA-CF|PLA-CF
+m|48469|PEEK-CF|PEEK-CF
+m|48815|PAHT-CF|PAHT-CF
+m|49074|ABS-GF|ABS-GF
+m|49152|PPSU|PPSU
+m|49804|ASA-AF|ASA
+m|50206|POM|POM
+m|50497|PP-CF|PP-CF
+m|51007|Biopolymer|PLA
+m|51636|PES|PES
+m|51861|PETG-ESD|PETG
+m|52077|PET|PET
+m|53890|PCTG-CF|PCTG-CF
+m|53970|PEKK|PEKK
+m|54568|ASA+|ASA
+m|55279|PBT|PBT
+m|55418|PETG-CF|PETG-CF
+m|55796|PA12|PA12
+m|56527|PEI-1010|PEI-1010
+m|56666|PA6|PA6
+m|57469|PETG HF|PETG
+m|58142|TPU-GF|TPU-GF
+m|58498|PEBA|PEBA
+m|59328|PA|PA
+m|59849|PCL|PCL
+m|61048|PVDF|PVDF
+m|61563|PC-PBT-GF|PC-GF
+m|62335|PEI-1010-CF|PEI-1010-CF
+m|63946|TPI|TPI
+a|21|Clear
+a|24|Tricolor
+a|64|Glitter
+a|67|Translucent
+a|91|Glow in the Dark
+a|92|Silk
+a|97|Lithophane
+a|104|Basic
+a|123|Wood
+a|126|Pearl
+a|129|Gloss
+a|132|Fiber
+a|134|Satin
+a|145|Rainbow
+a|168|Thermoreactif
+a|173|Stone
+a|216|Neon
+a|220|Pastel
+a|226|Metal
+a|232|Marble
+a|238|Carbon
+a|247|Matt
+a|252|Bicolor

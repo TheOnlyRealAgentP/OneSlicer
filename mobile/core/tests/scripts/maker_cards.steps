@@ -3,6 +3,8 @@ prefs.set {"key": "show_3d_navigator", "value": false}
 printer {"name": "MyKlipper 0.4 nozzle"}
 config.set {"type": "printer", "key": "printable_area", "value": "0x0,1400x0,1400x1400,0x1400"}
 
+cad.call {"do": "prepare", "font": "/w/build/resources-linux/fonts/HarmonyOS_Sans_SC_Regular.ttf", "folder": "${out}/design"}
+
 project.new {"skip_confirm": true}
 cad.view {"on": true}
 cad.call {"do": "make_open", "id": "relief"}
@@ -87,6 +89,116 @@ presets.filament_color {"slot": 0, "color": "#ECC600"}
 object.center {"obj": 0}
 selection.all
 picture {"file": "gridfinity.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "box_lid"}
+cad.call {"do": "make_set", "key": "lid", "value": "screw"}
+cad.call {"do": "make_build", "number": 107}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "box_lid.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "name_letters"}
+cad.call {"do": "make_build", "number": 108}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+object.center {"obj": 0}
+selection.all
+picture {"file": "name_letters.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "organizer"}
+cad.call {"do": "make_build", "number": 109}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "organizer.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "vase"}
+cad.call {"do": "make_set", "key": "around", "value": "ribs"}
+cad.call {"do": "make_build", "number": 110}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "vase.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "jigsaw"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_set", "key": "colors", "value": "parts"}
+cad.call {"do": "make_build", "number": 111}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+object.center {"obj": 0}
+selection.all
+picture {"file": "jigsaw.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "layers"}
+cad.call {"do": "make_sample"}
+cad.call {"do": "make_build", "number": 112}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "layers.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "ornament"}
+cad.call {"do": "make_build", "number": 113}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+object.center {"obj": 0}
+selection.all
+picture {"file": "ornament.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "token"}
+cad.call {"do": "make_build", "number": 114}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "token.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
+
+project.new {"skip_confirm": true}
+cad.view {"on": true}
+cad.call {"do": "make_open", "id": "photo_frame"}
+cad.call {"do": "make_build", "number": 115}
+expect {"at": "/ready", "is": true}
+make.put
+cad.view {"on": false}
+presets.filament_color {"slot": 0, "color": "#ECC600"}
+object.center {"obj": 0}
+selection.all
+picture {"file": "photo_frame.png", "width": 640, "height": 480, "view": "iso", "zoom_to": "selection"}
 
 # with light behind it, on the same dark ground
 look.scene {"on": true, "paths": {}, "colors": {"ground": "#424545", "plate": "#424545", "grid": "#565A5A", "grid_bold": "#7C8181", "rim": "#7C8181", "select": "#FFD60A", "blocked": "#884444", "axis_x": "#884444", "axis_y": "#448844", "axis_z": "#444488", "model": "#ECC600"}}

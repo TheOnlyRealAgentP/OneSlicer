@@ -53,7 +53,7 @@ fun desk(): DeskColors = Skin.colors?.let { p -> DeskColors(p.panel, p.raised, p
 /** Label::Body_14 etc. in Orca's font */
 @Composable
 fun deskText(size: Int = 14, weight: FontWeight = FontWeight.Normal, color: Color = desk().text) =
-    TextStyle(fontFamily = LocalDeskFont.current ?: OrcaAssets.font, fontSize = size.sp, fontWeight = weight, color = color)
+    TextStyle(fontFamily = LocalDeskFont.current ?: OrcaAssets.font, fontSize = (size * Skin.textScale).sp, fontWeight = weight, color = color)
 
 /** Sidebar title bar: icon, title and the bordered tool buttons on the right (Plater Sidebar m_panel_*_title). */
 @Composable
@@ -70,8 +70,8 @@ fun SectionTitle(icon: String, title: String, actions: @Composable RowScope.() -
 @Composable
 fun BoxedIcon(icon: String, tooltip: String?, size: Dp = 34.dp, enabled: Boolean = true, onClick: () -> Unit) {
     val c = desk()
-    Box(Modifier.padding(horizontal = 3.dp).size(size).clip(RoundedCornerShape(4.dp)).background(c.panel)
-        .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).then(if (tooltip != null) Modifier.semantics { contentDescription = tooltip } else Modifier), Alignment.Center) {
+    Box(Modifier.padding(horizontal = 3.dp).size(size).clip(RoundedCornerShape(Skin.corner(4.dp))).background(c.panel)
+        .border(Skin.line, c.border, RoundedCornerShape(Skin.corner(4.dp))).clickable(enabled = enabled, onClick = onClick).then(if (tooltip != null) Modifier.semantics { contentDescription = tooltip } else Modifier), Alignment.Center) {
         OrcaIcon(icon, size * 0.62f, alpha = if (enabled) 1f else 0.4f)
     }
 }
@@ -83,8 +83,8 @@ fun DeskCombo(
     leading: (@Composable () -> Unit)? = null, onClick: () -> Unit,
 ) {
     val c = desk()
-    Row(modifier.height(height).clip(RoundedCornerShape(4.dp)).background(if (enabled) c.field else c.fieldDisabled)
-        .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp),
+    Row(modifier.height(height).clip(RoundedCornerShape(Skin.corner(4.dp))).background(if (enabled) c.field else c.fieldDisabled)
+        .border(Skin.line, c.border, RoundedCornerShape(Skin.corner(4.dp))).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         OrcaIcon("drop_down", 12.dp, alpha = if (enabled) 0.8f else 0.4f)
         Spacer(Modifier.width(8.dp))
@@ -95,13 +95,13 @@ fun DeskCombo(
 
 /** A ComboBox with its choices in a popup list. */
 @Composable
-fun DeskChoice(labels: List<String>, selected: Int, modifier: Modifier = Modifier, enabled: Boolean = true, display: String? = null, onSelect: (Int) -> Unit) {
+fun DeskChoice(labels: List<String>, selected: Int, modifier: Modifier = Modifier, enabled: Boolean = true, display: String? = null, /** a small picture before each of them */ lead: (@Composable (Int) -> Unit)? = null, onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         DeskCombo(display ?: labels.getOrElse(selected) { "" }, Modifier.fillMaxWidth(), enabled) { open = true }
         DropdownMenu(open, { open = false }) {
             labels.forEachIndexed { i, l ->
-                DropdownMenuItem(text = { Text(l, style = deskText(14, color = if (i == selected) desk().accent else desk().text)) }, onClick = { open = false; onSelect(i) })
+                DropdownMenuItem(text = { Text(l, style = deskText(14, color = if (i == selected) desk().accent else desk().text)) }, onClick = { open = false; onSelect(i) }, leadingIcon = lead?.let { { it(i) } })
             }
         }
     }
@@ -116,7 +116,7 @@ fun DeskCheck(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> 
 
 /** the cross at the end of a dialog's title */
 @Composable
-fun CloseKey(color: Color, onClose: () -> Unit) = Box(Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).semantics { contentDescription = "Close" }.clickable(onClick = onClose), Alignment.Center) {
+fun CloseKey(color: Color, onClose: () -> Unit) = Box(Modifier.size(44.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).semantics { contentDescription = "Close" }.clickable(onClick = onClose), Alignment.Center) {
     bench.icons.Ico(bench.icons.Icons.Close, size = 20.dp, color = color)
 }
 
@@ -132,7 +132,7 @@ fun DeskPassword(value: String, enabled: Boolean, modifier: Modifier = Modifier,
     var shown by remember { mutableStateOf(false) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         DeskInput(value, enabled, false, Modifier.weight(1f), name = name, typed = Typed.Secret, dots = !shown, onCommit = onCommit)
-        Box(Modifier.padding(start = 4.dp).size(44.dp).clip(RoundedCornerShape(4.dp)).semantics { contentDescription = if (shown) "Hide the password" else "Show the password" }.clickable(enabled = enabled) { shown = !shown }, Alignment.Center) {
+        Box(Modifier.padding(start = 4.dp).size(44.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).semantics { contentDescription = if (shown) "Hide the password" else "Show the password" }.clickable(enabled = enabled) { shown = !shown }, Alignment.Center) {
             bench.icons.Ico(if (shown) bench.icons.Icons.Hidden else bench.icons.Icons.Eye, size = 20.dp, color = desk().textDim)
         }
     }
@@ -148,8 +148,8 @@ fun DeskInput(
     var text by remember(value) { mutableStateOf(value) }
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    Row(modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(4.dp)).background(if (enabled) c.field else c.fieldDisabled)
-        .border(1.dp, if (focused) c.borderFocus else c.border, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
+    Row(modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).background(if (enabled) c.field else c.fieldDisabled)
+        .border(Skin.line, if (focused) c.borderFocus else c.border, RoundedCornerShape(Skin.corner(4.dp))).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(text, { text = it; onType?.invoke(it) }, Modifier.weight(1f).then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier).onFocusChanged {
             if (focused && !it.isFocused && text != value) onCommit(text)
@@ -197,7 +197,7 @@ fun LengthInput(mm: Double, modifier: Modifier = Modifier, enabled: Boolean = tr
 @Composable
 fun UnitChip(app: org.orcaport.mobile.AppState, modifier: Modifier = Modifier) {
     val c = desk()
-    Box(modifier.size(36.dp, 32.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp))
+    Box(modifier.size(36.dp, 32.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).border(Skin.line, c.border, RoundedCornerShape(Skin.corner(4.dp)))
         .semantics { contentDescription = if (Units.inches) "Sizes in inches. Change to mm" else "Sizes in mm. Change to inches" }.clickable { app.inches(!Units.inches) }, Alignment.Center) {
         Text(Units.name, style = deskText(12, androidx.compose.ui.text.font.FontWeight.SemiBold))
     }
@@ -207,10 +207,10 @@ fun UnitChip(app: org.orcaport.mobile.AppState, modifier: Modifier = Modifier) {
 @Composable
 fun DeskSwitch(left: String, right: String, rightSelected: Boolean, onChange: (Boolean) -> Unit) {
     val c = desk()
-    Row(Modifier.height(30.dp).clip(RoundedCornerShape(if (Skin.on) 3.dp else 15.dp)).background(c.selection.copy(alpha = 0.5f)).border(1.dp, c.border, RoundedCornerShape(if (Skin.on) 3.dp else 15.dp)).padding(2.dp)) {
+    Row(Modifier.height(30.dp).clip(RoundedCornerShape(if (Skin.on) Skin.corner(3.dp) else 15.dp)).background(c.selection.copy(alpha = 0.5f)).border(Skin.line, c.border, RoundedCornerShape(if (Skin.on) Skin.corner(3.dp) else 15.dp)).padding(2.dp)) {
         for ((i, l) in listOf(left, right).withIndex()) {
             val sel = (i == 1) == rightSelected
-            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(if (Skin.on) 2.dp else 13.dp)).background(if (sel) OrcaColors.fill else Color.Transparent)
+            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(if (Skin.on) Skin.corner(2.dp) else 13.dp)).background(if (sel) OrcaColors.fill else Color.Transparent)
                 .clickable { onChange(i == 1) }.padding(horizontal = 12.dp), Alignment.Center) {
                 Text(tr(l), style = deskText(12, color = if (sel) OrcaColors.onAccent else c.textDim))
             }

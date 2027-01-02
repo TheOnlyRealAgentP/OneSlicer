@@ -260,7 +260,9 @@ impl<'a> Meeting<'a> {
             return Ok(());
         }
         let most = (job.limits().bytes / 64).min(job.limits().triangles.saturating_mul(4));
-        let (ta, tb) = (a.bvh(), b.bvh());
+        // Always the trees of the space both share, never one that happens to be there: which corners are moved by a hair depends on their leaves.
+        let shared = a.bounds.0.grown(2.0 * margin).shared(&b.bounds.0.grown(2.0 * margin));
+        let (ta, tb) = (&a.near(&shared), &b.near(&shared));
         let near = ta.pairs(tb, margin, most, job, |x, y, out| out.push((x, y)))?;
         lap("near");
         // Only corners near the other solid are moved. The others stay; that is a closed mesh as well.
@@ -433,7 +435,13 @@ impl<'a> Meeting<'a> {
         let Some(q) = ray(other.bounds.0.grown(margin), p) else { return 0 };
         let mut w = 0;
         let way = Box3 { min: p.min(q), max: p.max(q) }.grown(margin);
-        other.bvh().near_box(&way, |t| w += through(p, q, &self.corners(1 - of, t), self.step(of)));
+        let mut count = |t: u32| w += through(p, q, &self.corners(1 - of, t), self.step(of));
+        // A sum, in any order the same: without a tree all are looked through, which is quicker than making one for a few questions.
+        if let Some(tree) = other.bvh.get() {
+            tree.near_box(&way, count);
+        } else {
+            other.reaching_into(&way).into_iter().for_each(&mut count);
+        }
         w
     }
 
@@ -509,6 +517,9 @@ impl<'a> Meeting<'a> {
         if let [v] = groups[..] {
             let all = self.winding_at(of, v);
             return Windings { each: Vec::new(), all, simple: (0..=1).contains(&all) };
+        }
+        if groups.len() > 16 {
+            self.solids[1 - of].bvh();
         }
         let mut steps: HashMap<u32, Vec<(u32, i32)>> = HashMap::new();
         for &(h, d) in &change {

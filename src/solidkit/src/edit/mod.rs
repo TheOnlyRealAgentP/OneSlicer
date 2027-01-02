@@ -797,11 +797,22 @@ fn not_right(why: &str) -> Error {
 /// Where a new face lies on another one or runs through it: a wall without thickness. That is no solid to go on with.
 fn unsound(s: &Solid, step: u32, job: &Job) -> Result<Option<Vec3>> {
     let b = s.body();
-    // In small parts everything is looked at.
-    let small = b.tri.len() < 20_000;
-    let new = |t: &u32| small || b.patches[b.patch[*t as usize] as usize].origin.step == step;
-    let list: Vec<u32> = (0..b.tri.len() as u32).filter(new).collect();
-    Ok(b.running_into_or_stops(&list, job)?.first().map(|&t| b.corners(t)[0]))
+    if job.is_quick() {
+        // only looked at: what this step made is enough
+        let list: Vec<u32> = (0..b.tri.len() as u32).filter(|&t| b.patches[b.patch[t as usize] as usize].origin.step == step).collect();
+        return Ok(b.running_into_or_stops(&list, job)?.first().map(|&t| b.corners(t)[0]));
+    }
+    // Every triangle is looked at once: those that are new since the last time, and the first time all of a small part. Of a large one that nobody knows
+    // anything about (an opened model) only what this step made.
+    let known = b.unseen().map(<[u32]>::to_vec);
+    let small = b.tri.len() < crate::body::SMALL;
+    let all = known.is_some() || small;
+    let list = known.unwrap_or_else(|| (0..b.tri.len() as u32).filter(|&t| small || b.patches[b.patch[t as usize] as usize].origin.step == step).collect());
+    let found = b.running_into_or_stops(&list, job)?;
+    if found.is_empty() && all {
+        b.looked_at();
+    }
+    Ok(found.first().map(|&t| b.corners(t)[0]))
 }
 
 /// Moves p along a direction until it lies on the surface.

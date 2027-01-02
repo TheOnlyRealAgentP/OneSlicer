@@ -2,6 +2,7 @@ package org.orcaport.mobile.look
 
 import org.orcaport.mobile.ui.wikiPage
 import org.orcaport.mobile.card.saveToCard
+import org.orcaport.mobile.prepare.oldColor
 import org.orcaport.mobile.prepare.loadPurge
 import android.content.Context
 import androidx.compose.runtime.derivedStateOf
@@ -49,10 +50,14 @@ internal val ROLES = listOf(
 /** The engine writes " (modified)" before the name of a changed preset. The screens have a mark for that. */
 fun presetLabel(label: String) = if (label.startsWith(" (") && ')' in label) label.substringAfter(')').trim().ifEmpty { label } else label
 
+/** between two looks of one's own where they are kept */
+private const val APART = "\u001d"
+
 /** What the new screens show, made from what the engine says; and what they ask for, turned into engine commands. */
 class LookState(val app: AppState) : Actions {
     private val prefs = (app.appContext!!).getSharedPreferences("look", Context.MODE_PRIVATE)
-    var look by mutableStateOf(Look(prefs.getString("scheme", "graphite")!!, runCatching { Light.valueOf(prefs.getString("light", "Dark")!!) }.getOrDefault(Light.Dark), Color(prefs.getInt("own", 0xFFE05297.toInt())), prefs.getBoolean("left", false), prefs.getBoolean("still", false), prefs.getBoolean("dense", false))); private set
+    var look by mutableStateOf(Look(prefs.getString("scheme", "graphite")!!, runCatching { Light.valueOf(prefs.getString("light", "Dark")!!) }.getOrDefault(Light.Dark), Color(prefs.getInt("own", 0xFFE05297.toInt())), prefs.getBoolean("left", false), prefs.getBoolean("still", false), prefs.getBoolean("dense", false),
+        prefs.getString("night", "")!!, prefs.getInt("dawn", 7), prefs.getInt("dusk", 19), prefs.getString("looks", "")!!.split(APART).filter { it.isNotBlank() })); private set
     var mode by mutableStateOf(runCatching { Mode.valueOf(prefs.getString("mode", "Easy")!!) }.getOrDefault(Mode.Easy)); private set
     var step by mutableStateOf(Step.Model); private set
     var page by mutableStateOf(Page.Path); private set
@@ -64,7 +69,7 @@ class LookState(val app: AppState) : Actions {
     /** engine answers: values against the preset, presets of the printer, the check, the selection */
     private var values by mutableStateOf(JSONObject())
     private var presets by mutableStateOf(JSONObject())
-    private var check by mutableStateOf(JSONObject())
+    internal var check by mutableStateOf(JSONObject()); private set
     private var info by mutableStateOf(JSONObject())
     private var printers by mutableStateOf<List<Printer>>(emptyList())
     private var materials by mutableStateOf<List<Material>>(emptyList())
@@ -177,7 +182,7 @@ class LookState(val app: AppState) : Actions {
         }
     }
 
-    private val plate get() = app.project.optInt("current_plate")
+    internal val plate get() = app.project.optInt("current_plate")
     /** each result with what the settings were when it came: a result of older settings no longer stands for the plate */
     private val marks = androidx.compose.runtime.mutableStateMapOf<Int, Pair<JSONObject, String>>()
     private fun mark() = values.optJSONObject("#")?.optString("v").orEmpty()
@@ -211,6 +216,7 @@ class LookState(val app: AppState) : Actions {
         app.call("look.values", ask) { if (it is JSONObject) { values = it; if (mark() != knownMark && !strengthOnly) known.clear(); knownMark = mark(); strengthOnly = false; then() } }
         app.call("strength.values", asked) { if (it is JSONObject) profileState = it }
         app.call("look.presets") { if (it is JSONObject) { presets = it; standard() } }
+        if (!wide && (app.presets.optJSONArray("filaments")?.length() ?: 1) > 1) app.loadPurge()
     }
     fun refreshLists() {
         app.call("presets.list", jobj("type" to "printer", "all" to false)) { r ->
@@ -220,7 +226,7 @@ class LookState(val app: AppState) : Actions {
             materials = (r as? JSONArray).objects().filter { it.optBoolean("visible", true) && it.optBoolean("compatible", true) && !it.optBoolean("default") }.map { m -> Material(m.optString("name"), presetLabel(m.optString("label")).ifEmpty { m.optString("name") }, m.optString("filament_type"), colorOf(m.optString("default_color")) ?: colorOf(m.optString("color")) ?: Color.Gray, "", 0, 0, m.optString("filament_type")) }
         }
     }
-    fun refreshCheck() = app.call("look.check") { if (it is JSONObject) check = it }
+    fun refreshCheck() = app.call("look.check") { if (it is JSONObject) { check = it; easy.checked() } }
     fun refreshInfo() { if ((app.project.optJSONArray("selection")?.length() ?: 0) > 0) app.call("gizmo.info", jobj("coords" to "world")) { if (it is JSONObject) info = it } else info = JSONObject() }
 
     /** a fresh preview shows everything */
@@ -249,52 +255,74 @@ class LookState(val app: AppState) : Actions {
     }
 
     // ---- strengths and extras: what they are is lookkit/src/easy.rs, the engine keeps the choice with the project ----------------------
-    private val asked by lazy { JSONObject(Lookkit.ask("profile_keys", "{}") ?: """{"print":[],"filament":[]}""") }
-    private var profileState by mutableStateOf(JSONObject())
+    internal val asked by lazy { JSONObject(Lookkit.ask("profile_keys", "{}") ?: """{"print":[],"filament":[]}""") }
+    internal var profileState by mutableStateOf(JSONObject())
     private var profileOpen by mutableStateOf(false)
     /** time and grams of this plate with each strength, as far as it was sliced with it; any other change ends them */
     private val known = androidx.compose.runtime.mutableStateMapOf<String, JSONObject>()
     private var knownMark = ""; private var knownFor by mutableStateOf(""); private var strengthOnly = false
     /** what lies on the plate, and which extras are on */
-    private fun plateNow() = "$plate ${choice.substringAfter('+', "")} " + app.project.optJSONArray("objects").objects().joinToString { "${it.optString("name")} ${it.optInt("facets")} ${it.optJSONArray("size")} ${it.optInt("extruder")} ${it.optInt("settings")} ${it.optJSONArray("instances").objects().joinToString { i -> "${i.optInt("plate")} ${i.optJSONArray("offset")} ${i.optJSONArray("rotation")}" }}" }
+    private fun plateNow() = "$plate ${choice.split('+').drop(1).filter { !it.startsWith("for") }} " + app.project.optJSONArray("objects").objects().joinToString { "${it.optString("name")} ${it.optInt("facets")} ${it.optJSONArray("size")} ${it.optInt("extruder")} ${it.optInt("settings")} ${it.optJSONArray("instances").objects().joinToString { i -> "${i.optInt("plate")} ${i.optJSONArray("offset")} ${i.optJSONArray("rotation")}" }}" }
     private val choice get() = profileState.optString("choice")
     private fun profileQuestion(state: JSONObject = profileState): JSONObject {
         // the sentence of a material that has a value of its own for one of them comes with the engine's values
         val s = JSONObject(state.toString()); s.optJSONObject("print")?.let { p -> for (k in p.keys()) values.optJSONObject(k)?.optString("own")?.takeIf { it.isNotEmpty() }?.let { p.getJSONObject(k).put("own", it) } }
         return jobj("state" to s, "choice" to s.optString("choice"), "tag" to shelf.tag, "facts" to JSONObject().apply { if (plateNow() == knownFor) for ((k, v) in known) put(k, v) })
     }
+    /** what lookkit says of the strength, the extras and the use; asked once for all that show it */
+    internal val profileAnswer: String? by derivedStateOf { if (profileState.has("print")) Lookkit.ask("profile", profileQuestion().toString()) else null }
     private val profile: bench.model.Profile by derivedStateOf {
         if (!profileState.has("print")) return@derivedStateOf bench.model.Profile()
-        val r = JSONObject(Lookkit.ask("profile", profileQuestion().toString()) ?: return@derivedStateOf bench.model.Profile())
+        val r = JSONObject(profileAnswer ?: return@derivedStateOf bench.model.Profile())
         bench.model.Profile(
-            r.optJSONArray("cards").objects().map { Strength(it.optString("id"), it.optString("name"), it.optInt("walls"), it.optInt("infill"), it.optString("line"), it.optBoolean("on"), it.optString("known"), it.optBoolean("all_ways")) }, r.optString("strengths_off"),
+            r.optJSONArray("cards").objects().map { Strength(it.optString("id"), it.optString("name"), it.optInt("walls"), it.optInt("infill"), it.optString("line"), it.optBoolean("on"), it.optString("known"), it.optInt("pattern")) }, r.optString("strengths_off"),
             r.optJSONArray("extras").objects().map { bench.model.Extra(it.optString("id"), it.optString("name"), it.optString("line"), it.optBoolean("on"), it.optString("off"), it.optString("note")) },
             r.optJSONArray("lines").objects().map { bench.model.ProfileLine(it.optString("key"), it.optString("of"), it.optString("name"), if (it.isNull("plain")) "" else it.optString("plain"), if (it.isNull("group")) "" else it.optString("group"), it.optString("was"), it.optString("to"), it.optString("now"), it.optString("unit"), it.optBoolean("number"), it.optString("by"),
                 when (it.optString("state")) { "on" -> bench.model.ProfileLine.State.On; "off" -> bench.model.ProfileLine.State.Off; else -> bench.model.ProfileLine.State.Hand }, it.optString("own")) },
             r.optBoolean("changed"), r.optString("title"), r.optString("name"), r.optString("count"), r.optJSONArray("notes").objects().map { it.optString("at") to it.optString("text") }, profileOpen,
-            r.optJSONArray("come").objects().map { bench.model.Way(it.optString("id"), it.optString("name"), it.optString("line"), it.optBoolean("on")) }, r.optBoolean("come_changed"))
+            r.optJSONArray("come").objects().map { bench.model.Way(it.optString("id"), it.optString("name"), it.optString("line"), it.optBoolean("on")) }, r.optBoolean("come_changed"),
+            r.optJSONObject("own")?.let { bench.model.OwnStrength(it.optString("text"), if (it.isNull("button")) "" else it.optString("button"), it.optString("strength")) })
     }
     /** The person chose something. Values set by hand that would go are asked about first. Says what is wrong with a number. */
-    private fun act(what: JSONObject, sure: Boolean = false): String? {
+    private fun act(what: JSONObject, sure: Boolean = false, name: String = ""): String? {
         if (!profileState.has("print")) return null
         val r = JSONObject(Lookkit.ask("profile", profileQuestion().put("act", what).toString()) ?: return null)
         r.optString("error").takeIf { it.isNotEmpty() }?.let { return it }
         val lost = r.optJSONArray("lost").objects()
-        if (lost.isNotEmpty() && !sure) { question = Ask.Replace(r.optString("asks"), lost.map { Change(it.optString("name"), it.optString("from"), it.optString("to"), it.optString("unit"), "") }, what.toString()); return null }
+        if (lost.isNotEmpty() && !sure) { question = Ask.Replace(r.optString("asks"), lost.map { Change(it.optString("name"), it.optString("from"), it.optString("to"), it.optString("unit"), "") }, what.toString()); asking = name; return null }
+        if (name.isNotEmpty()) step(name)
+        // a use can have a quality of its own: thick layers for a test
+        val wanted = r.optString("quality").takeIf { it.isNotEmpty() && it != "null" }?.let { q -> qualities.firstOrNull { it.name.equals(q, true) } }?.id?.takeIf { it != preset }
         strengthOnly = what.has("strength")
         app.call("strength.set", (r.optJSONObject("set") ?: JSONObject()).put("choice", r.optString("text"))) { if (it is JSONObject) app.presets = it; refreshValues() }
+        if (wanted != null) app.selectPreset("print", wanted)
         return null
     }
-    override fun strength(id: String) { act(jobj("strength" to id)) }
-    override fun extra(id: String, on: Boolean) { act(jobj("extra" to id, "on" to on)) }
+    /** what the question about values set by hand was about */
+    private var asking = ""
+    override fun strength(id: String) { act(jobj("strength" to id), name = profile.strengths.firstOrNull { it.id == id }?.name ?: "Strength") }
+    override fun extra(id: String, on: Boolean) { act(jobj("extra" to id, "on" to on), name = profile.extras.firstOrNull { it.id == id }?.name ?: "Extras") }
+
+    // ---- the richer Easy: EasyHost ---------------------------------------------------------------------------------------
+    val easy = EasyHost(app, this)
+    override fun easy(what: String, about: String) = easy.act(what, about)
+    private fun step(name: String) { if (mode == Mode.Easy) easy.remember(name) }
+    /** the print preset that is chosen, and the printer's name without the maker's words around it */
+    internal val preset get() = presets.optString("selected")
+    internal val printerTitle get() = (app.presets.optJSONObject("printer") ?: JSONObject()).let { printerName(presetLabel(it.optString("label")).ifEmpty { it.optString("name") }, it.optString("vendor")).first }
+    /** the part that is meant when nobody chose one: the first on the plate */
+    internal val meant: Int get() = app.project.optJSONArray("selection").objects().firstOrNull()?.optInt("obj") ?: check.optJSONArray("parts").objects().firstOrNull()?.optInt("obj") ?: 0
+    internal fun mean() { if ((app.project.optJSONArray("selection")?.length() ?: 0) == 0) select("$meant") }
+    internal fun setPrint(key: String, value: String) { put("print", key, value) }
+    internal fun use(id: String, name: String) { act(jobj("for" to id), name = name) }
     override fun way(id: String) {
         // what hangs in the air decides which supports come off best
         val parts = check.optJSONArray("parts").objects(); val below = parts.filter { !it.isNull("plate_below") }.map { it.optBoolean("plate_below") }
-        act(jobj("come" to id, "flat" to (parts.maxOfOrNull { it.optDouble("flat", 0.0) } ?: 0.0), "plate_below" to (below.isNotEmpty() && below.all { it })))
+        act(jobj("come" to id, "flat" to (parts.maxOfOrNull { it.optDouble("flat", 0.0) } ?: 0.0), "plate_below" to (below.isNotEmpty() && below.all { it })), name = profile.ways.firstOrNull { it.id == id }?.name ?: "Supports")
     }
     override fun profileLine(key: String, of: String, to: String) = act(jobj("line" to key, "of" to of, "to" to to))
     override fun profileOpen(open: Boolean) { profileOpen = open }
-    override fun replace(act: String) { question = null; act(JSONObject(act), true) }
+    override fun replace(act: String) { question = null; act(JSONObject(act), true, asking) }
     override fun findSetting(key: String, group: String, material: Boolean) {
         if (group.isNotEmpty() && mode == Mode.Intermediate) { profileOpen = false; group(group); openKey = key; return }
         mode(Mode.Pro)
@@ -347,7 +375,8 @@ class LookState(val app: AppState) : Actions {
         val p = app.project; val c = palette
         val sel = p.optJSONArray("selection").objects().map { it.optInt("obj") }.toSet()
         val on = check.optJSONArray("parts").objects().groupBy { it.optInt("obj") }
-        val supports = now("enable_support") == "1"
+        // a part can say for itself that it needs none (own.rs)
+        val supports = now("enable_support") == "1" && (profileAnswer?.let { JSONObject(it).optBoolean("supports", true) } ?: true)
         val items = p.optJSONArray("objects").objects().mapIndexedNotNull { i, o ->
             val inst = o.optJSONArray("instances").objects(); val here = inst.count { it.optInt("plate") == plate }
             if (here == 0 && inst.any { it.optInt("plate", -1) >= 0 }) return@mapIndexedNotNull null   // it lies on another plate
@@ -370,10 +399,10 @@ class LookState(val app: AppState) : Actions {
         val g = groups
         val hangs = on.values.flatten().filter { it.optDouble("hangs") > 100 }
         return UiState(
-            look = look, mode = mode, page = page, step = step, project = p.optString("project").ifEmpty { "Untitled" }, saved = !p.optBoolean("dirty"), canUndo = p.optBoolean("can_undo"), canRedo = p.optBoolean("can_redo"),
+            look = look, over = wide, mode = mode, page = page, step = step, project = p.optString("project").ifEmpty { "Untitled" }, saved = !p.optBoolean("dirty"), canUndo = p.optBoolean("can_undo"), canRedo = p.optBoolean("can_redo"),
             items = items, plates = p.optJSONArray("plates")?.length() ?: 1, plate = plate, eye = eye, box = box, tool = tool, printer = printer, printers = printers, material = material, materials = materials,
             qualities = qualities, quality = presets.optString("selected"),
-            profile = profile,
+            profile = profile, oldColor = if (wide) null else app.oldColor()?.let { it.optString("name") to it.optString("note") }, easy = easy.ui, readyBy = if (question == Ask.ReadyBy) easy.readyBy else null, easyHits = if ((page == Page.Command || searching) && search.isNotBlank()) easy.find(search) else emptyList(),
             supportsAuto = supports, supportsNote = if (hangs.isEmpty()) "Nothing needs them here" else "Here: ${Units.areaText(hangs.sumOf { it.optDouble("hangs") })} ${Units.area} from ${Units.said(hangs.minOf { it.optDouble("from") }, 0)} up",
             groups = g, group = group, open = openKey, changes = g.flatMap { it.settings }.filter { it.changed }.map { Change(it.name, it.text(it.preset), it.text(), it.unit, it.key) },
             sliced = r, slicing = if (app.slicing) app.sliceEvent?.optInt("percent") ?: 0 else null, slicingText = app.sliceEvent?.optString("text").orEmpty(), layer = layer.coerceIn(1, maxOf(1, r?.layers ?: 1)), fromLayer = lowLayer, move = move,
@@ -383,7 +412,7 @@ class LookState(val app: AppState) : Actions {
             stale = stale, raw = if (needsAll) pro.rows else emptyList(), rawTab = rawTab, rawPage = rawPage, search = search, hits = hits, onlyChanged = onlyChanged, lit = lit, scope = pro.scope, scopes = scopes, presets = presets.optJSONArray("presets").objects().map { it.optString("name") to presetLabel(it.optString("label")).ifEmpty { it.optString("name") } },
             loaded = app.presets.optJSONArray("filaments").objects().map { f -> Material(f.optString("name"), f.optString("type").ifEmpty { "–" }, presetLabel(f.optString("label")), material(f.optString("color")) ?: Color.Gray, "", 0, 0, "") }, rawSlot = rawSlot,
             nozzles = maxOf(1, pro.model(bench.model.Tab.Printer).state?.extruders ?: 1), rawNozzle = pro.nozzle, calibrations = bench.screens.CALIBRATIONS, plugins = plugins, plugin = pluginOpen,
-            cost = if (page == Page.Cost || step >= Step.Preview) cost else null, spools = if (page == Page.Spools) shelf.spools else null, prints = if (page == Page.Prints) shelf.prints else null, compare = if (page == Page.Compare) app.compare.ui else null, hung = shelf.hung, sendsTo = app.device.optString("url").takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it).host ?: it }, ownPrinter = ownPrinter, connected = false, keepProportions = proportions, corner = if (org.size == 2 && bed.size == 4) org[0] + bed[0] to org[1] + bed[1] else 0f to 0f, count = if (bed.size == 4) bed[0] to bed[1] else 0f to 0f)
+            cost = if (page == Page.Cost || step >= Step.Preview) cost else null, spools = if (page == Page.Spools) shelf.spools else null, prints = if (page == Page.Prints) shelf.prints else null, unit = app.units.rows, compare = if (page == Page.Compare) app.compare.ui else null, hung = shelf.hung, sendsTo = app.device.optString("url").takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it).host ?: it }, ownPrinter = ownPrinter, connected = false, keepProportions = proportions, corner = if (org.size == 2 && bed.size == 4) org[0] + bed[0] to org[1] + bed[1] else 0f to 0f, count = if (bed.size == 4) bed[0] to bed[1] else 0f to 0f)
     }
 
     // ---- what it costs: the engine says what the plate needs, lookkit/src/cost.rs works out the rest; the prices stay on this device
@@ -451,7 +480,7 @@ class LookState(val app: AppState) : Actions {
             for (w in app.sliceWarnings.filter { it.isNotBlank() && (supports || !hang.containsMatchIn(it)) }.distinct().take(3)) out += NoticeInfo(Tone.Warn, w.lineSequence().first().take(120), w.lineSequence().drop(1).joinToString("\n").trim(), emptyList()); e?.optString("conflict")?.takeIf { it.isNotBlank() }?.let { out += NoticeInfo(Tone.Bad, "Lines of two parts cross each other", it, listOf(FixInfo("arrange", "Arrange again", icon = bench.icons.Icons.Arrange))) } }
         if (sliced && (step == Step.Preview || step == Step.Print)) app.purge?.takeIf { it.optBoolean("semm") && it.optInt("changes") > 0 }?.let { p ->
             p.optJSONObject(p.optString("now"))?.let { now -> out += NoticeInfo(Tone.Info, "Color changes throw away ${org.orcaport.mobile.prepare.purgeAmount(now)}",
-                "Set to ${if (p.optString("now") == "clean") "Clean" else "Thrifty"}.", listOf(FixInfo("colors", "Choose"))) }
+                "Set to ${if (p.optString("now") == "clean") "Clean" else "Thrifty"}.", listOf(FixInfo("colors", "Choose"), FixInfo("colors-place", "Where it goes"))) }
         }
         if (step == Step.Model && parts.isEmpty() && app.examples.invite && app.examples.list.isNotEmpty())
             out += NoticeInfo(Tone.Info, "New here?", "Try an example. It takes a few minutes.", listOf(FixInfo("examples", "Show examples"), FixInfo("examples-off", "Close")))
@@ -460,6 +489,8 @@ class LookState(val app: AppState) : Actions {
         all.firstOrNull { o -> o.optJSONArray("instances").objects().let { l -> l.isNotEmpty() && l.all { it.optInt("plate", 0) < 0 } } }?.let { o -> out += NoticeInfo(Tone.Bad, "Beside the plate", "${o.optString("name")} lies beside the plate and is not printed.", listOf(FixInfo("arrange-all", "Move it onto the plate", true, bench.icons.Icons.Arrange))) }
         if (step == Step.Model || step == Step.Settings) {
             ownValues(all).filter { all[it].optString("name") !in app.examples.ours }.takeIf { it.isNotEmpty() }?.let { l -> out += NoticeInfo(Tone.Info, if (l.size == 1) "${all[l[0]].optString("name")} has settings of its own" else "${l.size} parts have settings of their own", "They come first: what you change for everything does not reach them there.", listOf(FixInfo("own-off", "Use the common settings"))) }
+            // Easy has a box for these, with more ways out (ready.rs)
+            if (mode == Mode.Easy && Lookkit.there) return out
             parts.firstOrNull { max > 1 && it.optDouble("height") > max + 0.01 }?.let { t -> out += NoticeInfo(Tone.Bad, "Too tall for this printer", "${partName(t)} is ${Units.said(t.optDouble("height"), 0)} high, the printer reaches ${Units.said(max, 0)}.", listOf(FixInfo("shrink:${t.optInt("obj")}", "Make it ${(max / t.optDouble("height") * 100).toInt()} % as large", true, bench.icons.Icons.Size), FixInfo("cut", "Cut it", icon = bench.icons.Icons.Cut))) }
                 ?: parts.firstOrNull { it.optBoolean("outside") }?.let { o -> out += NoticeInfo(Tone.Bad, "Not fully on the plate", "${partName(o)} reaches over the edge.", listOf(FixInfo("arrange", "Move it onto the plate", true, bench.icons.Icons.Arrange))) }
             if (!supports) parts.filter { it.optDouble("hangs") > 100 }.minByOrNull { it.optDouble("from") }?.let { h -> out += NoticeInfo(Tone.Warn, "Part of it hangs in the air", "From ${Units.said(h.optDouble("from"), 0)} up there is nothing under it. Its first lines would fall.", listOf(FixInfo("supports-on", "Turn on supports", icon = bench.icons.Icons.Supports), FixInfo("lay-flat", "Lay it down", icon = bench.icons.Icons.Layflat))) }
@@ -470,13 +501,30 @@ class LookState(val app: AppState) : Actions {
     // ---- what the screens ask for ------------------------------------------------------------------------------------------
 
     private fun keep(f: android.content.SharedPreferences.Editor.() -> Unit) = prefs.edit().apply(f).apply()
-    override fun look(look: Look) { this.look = look; keep { putString("scheme", look.scheme); putString("light", look.light.name); putInt("own", look.own.toArgb()); putBoolean("left", look.leftHanded); putBoolean("still", look.still); putBoolean("dense", look.dense) } }
-    override fun mode(mode: Mode) { this.mode = mode; design.changed(); keep { putString("mode", mode.name) } }
+    /** an answer of a maker that is kept for the printer */
+    fun recallMake(key: String): String? = prefs.getString(key, null)
+    fun noteMake(key: String, value: String) = keep { putString(key, value) }
+    override fun look(look: Look) { this.look = look; keep { putString("scheme", look.scheme); putString("light", look.light.name); putInt("own", look.own.toArgb()); putBoolean("left", look.leftHanded); putBoolean("still", look.still); putBoolean("dense", look.dense)
+        putString("night", look.night); putInt("dawn", look.dawn); putInt("dusk", look.dusk); putString("looks", look.mine.joinToString(APART)) } }
+    override fun lookFile(what: String, text: String) {
+        if (what == "save") { val t = bench.theme.Theme.of(text); app.saveText(t.name.map { if (it.isLetterOrDigit()) it else '-' }.joinToString("").trim('-').ifEmpty { "look" } + ".look.json", bench.theme.Looks.file(t)); return }
+        app.openDocuments { uris -> val uri = uris.firstOrNull() ?: return@openDocuments; app.scope.launch {
+            val file = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.appContext!!.contentResolver.openInputStream(uri)!!.use { i -> val b = ByteArray(20_001); var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; String(b, 0, n, Charsets.UTF_8) } } }.getOrElse { app.toast = it.message; return@launch }
+            val (read, why) = bench.theme.Looks.read(file); val t = read ?: run { app.toast = why; return@launch }
+            // it goes among one's own, and is on at once
+            val id = "m" + ((look.mine.mapNotNull { bench.theme.Theme.of(it).id.removePrefix("m").toIntOrNull() }.maxOrNull() ?: 0) + 1)
+            look(look.copy(scheme = id, mine = look.mine + t.with("id" to id).text, light = if (look.turns) look.light else if (t.light) Light.Light else Light.Dark))
+        } }
+    }
+    override fun mode(mode: Mode) { val was = this.mode; this.mode = mode; if (was != mode && mode == Mode.Easy) easy.checked(); design.changed(); keep { putString("mode", mode.name) } }
     override fun go(step: Step) { leaveView(); if (app.classic) app.leaveClassic(); gizmo(null); this.step = step; page = Page.Path; app.tab = if (step == Step.Preview) MainTab.Preview else MainTab.Prepare }
-    override fun page(page: Page, about: String?) { if (page != this.page && page != Page.Command) leaveView(); if (page == Page.Design) return showDesign(); question = null; if (app.classic && page != Page.Sites) app.leaveClassic(); when (page) { Page.Sites -> classic("sites"); Page.Plugins -> app.plugins.open = true; Page.Command -> { search = about.orEmpty(); this.page = page }; Page.Calibration -> this.page = page; Page.Learn -> { this.page = page; design.loadLessons() }; Page.Welcome -> app.wizard = "models"; Page.Spools, Page.Prints -> { if (this.page == Page.Cost) before = Page.Cost else if (this.page != Page.Spools && this.page != Page.Prints) before = Page.Path; this.page = page; shelf.say = null; shelf.refresh() }; Page.Compare -> { before = if (this.page == Page.Cost) Page.Cost else Page.Path; this.page = page; app.compare.open() }; Page.Look, Page.Cost, Page.Path -> this.page = page; else -> classic() } }
+    override fun page(page: Page, about: String?) { fromDesign = page.look && (this.page == Page.Design || this.page.look && fromDesign); if (page != this.page && page != Page.Command) leaveView(); if (page == Page.Design) return showDesign(); question = null; if (app.classic && page != Page.Sites) app.leaveClassic(); when (page) { Page.Sites -> classic("sites"); Page.Plugins -> app.plugins.open = true; Page.Command -> { search = about.orEmpty(); this.page = page }; Page.Calibration -> this.page = page; Page.Learn -> { this.page = page; design.loadLessons() }; Page.Welcome -> app.wizard = "models"; Page.Spools, Page.Prints -> { if (this.page == Page.Cost) before = Page.Cost else if (this.page != Page.Spools && this.page != Page.Prints) before = Page.Path; this.page = page; shelf.say = null; shelf.refresh() }; Page.Compare -> { before = if (this.page == Page.Cost) Page.Cost else Page.Path; this.page = page; app.compare.open() }; Page.Look, Page.LookOwn, Page.Cost, Page.Path -> this.page = page; else -> classic() } }
     /** where Back leads from "My spools" and "Prints" */
     private var before = Page.Path
-    override fun back() { if (page == Page.Compare) { app.compare.stop(); page = before; return }; if (page == Page.Spools || page == Page.Prints) { if (!shelf.back(!wide)) page = before; return }; if (page == Page.Command) search = ""; leaveView(); page = Page.Path }
+    /** the look was opened from the design tool: Back leads there again */
+    private var fromDesign = false
+    private val Page.look get() = this == Page.Look || this == Page.LookOwn
+    override fun back() { if (page.look && fromDesign) return showDesign(); if (page == Page.Compare) { app.compare.stop(); page = before; return }; if (page == Page.Spools || page == Page.Prints) { if (!shelf.back(!wide)) page = before; return }; if (page == Page.Command) search = ""; leaveView(); page = Page.Path }
     /** what Back does here; false: nothing, the system may leave the app */
     fun goBack(): Boolean { when { question != null -> question = null; page == Page.Plugins && pluginOpen != null -> pluginOpen = null; page == Page.Design && design.escape() -> {}; page != Page.Path -> back(); tool != null -> gizmo(null); step != Step.Model -> go(Step.entries[step.ordinal - 1]); else -> return false }; return true }
     override fun main() {
@@ -535,13 +583,17 @@ class LookState(val app: AppState) : Actions {
     override fun choosePrinter(id: String) { wantStandard = true; app.selectPreset("printer", id) }
     private fun standard() { if (!wantStandard) return; wantStandard = false; val a = JSONArray(Lookkit.ask("qualities", jobj("presets" to (presets.optJSONArray("presets") ?: return), "nozzle" to presets.optDouble("nozzle", 0.4)).toString()) ?: return).objects(); a.firstOrNull { it.optString("id") == "standard" }?.optString("preset")?.takeIf { it != presets.optString("selected") }?.let { app.selectPreset("print", it) } }
     override fun chooseMaterial(id: String, slot: Int) { app.selectPreset("filament", id, slot) }
-    override fun quality(id: String) { app.selectPreset("print", id) }
-    override fun supports(auto: Boolean) { if (auto) put("print", "support_type", "tree(auto)"); put("print", "enable_support", if (auto) "1" else "0") }
+    override fun quality(id: String) { step("Quality"); app.selectPreset("print", id) }
+    override fun supports(auto: Boolean) { step("Supports");
+        // what the parts have for themselves would win
+        if (profileState.optJSONArray("parts").objects().any { it.optJSONObject("values")?.has("enable_support") == true }) app.call("strength.set", jobj("parts_drop" to JSONArray(listOf("enable_support", "support_type")))) { if (it is JSONObject) app.presets = it }
+        if (auto) put("print", "support_type", "tree(auto)"); put("print", "enable_support", if (auto) "1" else "0") }
     override fun ask(ask: Ask?) { question = ask }
     override fun fix(id: String) {
+        if (mode == Mode.Easy && easy.fix(id)) return
         when (id.substringBefore(':')) {
             "supports-slice" -> { supports(true); app.scope.launch { kotlinx.coroutines.delay(300); app.slice() } }
-            "colors" -> app.colorAsk = true
+            "colors", "colors-place" -> { app.colorPlace = id == "colors-place"; app.colorAsk = true }
             "cost-colors" -> { back(); app.colorAsk = true }
             "cost-supports" -> { go(Step.Settings); group("supports") }
             "slice-cost" -> app.slice()
@@ -572,7 +624,7 @@ class LookState(val app: AppState) : Actions {
         val d = MIDDLE.flatMap { it.defs }.firstOrNull { it.keys[0] == key } ?: return; val x = groups.flatMap { it.settings }.firstOrNull { it.key == key } ?: return
         if (key == "curr_bed_type") { app.presets.optJSONObject("printer")?.optJSONObject("bed_type")?.optJSONArray("types").objects().getOrNull(value.toInt())?.let { t -> app.call("presets.bed_type", jobj("value" to t.optInt("value"))) { if (it is JSONObject) app.presets = it } }; return }
         val text = when (d.kind) { Setting.Kind.Choice -> d.options.getOrNull(value.toInt())?.second ?: return; Setting.Kind.Switch -> if (value > 0) "1" else "0"; Setting.Kind.Number -> number(value, d.decimals).replace("−", "-") + if (now(key)?.endsWith("%") == true) "%" else "" }
-        if (x.value != value) { for (k in d.keys) put(d.home, k, text); bench.model.HOLDS[key]?.let { (k, v) -> put(d.home, k, v) } }
+        if (x.value != value) { step(x.name); for (k in d.keys) put(d.home, k, text); bench.model.HOLDS[key]?.let { (k, v) -> put(d.home, k, v) } }
     }
     /** A material can leave a setting to the printer or to the print: the value that is shown then is not its own, so it goes back as a whole. A preset of one's own without a maker has only what was saved. */
     private fun noOwn(k: String) = app.scope.launch {
@@ -601,6 +653,7 @@ class LookState(val app: AppState) : Actions {
     var wide = false
     override fun classic(about: String) {
         if (about == "doctor") { app.doctor = true; return }
+        if (about.startsWith("unit-")) { app.units.act(about.removePrefix("unit-")); return }
         if (about == "station") { tool = null; app.openStation(); return }
         if (wide) { when (about) { "settings" -> app.editing = "print"; "connection" -> app.openPrinterHost(); "device" -> app.tab = MainTab.Device; "sites" -> app.tab = MainTab.Models; "off" -> { page = Page.Path; app.useNewLook(false) }; else -> OLD_TOOLS[about]?.let { app.tab = MainTab.Prepare; app.gizmo = it } }; return }
         when (about) {

@@ -69,6 +69,12 @@ void stands_add(toolpaths_stands *sum, const toolpaths_part *parts, size_t n, do
    -1 nothing hangs */
 typedef struct { double flat; int32_t plate_below; } toolpaths_undersides;
 toolpaths_undersides undersides_of(const toolpaths_part *parts, size_t n, double angle);
+/* on which sides a part can lie (ways.rs), the largest first: where that side looks to now, and what touches the plate, hangs in the air and how high it
+   and wide it is then. Writes at most `room`, says how many. */
+typedef struct { double to[3], foot, hangs, height, wide[2]; } toolpaths_way;
+size_t ways_to_lie(const toolpaths_part *parts, size_t n, double angle, toolpaths_way *out, size_t room);
+/* places for the pins of a cut: the outlines of the cut as x, y in mm, `room` mm away from every edge. Writes at most two places into out[4]. */
+size_t cut_pins(const double *points, const uint32_t *loops, size_t n_loops, double room, double *out);
 
 /* Tall, thin parts printed slower (tall.rs). Layers of an object from the bottom up: tops and heights in mm and islands per layer (n each),
    loops per island (the outline first), corners per loop, all corners one after the other as x, y in mm. */
@@ -106,6 +112,26 @@ uint32_t graded_steps(double outside, double inside);
 /* Hands each line as it is printed to take: n corners, two numbers each. Any number of threads at a time. */
 void graded_grade(const graded_object *object, size_t layer, const graded_family *families, size_t n_families, const graded_line *lines, size_t n_lines,
                   const grading_t *grading, void (*take)(void *user, const double *corners, size_t n), void *user);
+
+/* No tower: where the old color goes after a change of filament (inside.rs). may: one bit for each change after which this piece may be printed;
+   poor: the same where the color would shine through, used only when nothing else is left; hidden: mm of plastic that hide it.
+   after[n_places]: the change each one follows, or 255: printed as always. left, shining [n_changes]: mm3 without room, mm3 that shine through. */
+typedef struct { double volume; uint32_t may, poor; double hidden; } inside_place;
+void   inside_plan(const double *need, size_t n_changes, const inside_place *places, size_t n_places, uint8_t *after, double *left, double *shining);
+/* Infill density from 0 to 1 with which `need` mm3 more fit on a layer; below 0: not even full. */
+double inside_density(double need, double area, double height, double now);
+/* The least to purge when these filaments follow each other in the best order; table: n x n, from * n + to. */
+double inside_least(const double *table, size_t n, const uint32_t *filaments, size_t n_filaments);
+/* How much a color shines through a wall: from about 5 on one begins to see it. A guess. */
+double inside_shines_through(const uint8_t inside[3], const uint8_t wall[3], double thickness);
+
+/* Does a G-code template have expressions within each other so deeply that reading them would end the program? whole: the text is one expression,
+   without braces around it (nesting.rs) */
+bool gcode_nested_too_deeply(const char *text, bool whole);
+
+/* The change of filament of this printer (printer_model) step by step, with placeholders, so that the print file decides how much is purged; first:
+   what stands in the start instead of its T command. Null: not known for this printer (change.rs). */
+const char *change_by_file(const char *printer, bool first);
 
 /* Radius of a tree support `below` mm under the part when its tip is thin: a cone from tip to branch over length, then growth per mm (thin.rs). */
 double thin_tip_radius(double below, double branch, double tip, double length, double growth);

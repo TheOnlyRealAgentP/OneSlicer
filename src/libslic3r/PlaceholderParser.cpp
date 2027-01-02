@@ -8,6 +8,7 @@
 #include "I18N.hpp"
 #include "format.hpp"
 #include "libslic3r_version.h"
+#include "../toolpaths/include/toolpaths.h"
 #include <cassert>
 #include <boost/range/iterator_range_core.hpp>
 #include <cmath>
@@ -2676,6 +2677,8 @@ static const client::macro_processor g_macro_processor_instance;
 static std::string process_macro(const std::string &templ, client::MyContext &context)
 {
     std::string output;
+    if (gcode_nested_too_deeply(templ.c_str(), context.just_boolean_expression)) // the parser would use up the stack
+        throw Slic3r::PlaceholderParserError("Too many brackets or signs within each other.\n");
     phrase_parse(templ.begin(), templ.end(), g_macro_processor_instance(&context), client::skipper{}, output);
 	if (! context.error_message.empty()) {
         if (context.error_message.back() != '\n' && context.error_message.back() != '\r')

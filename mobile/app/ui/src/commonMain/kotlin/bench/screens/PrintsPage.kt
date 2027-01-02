@@ -132,7 +132,7 @@ private fun icon(tone: String): ImageVector = when (tone) { "good" -> Icons.Good
 private fun PrintPicture(r: PrintRow, size: Dp) {
     val c = Bench.colors; val from = LocalPlatform.current
     val picture by produceState<ImageBitmap?>(null, r.id, r.picture) { value = if (r.picture) from.printPicture(r.id) else null }
-    Box(Modifier.size(size).background(c.sceneGround, Corner.control).border(1.dp, c.line, Corner.control), Alignment.Center) { picture?.let { Image(it, null, Modifier.fillMaxSize().padding(2.dp)) } ?: Ico(Icons.Onplate, size = size * 0.42f, color = c.ink3) }
+    Box(Modifier.size(size).background(c.sceneGround, Corner.control).border(Bench.outline, c.line, Corner.control), Alignment.Center) { picture?.let { Image(it, null, Modifier.fillMaxSize().padding(2.dp)) } ?: Ico(Icons.Onplate, size = size * 0.42f, color = c.ink3) }
 }
 
 @Composable
@@ -142,7 +142,7 @@ private fun Line(r: PrintRow, on: Boolean, wide: Boolean, a: Actions) {
         PrintPicture(r, 52.dp); Spacer(Modifier.width(Gap.m))
         Column(Modifier.weight(1f)) {
             Txt(r.title, style = Bench.type.strong, lines = 2); Txt(r.about, style = Bench.type.note, color = c.ink2, lines = 2)
-            Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) { for (x in r.colors.take(5)) { Box(Modifier.size(10.dp).background(x, CircleShape).border(1.dp, c.edge, CircleShape)); Spacer(Modifier.width(3.dp)) }; Txt(listOfNotNull(r.grams, r.cost, r.pieces.ifEmpty { null }).joinToString("  ·  "), Modifier.padding(start = 3.dp), Bench.type.note, c.ink3, 1) }
+            Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) { for (x in r.colors.take(5)) { Box(Modifier.size(10.dp).background(x, CircleShape).border(Bench.outline, c.edge, CircleShape)); Spacer(Modifier.width(3.dp)) }; Txt(listOfNotNull(r.grams, r.cost, r.pieces.ifEmpty { null }).joinToString("  ·  "), Modifier.padding(start = 3.dp), Bench.type.note, c.ink3, 1) }
         }
         Spacer(Modifier.width(Gap.s))
         // nobody said it yet: one touch is enough
@@ -172,7 +172,7 @@ private fun Detail(x: PrintOpen, a: Actions) {
         }
         Section("Filament", Modifier.fillMaxWidth().line(c.line, Side.Top).padding(start = Gap.l, top = Gap.l, bottom = Gap.xs))
         for (u in x.used) Row(Modifier.fillMaxWidth().press({ a.shelf("print_choose", id, "${u.slot}") }, label = "${u.name}, ${u.grams}, ${u.from}", shape = RectangleShape).heightIn(min = 52.dp).padding(horizontal = Gap.l, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(16.dp).background(u.color, CircleShape).border(1.dp, c.edge, CircleShape)); Spacer(Modifier.width(Gap.m)); Column(Modifier.weight(1f)) { Txt(u.name, lines = 1); Txt(u.from, style = Bench.type.note, color = c.ink3, lines = 2) }; Txt(u.grams, style = Bench.type.strong, lines = 1); Ico(Icons.Right, Modifier.padding(start = 6.dp), size = 16.dp, color = c.ink3)
+            Box(Modifier.size(16.dp).background(u.color, CircleShape).border(Bench.outline, c.edge, CircleShape)); Spacer(Modifier.width(Gap.m)); Column(Modifier.weight(1f)) { Txt(u.name, lines = 1); Txt(u.from, style = Bench.type.note, color = c.ink3, lines = 2) }; Txt(u.grams, style = Bench.type.strong, lines = 1); Ico(Icons.Right, Modifier.padding(start = 6.dp), size = 16.dp, color = c.ink3)
         }
         Section("What it was", Modifier.fillMaxWidth().line(c.line, Side.Top).padding(start = Gap.l, top = Gap.l, bottom = Gap.xs))
         for (f in x.facts) Row(Modifier.fillMaxWidth().padding(horizontal = Gap.l, vertical = 5.dp)) { Txt(f.getOrElse(0) { "" }, Modifier.width(118.dp), Bench.type.body, c.ink3, 1); Txt(f.getOrElse(1) { "" }, Modifier.weight(1f), lines = 4) }
@@ -204,7 +204,7 @@ private fun ColumnScope.Sums(l: Prints, a: Actions, wide: Boolean) {
 @Composable
 private fun Machine(m: PrintMachine, ideas: List<Pair<String, Int>>, a: Actions) {
     val c = Bench.colors; var add by remember { mutableStateOf(false) }; var text by remember { mutableStateOf("") }; var hours by remember { mutableStateOf("200") }
-    Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().background(c.panel, Corner.control).border(1.dp, c.line, Corner.control)) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().background(c.panel, Corner.control).border(Bench.outline, c.line, Corner.control)) {
         Row(Modifier.fillMaxWidth().padding(Gap.l), verticalAlignment = Alignment.CenterVertically) { Ico(Icons.Printer, size = 26.dp); Spacer(Modifier.width(Gap.m)); Txt(m.name, Modifier.weight(1f), Bench.type.title, lines = 2); Txt(m.hours, style = Bench.type.value, lines = 1) }
         for ((size, t) in m.nozzles) Row(Modifier.fillMaxWidth().line(c.line, Side.Top).heightIn(min = 52.dp).padding(start = Gap.l, end = Gap.l), verticalAlignment = Alignment.CenterVertically) { Ico(Icons.Nozzle, size = 18.dp, color = c.ink3); Txt(t, Modifier.weight(1f).padding(start = Gap.m), lines = 2); Btn("Replaced", { a.shelf("nozzle_new", m.name, size) }, icon = Icons.Check) }
         for (r in m.reminders) Column(Modifier.fillMaxWidth().line(c.line, Side.Top).padding(start = Gap.l, end = Gap.xs, top = Gap.s, bottom = Gap.m)) {

@@ -1,5 +1,5 @@
 // The tests of the design tool in the page, run by page.mjs: with a mouse, with fingers and with the keyboard.
-import { open, has, idle, text, press, printer, give, saved, o } from './drive.mjs';
+import { open, has, idle, text, press, printer, give, saved, o, answered } from './drive.mjs';
 import { mode } from './settings.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import path from 'node:path';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const box = (p, q) => p.$eval(q, e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2, right: r.right, bottom: r.bottom }; });
 /// the design tool is open, and it has done all it was asked for
-const calm = async p => { await has(p, '#d-title, #d-done'); for (let i = 0, same = 0, was = ''; i < 1200 && same < 4; i++) { const now = await p.evaluate(() => document.querySelector('.told[aria-busy]') ? '' : document.querySelector('#side').innerText + document.querySelector('#marks').innerHTML.length); same = now && now === was ? same + 1 : 0; was = now; await wait(60); } };
+const calm = async p => { await has(p, '#d-title, #d-done'); for (let i = 0, same = 0, was = ''; i < 1200 && same < 4; i++) { await answered(p); const now = await p.evaluate(() => document.querySelector('.told[aria-busy]') ? '' : document.querySelector('#side').innerText + document.querySelector('#marks').innerHTML.length); same = now && now === was ? same + 1 : 0; was = now; await wait(60); } };
 const value = (p, k) => p.$eval(`#d-value-${k}`, e => e.value);
 /// types a size in the panel
 const type = async (p, k, v) => { await has(p, `#d-value-${k}`); await p.$eval(`#d-value-${k}`, e => { e.focus(); e.select(); }); await p.keyboard.type(v); await p.keyboard.press('Enter'); await calm(p); };
@@ -80,6 +80,15 @@ export default ({ take, slice, parts, ready, model, notes }) => {
       await press(p, '#go'); await calm(p); assert.match(await text(p, '#side'), /The whole part|Height/); await shot(p, 'pulled'); const is = await whole(p); await fine(p);
       for (const k of ['dxf', 'svg']) { await press(p, '#d-new'); await calm(p); await hand(p, files[k]); await shot(p, `from-${k}`); await fine(p); if (await p.$('#d-done')) { await press(p, '#go'); await calm(p); } assert.equal((await whole(p)).split(' × ').slice(0, 2).join(), is.split(' × ').slice(0, 2).join(), k); }
       return p;
+    },
+    async designfour(b, s) {   // the four rounded corners of a rectangle are chosen, each with a size of the same name: every one takes what is typed into its own field
+      const p = await ready(b, s); await mode(p, 'middle'); await design(p); await press(p, '#d-tool-draw'); await calm(p); await wait(300); const v = await box(p, '#view'), c = [v.cx, v.cy + 40], [w, h] = [180, 110], corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      await press(p, '#d-tool-rectangle'); await calm(p); await drag(p, [c[0] - w, c[1] + h], [c[0] + w, c[1] - h]); const round = await p.$$eval('.tools button', l => l.find(e => /^Round$/.test(e.innerText.trim())).id); await press(p, '#' + round); await calm(p); for (const [x, y] of corners) { await p.mouse.click(c[0] + x * w, c[1] + y * h); await calm(p); } await shot(p, 'rounded');
+      // the middle of each round corner: the longest way a small curve goes is in there
+      const arcs = await p.$$eval('#marks .cu:not(.halo)', l => l.map(e => { const r = e.getBoundingClientRect(), n = e.getTotalLength?.() ?? 0, q = n ? e.getPointAtLength(n / 2) : null, m = q && e.getScreenCTM(); return { w: r.width, h: r.height, at: q && [q.x * m.a + q.y * m.c + m.e, q.x * m.b + q.y * m.d + m.f] }; }).filter(a => a.at && a.w > 1 && a.h > 1 && a.w < 90 && a.h < 90).map(a => a.at)); assert.equal(arcs.length, 4, JSON.stringify(arcs));
+      await press(p, '#d-tool-move'); await calm(p); for (const a of arcs) { await p.mouse.click(...a); await calm(p); } await shot(p, 'four');
+      const fields = () => p.$$eval('#side .num input[id^=d-value-]', l => l.map(e => [e.id, e.value])), f = await fields(); console.log('  ' + JSON.stringify(f)); assert.equal(f.length, 4); assert.equal(new Set(f.map(x => x[0])).size, 4, 'each has a name of its own'); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('[id]')].map(e => e.id).filter((id, i, l) => l.indexOf(id) !== i)), [], 'no name is there twice');
+      for (const [i, [id]] of f.entries()) { await p.$eval(`[id="${id}"]`, e => { e.focus(); e.select(); }); await p.keyboard.type(String(4 + i)); await p.keyboard.press(i % 2 ? 'Tab' : 'Enter'); await calm(p); } assert.deepEqual((await fields()).map(x => parseFloat(x[1])), [4, 5, 6, 7]); return p;
     },
     async designfiles(b, s) {   // a model is opened here, changed, compared and put back; one of the plate comes here and returns to its place
       const p = await ready(b, s); await design(p); await hand(p, model('cube20.stl')); assert.match(await whole(p), /20 × 20 × 20 mm/); assert.match(await text(p, '#side'), /Opened model/); await fine(p);

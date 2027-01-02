@@ -24,6 +24,7 @@ use crate::par::Groups;
 use crate::surface::Surface;
 use crate::topology::Curve3;
 use crate::verify::Change;
+use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 
 /// What an edge becomes.
@@ -905,8 +906,9 @@ fn solids(
             None => groups.push((l, vec![r])),
         }
     }
-    let mut out = Vec::with_capacity(groups.len());
-    for (_, group) in groups {
+    // No group knows of another: on as many cores as there are, in the same order.
+    let one = |group: Vec<&Row>| -> Result<Vec<Solid>> {
+        let mut out = Vec::new();
         job.check()?;
         let first = &strips[group[0].strip];
         // In one piece, or if the strips overlap somewhere, one by one.
@@ -943,7 +945,7 @@ fn solids(
                 if group.len() == 1 && near.is_empty() {
                     return Err(pass());
                 }
-                continue;
+                return Ok(out);
             }
         };
         for f in group.iter().flat_map(|r| &r.trims) {
@@ -960,8 +962,11 @@ fn solids(
             solid = Solid::from_raw(raw)?;
         }
         out.push(solid);
-    }
-    Ok(out)
+        Ok(out)
+    };
+    let groups = groups.into_iter().map(|g| g.1);
+    let all: Vec<Vec<Solid>> = if groups.len() < 4 { groups.map(one).collect::<Result<_>>()? } else { groups.collect::<Vec<_>>().into_par_iter().map(one).collect::<Result<_>>()? };
+    Ok(all.concat())
 }
 
 /// Strips and balls become one closed mesh.

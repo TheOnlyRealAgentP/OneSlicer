@@ -72,6 +72,20 @@ A closed hollow space has a ceiling that is printed in the air. The tool warns y
 
 **Flat bottom** cuts off a little below, so that a round part stands on the plate.
 
+## Look inside {#look-inside}
+
+**Look inside** cuts the part open in the picture, so that you see walls, hollows and threads. The part itself stays whole, and so does what you print.
+
+![The jar with its lid, cut open from the front: walls, floor and thread are seen, and at the right the buttons for it](pictures/design-inside.webp "The jar from the useful objects, cut open from the front")
+
+Choose **Front**, **Side** or **Top**. Type how much is **Cut away**, move the slider, or pull the arrow at the cut. When a hole is near, the cut goes through its middle. **The other half** shows the other side, and **Whole again** ends it.
+
+What is cut away can't be touched. So you reach faces inside that are hidden otherwise. To cut along a flat side of the part, touch it first and press **Along this face**.
+
+## Parts with many steps {#first-look}
+
+A change shows at once, also in a part with many steps. The exact part is worked out behind it, and the line under the name of the part is colored as long as that takes. You don't have to wait for it, just go on. **Print this** waits by itself.
+
 ## When something doesn't work {#trouble}
 
 The tool says what is wrong, where, and what helps, for example "Radius 6 mm does not fit here. 4.8 mm is the largest." The step is not made then, and nothing changes.

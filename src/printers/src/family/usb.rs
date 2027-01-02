@@ -357,7 +357,7 @@ impl Link for Usb {
             Action::Home { axes } => self.orders(&[format!("G28{}", axes.chars().map(|a| format!(" {a}")).collect::<String>())])?,
             Action::ClearProblem => self.talk.forgive(),
             Action::Refresh => self.orders(&["M105".into()])?,
-            Action::Light { .. } | Action::Skip { .. } | Action::Spool { .. } => return Err(super::unsupported()),
+            Action::Light { .. } | Action::Skip { .. } | Action::Spool { .. } | Action::Refill { .. } | Action::Fill { .. } => return Err(super::unsupported()),
         }
         self.refresh();
         Ok(())

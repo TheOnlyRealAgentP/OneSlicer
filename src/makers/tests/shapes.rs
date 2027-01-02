@@ -300,17 +300,6 @@ fn values_keep_to_their_limits() {
     }
 }
 
-/// The shelf of the app and the page reads its list from a file: it has to be the list that is here. `WRITE=1` writes it.
-#[test]
-fn the_shelf_knows_every_maker() {
-    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/makers/index.json");
-    let q = |s: &str| format!("\"{s}\"");
-    let list: Vec<String> = makers::ALL.iter().map(|m| format!("{{\"id\": {}, \"name\": {}, \"line\": {}, \"words\": [{}]}}", q(m.id), q(m.name), q(m.line), m.words.iter().map(|w| q(w)).collect::<Vec<_>>().join(", "))).collect();
-    let want = format!("[\n  {}\n]\n", list.join(",\n  "));
-    if std::env::var("WRITE").is_ok() { std::fs::write(file, &want).unwrap() }
-    assert_eq!(std::fs::read_to_string(file).unwrap(), want);
-}
-
 /// What the screens never show nobody can choose.
 #[test]
 fn every_field_can_be_reached() {

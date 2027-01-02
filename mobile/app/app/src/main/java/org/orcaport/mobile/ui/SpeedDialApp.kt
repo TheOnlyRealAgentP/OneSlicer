@@ -135,7 +135,7 @@ fun AppState.runSpeedDial(key: String, param: String) {
         key == "help_network_test" -> networkTest = true
         key == "help_benchmark_3d_scene" -> startBenchmark()
         key == "help_tip_of_the_day" -> dailyTips = true
-        key == "help_check_updates" -> checkUpdates(true)
+        key == "help_check_updates" -> updates.check(byHand = true)
         key == "help_about" -> about = true
         key == "open_wiki" -> wikiPage("")
         key == "open_recent_project" -> openRecent(param)

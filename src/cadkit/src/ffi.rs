@@ -73,6 +73,8 @@ enum Command {
     Select { step: u32 },
     /// the difference from the opened model
     Compare { on: bool },
+    /// the part is shown cut open: "front", "side", "top", "face", "flip", "on", "off"; or how much is cut away, from a slider or typed
+    Section { #[serde(default)] way: String, #[serde(default)] deep: Option<f64>, #[serde(default)] value: Option<String>, #[serde(default)] eye: Option<[f64; 3]> },
     Rename { title: String },
     Inches { on: bool },
     Undo,
@@ -100,6 +102,16 @@ enum Command {
     Touch { phase: i32, ray: [f64; 8] },
     // the makers (maker.rs); each of these answers with what `maker::seen` says
     MakeList,
+    /// what of the open design could stay open in a maker of one's own, and such a maker made of it (kept by the screens)
+    MakeCandidates,
+    /// the open maker's design, for the design tool (`object` takes it)
+    MakeDesign,
+    /// the picture for the card of a maker
+    MakeCard { id: String },
+    MakeFromDesign { name: String, #[serde(default)] line: String, picks: Vec<crate::own::Pick> },
+    /// a maker file people have: taken in, or forgotten
+    MakeOwn { data: String },
+    MakeForget { id: String },
     MakeOpen { id: String },
     MakeShow,
     MakeSet { key: String, value: String },
@@ -148,6 +160,15 @@ fn run(c: Command) -> Result<Value, Text> {
         Command::Lessons => return Ok(teacher().list()),
         Command::PaperLines => return Ok(s.sheet_lines()),
         Command::MakeList => return Ok(maker::list()),
+        Command::MakeCandidates => return Ok(crate::own::candidates(&s.design()).into()),
+        Command::MakeDesign => return maker::design(),
+        Command::MakeCard { id } => return maker::card(&id, s.font().as_ref()),
+        Command::MakeFromDesign { name, line, picks } => {
+            let file = crate::own::write(&s.design(), &name, &line, &picks)?;
+            return Ok(serde_json::json!({ "id": crate::own::add(file.as_bytes())?, "file": file }));
+        }
+        Command::MakeOwn { data } => return Ok(serde_json::json!({ "id": crate::own::add(data.as_bytes())? })),
+        Command::MakeForget { id } => { crate::own::forget(&id); return Ok(maker::list()) }
         Command::MakeSmall => return Ok(maker::small()),
         Command::MakeDone => return maker::done(),
         c @ (Command::MakeOpen { .. } | Command::MakeShow | Command::MakeSet { .. } | Command::MakeCrop { .. } | Command::MakeTurn { .. } | Command::MakeLight { .. } | Command::MakePicture { .. } | Command::MakeSample | Command::MakeBuild { .. } | Command::MakeClose) => {
@@ -212,6 +233,9 @@ fn perform(c: Command) -> Result<(), Text> {
         Command::Act { what } => s.act(&what),
         Command::Select { step } => s.select_step(step),
         Command::Compare { on } => s.compare(on),
+        Command::Section { deep: Some(d), .. } => if d.is_finite() { s.section_to(d) },
+        Command::Section { value: Some(v), .. } => s.section_typed(&v)?,
+        Command::Section { way, eye, .. } => s.section(&way, eye),
         Command::Rename { title } => s.rename(&title),
         Command::Inches { on } => s.set_inches(on),
         Command::Units { inches } => s.see_inches(inches),
@@ -236,7 +260,7 @@ fn perform(c: Command) -> Result<(), Text> {
         Command::PaperSet { key, value } => s.set_sheet(&key, &value)?,
         Command::PaperTouch { x, y, reach } => if [x, y, reach].iter().all(|v| v.is_finite()) { s.touch_sheet(x, y, reach.clamp(0.1, 50.0)) },
         Command::PaperSave { path, kind } => std::fs::write(path, s.sheet_file(&kind)?).map_err(|e| Text::new("The file can't be written: %1%").with(e))?,
-        Command::MakeList | Command::MakeOpen { .. } | Command::MakeShow | Command::MakeSet { .. } | Command::MakeCrop { .. } | Command::MakeTurn { .. } | Command::MakeLight { .. } | Command::MakePicture { .. } | Command::MakeSample | Command::MakeSmall | Command::MakeDone | Command::MakeBuild { .. } | Command::MakeClose
+        Command::MakeList | Command::MakeCandidates | Command::MakeDesign | Command::MakeCard { .. } | Command::MakeFromDesign { .. } | Command::MakeOwn { .. } | Command::MakeForget { .. } | Command::MakeOpen { .. } | Command::MakeShow | Command::MakeSet { .. } | Command::MakeCrop { .. } | Command::MakeTurn { .. } | Command::MakeLight { .. } | Command::MakePicture { .. } | Command::MakeSample | Command::MakeSmall | Command::MakeDone | Command::MakeBuild { .. } | Command::MakeClose
         | Command::PaperLines | Command::Lessons | Command::Lesson { .. } | Command::LessonNext | Command::LessonLeave | Command::Sheet { .. } => {}
     }
     Ok(())
@@ -352,6 +376,8 @@ pub struct CadLayer {
     geometry: u64,
     glow: *const f32,
     tint: u32,
+    light: *const u32,
+    light_count: u64,
 }
 
 /// (for tests)
@@ -396,8 +422,19 @@ pub unsafe extern "C" fn cad_scene_layer(s: *const CadScene, index: u32, out: *m
         geometry: l.geometry,
         glow: if l.glow.is_empty() { std::ptr::null() } else { l.glow.as_ptr() },
         tint: l.color.map_or(l.tint as u32, color_number),
+        light: l.light.as_ptr().cast(),
+        light_count: l.light.len() as u64,
     };
     unsafe { out.write(layer) };
+}
+/// # Safety
+/// `plane` has room for 4 numbers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_section(plane: *mut f64) -> i32 {
+    // (what a maker made is in the same view, and is not cut)
+    let Some(p) = guarded(None, || if maker::scene().is_some() { None } else { session().section_plane() }) else { return 0 };
+    unsafe { std::ptr::copy_nonoverlapping(p.as_ptr(), plane, 4) };
+    1
 }
 /// # Safety
 /// see `cad_scene_number`; `points` can be written

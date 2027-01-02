@@ -1,0 +1,91 @@
+# The richer Easy: what it is for, everything fits with its buttons, which way it pulls, the fold, and each choice taken back by its name
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 900
+sleep 1500
+files /w/tmp/desk/hanger.stl
+key CONTROL+I
+sleep 3000
+# an arm in the air: supports, or another way up
+until Part of it hangs in the air
+until Lay it on its side
+shot /w/tmp/desk/easy-hangs.png
+click Lay it on its side
+sleep 2500
+until Everything fits
+until Flat on the plate, nothing hangs, closed model
+engine look.check
+answered "hangs":0
+click Back: Turn it
+sleep 2000
+until Part of it hangs in the air
+# what it is for: strength, filament and the way up follow
+press What is it for?
+sleep 700
+click Outdoors
+until With this: Strong, 4 walls.
+until PLA is a poor choice for it. It goes soft from about 60 °C and is not for outdoors.
+shot /w/tmp/desk/easy-uses.png
+click Take it
+sleep 1800
+until Strong, 4 walls. Not with PLA
+until PLA is a poor choice outdoors
+engine strength.values {"print":["wall_loops"],"filament":[]}
+answered "choice":"strong+foroutdoors"
+answered "v":"4"
+shot /w/tmp/desk/easy-outdoors.png
+click Back: Outdoors
+sleep 1800
+until What is it for?
+engine strength.values {"print":["wall_loops"],"filament":[]}
+answered "v":"2"
+# a load: layers are weakest where they are pulled apart
+press What is it for?
+sleep 700
+click Carries a load
+sleep 300
+click Take it
+sleep 1800
+until Which way does it pull?
+click Up
+sleep 1500
+until It pulls the layers apart
+until That is where a print is weakest. Lying on its side the pull runs along them, and nothing hangs in the air.
+shot /w/tmp/desk/easy-load.png
+click Lay it on its side
+sleep 2500
+until Flat on the plate, nothing hangs, the pull runs along the layers, closed model
+# the fold: what most prints do not need
+wheel 190 700 60
+sleep 600
+click More for this part
+sleep 700
+wheel 190 700 5
+sleep 600
+until Ready by
+until About
+shot /w/tmp/desk/easy-fold.png
+press One copy more
+sleep 2000
+until 2 copies
+press One copy less
+sleep 2000
+click Back
+sleep 1200
+until Seam at the back
+engine strength.values {"print":["seam_position"],"filament":[]}
+answered "v":"aligned_back"
+# ready by: every quality is sliced until the finest that is done in time is known
+click Choose a time
+sleep 700
+until When do you need it? Every quality is sliced, and the finest that is done in time is offered.
+click Find it
+until is the finest that is done by
+shot /w/tmp/desk/easy-by.png
+click Take Fine
+sleep 3000
+until Back: Ready by
+close
+sleep 1200
+maybe No
+sleep 1200

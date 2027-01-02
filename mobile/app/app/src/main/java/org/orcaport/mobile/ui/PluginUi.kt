@@ -46,7 +46,7 @@ fun PluginWindows(app: AppState) {
         Dialog(close, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
             val c = desk()
             Column(Modifier.width(w.optInt("width", 820).coerceIn(320, 1200).dp).heightIn(max = w.optInt("height", 600).coerceIn(240, 1000).dp)
-                .fillMaxHeight(0.9f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
+                .fillMaxHeight(0.9f).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel)) {
                 Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(w.optString("title"), Modifier.weight(1f), style = deskText(15, FontWeight.Bold, FrameColors.text), maxLines = 1)
                     org.orcaport.mobile.ui.CloseKey(FrameColors.text, close)
@@ -66,7 +66,7 @@ fun PluginDocks(app: AppState, side: String, modifier: Modifier = Modifier) {
     val vertical = side != "bottom"
     val size = docks.maxOf { if (vertical) it.optInt("width", 320) else it.optInt("height", 240) }.coerceIn(160, 600).dp
     val m = if (vertical) modifier.width(size).fillMaxHeight() else modifier.height(size).fillMaxWidth()
-    Column(m.background(c.panel).border(1.dp, c.border)) {
+    Column(m.background(c.panel).border(Skin.line, c.border)) {
         for (d in docks) key(d.optInt("id")) {
             Column(Modifier.weight(1f).fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().background(c.field).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -85,7 +85,7 @@ fun PluginProgressDialogs(app: AppState) {
     val p = app.pluginProgress.values.maxByOrNull { it.optInt("id") } ?: return
     val c = desk()
     Dialog({}, DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
-        Column(Modifier.width(420.dp).clip(RoundedCornerShape(6.dp)).background(c.panel).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(420.dp).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(p.optString("title"), style = deskText(16, FontWeight.Bold))
             Text(p.optString("message"), style = deskText(13))
             if (p.optBoolean("pulsing")) LinearProgressIndicator(Modifier.fillMaxWidth(), color = OrcaColors.accent)
@@ -108,8 +108,8 @@ fun PluginNotifications(app: AppState, modifier: Modifier) {
             if (n.optString("level") == "regular" && n.optString("hypertext").isEmpty())
                 LaunchedEffect(n) { kotlinx.coroutines.delay(10_000); app.pluginNotifications.remove(n) }
             val color = when (n.optString("level")) { "error" -> Color(0xFFE14747); "warning" -> OrcaColors.warning; else -> OrcaColors.accent }
-            Row(Modifier.widthIn(max = 420.dp).shadow(3.dp, RoundedCornerShape(6.dp)).background(c.panel, RoundedCornerShape(6.dp))
-                .border(1.dp, color, RoundedCornerShape(6.dp)).padding(10.dp), verticalAlignment = Alignment.Top) {
+            Row(Modifier.widthIn(max = 420.dp).shadow(3.dp, RoundedCornerShape(Skin.corner(6.dp))).background(c.panel, RoundedCornerShape(Skin.corner(6.dp)))
+                .border(Skin.line, color, RoundedCornerShape(Skin.corner(6.dp))).padding(10.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(n.optString("text"), style = deskText(13))
                     n.optString("hypertext").takeIf { it.isNotEmpty() }?.let { h ->

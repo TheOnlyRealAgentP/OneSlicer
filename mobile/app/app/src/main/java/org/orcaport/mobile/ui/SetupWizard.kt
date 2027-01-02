@@ -40,7 +40,7 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
     val compact = isCompact()
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x80000000)).systemBarsPadding().imePadding(), Alignment.Center) {
       Surface(if (compact) Modifier.fillMaxSize() else Modifier.widthIn(max = 820.dp).heightIn(max = 700.dp).fillMaxWidth().fillMaxHeight(),
-          shape = if (compact) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+          shape = if (compact) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(Skin.corner(6.dp)),
           color = Skin.bar?.frame ?: androidx.compose.ui.graphics.Color.White) {
        Column {
         Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -67,7 +67,7 @@ fun SetupWizard(app: AppState, page: String, onClose: () -> Unit) {
                 }
             }
             if (slow) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
-                Column(Modifier.background(desk().panel, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.background(desk().panel, androidx.compose.foundation.shape.RoundedCornerShape(Skin.corner(6.dp))).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = OrcaColors.accent); Text(tr("Loading printer & filament profiles"), Modifier.padding(top = 12.dp), style = deskText(14))
                 }
             } }

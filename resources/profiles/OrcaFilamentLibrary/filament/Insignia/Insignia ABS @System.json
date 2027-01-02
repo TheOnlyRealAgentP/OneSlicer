@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Insignia ABS @System",
+	"inherits": "Insignia ABS @base",
+	"from": "system",
+	"setting_id": "MikZrVgoA7wvOTkJ",
+	"instantiation": "true",
+	"compatible_printers": []
+}

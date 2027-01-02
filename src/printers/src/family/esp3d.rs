@@ -89,6 +89,8 @@ impl Link for Esp3d {
             | Action::ClearProblem
             | Action::Skip { .. }
             | Action::Spool { .. }
+            | Action::Refill { .. }
+            | Action::Fill { .. }
             | Action::Move { .. }
             | Action::Home { .. } => {
                 return Err(super::unsupported());

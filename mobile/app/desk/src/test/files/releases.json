@@ -1,0 +1,70 @@
+[
+ {
+  "tag_name": "v9.1.0",
+  "name": "OneSlicer 9.1.0",
+  "html_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/tag/v9.1.0",
+  "draft": false,
+  "prerelease": true,
+  "body": "**Color.**\n\n- **Plug in an AMS or CFS and print:** the spools fill in by themselves\n- **No purge tower:** the old color goes inside the print\n- **16 themes**, and a builder for your own\n- A new [Easy mode](https://oneslicer3d.com/wiki/) that asks what the part is for, finds the best way up and checks everything before it prints\n- more",
+  "assets": [
+   {
+    "name": "OneSlicer-9.1.0-arm64.apk",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v9.1.0/OneSlicer-9.1.0-arm64.apk"
+   },
+   {
+    "name": "OneSlicer-9.1.0-x86_64.apk",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v9.1.0/OneSlicer-9.1.0-x86_64.apk"
+   },
+   {
+    "name": "OneSlicer-9.1.0-x86_64.AppImage",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v9.1.0/OneSlicer-9.1.0-x86_64.AppImage"
+   },
+   {
+    "name": "oneslicer_9.1.0_amd64.deb",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v9.1.0/oneslicer_9.1.0_amd64.deb"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.15.0",
+  "name": "OneSlicer 0.15.0",
+  "html_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/tag/v0.15.0",
+  "draft": false,
+  "prerelease": true,
+  "body": "- old",
+  "assets": [
+   {
+    "name": "OneSlicer-0.15.0-arm64.apk",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-arm64.apk"
+   },
+   {
+    "name": "OneSlicer-0.15.0-x86_64.apk",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.apk"
+   },
+   {
+    "name": "OneSlicer-0.15.0-x86_64.AppImage",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.AppImage"
+   },
+   {
+    "name": "oneslicer_0.15.0_amd64.deb",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/oneslicer_0.15.0_amd64.deb"
+   }
+  ]
+ }
+]

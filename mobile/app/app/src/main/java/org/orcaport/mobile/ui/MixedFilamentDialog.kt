@@ -172,7 +172,7 @@ fun MixedFilamentAsk(app: AppState, ask: Ask) {
 
     Dialog({ reply(false) }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val width = if (isTwo && gradient) 470.dp else 439.dp
-        Column(Modifier.width(width).heightIn(max = 760.dp).fillMaxHeight(0.94f).clip(RoundedCornerShape(6.dp)).background(c.panel).imePadding()) {
+        Column(Modifier.width(width).heightIn(max = 760.dp).fillMaxHeight(0.94f).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(r.optString("title"), Modifier.weight(1f), style = deskText(15))
                 org.orcaport.mobile.ui.CloseKey(c.textDim) { reply(false) }
@@ -183,9 +183,9 @@ fun MixedFilamentAsk(app: AppState, ask: Ask) {
                     Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(129.dp), Alignment.Center) {
                             if (gradient && isTwo && previewRamp.isNotEmpty())
-                                Box(Modifier.size(80.dp).clip(RoundedCornerShape(6.dp))
+                                Box(Modifier.size(80.dp).clip(RoundedCornerShape(Skin.corner(6.dp)))
                                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(previewRamp.reversed().map { parseColor(it) ?: Color.Gray })))
-                            else Box(Modifier.size(80.dp).clip(RoundedCornerShape(6.dp)).background(parseColor(preview) ?: Color.Gray))
+                            else Box(Modifier.size(80.dp).clip(RoundedCornerShape(Skin.corner(6.dp))).background(parseColor(preview) ?: Color.Gray))
                         }
                         Text(tr("Effect Preview"), style = deskText(13, color = Color(0xFF6B6A6A)))
                     }
@@ -264,7 +264,7 @@ fun MixedFilamentAsk(app: AppState, ask: Ask) {
                     if (picked.size == 3) setGradient(false)
                 }
                 if (mismatch) Row(Modifier.padding(start = 25.dp, end = 25.dp, top = 12.dp).fillMaxWidth().heightIn(min = 48.dp)
-                    .border(1.dp, Color(0xFFD01B1B), RoundedCornerShape(4.dp)).background(c.field, RoundedCornerShape(4.dp)).padding(10.dp),
+                    .border(Skin.line, Color(0xFFD01B1B), RoundedCornerShape(Skin.corner(4.dp))).background(c.field, RoundedCornerShape(Skin.corner(4.dp))).padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFD01B1B)), Alignment.Center) { Text("!", style = deskText(10, color = Color.White)) }
                     Text(mismatchText, Modifier.padding(start = 6.dp), style = deskText(12, color = Color(0xFFD01B1B)))
@@ -325,7 +325,7 @@ private fun DirectionChoice(direction: Int, comps: List<Int>, colors: List<Strin
         FilamentSwatch(colors.getOrElse(from - 1) { "#D9D9D9" }, "$from", 20.dp); Text(" → ", style = deskText(13)); FilamentSwatch(colors.getOrElse(to - 1) { "#D9D9D9" }, "$to", 20.dp)
     }
     Box {
-        Row(Modifier.width(152.dp).height(32.dp).clip(RoundedCornerShape(4.dp)).background(desk().field).border(1.dp, desk().border, RoundedCornerShape(4.dp))
+        Row(Modifier.width(152.dp).height(32.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).background(desk().field).border(Skin.line, desk().border, RoundedCornerShape(Skin.corner(4.dp)))
             .clickable { open = true }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             OrcaIcon("drop_down", 12.dp); Spacer(Modifier.width(8.dp))
             if (direction == 0) item(a, b) else item(b, a)

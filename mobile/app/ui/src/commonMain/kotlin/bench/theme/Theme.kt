@@ -9,8 +9,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -30,10 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import bench.platform.LocalPlatform
+import bench.platform.hourNow
 import bench.res.Res
 import bench.res.plex_mono
 import bench.res.plex_sans
 import kotlin.math.floor
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.Font
 
 /** Which look a person chose. */
@@ -50,21 +56,35 @@ data class Look(
     val still: Boolean = false,
     /** rows of 40 dp instead of 48 dp, for a mouse */
     val dense: Boolean = false,
+    /** the look for the dark hours, where day and night have one of their own; empty: the same */
+    val night: String = "",
+    /** for [Light.Clock]: from and to which hour it is light */
+    val dawn: Int = 7,
+    val dusk: Int = 19,
+    /** the looks a person made, as [Theme.text] */
+    val mine: List<String> = emptyList(),
 ) {
+    /** which look counts when it is dark, or light */
+    fun id(dark: Boolean) = if (dark && turns && night.isNotEmpty()) night else scheme
+    /** light and dark change by themselves */
+    val turns get() = light == Light.System || light == Light.Clock
+    /** the id of a preset, or the lines of one's own */
+    fun text(id: String) = mine.firstOrNull { Theme.of(it).id == id } ?: id
+
     companion object {
         const val DEVICE = "device"
         const val OWN = "own"
     }
 }
 
-enum class Light { System, Dark, Light }
+enum class Light { System, Dark, Light, Clock }
 
 /** Type sizes. One family, IBM Plex Sans: its digits are all equally wide, so columns of numbers line up by themselves. */
 @Immutable
-class Type(sans: FontFamily, narrow: FontFamily, mono: FontFamily) {
+class Type(sans: FontFamily, narrow: FontFamily, mono: FontFamily, private val scale: Float = 1f) {
     private val even = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
     private fun style(size: Float, line: Float, weight: Int, family: FontFamily, spacing: Float = 0f) =
-        TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight(weight), letterSpacing = spacing.em, lineHeightStyle = even)
+        TextStyle(fontFamily = family, fontSize = (size * scale).sp, lineHeight = (line * scale).sp, fontWeight = FontWeight(weight), letterSpacing = spacing.em, lineHeightStyle = even)
 
     /** the one number to read from across the room */
     val giant = style(76f, 80f, 500, sans, -0.02f)
@@ -93,12 +113,12 @@ object Gap {
     val xxl = 32.dp
 }
 
-/** Corners: hardly any. */
+/** Corners: hardly any in Graphite, as the look wants them in others. */
 object Corner {
-    val mark = RoundedCornerShape(1.5.dp)
-    val control = RoundedCornerShape(3.dp)
-    val card = RoundedCornerShape(4.dp)
-    val sheet = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
+    val mark: RoundedCornerShape @Composable @ReadOnlyComposable get() = LocalForm.current.mark
+    val control: RoundedCornerShape @Composable @ReadOnlyComposable get() = LocalForm.current.control
+    val card: RoundedCornerShape @Composable @ReadOnlyComposable get() = LocalForm.current.card
+    val sheet: RoundedCornerShape @Composable @ReadOnlyComposable get() = LocalForm.current.sheet
 }
 
 /** Motion: short, and none at all when the system or the person asks for that. */
@@ -122,48 +142,64 @@ object Bench {
     val motion: Motion @Composable @ReadOnlyComposable get() = LocalMotion.current
     val dark: Boolean @Composable @ReadOnlyComposable get() = LocalDark.current
     /** the height of a row with a control in it */
-    val row: Dp @Composable @ReadOnlyComposable get() = if (LocalLook.current.dense) 40.dp else 48.dp
+    val row: Dp @Composable @ReadOnlyComposable get() = when (LocalForm.current.rows - if (LocalLook.current.dense) 1 else 0) { in Int.MIN_VALUE..0 -> 40.dp; 1 -> 48.dp; else -> 56.dp }
+    /** an outline */
+    val outline: Dp @Composable @ReadOnlyComposable get() = LocalForm.current.line.dp
 }
 
 /** The letters of the app, for screens that are not made with [Bench]. */
 @Composable
-fun sansFamily(): FontFamily {
-    val all = listOf(400, 500, 600).map { Font(Res.font.plex_sans, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it), FontVariation.width(100f))) }
+fun sansFamily(letters: String = "sans"): FontFamily {
+    if (letters == "mono") { val mono = Font(Res.font.plex_mono); return remember(mono) { FontFamily(mono) } }
+    val all = listOf(400, 500, 600).map { Font(Res.font.plex_sans, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it), FontVariation.width(if (letters == "narrow") 88f else 100f))) }
     return remember(all) { FontFamily(all) }
 }
 
 @Composable
-private fun rememberType(): Type {
+private fun rememberType(form: Form): Type {
     @Composable fun sans(weight: Int, width: Float) = Font(Res.font.plex_sans, FontWeight(weight),
         variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.width(width)))
     val wide = listOf(400, 500, 600).map { sans(it, 100f) }
     val narrow = listOf(400, 500, 600).map { sans(it, 88f) }
     val mono = Font(Res.font.plex_mono)
-    return remember(wide, narrow, mono) { Type(FontFamily(wide), FontFamily(narrow), FontFamily(mono)) }
+    return remember(wide, narrow, mono, form.letters, form.text) {
+        // letters that are all as wide as the widest take more room, so they are a little smaller
+        when (form.letters) { "mono" -> FontFamily(mono).let { Type(it, it, it, form.text * 0.9f) }; "narrow" -> Type(FontFamily(narrow), FontFamily(narrow), FontFamily(mono), form.text); else -> Type(FontFamily(wide), FontFamily(narrow), FontFamily(mono), form.text) }
+    }
 }
 
-/** The palette a choice stands for on this device. */
+/** What a choice stands for on this device: the colors and all the rest. */
 @Composable
-fun paletteFor(look: Look, dark: Boolean): Palette {
+fun madeFor(look: Look, dark: Boolean): Made {
     val platform = LocalPlatform.current
     val device = platform.deviceColors(dark)
-    return remember(look.scheme, look.own, dark, device) {
-        fun of(id: String) = SCHEMES.first { it.id == id }.let { if (dark) it.dark else it.light }
-        when (look.scheme) {
-            Look.DEVICE -> device?.let { platform.schemes.from(it.main.toArgb(), it.gray?.toArgb(), it.strong, dark) } ?: of("graphite")
-            Look.OWN -> platform.schemes.from(look.own.toArgb(), null, false, dark) ?: of("graphite")
-            else -> SCHEMES.firstOrNull { it.id == look.scheme }?.let { if (dark) it.dark else it.light } ?: of("graphite")
-        }
+    val id = look.id(dark)
+    return remember(id, look.own, look.mine, dark, device) {
+        fun from(main: Int, gray: Int?, strong: Boolean) = platform.schemes.from(main, gray, strong, dark)?.let { Made(Theme.of("id=$id\ncorner=3\nrows=1\ntext=1\nline=1\nicons=1\nletters=sans"), it) }
+        when (id) {
+            Look.DEVICE -> device?.let { from(it.main.toArgb(), it.gray?.toArgb(), it.strong) }
+            Look.OWN -> from(look.own.toArgb(), null, false)
+            else -> Looks.made(look.text(id), dark)
+        } ?: Looks.made("graphite", dark)!!
     }
+}
+@Composable
+fun paletteFor(look: Look, dark: Boolean): Palette = madeFor(look, dark).palette
+
+/** Is it dark now: as the person wants it, as the device has it, or by the clock. */
+@Composable
+fun isDark(look: Look): Boolean = when (look.light) {
+    Light.System -> isSystemInDarkTheme(); Light.Dark -> true; Light.Light -> false
+    Light.Clock -> { var hour by remember { mutableStateOf(hourNow()) }; LaunchedEffect(Unit) { while (true) { delay(30_000); hour = hourNow() } }; if (look.dawn <= look.dusk) hour < look.dawn || hour >= look.dusk else hour >= look.dusk && hour < look.dawn }
 }
 
 @Composable
 fun BenchTheme(look: Look = Look(), content: @Composable () -> Unit) {
-    val dark = when (look.light) { Light.System -> isSystemInDarkTheme(); Light.Dark -> true; Light.Light -> false }
+    val dark = isDark(look); val made = madeFor(look, dark)
     val motion = remember(look.still, LocalPlatform.current.still) { Motion(look.still) }
     val still = look.still || LocalPlatform.current.still
     CompositionLocalProvider(
-        LocalPalette provides paletteFor(look, dark), LocalDark provides dark, LocalType provides rememberType(),
+        LocalPalette provides made.palette, LocalForm provides made.form, LocalDark provides dark, LocalType provides rememberType(made.form),
         LocalMotion provides if (still) Motion(true) else motion, LocalLook provides look, content = content)
 }
 

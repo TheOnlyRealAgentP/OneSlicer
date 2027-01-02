@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import bench.screens.SpoolDisc
+import bench.parts.SpoolDisc
 import org.orcaport.mobile.AppState
 import org.orcaport.mobile.prepare.DeskDialog
 import org.orcaport.mobile.ui.desk
@@ -41,7 +41,7 @@ fun SpoolWarningDialog(app: AppState, w: SpoolWarning) {
         for (s in w.short) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(s.text, style = deskText(14)); Text(tr(s.tip), style = deskText(13, color = c.textDim))
             for (o in s.others) { val id = o.optString("id"); val on = picked[s.slot] == id
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).border(if (on) 2.dp else 1.dp, if (on) c.accent else c.border, RoundedCornerShape(4.dp)).clickable { picked[s.slot] = id }.semantics(mergeDescendants = true) { role = Role.RadioButton; selected = on }.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).border(if (on) 2.dp else 1.dp, if (on) c.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable { picked[s.slot] = id }.semantics(mergeDescendants = true) { role = Role.RadioButton; selected = on }.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     SpoolDisc(colorOf(o.optString("color")) ?: androidx.compose.ui.graphics.Color.Gray, 1f, 30.dp); Spacer(Modifier.width(10.dp)); Text(o.optString("text"), Modifier.weight(1f), style = deskText(14, FontWeight.SemiBold))
                 }
             }

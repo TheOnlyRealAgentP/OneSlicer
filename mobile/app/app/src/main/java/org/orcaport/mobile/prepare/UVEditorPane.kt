@@ -75,13 +75,13 @@ fun UVEditorPane(app: AppState, st: JSONObject, onState: (JSONObject) -> Unit, o
     }
     LaunchedEffect(size, st.optInt("active"), pane.optBoolean("unwrapped"), pane.optInt("island_count"), app.gizmoRevision) { send() }
     val hasLayer = pane.optBoolean("has_layer")
-    Column(modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel).padding(8.dp),
+    Column(modifier.shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // the layer: its image (opens the texture library), name and tile size; close
         Row(verticalAlignment = Alignment.CenterVertically) {
             val img = pane.optString("image")
             val bmp = remember(img) { if (img.isEmpty()) null else runCatching { BitmapFactory.decodeFile(img, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
-            Box(Modifier.size(30.dp).clip(RoundedCornerShape(3.dp)).background(c.field).clickable(enabled = hasLayer) { onPickTexture() }) {
+            Box(Modifier.size(30.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).background(c.field).clickable(enabled = hasLayer) { onPickTexture() }) {
                 bmp?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
             }
             Text(if (hasLayer) pane.optString("layer_name") else tr("No layer mapped with Unwrap"), Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -96,7 +96,7 @@ fun UVEditorPane(app: AppState, st: JSONObject, onState: (JSONObject) -> Unit, o
             Spacer(Modifier.width(6.dp))
             Box {
                 PanelButton(tr("Unwrap"), primary = pane.optBoolean("stale") || !pane.optBoolean("unwrapped"), enabled = hasLayer) { send("cmd" to 7) }
-                if (pane.optBoolean("stale")) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFF6F00)))
+                if (pane.optBoolean("stale")) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(Color(0xFFFF6F00)))
             }
             Spacer(Modifier.width(6.dp))
             Text(tr("Seam angle"), style = deskText(12, color = c.textDim))
@@ -133,7 +133,7 @@ fun UVEditorPane(app: AppState, st: JSONObject, onState: (JSONObject) -> Unit, o
             PaneTool("", false, islands && selected && pane.optInt("select_mode") == 0, label = "R") { send("key" to 'R'.code) }
             PaneTool("", false, islands && selected && pane.optInt("select_mode") == 0, label = "S") { send("key" to 'S'.code) }
         }
-        UVCanvas(view, Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(4.dp)).background(UV_BG).onSizeChanged { size = it },
+        UVCanvas(view, Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(UV_BG).onSizeChanged { size = it },
             onEvent = { kind, x, y, extra -> send("event" to kind, "x" to x, "y" to y, "shift" to add, *extra) })
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(view?.optString("status") ?: "", Modifier.weight(1f), style = deskText(11, color = c.textDim), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -148,8 +148,8 @@ private fun PaneSep() = Box(Modifier.padding(horizontal = 3.dp).width(1.dp).heig
 @Composable
 private fun PaneTool(icon: String, selected: Boolean, enabled: Boolean, label: String = "", onClick: () -> Unit) {
     val c = desk()
-    Box(Modifier.height(32.dp).widthIn(min = 32.dp).clip(RoundedCornerShape(4.dp)).background(if (selected) c.selection else Color.Transparent)
-        .border(1.dp, if (selected) OrcaColors.accent else Color.Transparent, RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick)
+    Box(Modifier.height(32.dp).widthIn(min = 32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (selected) c.selection else Color.Transparent)
+        .border(org.orcaport.mobile.ui.Skin.line, if (selected) OrcaColors.accent else Color.Transparent, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(enabled = enabled, onClick = onClick)
         .padding(horizontal = if (label.isNotEmpty()) 6.dp else 0.dp), Alignment.Center) {
         if (icon.isNotEmpty()) OrcaIcon(icon, 20.dp, alpha = if (enabled) 1f else 0.35f)
         else Text(label, style = deskText(13, color = if (enabled) c.text else c.textDisabled))

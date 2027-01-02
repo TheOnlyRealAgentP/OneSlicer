@@ -14,6 +14,8 @@ pub struct Purging {
     pub ways: Value,
     pub nozzle: usize,
     pub open: bool,
+    /// the box was opened to choose where the old color goes: that comes first
+    pub place: bool,
     /// what was wrong with the last thing typed
     pub said: String,
 }
@@ -36,12 +38,22 @@ pub fn matters(s: &State) -> bool {
 pub fn row(s: &State) -> String {
     if !matters(s) { return String::new() }
     let sum = if s.sliced() { amount(&s.purging.sums[s.purging.sums["now"].as_str().unwrap_or("")]) } else { None };
-    format!(r#"<button class="row" id="purging" data-do="purging:open">{}<span><small>Color changes</small><b>{}{}</b></span>{}</button>"#, icon("drop"), name(s), sum.map_or(String::new(), |a| format!(" \u{b7} {a}")), icon("right"))
+    format!(r#"<button class="row" id="purging" data-do="purging:open">{}<span><small>Color changes</small><b>{}{}</b></span>{}</button>"#, icon("drop"), name(s), sum.map_or(String::new(), |a| format!(" \u{b7} {a}")), icon("right")) + &place_row(s)
+}
+/// where it goes, with what every way costs as far as it is known (`crate::old_color::row`)
+fn where_to(s: &State) -> Value {
+    let facts = if s.sliced() { s.result["cost_facts"].clone() } else { Value::Null };
+    crate::old_color::row(&serde_json::json!({"inside": s.purging.sums["inside"], "facts": facts, "rows": if s.tries.kind == "old_color" { &s.tries.rows[..] } else { &[] }, "tag": s.costs.tag}))
+}
+/// "Old color: into a tower": whoever looks for "no purge tower" finds it here
+fn place_row(s: &State) -> String {
+    let w = where_to(s); if w.is_null() { return String::new() }; let t = |k: &str| esc(w[k].as_str().unwrap_or(""));
+    format!(r#"<button class="row" id="old-color" data-do="purging:place">{}<span><small>Old color</small><b>{}</b>{}</span>{}</button>"#, icon("tower"), t("name"), if w["note"] == "" { String::new() } else { format!("<small>{}</small>", t("note")) }, icon("right"))
 }
 /// In the preview, when colors change in this print.
 pub fn notice(s: &State) -> Option<Notice> {
     let sum = amount(&s.purging.sums[s.purging.sums["now"].as_str()?])?;
-    (matters(s) && s.purging.sums["changes"].as_u64()? > 0).then(|| Notice::new(Tone::Info, &format!("Color changes throw away {sum}"), format!("Set to {}.", name(s)), &[("purging:open", "Choose")]))
+    (matters(s) && s.purging.sums["changes"].as_u64()? > 0).then(|| Notice::new(Tone::Info, &format!("Color changes throw away {sum}"), format!("Set to {}.", name(s)), &[("purging:open", "Choose"), ("purging:place", "Where it goes")]))
 }
 
 /// What a cell shows: the engine keeps the amount without the factor.
@@ -63,6 +75,7 @@ fn table(s: &State) -> Option<Table<'_>> {
 pub fn dialog(s: &State) -> (String, String) {
     let p = &s.purging;
     let mut o = String::from(r#"<div class="for purging">"#);
+    let places = inside(&p.sums["inside"], &where_to(s), s.tries.running); if p.place { o += &places; o += "<h3>How much is purged</h3>"; }
     for (id, name, line) in NAMES {
         let sum = amount(&p.sums[id]).map(|a| format!("{}{a}", if p.sums[id]["estimate"] == true { "about " } else { "" })).unwrap_or_default();
         let _ = write!(o, r#"<button class="card" id="purging-{id}" data-do="purging:set:{id}" aria-pressed="{}"><span><b>{name}</b><small>{line}</small></span><b>{sum}</b></button>"#, p.sums["now"] == id);
@@ -73,6 +86,7 @@ pub fn dialog(s: &State) -> (String, String) {
         else if p.sums["not_set_here"] == true { "The print file of this plate does not set how much is purged: the printer or its box does, or the prime tower is off.".into() }
         else { "Slice the plate to see grams and minutes.".into() };
     let _ = write!(o, r#"<p class="q">{line}</p>"#);
+    if !p.place { o += &places; }
     if let Some(ways) = p.ways["options"].as_array() {
         let _ = write!(o, r#"<h3>How the printer purges</h3>"#);
         for w in ways { let _ = write!(o, r#"<button class="card" id="purging-way-{0}" data-do="purging:way:{0}" aria-pressed="{1}"><span><b>{2}</b><small>{3}</small></span></button>"#, w["mode"], w["mode"] == p.ways["mode"], esc(w["title"].as_str().unwrap_or("")), esc(w["text"].as_str().unwrap_or(""))); }
@@ -82,6 +96,21 @@ pub fn dialog(s: &State) -> (String, String) {
         if p.open { o += &cells(s, &t); }
     }
     ("Color changes".into(), o + "</div>")
+}
+/// Where the old color goes: into a tower, or into the part (`crate::old_color`).
+fn inside(v: &Value, row: &Value, busy: bool) -> String {
+    let Some(places) = row["places"].as_array() else { return String::new() };
+    let t = |v: &Value| esc(v.as_str().unwrap_or(""));
+    let mut o = String::from("<h3>Where the old color goes</h3>");
+    for p in places { let _ = write!(o, r#"<button class="card" id="purging-to-{0}" data-do="purging:to:{0}" aria-pressed="{1}"{4}><span><b>{2}</b><small>{3}</small>{5}</span></button>"#, t(&p["id"]), p["on"] == true, t(&p["name"]), t(&p["line"]), if p["off"] == true { " disabled" } else { "" }, p["cost"].as_str().map_or(String::new(), |c| format!("<small class=\"takes-all\">{}</small>", esc(c)))); }
+    if places.iter().filter(|p| p["off"] != true).count() > 1 { let _ = write!(o, r#"<button class="wide" id="purging-compare" data-do="compare:old_color"{}>{}<span>Compare these ways</span></button>"#, if busy { " disabled" } else { "" }, icon("compare")); }
+    let f = &v["by_file"];
+    if f.is_object() { let _ = write!(o, r#"<button class="card" id="purging-by-file" data-do="purging:by_file" aria-pressed="{}"{}><span><b>{}</b><small>{}</small></span></button>"#, f["on"] == true, if f["off"] == true { " disabled" } else { "" }, t(&f["name"]), t(&f["line"])); }
+    if v["on"] != true { return o }
+    let _ = write!(o, r#"<p id="purging-inside">{}{}</p>"#, t(&v["line"]), v["rest"].as_str().map_or(String::new(), |r| format!(" {}", esc(r))));
+    for k in ["warn", "through"] { if let Some(w) = v[k].as_str() { let _ = write!(o, r#"<p class="why">{} {}</p>"#, icon("warn"), esc(w)); } }
+    for c in v["choices"].as_array().into_iter().flatten() { let _ = write!(o, r#"<button class="card" id="purging-do-{0}" data-do="purging:do:{0}"><span><b>{1}</b><small>{2}</small></span></button>"#, t(&c["id"]), t(&c["name"]), t(&c["line"])); }
+    o
 }
 fn cells(s: &State, t: &Table) -> String {
     let p = &s.purging;
@@ -138,6 +167,7 @@ mod on_page {
         let r = call("colors.purge", json!({})).await?;
         let mut o = crate::purge::ask(&r);
         for k in ["semm", "changes", "factors", "amounts"] { o[k] = r[k].clone(); }
+        if r["semm"] == true { let mut i = call("colors.inside", json!({})).await?; i["firmware"] = json!(with(|a| crate::feeding::firmware(&a.s))); o["inside"] = crate::old_color::ask(&i); }
         Ok(o)
     }
     /// As they were at the last visit; when the materials are other ones by now they stay as they are worked out.
@@ -171,9 +201,21 @@ mod on_page {
         let (verb, rest) = rest.split_once(':').unwrap_or((rest, ""));
         let (table, k) = with(|a| { a.s.purging.said.clear(); (a.s.purging.table.clone(), a.s.purging.nozzle) });
         match verb {
-            "open" => { with(|a| a.s.purging.open = false); job("", async { load().await?; refresh().await?; dialog(Some(Dialog::Purging)); Ok(()) }) }
+            "open" | "place" => { let first = verb == "place"; with(|a| { a.s.purging.open = false; a.s.purging.place = first; }); job("", async { load().await?; refresh().await?; dialog(Some(Dialog::Purging)); Ok(()) }) }
             "set" => { let m = with(|a| a.s.purging.sums[format!("{rest}_multiplier")].clone()); job("", async move { call("colors.purge_set", json!({"multiplier": m})).await?; load().await?; refresh().await }) }
             "way" => { let m: i64 = rest.parse().unwrap_or(0); job("", async move { call("purge_mode.set", json!({"mode": m})).await?; load().await?; refresh().await }) }
+            "to" | "do" | "by_file" => {
+                let l = with(|a| { let v = &a.s.purging.sums["inside"]; if verb == "by_file" { return Some(v["by_file"]["set"].clone()) } v[if verb == "to" { "places" } else { "choices" }].as_array().into_iter().flatten().find(|c| c["id"] == rest).map(|c| c["set"].clone()) });
+                let Some(Value::Object(set)) = l else { return };
+                job("", async move {
+                    for (k, v) in set {
+                        // the one amount for all changes belongs to the project, who decides to the printer, the others to the print settings
+                        if k == "flush_multiplier" { call("colors.purge_set", json!({"multiplier": v.as_str().and_then(|t| t.parse::<f64>().ok())})).await?; } else { call("config.set", json!({"type": if k == "purge_by_file" { "printer" } else { "print" }, "key": k, "value": v})).await?; }
+                    }
+                    load().await?;
+                    refresh().await
+                })
+            }
             "table" => { with(|a| a.s.purging.open = !a.s.purging.open); render() }
             "nozzle" => { with(|a| a.s.purging.nozzle = rest.parse().unwrap_or(0)); render() }
             "cell" => {
@@ -222,6 +264,12 @@ mod tests {
         let (_, o) = dialog(&s);
         sound(&o);
         assert!(o.contains("about 41 g, 40 min") && o.contains("with 12 changes") && !o.contains("purging-table"), "{o}");
+        // where it goes, and what to do when there is no room
+        assert!(!o.contains("Where the old color goes"));
+        s.purging.sums["inside"] = crate::old_color::ask(&json!({"on": true, "wanted": true, "changes": 12, "inside": 900., "short": [{"z": 0.2, "need": 200., "left": 90.}], "density_most": 60., "multiplier": 0.3, "shines": 9., "shines_names": ["A <b>", "B"]}));
+        let (_, o) = dialog(&s);
+        sound(&o);
+        assert!(o.contains(r#"id="purging-to-inside" data-do="purging:to:inside" aria-pressed="true""#) && o.contains("purging-do-tower") && o.contains("A &lt;b") && o.matches("class=\"why\"").count() == 2, "{o}");
         // a nozzle for each color, one color, nothing sliced
         s.purging.sums["semm"] = json!(false);
         assert!(row(&s).is_empty() && notice(&s).is_none());

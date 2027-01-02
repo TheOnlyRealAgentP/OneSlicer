@@ -38,7 +38,7 @@ object Data {
     val qualities = listOf(Quality("fine", "Fine", 0.12f, "0.12 mm Fine"), Quality("standard", "Standard", 0.20f, "0.20 mm Standard"), Quality("fast", "Fast", 0.28f, "0.28 mm Extra draft"))
     /** as lookkit/src/easy.rs says it for a K1C with PLA */
     val profile = bench.model.Profile(
-        listOf(Strength("light", "Light", 2, 10, "Display and drafts"), Strength("standard", "Standard", 2, 15, "Everyday things", on = true), Strength("strong", "Strong", 4, 30, "Hooks and brackets"), Strength("extra", "Extra strong", 6, 40, "Heavy loads"), Strength("impact", "Impact", 4, 60, "Takes knocks and drops", waves = true)),
+        listOf(Strength("light", "Light", 2, 10, "Display and drafts"), Strength("standard", "Standard", 2, 15, "Everyday things", on = true), Strength("strong", "Strong", 4, 30, "Hooks and brackets"), Strength("extra", "Extra strong", 6, 40, "Heavy loads"), Strength("impact", "Impact", 4, 60, "Takes knocks and drops", pattern = 1)),
         extras = listOf(Extra("smooth", "Smooth look", "Even walls, seam at the back"), Extra("fit", "Exact fit", "Holes and pegs that fit"), Extra("water", "Watertight", "Planters and boxes that hold water"), Extra("quiet", "Quiet", "Gentle and slow, for the night"), Extra("tall", "Tall and thin", "Slower where it would swing")),
         title = "Standard strength, no extras", name = "Standard")
     private fun line(key: String, name: String, plain: String, group: String, was: String, to: String, unit: String, by: String, now: String = to, of: String = "", number: Boolean = true) = ProfileLine(key, of, name, plain, group, was, to, now, unit, number, by, if (now == to) ProfileLine.State.On else if (now == was) ProfileLine.State.Off else ProfileLine.State.Hand)

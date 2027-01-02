@@ -33,6 +33,7 @@
 #include "I18N.hpp"
 #include "IMEXHelpers.hpp"
 #include "GCode.hpp"
+#include "GCode/InsidePurge.hpp"
 #include <cstdio>
 #include "Exception.hpp"
 #include "LifecycleEvents.hpp"
@@ -8424,19 +8425,10 @@ void GCode::append_full_config(const Print &print, std::string &str)
     });
     // Orca: firmware that scans this block for "bed_temperature" (Anycubic Kobra) shows the enum name as the bed temperature.
     const bool ban_bed_temperature_formula = !print.is_BBL_printer();
-    // Settings of features that OrcaSlicer does not have are left out while the feature is off: such a file stays the same.
-    auto is_own_and_unused = [&cfg](const std::string &key) {
-        for (const auto &[feature, off] : { std::pair("tall_slowdown", "off"), std::pair("graded_infill", "off") })
-            if (boost::starts_with(key, feature))
-                return cfg.option(feature) == nullptr || cfg.opt_serialize(feature) == off;
-        if (key == "ironing_min_area" || key == "ironing_every_layers")
-            return *cfg.option(key) == *print_config_def.get(key)->default_value;
-        return own_setting_unused(cfg, key);
-    };
-    auto is_banned = [ban_bed_temperature_formula, &is_own_and_unused](const std::string &key) {
+    auto is_banned = [ban_bed_temperature_formula, &cfg](const std::string &key) {
         if (ban_bed_temperature_formula && key == "bed_temperature_formula")
             return true;
-        if (is_own_and_unused(key))
+        if (own_setting_unused(cfg, key))
             return true;
         return banned_keys.find(key) != banned_keys.end();
     };
@@ -11316,6 +11308,8 @@ std::string GCode::set_extruder(unsigned int new_filament_id, double print_z, bo
             wipe_volume *= m_config.flush_multiplier.get_at(new_extruder_id);  // if is multi_extruder only use the fist extruder matrix
         }
         wipe_volume = std::max(0.f, wipe_volume-grab_purge_volume);
+        if (m_print->inside_purge() != nullptr)
+            wipe_volume = float(m_print->inside_purge()->left(print_z, old_filament_id, int(new_filament_id), wipe_volume));
 
         old_filament_e_feedrate = (int) (60.0 * m_config.filament_max_volumetric_speed.get_at(old_fi) / filament_area);
         old_filament_e_feedrate = old_filament_e_feedrate == 0 ? 100 : old_filament_e_feedrate;
@@ -11513,6 +11507,7 @@ std::string GCode::set_extruder(unsigned int new_filament_id, double print_z, bo
     // tool activation there). Mid-print T<n> emits normally; Print::validate blocks
     // multi-color setups where it wouldn't make sense.
     const bool suppress_imex_bare = imex_suppresses_bare_toolchange(m_imex_parallel_mode, m_toolchange_count);
+    if (m_config.purge_by_file && old_filament_id == int(new_filament_id)) toolchange_command.clear(); // the start has loaded it
     if (!custom_gcode_changes_tool(toolchange_gcode_parsed, m_writer.toolchange_prefix(), new_filament_id)
         && !suppress_imex_bare)
         gcode += toolchange_command;

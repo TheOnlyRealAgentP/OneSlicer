@@ -2,6 +2,7 @@
 
 #include <GLES3/gl3.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <map>
@@ -22,6 +23,7 @@
 #include "LookView.hpp"
 #include "Place.hpp"
 #include "Plater.hpp"
+#include "Preview.hpp"
 #include "Shaders.hpp"
 #include "Viewport.hpp"
 #include "libslic3r/Model.hpp"
@@ -36,6 +38,21 @@ namespace {
 std::atomic<bool> s_on{false};
 std::atomic<bool> s_started{false};
 std::atomic<int64_t> s_drawn{-1};   // the scene that was drawn last, for the page: it asks until that is the latest one
+// The same for the place where the part is cut open, which is no matter of the scene: a number for each place, and the one drawn last.
+std::atomic<int64_t> s_cut_drawn{0};
+int64_t cut_number(double plane[4], bool &cut)
+{
+    static std::mutex            lock;
+    static std::array<double, 5> last{};
+    static int64_t               number = 0;
+    std::lock_guard<std::mutex>  l(lock);
+    std::array<double, 5>        now{};
+    cut = cad_section(now.data()) != 0;
+    now = cut ? std::array<double, 5>{now[0], now[1], now[2], now[3], 1.} : std::array<double, 5>{};
+    std::copy_n(now.begin(), 4, plane);
+    if (now != last) { last = now; ++number; }
+    return number;
+}
 // where a design belongs on the plate (engine thread)
 struct Link
 {
@@ -66,12 +83,25 @@ std::string sentence(const json &error)
     }
     return m;
 }
-json say(const json &command)
+std::mutex s_eye_lock;
+Vec3d      s_eye{100, -300, 200};   // where the last picture was seen from
+json say(const json &given)
 {
+    json command = given;
+    if (command.value("do", "") == "section" && !command.contains("eye")) {   // cut open on the side one looks from
+        std::lock_guard<std::mutex> lock(s_eye_lock);
+        command["eye"] = {s_eye.x(), s_eye.y(), s_eye.z()};
+    }
     json j = answer(cad_call(command.dump(-1, ' ', false, json::error_handler_t::replace).c_str()));
     if (j.contains("error")) throw CommandError(sentence(j["error"]));
     json &r = j["ok"];
-    if (r.is_object() && r.contains("scene")) r["drawn"] = s_drawn.load();
+    if (r.is_object() && r.contains("scene")) {
+        double plane[4];
+        bool   cut;
+        r["drawn"]     = s_drawn.load();
+        r["cut"]       = cut_number(plane, cut);
+        r["cut_drawn"] = s_cut_drawn.load();
+    }
     return r;
 }
 
@@ -86,7 +116,9 @@ void start()
 
 // ---- drawing (GL thread) ----
 
-struct Gpu { GLuint vao{0}, vbo{0}, ibo{0}, lines_vao{0}, lines_vbo{0}, marked_vao{0}, marked_ibo{0}; bool glows{false}; GLsizei triangles{0}, marked{0}, lines{0}; uint32_t tint{0}; };
+struct Gpu { GLuint vao{0}, vbo{0}, ibo{0}, lines_vao{0}, lines_vbo{0}, marked_vao{0}, marked_ibo{0}, light_vao{0}, light_ibo{0}; bool glows{false}; GLsizei triangles{0}, marked{0}, lines{0}, light{0}; uint32_t tint{0}; };
+constexpr GLsizei MANY = 120000;            // corners of edges that are left out of the light picture
+constexpr size_t  TRIANGLES_A_LINE = 16;    // the pace counts in lines of the preview, which take as long as so many triangles of a part
 // what was added to an opened model and what was taken away; blue and orange can be told apart by everybody (CadPage.kt shows the same)
 const ColorRGBA TINTS[] = {{}, {0.20f, 0.56f, 0.90f, 1.f}, {0.93f, 0.49f, 0.16f, 1.f}};
 ColorRGBA tint(uint32_t t, const ColorRGBA &usual)
@@ -99,7 +131,7 @@ std::vector<uint64_t>   s_layers;
 std::vector<float>      s_ghost;
 uint64_t                s_scene{~uint64_t(0)};
 unsigned                s_context{0};
-GLuint                  s_lit{0}, s_flat{0}, s_glow{0};
+GLuint                  s_lit{0}, s_flat{0}, s_glow{0}, s_cut{0};
 // a lithophane with a warm lamp behind it: as bright as its corners say, with a little light from the front so that it keeps its shape
 const char *GLOW_VS = R"(#version 300 es
 layout(location = 0) in vec3 v_position; layout(location = 1) in vec3 v_normal; layout(location = 2) in float v_glow;
@@ -110,11 +142,53 @@ precision mediump float;
 in float glow; in float side; out vec4 color;
 void main() { color = vec4(glow * vec3(1.0, 0.95, 0.84) + (1.0 - glow) * vec3(0.10, 0.085, 0.07) * (1.0 - 0.6 * side), 1.0); })";
 
+// The part cut open at a plane. What lies in front of the plane is left out; where the inside of a wall is the first thing seen behind it, the plane runs
+// through solid material there, so that place gets the color of the cut, hatched. Nothing has to be computed for it, whatever the size of the part.
+const char *CUT_VS = R"(#version 300 es
+precision highp float;
+layout(location = 0) in vec3 v_position; layout(location = 1) in vec3 v_normal;
+uniform mat4 view_model_matrix; uniform mat4 projection_matrix; uniform mat3 view_normal_matrix;
+out vec3 at; out vec3 seen; out vec3 normal;
+void main() {
+    at = v_position; normal = view_normal_matrix * v_normal;
+    vec4 p = view_model_matrix * vec4(v_position, 1.0);
+    seen = p.xyz; gl_Position = projection_matrix * p;
+})";
+const char *CUT_FS = R"(#version 300 es
+precision highp float;
+uniform vec4 uniform_color; uniform vec4 line_color;
+uniform vec4 plane;       // not seen: dot(plane.xyz, p) > plane.w
+uniform vec4 eye;         // w 1: where it is, w 0: the direction it looks in
+uniform vec4 hatch;       // the direction across the lines, and from one to the next
+uniform float pixel;      // millimeters
+uniform int what;         // 0 surfaces, 1 edges, 2 the cut
+in vec3 at; in vec3 seen; in vec3 normal; out vec4 color;
+void main() {
+    float over = dot(plane.xyz, at) - plane.w, slope = length(vec2(dFdx(over), dFdy(over)));
+    if (over > 1e-4) discard;
+    if (what == 1) { color = uniform_color; return; }
+    // the line around the cut: where a wall meets the plane (one that lies almost in it has none)
+    bool edge = -over < 1.3 * slope && slope > 0.03 * pixel;
+    if (what == 0) {
+        vec3 n = normalize(normal);
+        float top = max(dot(n, vec3(-0.4574957, 0.4574957, 0.7624929)), 0.0), front = max(dot(n, vec3(0.6985074, 0.1397015, 0.6985074)), 0.0);
+        float shine = 0.075 * pow(max(dot(-normalize(seen), reflect(-vec3(-0.4574957, 0.4574957, 0.7624929), n)), 0.0), 20.0);
+        color = vec4(uniform_color.rgb * (0.3 + 0.48 * top + 0.18 * front) + shine, 1.0);
+    } else {
+        vec3 way = eye.w > 0.5 ? at - eye.xyz : eye.xyz;
+        vec3 q = at - way * (over / dot(plane.xyz, way));
+        float u = dot(hatch.xyz, q) / hatch.w, away = abs(fract(u) - 0.5) * hatch.w / pixel;
+        color = vec4(mix(mix(uniform_color.rgb, line_color.rgb, 0.45), uniform_color.rgb, smoothstep(0.3, 1.3, away)), 1.0);
+    }
+    if (edge) color = vec4(line_color.rgb, 1.0);
+    if (what == 2) color.a = 0.0;   // the mark of the cut: see draw_cut_open
+})";
+
 void drop(Gpu &g)
 {
-    const GLuint b[] = {g.vbo, g.ibo, g.lines_vbo, g.marked_ibo}, a[] = {g.vao, g.lines_vao, g.marked_vao};
-    glDeleteBuffers(4, b);
-    glDeleteVertexArrays(3, a);
+    const GLuint b[] = {g.vbo, g.ibo, g.lines_vbo, g.marked_ibo, g.light_ibo}, a[] = {g.vao, g.lines_vao, g.marked_vao, g.light_vao};   // (0 is ignored)
+    glDeleteBuffers(5, b);
+    glDeleteVertexArrays(4, a);
 }
 
 void attributes(GLuint vbo, GLsizeiptr normals)
@@ -135,6 +209,8 @@ void upload()
         s_lit = gl::program(gl::LIT_VS, gl::LIT_FS);
         s_flat = gl::program(gl::FLAT_VS, gl::FLAT_FS);
         s_glow = gl::program(GLOW_VS, GLOW_FS);
+        s_cut = gl::program(CUT_VS, CUT_FS);
+        cad_view::pace().renderer(drawn_by_processor());
     }
     CadScene *scene = cad_scene(s_scene);
     if (!scene) return;
@@ -171,6 +247,15 @@ void upload()
             glBindVertexArray(g.marked_vao);
             attributes(g.vbo, size);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.marked_ibo);
+            if (l.light_count > 0) {
+                glGenVertexArrays(1, &g.light_vao);
+                glGenBuffers(1, &g.light_ibo);
+                glBindVertexArray(g.light_vao);
+                attributes(g.vbo, size);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.light_ibo);
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(l.light_count * 12), l.light, GL_STATIC_DRAW);
+                g.light = GLsizei(l.light_count * 3);
+            }
             glBindVertexArray(g.lines_vao);
             glBindBuffer(GL_ARRAY_BUFFER, g.lines_vbo);
             glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(l.line_points * 12), l.lines, GL_STATIC_DRAW);
@@ -210,6 +295,104 @@ void lit(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
     glUniformMatrix4fv(glGetUniformLocation(s_lit, "model_matrix"), 1, GL_FALSE, id.data());
     glUniformMatrix3fv(glGetUniformLocation(s_lit, "view_normal_matrix"), 1, GL_FALSE, normal.data());
     glUniform1f(glGetUniformLocation(s_lit, "sinking_z"), -1e9f);
+}
+
+// The picture with few triangles: of the layers that have one, and without the edges when those are very many, too.
+bool       s_light{false};
+void surfaces(const Gpu &g)
+{
+    const bool few = s_light && g.light > 0;
+    glBindVertexArray(few ? g.light_vao : g.vao);
+    glDrawElements(GL_TRIANGLES, few ? g.light : g.triangles, GL_UNSIGNED_INT, nullptr);
+}
+void selected(const Gpu &g)
+{
+    if (g.marked == 0) return;
+    if (g.marked == g.triangles) return surfaces(g);   // the whole part: with as few triangles as the part itself
+    glBindVertexArray(g.marked_vao);
+    glDrawElements(GL_TRIANGLES, g.marked, GL_UNSIGNED_INT, nullptr);
+}
+void edges(const Gpu &g)
+{
+    if (s_light && g.lines > MANY) return;
+    glBindVertexArray(g.lines_vao);
+    glDrawArrays(GL_LINES, 0, g.lines);
+}
+
+// The layers cut open at this plane: surfaces that look at the eye, what is selected, then the insides of the walls as the cut, and the edges. Whatever
+// is seen lies behind the plane, so on the cut no edge can be seen: it leaves its mark in the alpha of the picture, and the edges are drawn by that. A picture
+// without alpha has the edges before the cut, which then covers those that lie on its walls by being a hair closer.
+void draw_cut_open(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj, const double plane[4], const LookColors &look, const ColorRGBA &marked)
+{
+    const Eigen::Matrix3f normal = view.block<3, 3>(0, 0).inverse().transpose();
+    const Eigen::Matrix4f back = view.inverse();
+    const bool            flat = std::abs(proj(3, 3)) > 0.5f;   // no perspective
+    const Eigen::Vector3f eye = flat ? Eigen::Vector3f(-back.block<3, 1>(0, 2)) : Eigen::Vector3f(back.block<3, 1>(0, 3));
+    const Eigen::Vector3f out = Eigen::Vector3d(plane[0], plane[1], plane[2]).cast<float>();
+    const float           pixel = float(Gizmos::get().inv_zoom(cam));
+    // as far apart as about 9 points, in steps of two, so that the lines stay where they are while one comes closer
+    const float           gap = std::exp2(std::round(std::log2(9.f * pixel * Gizmos::get().ui_scale())));
+    const auto            at = [](const char *name) { return glGetUniformLocation(s_cut, name); };
+    const auto            use = [&](const ColorRGBA &c) { glUniform4f(at("uniform_color"), c.r(), c.g(), c.b(), 1.f); };
+    const auto            pass = [&](int what, float closer) {
+        Eigen::Matrix4f p = proj;
+        p.row(2) -= closer * proj.row(3);
+        glUniformMatrix4fv(at("projection_matrix"), 1, GL_FALSE, p.data());
+        glUniform1i(at("what"), what);
+    };
+    glUseProgram(s_cut);
+    glUniformMatrix4fv(at("view_model_matrix"), 1, GL_FALSE, view.data());
+    glUniformMatrix3fv(at("view_normal_matrix"), 1, GL_FALSE, normal.data());
+    glUniform4f(at("plane"), out.x(), out.y(), out.z(), float(plane[3]));
+    glUniform4f(at("eye"), eye.x(), eye.y(), eye.z(), flat ? 0.f : 1.f);
+    glUniform1f(at("pixel"), pixel);
+    glUniform4f(at("line_color"), look.ground.r(), look.ground.g(), look.ground.b(), 1.f);
+    glEnable(GL_CULL_FACE); glFrontFace(GL_CCW); glCullFace(GL_BACK);
+    pass(0, 0.f);
+    for (uint64_t k : s_layers) { use(tint(s_gpu[k].tint, look.model)); surfaces(s_gpu[k]); }
+    glDepthFunc(GL_LEQUAL);
+    use(marked);
+    for (uint64_t k : s_layers) selected(s_gpu[k]);
+    const auto edge_lines = [&] {
+        pass(1, 2e-5f);
+        use(look.ground);
+        glLineWidth(1.5f * Gizmos::get().ui_scale());
+        for (uint64_t k : s_layers) edges(s_gpu[k]);
+    };
+    GLint alpha = 0;
+    glGetIntegerv(GL_ALPHA_BITS, &alpha);
+    if (alpha == 0) edge_lines();
+    // across the lines: aslant in the plane, for the next part to the other side
+    const Eigen::Vector3f a = (std::abs(out.z()) > 0.9f ? Eigen::Vector3f::UnitX() : Eigen::Vector3f::UnitZ()).cross(out).normalized(), b = out.cross(a);
+    pass(2, alpha == 0 ? 4e-5f : 0.f);
+    glCullFace(GL_FRONT);
+    int n = 0;
+    for (uint64_t k : s_layers) {
+        const ColorRGBA       c = tint(s_gpu[k].tint, look.model);
+        const Eigen::Vector3f h = (a + (n % 2 ? -b : b)).normalized();
+        glUniform4f(at("hatch"), h.x(), h.y(), h.z(), gap * (n % 4 < 2 ? 1.f : 1.5f));
+        use({0.55f * c.r() + 0.45f, 0.55f * c.g() + 0.42f, 0.55f * c.b() + 0.36f, 1.f});
+        surfaces(s_gpu[k]);
+        ++n;
+    }
+    glCullFace(GL_BACK);
+    glDisable(GL_CULL_FACE);
+    if (alpha > 0) {
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_ZERO, GL_ONE);
+        edge_lines();
+        glDisable(GL_BLEND);
+        // the marks go: the picture is solid everywhere
+        GLfloat clear[4];
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+        glClearColor(0.f, 0.f, 0.f, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glClearColor(clear[0], clear[1], clear[2], clear[3]);
+    }
+    glDepthFunc(GL_LESS);
+    glBindVertexArray(0);
 }
 
 // ---- to the plate and back (engine thread) ----
@@ -726,11 +909,24 @@ json ask(const json &command)
     return say(command);
 }
 
-void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
+PreviewPace &pace() { static PreviewPace p; return p; }
+
+bool draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
 {
+    const double began = PreviewPace::now();
     upload();
+    size_t all = 0;
+    bool   few = false;
+    for (uint64_t k : s_layers) { all += size_t(s_gpu[k].triangles) / 3; few |= s_gpu[k].light > 0; }
+    pace().set_mode(Preview::get().pace().mode());
+    // (cut open always in full: a triangle of the light one that folds over would look like the inside)
+    double        plane[4];
+    bool          cut;
+    const int64_t place = cut_number(plane, cut);
+    s_light = few && pace().light(all / TRIANGLES_A_LINE) && !cut;
     const LookColors      look = look_colors();
     const Eigen::Matrix4f vp = proj * view;
+    { std::lock_guard<std::mutex> lock(s_eye_lock); s_eye = view.inverse().block<3, 1>(0, 3).cast<double>(); }
     // the ground: lines every 10 mm, bold ones every 50, finer ones when one is close
     {
         const double       step = cam.distance < 60 ? 1 : cam.distance > 900 ? 100 : 10;
@@ -741,13 +937,22 @@ void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f 
             const float v = float(i * step), e = float(n * step);
             l.insert(l.end(), {v, -e, 0.f, v, e, 0.f, -e, v, 0.f, e, v, 0.f});
         }
+        // a part stands right on it: where it is cut open one would see the lines through its bottom
+        const bool under = cut && view.inverse()(2, 3) > 0;
+        if (under) glDepthMask(GL_FALSE);
         gl_draw_flat(thin, GL_LINES, vp, look.grid);
         gl_draw_flat(bold, GL_LINES, vp, look.grid_bold);
+        glDepthMask(GL_TRUE);
     }
+    const ColorRGBA &m = look.model, &s = look.select;
+    const ColorRGBA  marked(m.r() * 0.72f + s.r() * 0.28f, m.g() * 0.72f + s.g() * 0.28f, m.b() * 0.72f + s.b() * 0.28f, 1.f);
+    if (cut) {
+        draw_cut_open(cam, view, proj, plane, look, marked);
+    } else {
     glEnable(GL_POLYGON_OFFSET_FILL);
     lit(view, proj);
     glPolygonOffset(1.f, 1.f);
-    for (uint64_t k : s_layers) { const Gpu &g = s_gpu[k]; if (g.glows) continue; color(s_lit, tint(g.tint, look.model)); glBindVertexArray(s_gpu[k].vao); glDrawElements(GL_TRIANGLES, s_gpu[k].triangles, GL_UNSIGNED_INT, nullptr); }
+    for (uint64_t k : s_layers) { const Gpu &g = s_gpu[k]; if (g.glows) continue; color(s_lit, tint(g.tint, look.model)); surfaces(g); }
     if (std::any_of(s_layers.begin(), s_layers.end(), [](uint64_t k) { return s_gpu[k].glows; })) {
         glUseProgram(s_glow);
         glUniformMatrix4fv(glGetUniformLocation(s_glow, "mvp"), 1, GL_FALSE, vp.data());
@@ -761,22 +966,30 @@ void draw(const Camera &cam, const Eigen::Matrix4f &view, const Eigen::Matrix4f 
     }
     // what is selected, on top of the same surface
     glPolygonOffset(0.5f, 0.5f);
-    const ColorRGBA &m = look.model, &s = look.select;
-    color(s_lit, ColorRGBA(m.r() * 0.72f + s.r() * 0.28f, m.g() * 0.72f + s.g() * 0.28f, m.b() * 0.72f + s.b() * 0.28f, 1.f));
-    for (uint64_t k : s_layers) if (s_gpu[k].marked > 0) { glBindVertexArray(s_gpu[k].marked_vao); glDrawElements(GL_TRIANGLES, s_gpu[k].marked, GL_UNSIGNED_INT, nullptr); }
+    color(s_lit, marked);
+    for (uint64_t k : s_layers) selected(s_gpu[k]);
     glDisable(GL_POLYGON_OFFSET_FILL);
     glUseProgram(s_flat);
     glUniformMatrix4fv(glGetUniformLocation(s_flat, "mvp"), 1, GL_FALSE, vp.data());
     color(s_flat, look.ground);
     glLineWidth(1.5f * Gizmos::get().ui_scale());
-    for (uint64_t k : s_layers) { glBindVertexArray(s_gpu[k].lines_vao); glDrawArrays(GL_LINES, 0, s_gpu[k].lines); }
+    for (uint64_t k : s_layers) edges(s_gpu[k]);
     glBindVertexArray(0);
+    }
     if (!s_ghost.empty()) {   // the outline of a cutter shows through the part
         glDisable(GL_DEPTH_TEST);
         gl_draw_flat(s_ghost, GL_LINES, vp, look.select, 1.5f * Gizmos::get().ui_scale());
         glEnable(GL_DEPTH_TEST);
     }
-    s_drawn = int64_t(s_scene);
+    s_drawn     = int64_t(s_scene);
+    s_cut_drawn = place;
+    // (a point that is read back waits until all of it is drawn; that is done a few times only)
+    if (few && !s_light && pace().measures()) {
+        uint32_t point = 0;
+        glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &point);
+        pace().measured(PreviewPace::now() - began);
+    }
+    return s_light && pace().waits();
 }
 
 } // namespace cad_view

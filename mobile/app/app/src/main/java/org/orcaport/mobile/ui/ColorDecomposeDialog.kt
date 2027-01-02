@@ -37,7 +37,7 @@ fun ColorDecomposeAsk(ask: Ask) {
     val cards = r.optJSONArray("cards") ?: JSONArray()
     fun reply(vararg kv: Pair<String, Any>) = ask.reply(JSONObject().apply { for ((k, v) in kv) put(k, v) })
     Dialog({ reply("action" to "cancel") }, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.widthIn(min = 477.dp, max = 640.dp).clip(RoundedCornerShape(6.dp)).background(c.panel).padding(horizontal = 30.dp, vertical = 22.dp)) {
+        Column(Modifier.widthIn(min = 477.dp, max = 640.dp).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel).padding(horizontal = 30.dp, vertical = 22.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.optString("title"), Modifier.weight(1f), style = deskText(15))
                 org.orcaport.mobile.ui.CloseKey(c.textDim) { reply("action" to "cancel") }
@@ -105,7 +105,7 @@ private fun rgb(hex: String): String {
 
 @Composable
 private fun ColorChip(hex: String, size: androidx.compose.ui.unit.Dp = 28.dp) =
-    Box(Modifier.size(size).clip(RoundedCornerShape(4.dp)).background(parseColor(hex) ?: Color.Gray).border(1.dp, desk().border, RoundedCornerShape(4.dp)))
+    Box(Modifier.size(size).clip(RoundedCornerShape(Skin.corner(4.dp))).background(parseColor(hex) ?: Color.Gray).border(Skin.line, desk().border, RoundedCornerShape(Skin.corner(4.dp))))
 
 @Composable
 private fun GroupLabel(text: String) = Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -119,8 +119,8 @@ private fun DecomposeCard(title: String, card: JSONObject?, selected: Boolean, o
     val c = desk()
     val comps = card?.optJSONArray("components") ?: JSONArray()
     val width = (128 + (if (comps.length() > 2) (comps.length() - 2) * 31 else 0)).dp
-    Column(Modifier.width(width).height(111.dp).clip(RoundedCornerShape(8.dp)).background(c.field)
-        .border(if (selected) 2.dp else 1.dp, if (selected) OrcaColors.accent else c.border, RoundedCornerShape(8.dp)).clickable(onClick = onSelect).padding(12.dp)) {
+    Column(Modifier.width(width).height(111.dp).clip(RoundedCornerShape(Skin.corner(8.dp))).background(c.field)
+        .border(if (selected) 2.dp else 1.dp, if (selected) OrcaColors.accent else c.border, RoundedCornerShape(Skin.corner(8.dp))).clickable(onClick = onSelect).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = deskText(14, color = Color(0xFF6B6A6A)))
             DeskCheck(selected) { onSelect() }

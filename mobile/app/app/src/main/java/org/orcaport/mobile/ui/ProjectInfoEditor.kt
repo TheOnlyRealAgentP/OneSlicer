@@ -77,7 +77,7 @@ fun ProjectInfoEditor(app: AppState, onClose: () -> Unit) {
                     // the field owns the text while typing; it takes the engine's value only once it arrives
                     var text by remember(st.has("description")) { mutableStateOf(st.optString("description")) }
                     BasicTextField(text, { text = it; set("what" to "description", "value" to it) }, Modifier.width(450.dp).height(300.dp)
-                        .clip(RoundedCornerShape(4.dp)).background(Color.White).border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(8.dp),
+                        .clip(RoundedCornerShape(Skin.corner(4.dp))).background(Color.White).border(Skin.line, c.border, RoundedCornerShape(Skin.corner(4.dp))).padding(8.dp),
                         textStyle = deskText(14, color = Color.Black), cursorBrush = SolidColor(c.accent))
                 }
             } else {
@@ -87,8 +87,8 @@ fun ProjectInfoEditor(app: AppState, onClose: () -> Unit) {
                     for (k in 0 until files.length()) {
                         val file = files.getJSONObject(k)
                         Column(Modifier.width(180.dp)) {
-                            Box(Modifier.size(180.dp).clip(RoundedCornerShape(6.dp)).background(c.field)
-                                .border(if (file.optBoolean("cover")) 2.dp else 1.dp, if (file.optBoolean("cover")) c.accent else c.border, RoundedCornerShape(6.dp)), Alignment.Center) {
+                            Box(Modifier.size(180.dp).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.field)
+                                .border(if (file.optBoolean("cover")) 2.dp else 1.dp, if (file.optBoolean("cover")) c.accent else c.border, RoundedCornerShape(Skin.corner(6.dp))), Alignment.Center) {
                                 val bmp = remember(file.optString("path")) { if (file.optBoolean("image")) runCatching { BitmapFactory.decodeFile(file.optString("path"))?.asImageBitmap() }.getOrNull() else null }
                                 if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 else OrcaIcon("file", 64.dp)
@@ -102,7 +102,7 @@ fun ProjectInfoEditor(app: AppState, onClose: () -> Unit) {
                         }
                     }
                     // AuFile AddFileButton: the document picker, the files copied into the folder
-                    Box(Modifier.size(180.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, c.border, RoundedCornerShape(6.dp)).clickable {
+                    Box(Modifier.size(180.dp).clip(RoundedCornerShape(Skin.corner(6.dp))).border(Skin.line, c.border, RoundedCornerShape(Skin.corner(6.dp))).clickable {
                         val ctx = app.appContext ?: return@clickable
                         app.openDocuments { uris ->
                             app.scope.launch {

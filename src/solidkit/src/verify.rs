@@ -4,7 +4,7 @@
 
 use crate::FaceId;
 use crate::body::{Body, Solid};
-use crate::bvh::Bvh;
+use crate::bvh::{Boxes, Bvh};
 use crate::combine::meet::through;
 use crate::geom::{Box3, Vec3};
 use crate::rng::Rng;
@@ -16,12 +16,14 @@ pub(crate) struct Part<'a> {
     pub pos: &'a [Vec3],
     pub tri: &'a [[u32; 3]],
     pub tree: Option<&'a Bvh>,
+    /// A box around each triangle, where somebody has them.
+    pub boxes: Option<&'a Boxes>,
     pub bounds: Box3,
 }
 
 impl<'a> Part<'a> {
     pub fn of(b: &'a Body) -> Part<'a> {
-        Part { pos: &b.pos, tri: &b.tri, tree: b.bvh.get(), bounds: b.bounds.0 }
+        Part { pos: &b.pos, tri: &b.tri, tree: b.bvh.get(), boxes: Some(b.boxes()), bounds: b.bounds.0 }
     }
 }
 
@@ -75,10 +77,14 @@ fn hits(part: &Part, rays: &[Ray], all: &Box3) -> Vec<Vec<Hit>> {
     };
     let corners = |t: usize| part.tri[t].map(|v| part.pos[v as usize]);
     let mut out: Vec<Vec<Hit>> = vec![Vec::new(); rays.len()];
+    // (a few rays through a small part are done before other threads are awake)
+    let each = |f: &(dyn Fn(usize, &mut Vec<Hit>) + Sync), out: &mut Vec<Vec<Hit>>| {
+        if part.tri.len() < crate::body::SMALL { out.iter_mut().enumerate().for_each(|(k, l)| f(k, l)) } else { out.par_iter_mut().enumerate().for_each(|(k, l)| f(k, l)) }
+    };
     if let Some(tree) = part.tree {
-        for (k, l) in out.iter_mut().enumerate() {
-            tree.near_box(&Box3::of([ends[k].0, ends[k].1]), |t| l.extend(hit(k, corners(t as usize))));
-        }
+        each(&|k, l| tree.near_box(&Box3::of([ends[k].0, ends[k].1]), |t| l.extend(hit(k, corners(t as usize)))), &mut out);
+    } else if let Some(boxes) = part.boxes {
+        each(&|k, l| boxes.on_line(others(rays[k].axis), ends[k].0, |t| l.extend(hit(k, corners(t as usize)))), &mut out);
     } else {
         let lines: Vec<(usize, usize, [f64; 2])> = rays.iter().map(|r| (others(r.axis)[0], others(r.axis)[1], r.at)).collect();
         let look = |range: std::ops::Range<usize>| {

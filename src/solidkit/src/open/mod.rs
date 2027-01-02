@@ -155,19 +155,13 @@ pub fn triangles(corners: &[[f32; 3]], triangles: &[[u32; 3]], options: &OpenOpt
     open(Soup { pos, tri: triangles.to_vec(), patch: vec![0; triangles.len()] }, None, options, job)
 }
 
-fn open(mut s: Soup, unit: Option<Unit>, options: &OpenOptions, job: &Job) -> Result<Opened> {
-    job.stage(Stage::Repairing, 0.0);
-    let mut report = Report::default();
-    let n = s.pos.len();
-    let used = Box3::of(
-        s.tri
-            .iter()
-            .flatten()
-            .filter(|&&v| (v as usize) < n)
-            .map(|&v| s.pos[v as usize])
-            .filter(|p| p.is_finite() && p.abs().largest() < 1e9),
-    );
-    (report.unit, report.unit_reason) = match (options.unit, unit) {
+/// The box around the corners that are in use and have a place.
+fn used(tri: &[[u32; 3]], n: usize, at: impl Fn(usize) -> Vec3) -> Box3 {
+    Box3::of(tri.iter().flatten().map(|&v| v as usize).filter(|&v| v < n).map(at).filter(|p| p.is_finite() && p.abs().largest() < 1e9))
+}
+/// What one is asked for, what the file says, or what fits to the size.
+fn unit_for(asked: Unit, file: Option<Unit>, used: &Box3) -> (Unit, UnitReason) {
+    match (asked, file) {
         (Unit::Auto, Some(u)) => (u, UnitReason::FromFile),
         (Unit::Auto, None) => match used.size().largest() {
             // Half a millimeter is no part, but half a meter is; 2 inches are more likely than 2 millimeters.
@@ -176,7 +170,18 @@ fn open(mut s: Soup, unit: Option<Unit>, options: &OpenOptions, job: &Job) -> Re
             _ => (Unit::Millimeter, UnitReason::Usual),
         },
         (u, _) => (u, UnitReason::Asked),
-    };
+    }
+}
+/// The unit in which [`triangles`] would read these, for those who want to show them before.
+pub fn unit_of(corners: &[[f32; 3]], triangles: &[[u32; 3]], asked: Unit) -> Unit {
+    unit_for(asked, None, &used(triangles, corners.len(), |v| vec3(corners[v][0].into(), corners[v][1].into(), corners[v][2].into()))).0
+}
+
+fn open(mut s: Soup, unit: Option<Unit>, options: &OpenOptions, job: &Job) -> Result<Opened> {
+    job.stage(Stage::Repairing, 0.0);
+    let mut report = Report::default();
+    let used = used(&s.tri, s.pos.len(), |v| s.pos[v]);
+    (report.unit, report.unit_reason) = unit_for(options.unit, unit, &used);
     let by = report.unit.millimeters();
     if by != 1.0 {
         s.pos.iter_mut().for_each(|p| *p = *p * by);
@@ -212,6 +217,7 @@ const RAYS: usize = 96;
 
 fn finish(raw: Raw, before: Option<Soup>, grain: f64, options: &OpenOptions, mut report: Report, job: &Job) -> Result<Opened> {
     let mut solid = Solid::from_raw(raw)?;
+    crate::watch::lap("finish: body");
     if solid.volume() <= solid.area() * solid.tolerance() {
         return Err(Error::new(
             crate::ErrorKind::NotPossible,
@@ -221,13 +227,16 @@ fn finish(raw: Raw, before: Option<Soup>, grain: f64, options: &OpenOptions, mut
     // Flakes that are thinner than the tolerance: nobody can see or print them, but they can be inside out.
     if options.repair {
         solid = without_flakes(solid)?;
+        crate::watch::lap("finish: flakes");
     }
     report.pieces = solid.body().shells().1;
     if let Some(s) = before {
         let bounds = Box3::of(s.pos.iter().copied());
         // Where three shells lie nearly on each other, the last attempts of the repair join corners over 100 times the grain. That
         // is less than 0.1 mm in any part that can be printed.
-        report.doubt = compare(Part { pos: &s.pos, tri: &s.tri, tree: None, bounds }, &solid, 512.0 * grain);
+        // (two hundred rays along a million boxes take longer than sorting those into a tree)
+        let tree = (s.tri.len() > crate::body::SMALL).then(|| crate::bvh::Bvh::new(&s.pos, &s.tri));
+        report.doubt = compare(Part { pos: &s.pos, tri: &s.tri, tree: tree.as_ref(), boxes: None, bounds }, &solid, 512.0 * grain);
         job.check()?;
     }
     report.kept_as_mesh = Some(Reason::NotAsked);

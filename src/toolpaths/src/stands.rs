@@ -309,7 +309,7 @@ pub unsafe extern "C" fn stands_add(sum: *mut Stands, parts: *const Part, n: usi
 
 /// # Safety
 /// As for `stands_add`.
-unsafe fn meshes<'a>(parts: *const Part, n: usize) -> Vec<Mesh<'a>> {
+pub(crate) unsafe fn meshes<'a>(parts: *const Part, n: usize) -> Vec<Mesh<'a>> {
     // SAFETY: the caller promises it
     unsafe { std::slice::from_raw_parts(parts, n) }
         .iter()

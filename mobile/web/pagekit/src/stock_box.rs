@@ -80,6 +80,8 @@ fn filament(s: &State, i: usize) -> Value {
     json!({"slot": i + 1, "preset": f["name"], "brand": f["brand"], "type": f["type"], "color": color, "price": some("price"), "density": some("density"), "diameter": some("diameter")})
 }
 /// What hangs in the slots of the printer that is chosen.
+/// of each material the fullest spool, for "Take ASA" in Easy
+pub fn owned(s: &State) -> Value { hung(s)["owned"].clone() }
 fn hung(s: &State) -> Value { let l: Vec<Value> = (0..s.slots().len()).map(|i| filament(s, i)).collect(); ask(s, json!({"do": "slots", "printer": printer(s), "filaments": l})) }
 /// The plate as it was sliced: the prices of the spools that hang, and what is not enough.
 pub fn of_plate(s: &State) -> Value { let f = &s.result["cost_facts"]; if f["filaments"].is_null() { return json!({}) } ask(s, json!({"do": "slots", "printer": f["printer"]["model"].as_str().filter(|t| !t.is_empty()).map_or_else(|| printer(s), str::to_string), "filaments": f["filaments"]})) }
@@ -138,6 +140,7 @@ fn one(s: &State) -> String {
         let h = hung(s); let slots = s.slots(); let now = list(&h["slots"]).iter().find(|x| x["spool"] == id.as_str()).and_then(|x| x["slot"].as_u64()).unwrap_or(0);
         if !slots.is_empty() { let _ = write!(o, r#"<label class="line-num"><span>Loaded in<small>{}</small></span><select id="spool-hangs" data-do="stock:hang"><option value="0"{}>{}</option>{}</select></label>"#, esc(&printer(s)), if now == 0 { " selected" } else { "" }, if now == 0 && r["place"].is_string() { "Another printer" } else { "Not loaded" },
             slots.iter().enumerate().map(|(i, f)| format!(r#"<option value="{}"{}>{}  {}</option>"#, i + 1, if now == i as u64 + 1 { " selected" } else { "" }, i + 1, esc(short_preset(f["label"].as_str().unwrap_or(""))))).collect::<String>()); }
+        o += &crate::fill_box::row(s, id);
         o += &field(s, &d["price"], ""); o += &field(s, &d["weigh"], "");
         if d["usual"].is_object() { let _ = write!(o, r#"<p class="q">{}</p><p class="usual">{}</p>"#, text(&d["usual"]["text"]), list(&d["usual"]["list"]).iter().map(|u| format!(r#"<button class="wide" id="usual-{0}" data-do="stock:usual:{0}"><span>{1}</span></button>"#, text(&u["grams"]), text(&u["name"]))).collect::<String>()); }
         let _ = write!(o, r#"<p class="usual">{}{}<select id="spool-copy" data-do="stock:copy" aria-label="Add more like this"><option value="">Add more like this</option>{}</select>{}</p>"#, button("spool-dried-now", "stock:today:dried", "thermo", "Dried today"), button("spool-opened-now", "stock:today:opened", "package", "Opened today"),
@@ -239,7 +242,7 @@ pub fn dialog(s: &State, w: &What) -> (String, String) {
 // ---- what it does; only in a browser ---------------------------------------------------------------------------------------------------------
 
 #[cfg(target_arch = "wasm32")]
-pub use on_page::{BOX, STAMP, act, change, held, keep, kept, load, newest, open_file, shut, spare};
+pub use on_page::{BOX, STAMP, act, change, held, keep, kept, load, newest, open_file, shut, spare, hang_here};
 #[cfg(target_arch = "wasm32")]
 mod on_page {
     use super::*;
@@ -325,6 +328,7 @@ mod on_page {
         with(|a| { let wide = !a.s.phone; let v = &mut a.s.stock; v.form = None; v.filter.clear(); v.search.clear(); v.say = if f.count == 1 { "The spool is added.".into() } else { format!("{} spools are added.", f.count) }; if wide || f.slot == 0 { v.open = id.clone() } });
         if f.hang && f.slot > 0 { hang(f.slot, &id, false) } keep(); render();
     }
+    pub fn hang_here(id: &str, slot: usize) { hang(slot as u32, id, true); render() }
     /// Puts a spool into a slot (0: takes it off); the filament of the project follows it, so that what is sliced is what hangs there.
     fn hang(slot: u32, id: &str, follow: bool) {
         let r = with(|a| { let p = printer(&a.s); ask(&a.s, json!({"do": "hang", "printer": p, "slot": slot, "id": id})) }); keep(); if slot == 0 || id.is_empty() || r["ok"] != true { return } let i = slot as usize - 1;

@@ -59,10 +59,10 @@ fun SvgPanel(app: AppState, modifier: Modifier) {
         content()
     }
     @Composable fun iconButton(icon: String, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) =
-        Box(Modifier.padding(start = 4.dp).size(32.dp).clip(RoundedCornerShape(4.dp)).background(if (on) c.selection else Color.Transparent)
+        Box(Modifier.padding(start = 4.dp).size(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (on) c.selection else Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick), Alignment.Center) { OrcaIcon(icon, 20.dp, alpha = if (enabled) 1f else 0.35f) }
 
-    Column(modifier.widthIn(max = 420.dp).heightIn(max = 640.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+    Column(modifier.widthIn(max = 420.dp).heightIn(max = 640.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp)))
         .background(c.panel).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // draw_preview
@@ -177,8 +177,8 @@ fun SvgPanel(app: AppState, modifier: Modifier) {
             labelled(l.optString("operation")) {
                 for ((key, label) in listOf("part" to "join", "negative" to "cut", "modifier" to "modifier")) {
                     val sel = st.optString("type") == key
-                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) OrcaColors.fill else c.field)
-                        .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable { set("type" to key) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (sel) OrcaColors.fill else c.field)
+                        .border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable { set("type" to key) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Text(l.optString(label), style = deskText(13, color = if (sel) OrcaColors.onAccent else c.text))
                     }
                 }

@@ -73,7 +73,7 @@ fun Modifier.press(
     val base = this
         .keyRing(isFocused && keys, ring)
         .background(now, shape)
-        .then(if (edge == Color.Transparent) Modifier else Modifier.border(edgeWidth, edge, shape))
+        .then(if (edge == Color.Transparent) Modifier else Modifier.border(edgeWidth * bench.theme.LocalForm.current.line, edge, shape))
         .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
     val touch = if (onLong == null) base.clickable(interaction, null, enabled, null, role, onClick)
     else base.combinedClickable(interaction, null, enabled, null, role, null, onLong, onClick = onClick)

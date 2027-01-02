@@ -476,6 +476,7 @@ static json fill_bed(const json &a)
     if (keep_scan_corner_free(global_config, params)) plates.preprocess_nonprefered_areas(m_unselected, MAX_PLATES);
     update_selected_items_inflation(m_selected, &global_config, params);
     update_unselected_items_inflation(m_unselected, &global_config, params);
+    const Polygon bed_shape_of_plate{bedpts};
     bedpts = get_shrink_bedpts(&global_config, params);   // after the inflation, which may give back part of the bed margin
     bool do_stop = false;
     params.stopcondition = [&do_stop]() { return do_stop; };
@@ -508,7 +509,16 @@ static json fill_bed(const json &a)
             occupied_boxes.emplace_back(std::move(local_box));
         }
         const Vec2f step = unscaled<float>(get_extents(m_selected.front().poly).size()) + Vec2f(m_selected.front().brim_width, m_selected.front().brim_width);
-        const std::vector<Vec2f> empty_cells = plates.get_empty_cells(step, occupied_boxes, !has_bed_exclusion_regions(m_unselected));
+        std::vector<Vec2f> empty_cells = plates.get_empty_cells(step, occupied_boxes, !has_bed_exclusion_regions(m_unselected));
+        // (the grid knows nothing of a skirt, as the nesting does: on large plates it lay beside the plate)
+        if (const double skirt = params.brim_skirt_distance; skirt > 0.) {
+            const ArrangePolygon &first = m_selected.front();
+            BoundingBoxf reach(unscale(get_extents(first.poly).min), unscale(get_extents(first.poly).max)), room(unscale(get_extents(bed_shape_of_plate).min), unscale(get_extents(bed_shape_of_plate).max));
+            reach.offset(first.brim_width + skirt);
+            empty_cells.erase(std::remove_if(empty_cells.begin(), empty_cells.end(), [&](const Vec2f &c) {
+                return c.x() + reach.min.x() < room.min.x() - EPSILON || c.y() + reach.min.y() < room.min.y() - EPSILON || c.x() + reach.max.x() > room.max.x() + EPSILON || c.y() + reach.max.y() > room.max.y() + EPSILON;
+            }), empty_cells.end());
+        }
         size_t cell_index = 0;
         for (ArrangePolygon &item : m_selected) {
             if (item.priority != 0) continue;

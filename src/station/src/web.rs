@@ -779,6 +779,18 @@ impl Station {
     pub async fn mesh(&self, printer: &str, name: Option<String>) -> Result<(), Trouble> {
         self.0.0.ask(Request::Mesh { printer: printer.into(), name }).await.map(drop)
     }
+    /// The greeting of a player for the camera; the answer comes as [`News::Camera`]. Only for printers that tell [`Printer::camera`]: an
+    /// older station ends the connection when it is asked something it does not know.
+    pub async fn camera(&self, printer: &str, sdp: String) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Camera { printer: printer.into(), sdp }).await.map(drop)
+    }
+    pub async fn light(&self, printer: &str, on: bool) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Light { printer: printer.into(), on }).await.map(drop)
+    }
+    /// Which spool hangs in a slot; the answer comes as [`News::Filled`]. Only for a printer that can `fill`.
+    pub async fn fill(&self, printer: &str, slot: &str, what: Fill) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Fill { printer: printer.into(), slot: slot.into(), what }).await.map(drop)
+    }
     /// This browser's prints; from then on [`News::Print`] tells every change.
     pub async fn prints(&self) -> Result<Vec<Print>, Trouble> {
         match self.0.0.ask(Request::Prints).await? {

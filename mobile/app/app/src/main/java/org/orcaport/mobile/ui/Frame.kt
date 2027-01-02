@@ -76,7 +76,7 @@ fun MarkAndName(modifier: Modifier = Modifier) = Row(modifier, verticalAlignment
 /** [name]: what a screen reader says where only the picture stands */
 @Composable
 private fun TopbarTool(icon: String, label: String?, name: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).then(if (label == null) Modifier.semantics { contentDescription = name } else Modifier).padding(horizontal = 8.dp),
+    Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).clickable(enabled = enabled, onClick = onClick).then(if (label == null) Modifier.semantics { contentDescription = name } else Modifier).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         OrcaIcon(icon, 22.dp, darkVariant = false)
         if (label != null) Text(label, Modifier.padding(start = 6.dp), color = FrameColors.text, fontSize = 13.sp)
@@ -143,7 +143,7 @@ private fun CardButton(app: AppState) {
     val enabled = app.canExport
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1300
     val name = tr("Save to card or stick")
-    Row(Modifier.height(if (Skin.on) 38.dp else 32.dp).clip(RoundedCornerShape(if (Skin.on) 3.dp else 16.dp)).background(if (enabled) FrameColors.sliceNormal else FrameColors.sliceDisabled)
+    Row(Modifier.height(if (Skin.on) 38.dp else 32.dp).clip(RoundedCornerShape(if (Skin.on) Skin.corner(3.dp) else 16.dp)).background(if (enabled) FrameColors.sliceNormal else FrameColors.sliceDisabled)
         .clickable(enabled = enabled) { app.saveToCard() }.semantics { contentDescription = name; role = androidx.compose.ui.semantics.Role.Button }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         val ink = if (enabled) OrcaColors.onAccent else FrameColors.text.copy(alpha = 0.5f)
         androidx.compose.material3.Icon(bench.icons.Icons.Save, null, Modifier.size(18.dp), tint = ink)
@@ -174,7 +174,7 @@ fun SplitButton(label: String, enabled: Boolean, menu: List<Pair<String, () -> U
     var open by remember { mutableStateOf(false) }
     val bg = if (enabled) FrameColors.sliceNormal else FrameColors.sliceDisabled
     Box(modifier) {
-        Row((if (fill) Modifier.fillMaxWidth() else Modifier).height(if (Skin.on) 38.dp else 32.dp).clip(RoundedCornerShape(if (Skin.on) 3.dp else 16.dp)).background(bg), verticalAlignment = Alignment.CenterVertically) {
+        Row((if (fill) Modifier.fillMaxWidth() else Modifier).height(if (Skin.on) 38.dp else 32.dp).clip(RoundedCornerShape(if (Skin.on) Skin.corner(3.dp) else 16.dp)).background(bg), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.fillMaxHeight().clickable { open = true }.padding(horizontal = 8.dp), Alignment.Center) {
                 OrcaIcon("sidebutton_dropdown", 14.dp, darkVariant = false)
             }
@@ -195,7 +195,7 @@ private fun LookKeys(app: AppState) {
     val st = app.look ?: return
     val c = Skin.bar ?: return
     Spacer(Modifier.width(14.dp))
-    Row(Modifier.height(32.dp).border(1.dp, c.edge, RoundedCornerShape(3.dp)), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(32.dp).border(Skin.line, c.edge, RoundedCornerShape(Skin.corner(3.dp))), verticalAlignment = Alignment.CenterVertically) {
         for (m in bench.model.Mode.entries) {
             val on = st.mode == m
             Box(Modifier.fillMaxHeight().background(if (on) c.raised else Color.Transparent).drawBehind { if (on) drawRect(c.signal, androidx.compose.ui.geometry.Offset(0f, size.height - 2.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx())) }
@@ -205,7 +205,7 @@ private fun LookKeys(app: AppState) {
         }
     }
     Spacer(Modifier.width(10.dp))
-    Row(Modifier.height(32.dp).border(1.dp, c.edge, RoundedCornerShape(3.dp)), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(32.dp).border(Skin.line, c.edge, RoundedCornerShape(Skin.corner(3.dp))), verticalAlignment = Alignment.CenterVertically) {
         for ((inches, name) in listOf(false to "mm", true to "in")) {
             val on = bench.model.Units.inches == inches
             Box(Modifier.width(36.dp).fillMaxHeight().background(if (on) c.raised else Color.Transparent).drawBehind { if (on) drawRect(c.signal, androidx.compose.ui.geometry.Offset(0f, size.height - 2.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx())) }
@@ -215,5 +215,5 @@ private fun LookKeys(app: AppState) {
         }
     }
     Spacer(Modifier.width(2.dp))
-    Box(Modifier.size(40.dp).semantics { contentDescription = "Colors and layout"; role = androidx.compose.ui.semantics.Role.Button }.clickable { st.page(bench.model.Page.Look) }, Alignment.Center) { bench.icons.Ico(bench.icons.Icons.Look, size = 20.dp, color = c.ink) }
+    Box(Modifier.size(40.dp).semantics { contentDescription = "Look"; role = androidx.compose.ui.semantics.Role.Button }.clickable { st.page(bench.model.Page.Look) }, Alignment.Center) { bench.icons.Ico(bench.icons.Icons.Look, size = 20.dp, color = c.ink) }
 }

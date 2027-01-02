@@ -270,6 +270,9 @@ fn answer(inner: &Arc<Inner>, open: &mut Open, mail: &Mail, what: Request) -> Ou
         Request::Remove { id } => done(inner.change_queue(open.id, &id, "printers.queue_remove", json!({}))),
         Request::Time { id, at, with } => done(inner.set_time(open.id, &id, at, with)),
         Request::Mesh { printer, name } => done(inner.mesh(open.id, &printer, name)),
+        Request::Camera { printer, sdp } => done(inner.camera(open.id, &printer, &sdp)),
+        Request::Light { printer, on } => done(inner.light(open.id, &printer, on)),
+        Request::Fill { printer, slot, what } => done(inner.fill(open.id, &printer, &slot, what)),
         Request::Prints => {
             mail.prints.store(true, Ordering::Relaxed);
             Outcome::Prints(inner.prints_of(open.id))

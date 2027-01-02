@@ -42,7 +42,15 @@ struct HashEdge {
 	// Compare two keys.
 	bool operator==(const HashEdge &rhs) const { return memcmp(key, rhs.key, sizeof(key)) == 0; }
 	bool operator!=(const HashEdge &rhs) const { return ! (*this == rhs); }
-	int  hash(int M) const { return ((key[0] / 11 + key[1] / 7 + key[2] / 3) ^ (key[3] / 11  + key[4] / 7 + key[5] / 3)) % M; }
+	// The ends of an edge lie near each other: every number has to change the whole hash, or most edges of a fine mesh end up in few lists.
+	int  hash(int M) const {
+		uint64_t h = 0;
+		for (uint32_t k : key) {
+			h = (h ^ k) * 0x9E3779B97F4A7C15ull;
+			h ^= h >> 32;
+		}
+		return int(h % uint64_t(M));
+	}
 
 	// Index of a facet owning this edge.
 	int        facet_number;

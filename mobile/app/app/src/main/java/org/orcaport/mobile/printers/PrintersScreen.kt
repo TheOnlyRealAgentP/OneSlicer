@@ -52,9 +52,9 @@ fun PrintersScreen(p: Printers, station: Station, web: () -> Unit, otherLabel: S
                 }
                 if (id == null) Welcome { adding = true }
                 else if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) { Now(p, id) { editing = p.saved.find { it.optString("id") == id } }; Slots(p, id); Moves(p, id) }
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) { CameraPanel(p, id); Now(p, id) { editing = p.saved.find { it.optString("id") == id } }; Slots(p, id); Moves(p, id) }
                     Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) { NextOne(p, id); Plate(p, id); QueuePanel(p, id) }
-                } else { Now(p, id) { editing = p.saved.find { it.optString("id") == id } }; NextOne(p, id); Plate(p, id); QueuePanel(p, id); Slots(p, id); Moves(p, id) }
+                } else { CameraPanel(p, id); Now(p, id) { editing = p.saved.find { it.optString("id") == id } }; NextOne(p, id); Plate(p, id); QueuePanel(p, id); Slots(p, id); Moves(p, id) }
             }
         }
     }
@@ -123,13 +123,20 @@ private fun Now(p: Printers, id: String, edit: () -> Unit) {
     val link = p.link(id)
     val s = p.status(id)
     val online = link.optString("state") == "online"
+    // A Wi-Fi drops out now and then. For a minute what was known stays, with a line about it; only then it is a trouble
+    val silent = p.silent[id]
+    var clock by remember { mutableStateOf(0L) }
+    LaunchedEffect(silent) { while (silent != null) { clock = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    val quiet = silent?.let { maxOf(0, clock - it) / 1000 }?.takeIf { it < 60 && s.length() > 0 }
     var stopping by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     val model = link.optJSONObject("info")?.optString("model").orEmpty()
     Panel(model.ifEmpty { p.saved.find { it.optString("id") == id }?.optString("address").orEmpty() }) {
         when (link.optString("state")) {
             "online" -> {}
-            "waiting" -> { Trouble(link.optJSONObject("error") ?: JSONObject()); Text(tr("Trying again…"), style = MaterialTheme.typography.bodyMedium) }
+            "waiting", "connecting" -> if (quiet != null) Text(tr("No answer for %s s. Trying again.").replace("%s", "$quiet"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (link.optString("state") == "connecting") Connecting()
+                else { Trouble(link.optJSONObject("error") ?: JSONObject()); Text(tr("Trying again…"), style = MaterialTheme.typography.bodyMedium) }
             "refused" -> {
                 val error = link.optJSONObject("error") ?: JSONObject()
                 Trouble(error)
@@ -144,10 +151,10 @@ private fun Now(p: Printers, id: String, edit: () -> Unit) {
                 Text(tr("Connecting restarts most printers. If it is printing from its card, wait until it is done."))
                 Button({ p.again(id) }, Modifier.heightIn(min = 48.dp)) { Text(tr("Connect")) }
             }
-            else -> Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text(tr("Connecting…"), Modifier.padding(start = 12.dp)) }
+            else -> Connecting()
         }
         val state = s.optString("state")
-        if (online) {
+        if (online || quiet != null) {
             Text(stateWord(state) + s.optString("stage").let { if (it.isEmpty()) "" else ": ${tr(it)}" }, style = MaterialTheme.typography.headlineSmall)
             s.optJSONObject("job")?.let { job ->
                 Text(job.optString("name"), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -168,7 +175,7 @@ private fun Now(p: Printers, id: String, edit: () -> Unit) {
                 s.optJSONObject("chamber")?.let { Heat(tr("Chamber"), it) }
             }
             if (p.can(id, "may_skip")) Text(tr("Whether a part can be skipped depends on the printer's firmware."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (p.can(id, "pause")) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (online && p.can(id, "pause")) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state in listOf("printing", "preparing")) OutlinedButton({ p.act("pause") }, Modifier.heightIn(min = 48.dp)) { Text(tr("Pause")) }
                 if (state == "paused") Button({ p.act("resume") }, Modifier.heightIn(min = 48.dp)) { Text(tr("Resume")) }
                 if (p.can(id, "mesh")) OutlinedButton({ p.showBed(id) }, Modifier.heightIn(min = 48.dp)) { Text(tr("Bed level")) }
@@ -185,6 +192,9 @@ private fun Now(p: Printers, id: String, edit: () -> Unit) {
 }
 
 @Composable
+private fun Connecting() = Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text(tr("Connecting…"), Modifier.padding(start = 12.dp)) }
+
+@Composable
 private fun Heat(name: String, h: JSONObject) = Column {
     val degrees = { key: String -> if (h.has(key)) h.optDouble(key).toInt().toString() else "–" }
     Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -195,10 +205,7 @@ private fun colorOf(text: String?): Color? = text?.removePrefix("#")?.take(6)?.t
 
 @Composable
 private fun Dot(color: String?, size: Dp = 24.dp) =
-    Box(Modifier.size(size).background(colorOf(color) ?: MaterialTheme.colorScheme.surfaceVariant, CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
-
-@Composable
-private fun slotName(slot: JSONObject) = tr(slot.optString("label"))
+    Box(Modifier.size(size).background(colorOf(color) ?: MaterialTheme.colorScheme.surfaceVariant, CircleShape).border(org.orcaport.mobile.ui.Skin.line, MaterialTheme.colorScheme.outline, CircleShape))
 
 /** Moves the head by hand, while nothing is printed. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -225,21 +232,8 @@ private fun Slots(p: Printers, id: String) {
     val slots = p.status(id).optJSONArray("slots").objects()
     if (slots.isEmpty()) return
     Panel(tr("Filament")) {
-        for ((unit, some) in slots.groupBy { it.optString("unit") }) {
-            if (unit.isNotEmpty()) Text(tr(unit), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (slot in some) Row(Modifier.widthIn(min = 150.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Dot(slot.optJSONArray("colors").strings().firstOrNull(), 32.dp)
-                    Column(Modifier.padding(start = 8.dp)) {
-                        Text(slotName(slot) + if (slot.optBoolean("active")) " •" else "", style = MaterialTheme.typography.labelLarge)
-                        val what = slot.optString("name").ifEmpty { slot.optString("material") }
-                        Text(when { what.isNotEmpty() -> what + if (slot.has("percent")) "  ${slot.optInt("percent")} %" else ""; slot.opt("filled") == false -> tr("empty"); else -> tr("unknown") },
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        if (slots.any { it.opt("filled") == true }) TextButton({ p.takeSlots(id) }, Modifier.heightIn(min = 48.dp)) { Text(tr("Use these filaments in the project")) }
+        Loaded(slots, p.status(id).optJSONArray("units").objects(), id.takeIf { p.can(it, "fill") }, p.filling)
+        if (slots.any { it.opt("filled") != false && (!it.optBoolean("external") || slots.size == 1) }) TextButton({ p.lookAtSlots(id) }, Modifier.heightIn(min = 48.dp)) { Text(tr("Take over what is loaded")) }
     }
 }
 
@@ -249,9 +243,10 @@ private fun Slots(p: Printers, id: String) {
 internal fun Plate(p: Printers, id: String, printer: String? = null, done: () -> Unit = { p.sending = null }) = Panel(printer ?: tr("Print the current plate")) {
     // the same panel serves a print out of the queue; that one has a dialog of its own
     val s = (if (p.starting != null && printer != null) p.starting else p.sending)?.takeIf { it.printer == id }
-    var empty by remember { mutableStateOf(false) }
-    var several by remember { mutableStateOf(false) }
-    var time by remember { mutableStateOf(false) }
+    // a question about this card must not go on with another one: when the plate is sliced again meanwhile, the question closes
+    var empty by remember(s) { mutableStateOf(false) }
+    var several by remember(s) { mutableStateOf(false) }
+    var time by remember(s) { mutableStateOf(false) }
     if (s == null) {
         Text(tr("Slice the plate first, then choose the filaments here."), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button({ p.prepare() }, Modifier.heightIn(min = 48.dp)) { Text(tr("Choose filaments")) }
@@ -277,32 +272,11 @@ internal fun Plate(p: Printers, id: String, printer: String? = null, done: () ->
     val other = p.wrongModel(s)?.let { tr("This plate was sliced for another printer:") + " " + it }
     if (other != null) Text(other, color = MaterialTheme.colorScheme.error)
     if (p.can(id, "slots")) {
-        val slots = p.status(id).optJSONArray("slots").objects().filter { it.opt("filled") != false }
-        val used = s.used
-        for (i in used) {
-            val f = s.filaments[i]
-            // the warning stands beside the name, so that the rows below never move under a finger
-            val chosen = slots.find { it.optString("id") == s.slots[i] }
-            val held = chosen?.optString("material").orEmpty().uppercase()
-            val warning = if (chosen == null) "Choose a slot" else if (held.isNotEmpty() && f.optString("material").uppercase() !in held) "Other material than sliced for" else null
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Dot(f.optString("color"))
-                Text("${i + 1}  ${f.optString("material")}", style = MaterialTheme.typography.labelLarge)
-                if (warning != null) Text(tr(warning), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // the spool holder can only feed a print with one filament
-                for (slot in slots.filter { !it.optBoolean("external") || used.size == 1 }) {
-                    val label = slotName(slot)
-                    FilterChip(s.slots[i] == slot.optString("id"), { s.slots[i] = slot.optString("id") }, { Text("$label ${slot.optString("material")}") },
-                        Modifier.heightIn(min = 48.dp).semantics { contentDescription = "${i + 1} $label" }, leadingIcon = { Dot(slot.optJSONArray("colors").strings().firstOrNull(), 18.dp) })
-                }
-            }
-        }
-    }
+        Joined(p, id, s)
+    } else if (s.used.size > 1) p.orderHint()?.let { Text(tr(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     p.reports(s)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
-    if (p.can(id, "level_bed")) Choice(tr("Level the bed first"), s.level) { s.level = it }
-    if (p.can(id, "timelapse")) Choice(tr("Record a time-lapse video"), s.timelapse) { s.timelapse = it }
+    if (p.can(id, "level_bed")) Choice(tr("Level the bed first"), s.level, if (s.level) tr("Suggested by OneSlicer. The printer measures its plate, which takes a few minutes.") else null) { s.level = it }
+    if (p.can(id, "timelapse")) Choice(tr("Record a time-lapse video"), s.timelapse ?: p.status(id).optBoolean("timelapse"), if (s.timelapse == null && p.status(id).opt("timelapse") is Boolean) tr("As it is set on the printer") else null) { s.timelapse = it }
     val online = p.link(id).optString("state") == "online"
     val busy = p.status(id).optString("state") in listOf("preparing", "printing", "pausing", "paused", "resuming", "stopping")
     if (busy) Text(tr("The printer is still busy with another print."), color = MaterialTheme.colorScheme.error)
@@ -325,8 +299,8 @@ internal fun Plate(p: Printers, id: String, printer: String? = null, done: () ->
 }
 
 @Composable
-private fun Choice(text: String, on: Boolean, change: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(!on) }, verticalAlignment = Alignment.CenterVertically) { Checkbox(on, change); Text(text) }
+private fun Choice(text: String, on: Boolean, note: String? = null, change: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(!on) }, verticalAlignment = Alignment.CenterVertically) { Checkbox(on, change); Column { Text(text); note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
 
 /** Search, or type an address; then only the fields this sort of printer needs. */
 @Composable

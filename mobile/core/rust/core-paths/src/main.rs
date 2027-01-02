@@ -4,8 +4,10 @@
 //!        core_paths where ROLE FILE...    on which layers and objects lines of this kind are, how long they are, and from where to where
 //!        core_paths time FILE [Z...]    how long the moves take, worked out from the file alone, next to what the file says
 //!        core_paths slower OLD NEW [Z...]  NEW draws exactly what OLD draws, and at each height nothing is faster; prints both speeds
+mod change;
 mod file;
 mod infill;
+mod inside;
 mod supports;
 mod time;
 use file::{File, Move, read};
@@ -130,6 +132,54 @@ fn main() {
             if let Some((line, d)) = r.closest { println!("  closest to a line of the part: {d:.2} mm, line {line}"); if d < 0.25 { bad.add("supports in the part", || format!("line {line}: {d:.2} mm from a line of the part")) } }
             if let Some((line, d)) = r.hangs { println!("  farthest from everything below: {d:.2} mm, line {line}"); if d > 2. { bad.add("supports in the air", || format!("line {line}: {d:.2} mm beside everything below")) } }
         },
+        // inside NEED FILE...: mm³ that have to be out of sight after each change of filament before a visible line begins
+        ["inside", need, ref files @ ..] if !files.is_empty() => for path in files {
+            let f = open(path);
+            // "file": as much as the table in the file says for these two
+            let table: Vec<f64> = f.config.get("flush_volumes_matrix").map(|t| t.split(',').filter_map(|v| v.trim().parse().ok()).collect()).unwrap_or_default();
+            let n = (table.len() as f64).sqrt().round() as usize;
+            let need = |c: &inside::Change| need.parse().unwrap_or_else(|_| table.get(c.from as usize * n + c.to as usize).copied().unwrap_or(0.));
+            let l = inside::changes(&f, 1.75f64.powi(2) * std::f64::consts::FRAC_PI_4);
+            let of = |g: &dyn Fn(&inside::Change) -> f64| { let mut v: Vec<f64> = l.iter().map(g).collect(); v.sort_by(f64::total_cmp); (v.first().copied().unwrap_or(0.), v.get(v.len() / 2).copied().unwrap_or(0.), v.iter().sum::<f64>()) };
+            let (h, e) = (of(&|c| c.hidden()), of(&|c| c.elsewhere));
+            println!("{}: {} changes; inside before a visible line {:.0} mm³ at the least, {:.0} usually, {:.0} in all; purged elsewhere {:.0} at the least, {:.0} usually, {:.0} in all", path.rsplit('/').next().unwrap_or(path), l.len(), h.0, h.1, h.2, e.0, e.1, e.2);
+            let mut kinds: BTreeMap<&str, f64> = BTreeMap::new();
+            for c in &l { for (k, v) in &c.inside { *kinds.entry(k).or_default() += v } }
+            println!("  {}", kinds.iter().map(|(k, v)| format!("{k} {v:.0}")).collect::<Vec<_>>().join(", "));
+            let short: Vec<_> = l.iter().filter(|c| c.visible > 0 && c.hidden() + c.elsewhere < need(c) - 1.).collect();
+            println!("  {} changes with too little, at z {}", short.len(), short.iter().take(30).map(|c| format!("{:.2}", c.z)).collect::<Vec<_>>().join(" "));
+            for c in short { bad.add("visible too early", || format!("line {}, z {:.2}, filament {} after {}: {:.0} mm³ inside and {:.0} elsewhere before line {}", c.line, c.z, c.to + 1, c.from + 1, c.hidden(), c.elsewhere, c.visible)) }
+        },
+        // change FILE [OTHER]: the changes of filament written out step by step; OTHER: a file of Creality Print, whose places and lines are the measure
+        ["change", path, ref other @ ..] if other.len() < 2 => {
+            let text = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{p}: {e}"));
+            let (t, f) = (text(path), open(path));
+            let l = change::read(&t, &f.config, &mut bad);
+            let table: Vec<f64> = f.config.get("flush_volumes_matrix").map(|t| t.split(',').filter_map(|v| v.trim().parse().ok()).collect()).unwrap_or_default();
+            let n = (table.len() as f64).sqrt().round() as usize;
+            println!("{}: {} changes, {:.0} mm³ thrown away in {} steps", path.rsplit('/').next().unwrap_or(path), l.len(), l.iter().map(change::Change::mm3).sum::<f64>(), l.iter().map(|c| c.steps.len()).sum::<usize>());
+            let mut pairs: BTreeMap<(u32, u32), (usize, f64, f64)> = BTreeMap::new();
+            for c in &l { let x = pairs.entry((c.from, c.to)).or_insert((0, f64::MAX, 0.)); *x = (x.0 + 1, x.1.min(c.mm3()), x.2.max(c.mm3())) }
+            for ((a, b), (k, low, high)) in pairs {
+                let asked = table.get(a as usize * n + b as usize).copied().filter(|_| a < 255);
+                println!("  {} to {}: {k} times, {low:.0} to {high:.0} mm³{}", if a == 255 { "nothing".into() } else { (a + 1).to_string() }, b + 1, asked.map_or(String::new(), |v| format!(", the table says {v:.0}")));
+                if let Some(v) = asked.filter(|v| high > v + 3.) { bad.add("more than the table says", || format!("{} to {}: {high:.0} instead of {v:.0} mm³", a + 1, b + 1)) }
+            }
+            if let Some(other) = other.first() {
+                let (t, f) = (text(other), open(other));
+                let theirs = change::read(&t, &f.config, &mut Faults::default());
+                for (what, line) in change::strange(&l, &theirs) { bad.add(format!("{what} is in no change of the other file"), || format!("line {line}")) }
+                let steps: std::collections::BTreeSet<usize> = l.iter().map(|c| c.steps.len()).collect();
+                for k in steps { for first in [true, false] {
+                    let of = |l: &[change::Change]| l.iter().position(|c| c.steps.len() == k && (c.from == 255) == first);
+                    if let (Some(a), Some(b)) = (of(&l), of(&theirs)) {
+                        let d = change::compare(&l[a], &theirs[b]);
+                        println!("  {} with {k} steps: {} lines, {} differ", if first { "the first filament" } else { "a change" }, l[a].lines.len(), d.len());
+                        for x in d { println!("    {x}") }
+                    }
+                } }
+            }
+        }
         // nothing of this kind may be printed in the air: air Bridge FILE...
         ["air", role, ref files @ ..] if !files.is_empty() => for path in files {
             println!("{}: farthest from everything printed before", path.rsplit('/').next().unwrap_or(path));
@@ -158,7 +208,7 @@ fn main() {
             for z in z.iter().filter_map(|x| x.parse::<f64>().ok()) { println!("z {z}: {:.2} s", l.iter().filter(|l| (l.0 - z).abs() < 0.001).map(|l| l.1).sum::<f64>()) }
         }
         ["slower", old, new, ref z @ ..] => { let new = open(new); limits(&new, &mut bad); slower(&open(old), &new, &z.iter().filter_map(|x| x.parse().ok()).collect::<Vec<_>>(), &mut bad) }
-        _ => { eprintln!("core_paths limits FILE... | infill EVERY FILE... | time FILE [Z...] | where ROLE FILE... | speeds FILE... | air ROLE FILE... | supports FILE... | slower OLD NEW [HEIGHT...]"); std::process::exit(2) }
+        _ => { eprintln!("core_paths limits FILE... | infill EVERY FILE... | time FILE [Z...] | where ROLE FILE... | speeds FILE... | air ROLE FILE... | inside MM3|file FILE... | supports FILE... | slower OLD NEW [HEIGHT...]"); std::process::exit(2) }
     }
     bad.end()
 }

@@ -18,6 +18,8 @@ In Easy and Intermediate the preparation runs by itself. In Pro you can choose:
 | **Choose what is done** | you pick the steps |
 | **Open it as it is** | keeps every triangle |
 
+The model is in the picture as soon as the file is read. Closing gaps and finding faces goes on behind it, and **Cancel** stops that.
+
 STEP files already know their faces and are exact. Take them when you have the choice.
 
 ## What you can change {#change}
@@ -46,6 +48,7 @@ When the part came from the plate, its name, color, settings and place stay. Pai
 
 ## Limits {#limits}
 
-- Up to about 300,000 triangles were tried. Larger models take long and need much memory. [Simplify](measure-and-combine.md#simplify) them first.
+- Up to 4 million triangles were tried. On a laptop a model of that size took 25 seconds and 1.5 GB of memory. When your device has less, [simplify](measure-and-combine.md#simplify) the model first.
+- A large part is drawn with fewer triangles while you turn it, when the device is too slow for all of them. As soon as the view stands still, all are there again. What you touch is always the exact part.
 - Some models are so broken that a place can't be settled. The tool marks it and says so. Look at these places in the preview.
 - The maker's license still counts. A model with "no changes" may be changed for yourself, but not passed on.

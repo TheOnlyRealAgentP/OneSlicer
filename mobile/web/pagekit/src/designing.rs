@@ -45,6 +45,7 @@ struct Desk {
     finished: bool,
     /// the view has to be fitted to what is shown, as soon as that is there
     fit: bool,
+    early: bool,
     /// the box around everything, and whether all of it was in sight before the last command
     all: Option<(P3, P3)>,
     sight: Option<bool>,
@@ -358,7 +359,9 @@ fn take(v: Value) {
         let settled = now["settled"] == true;
         d.scene = now["scene"].as_i64().unwrap_or(0);
         d.finished = settled && now["drawn"].as_i64() == Some(d.scene);
-        if !settled { return false }
+        // a model on its way, or a part with many steps, can be seen before it is done: the view goes there once
+        if !settled { let now = d.fit && !d.early && now["looks"] == true; if now { (d.early, d.all) = (true, all) } return now }
+        d.early = false;
         let empty = d.all.is_none();
         d.all = all;
         // it has grown out of the picture, or going back led from an empty sheet to another part: the view follows. Who looks at a detail keeps it
@@ -467,6 +470,7 @@ pub(super) fn act(what: &str, value: &str, from: &Element) -> bool {
         "edge" => send(json!({"do": "act", "what": rest})),
         "select" => if let Ok(n) = rest.parse::<u64>() { send(json!({"do": "select", "step": n})) },
         "compare" => send(json!({"do": "compare", "on": rest == "on"})),
+        "section" => send(crate::cut_open::command(rest, value)),
         // calls overtake each other: the number says which sheet is meant (cadkit: Session::new_sheet)
         "new" => { state(|d| d.along.clear()); send(json!({"do": "new", "sheet": desk(|d| { d.sheet += 1; d.sheet })})) }
         "save" => save_as("save_drawing", rest),
@@ -651,6 +655,18 @@ fn change(n: usize, o: Value, mut how: Value) {
         if v.is_object() { take(v) }
         Ok(())
     });
+}
+/// A design that comes as it is (a maker's), in the design tool.
+pub(super) async fn open_design(about: Value) -> Result<(), String> {
+    // (the tool gets ready first: else what it kept from the last time would come over this)
+    prepare().await?;
+    end_lesson().await?;
+    state(|d| d.along.clear());
+    desk(|d| d.fit = true);
+    ask_it(json!({"do": "object", "design": about["design"], "sheet": next_sheet()})).await?;
+    show_tab(Tab::Design);
+    guide_look();
+    Ok(())
 }
 /// "Change it": a useful object as a design with its steps.
 fn object(id: String) {

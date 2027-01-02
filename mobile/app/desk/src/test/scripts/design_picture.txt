@@ -1,0 +1,34 @@
+# What changes only the picture of the design tool is seen at once, without a touch on it: a size, undo, another look
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+tool Box
+until Width: 20 mm
+picture
+fill Width = 40
+changes
+press Undo
+changes
+picture graphite
+# another look leads back to the part, and the part has it
+press Look
+until Blueprint
+click Paper
+sleep 900
+key ESCAPE
+until Width: 20 mm
+changes
+shot /w/tmp/desk/design-paper.png
+press Look
+until Blueprint
+click Graphite
+sleep 900
+press Back
+until Width: 20 mm
+changes
+close
+sleep 1200
+maybe No
+sleep 1500

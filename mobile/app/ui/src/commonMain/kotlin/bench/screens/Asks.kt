@@ -63,6 +63,7 @@ import bench.parts.PanelHead
 import bench.parts.SearchField
 import bench.parts.Section
 import bench.parts.StateMark
+import bench.parts.SpoolDisc
 import bench.parts.Swatch
 import bench.parts.SwitchRow
 import bench.parts.TableRow
@@ -106,6 +107,8 @@ fun AskLayer(ask: Ask, s: UiState, a: Actions) = Window(open = true) { lanes, ba
                 is Ask.PickMaterial -> PickMaterial(ask, s, a)
                 is Ask.Customized -> Customized(ask, s, a)
                 Ask.WhatChanges -> WhatChanges(s, a)
+                is Ask.WhatFor -> WhatFor(ask.pick, s, a)
+                Ask.ReadyBy -> s.readyBy?.let { ReadyByAsk(it, a) }
                 is Ask.Replace -> Replace(ask, a)
                 is Ask.PickSpool -> PickSpool(ask, a)
             }
@@ -118,7 +121,7 @@ fun AskLayer(ask: Ask, s: UiState, a: Actions) = Window(open = true) { lanes, ba
 fun ModelPicture(shape: String, modifier: Modifier = Modifier, look: SceneLook = SceneLook.Solid) {
     val c = Bench.colors
     var size by remember { mutableStateOf(IntSize.Zero) }
-    Box(modifier.background(c.sceneGround, Corner.control).border(1.dp, c.line, Corner.control).padding(1.dp).onSizeChanged { size = it }) {
+    Box(modifier.background(c.sceneGround, Corner.control).border(Bench.outline, c.line, Corner.control).padding(1.dp).onSizeChanged { size = it }) {
         if (size.width > 10) LocalPlatform.current.scene.View(SceneSpec(Eye(P3(7f, 0f, 27f), 330f, -30f, 24f), Rect(0f, 0f, size.width.toFloat(), size.height.toFloat()), listOf(ScenePart(shape, 0f, 0f)), 0f to 0f, false, look = look), c, Bench.dark, Modifier.fillMaxSize())
     }
 }
@@ -273,7 +276,7 @@ fun CommandLayer(s: UiState, a: Actions) = Window(open = true) { lanes, bars ->
         Column(Modifier.align(Alignment.TopCenter).padding(top = bars.top + if (lanes.frame == Frame.Wide) 72.dp else Gap.s, bottom = bars.bottom + Gap.s).padding(horizontal = Gap.m).widthIn(max = 640.dp).fillMaxWidth().floating(c.edge, raised = false).semantics { paneTitle = "Find anything" }) {
             Row(Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(horizontal = Gap.m)) { SearchField(q, a::search, "Find a setting, a tool, a page", Modifier.weight(1f).focusRequester(focus), "Esc") }
             val settings = if (q.isBlank()) emptyList() else if (s.hits != null) s.raw.associateBy { it.id }.let { m -> s.hits.mapNotNull { m[it] } } else s.raw.filter { it.name.contains(q, true) || it.key.contains(q, true) }
-            val pages = listOfNotNull(if (Has.Calibration in s.has) Triple("Calibration", Icons.Gauge, Page.Calibration) else null, if (Has.Plugins in s.has) Triple("Plugins", Icons.Plugins, Page.Plugins) else null, Triple("Colors and layout", Icons.Look, Page.Look)).filter { q.isNotBlank() && it.first.contains(q, true) } +
+            val pages = listOfNotNull(if (Has.Calibration in s.has) Triple("Calibration", Icons.Gauge, Page.Calibration) else null, if (Has.Plugins in s.has) Triple("Plugins", Icons.Plugins, Page.Plugins) else null, Triple("Look", Icons.Look, Page.Look)).filter { q.isNotBlank() && it.first.contains(q, true) } +
                 s.calibrations.filter { q.isNotBlank() && it.name.contains(q, true) }.map { Triple(it.name, it.icon, null) }
             val tools = toolsFor(s.copy(mode = Mode.Pro)).flatten().filter { q.isNotBlank() && it.name.contains(q, true) }
             val lessons = s.lessons.filter { q.isNotBlank() && (it.name.contains(q, true) || it.about.contains(q, true)) }
@@ -286,6 +289,8 @@ fun CommandLayer(s: UiState, a: Actions) = Window(open = true) { lanes, bars ->
                 }
                 if (settings.isNotEmpty()) Head("Settings", settings.size)
                 for (r in settings.take(if (lanes.frame == Frame.Low) 3 else 6)) Hit(null, r.name, "${r.tab.title}, ${r.page}", { a.showRaw(r.id) }) { Txt(numbers((if (r.kind == bench.model.RawKind.Switch) (if (r.value == "1") "On" else "Off") else r.value) to r.unit), style = Bench.type.strong, color = if (r.old != null) c.signalInk else c.ink2, lines = 1) }
+                if (s.easyHits.isNotEmpty()) Head("In Easy", s.easyHits.size)
+                for ((to, n, about) in s.easyHits) Hit(Icons.Go, n, about, { a.back(); a.easy("go", to) }) { }
                 if (tools.isNotEmpty()) Head("Tools", tools.size)
                 for (t in tools) Hit(t.icon, t.name, "Model", { a.tool(t.id); a.back() }) { }
                 if (pages.isNotEmpty() || station) Head("Pages", pages.size + if (station) 1 else 0)
@@ -293,7 +298,7 @@ fun CommandLayer(s: UiState, a: Actions) = Window(open = true) { lanes, bars ->
                 for ((n, i, p) in pages) Hit(i, n, if (p == null) "Calibration" else "Page", { if (p != null) a.page(p) else { a.back(); a.calibrate(s.calibrations.first { it.name == n }.id) } }) { }
                 if (lessons.isNotEmpty()) Head("Lessons", lessons.size)
                 for (l in lessons.take(3)) Hit(l.icon, l.name, l.about, { a.lesson(l.id) }) { Txt(numbers("${l.minutes}" to "min"), style = Bench.type.strong, color = c.ink2) }
-                if (settings.isEmpty() && tools.isEmpty() && lessons.isEmpty() && pages.isEmpty() && !units && !station) Txt(if (q.isBlank()) "Type a few letters, for example “support” or “first layer”." else "Nothing has “$q” in its name.", Modifier.padding(Gap.l), color = c.ink2)
+                if (settings.isEmpty() && s.easyHits.isEmpty() && tools.isEmpty() && lessons.isEmpty() && pages.isEmpty() && !units && !station) Txt(if (q.isBlank()) "Type a few letters, for example “support” or “first layer”." else "Nothing has “$q” in its name.", Modifier.padding(Gap.l), color = c.ink2)
             }
         }
     }

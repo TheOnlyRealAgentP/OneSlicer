@@ -1,5 +1,6 @@
 //! What the screens stand on: color schemes made from one set of roles, and the pretend 3D view of the design pictures.
 mod bridge;
+pub mod by;
 pub mod color;
 pub mod compare;
 pub mod cost;
@@ -10,13 +11,19 @@ pub mod drawings;
 pub mod come_off;
 pub mod easy;
 pub mod find;
+pub mod infill;
+pub mod old_color;
 pub mod join;
 pub mod mark;
 pub mod middle;
+pub mod more;
 pub mod order;
 pub mod preset_files;
 pub mod prints;
 pub mod purge;
+pub mod own;
+pub mod purpose;
+pub mod ready;
 #[cfg(feature = "scene")]
 pub mod scene;
 pub mod scheme;
@@ -24,6 +31,8 @@ pub mod spoolman;
 pub mod spools;
 pub mod stock;
 mod store;
+pub mod theme;
 pub mod units;
+pub mod updates;
 pub mod unzip;
 pub mod wear;

@@ -43,6 +43,12 @@ The same bracket with 15 %:
 | Concentric | 31 min | 14.6 g | follows the outline: bendable parts |
 | Adaptive Cubic | 28 min | 13.4 g | dense near the walls, open in the middle. Best for large parts |
 
+One layer of each pattern with 15 %, seen from above, as the program lays it. Where a second set of lines is paler, it belongs to the layer below:
+
+{{patterns}}
+
+**Zig Zag** and **Cross Zag** lay their lines like **Rectilinear** and join them in another way. **Locked Zag** fills the edge near the walls and the inside each for itself.
+
 In doubt take **Gyroid** or **Cubic**. For figures and decoration **Lightning** saves filament.
 
 ## Lighter inside {#lighter}

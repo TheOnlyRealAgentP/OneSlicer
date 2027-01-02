@@ -49,7 +49,7 @@ fun ShortcutsDialog(app: AppState, context: String, onClose: () -> Unit) {
         val pages = s.optJSONArray("pages") ?: JSONArray()
         if (tab < 0) tab = (0 until pages.length()).firstOrNull { pages.getJSONObject(it).optString("context") == context } ?: 0
         val page = pages.optJSONObject(tab) ?: return@Dialog
-        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(0.9f).fillMaxHeight(0.88f).clip(RoundedCornerShape(6.dp)).background(c.panel)) {
+        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(0.9f).fillMaxHeight(0.88f).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel)) {
             Row(Modifier.fillMaxWidth().background(FrameColors.topbar).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.optString("title"), Modifier.weight(1f), style = deskText(16, FontWeight.Bold, FrameColors.text))
                 org.orcaport.mobile.ui.CloseKey(FrameColors.text, onClose)
@@ -68,7 +68,7 @@ fun ShortcutsDialog(app: AppState, context: String, onClose: () -> Unit) {
             HorizontalDivider(color = c.border)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
                 // the note: when the page's keys apply
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Skin.corner(4.dp))).background(c.field).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     OrcaIcon("help", 16.dp); Spacer(Modifier.width(8.dp))
                     Text(page.optString("caption"), style = deskText(13, color = c.textDim))
                 }
@@ -123,7 +123,7 @@ private fun KeyCaps(keys: JSONArray) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         parts.forEachIndexed { i, p ->
             if (i > 0) Text(" + ", style = deskText(12, color = c.textDim))
-            Text(p, Modifier.border(1.dp, c.border, RoundedCornerShape(3.dp)).background(c.field, RoundedCornerShape(3.dp))
+            Text(p, Modifier.border(Skin.line, c.border, RoundedCornerShape(Skin.corner(3.dp))).background(c.field, RoundedCornerShape(Skin.corner(3.dp)))
                 .padding(horizontal = 6.dp, vertical = 2.dp).widthIn(min = 14.dp), style = deskText(12, FontWeight.Bold))
         }
     }
@@ -131,7 +131,7 @@ private fun KeyCaps(keys: JSONArray) {
 
 @Composable
 private fun IconButton(icon: String, tooltip: String, onClick: () -> Unit) =
-    Box(Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick), Alignment.Center) { OrcaIcon(icon, 18.dp) }
+    Box(Modifier.size(32.dp).clip(RoundedCornerShape(Skin.corner(4.dp))).clickable(onClick = onClick), Alignment.Center) { OrcaIcon(icon, 18.dp) }
 
 /**
  * ShortcutCaptureDialog: the next key chord pressed (Esc cancels, Enter confirms), what it would take from other
@@ -148,7 +148,7 @@ private fun CaptureDialog(app: AppState, shortcut: Int, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose) {
         if (s == null) return@Dialog
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        Column(Modifier.width(480.dp).clip(RoundedCornerShape(6.dp)).background(c.panel).padding(20.dp)
+        Column(Modifier.width(480.dp).clip(RoundedCornerShape(Skin.corner(6.dp))).background(c.panel).padding(20.dp)
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { ke ->
                 val e = systemKey(ke)
@@ -166,7 +166,7 @@ private fun CaptureDialog(app: AppState, shortcut: Int, onClose: () -> Unit) {
             }, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(s.optString("title"), style = deskText(16, FontWeight.Bold))
             Text(s.optString("prompt"), style = deskText(14))
-            Box(Modifier.fillMaxWidth().height(60.dp).border(1.dp, OrcaColors.accent, RoundedCornerShape(4.dp)).clickable { runCatching { focus.requestFocus() } },
+            Box(Modifier.fillMaxWidth().height(60.dp).border(Skin.line, OrcaColors.accent, RoundedCornerShape(Skin.corner(4.dp))).clickable { runCatching { focus.requestFocus() } },
                 Alignment.Center) {
                 Text(s.optString("label"), style = deskText(16, FontWeight.Bold))
             }

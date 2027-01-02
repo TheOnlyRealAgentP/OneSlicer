@@ -1,0 +1,41 @@
+# Look inside: every press changes the picture at once, without a touch on it, and it ends as it began
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+clickat 505 115
+until Start with a shape
+engine cad.call {"do":"object","sheet":2,"path":"/w/build/resources-linux/objects/jar/design.json"}
+until Play of the lid
+engine cad.call {"do":"settle","seconds":90}
+sleep 1000
+picture whole
+click Look inside
+until Cut away
+changes
+shot /w/tmp/desk/inside-front.png
+click The other half
+changes
+click Side
+changes
+shot /w/tmp/desk/inside-side.png
+click Top
+changes
+fill Cut away = 20
+changes
+click Front
+changes
+# the arrow at the cut is pulled towards the back
+pull 43.5 -4 30 43.5 14 30
+changes
+shot /w/tmp/desk/inside-pulled.png
+click Whole again
+same whole
+# and once more
+click Look inside
+changes
+click Whole again
+same whole
+close
+sleep 1200
+maybe No
+sleep 1500

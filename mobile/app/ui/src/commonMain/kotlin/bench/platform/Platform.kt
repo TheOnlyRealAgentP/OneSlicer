@@ -14,6 +14,18 @@ internal expect fun sizeText(value: Double, inches: Boolean, places: Int, how: I
 internal expect fun readSize(text: String, inches: Boolean): Double?
 internal expect fun nextSize(mm: Double, step: Double, up: Boolean, inches: Boolean): Double
 
+/** lookkit/src/drawings.rs: the drawing of a setting, one mark in a line; nothing without the library */
+internal expect fun drawingMarks(what: String, value: Float, choice: Int, second: Float, text: String, w: Float, h: Float, big: Boolean, dot: Float): String
+
+/** lookkit/src/infill.rs: which drawing a pattern has, by the engine's word for it */
+internal expect fun patternOf(word: String): Int
+
+/** lookkit/src/theme.rs, by the words of its bridge; nothing without the library */
+internal expect fun lookkitLook(what: String, text: String): String
+
+/** the hour of the clock on the wall, 0 to 23 */
+internal expect fun hourNow(): Int
+
 /** What only the system can do. The screens know these small interfaces and nothing of Android or of Linux. */
 interface Platform {
     val scene: SceneHost

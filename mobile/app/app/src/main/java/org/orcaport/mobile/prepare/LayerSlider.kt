@@ -114,7 +114,7 @@ fun LayerSlider(app: AppState, layers: JSONArray, lr: JSONArray, modifier: Modif
     Box(modifier.width(if (Skin.on) 190.dp else 150.dp)) {
         // the track, the colored band between the handles and the ticks
         val ruler = Skin.on; val text = androidx.compose.ui.text.rememberTextMeasurer(); val small = deskText(11, color = c.textDim)
-        Canvas(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (ruler) 60.dp else 40.dp).then(if (ruler) Modifier.background(c.field, RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)) else Modifier)
+        Canvas(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (ruler) 60.dp else 40.dp).then(if (ruler) Modifier.background(c.field, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))) else Modifier)
             .onSizeChanged { trackH = it.height.toFloat() }
             .pointerInput(n) {
                 detectTapGestures(
@@ -180,7 +180,7 @@ fun LayerSlider(app: AppState, layers: JSONArray, lr: JSONArray, modifier: Modif
             if (l == lo && lo == hi && !sel) continue
             val yDp = with(d) { yOf(l).toDp() }
             Box(Modifier.offset(y = yDp - 18.dp).padding(end = if (ruler) 66.dp else 44.dp).align(Alignment.TopEnd)
-                .then(if (ruler) Modifier.background(c.panel, RoundedCornerShape(3.dp)).border(1.dp, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(3.dp)) else Modifier.background(if (sel) OrcaColors.accent else c.panel, RoundedCornerShape(4.dp))).padding(horizontal = if (ruler) 9.dp else 6.dp, vertical = if (ruler) 4.dp else 2.dp)) {
+                .then(if (ruler) Modifier.background(c.panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).border(org.orcaport.mobile.ui.Skin.line, if (sel) OrcaColors.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))) else Modifier.background(if (sel) OrcaColors.accent else c.panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))).padding(horizontal = if (ruler) 9.dp else 6.dp, vertical = if (ruler) 4.dp else 2.dp)) {
                 if (ruler) Column(horizontalAlignment = Alignment.End) {
                     Text(androidx.compose.ui.text.buildAnnotatedString { append("${l + 1}"); pushStyle(androidx.compose.ui.text.SpanStyle(color = c.textDim, fontWeight = FontWeight.Normal)); append(" of $n") }, style = deskText(13, FontWeight.SemiBold), maxLines = 1)
                     Text("%.2f mm".format(zs.optDouble(l)), style = deskText(12, color = c.textDim), maxLines = 1)
@@ -213,7 +213,7 @@ fun LayerSlider(app: AppState, layers: JSONArray, lr: JSONArray, modifier: Modif
                                     for (k in 0 until sub.length()) {
                                         val s = sub.getJSONObject(k)
                                         DropdownMenuItem(text = { Text(s.optString("label"), style = deskText(14)) }, onClick = { open = false; menu = null; change(s.optString("id"), layer) },
-                                            leadingIcon = { Box(Modifier.size(14.dp).background(parseColor(s.optString("color")) ?: Color.White, RoundedCornerShape(2.dp))) })
+                                            leadingIcon = { Box(Modifier.size(14.dp).background(parseColor(s.optString("color")) ?: Color.White, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(2.dp)))) })
                                     }
                                 }
                             }

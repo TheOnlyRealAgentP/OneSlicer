@@ -31,6 +31,44 @@ pub extern "system" fn Java_bench_platform_Lookkit_ask0<'l>(mut env: JNIEnv<'l>,
     env.new_string(answer).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
+/// The drawing of a setting (drawings.rs) as lines of text, in units of the screen; `dot`: how large one of its dots is.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_bench_platform_Lookkit_drawing0<'l>(mut env: JNIEnv<'l>, _c: JClass<'l>, what: jni::objects::JString<'l>, value: jni::sys::jdouble, choice: jint, second: jni::sys::jdouble, text: jni::objects::JString<'l>, w: jni::sys::jdouble, h: jni::sys::jdouble, big: jboolean, dot: jni::sys::jdouble) -> jni::sys::jstring {
+    use crate::drawings::{Shown, by_name, draw, told};
+    let mut read = |s: &jni::objects::JString<'l>| env.get_string(s).map(String::from).unwrap_or_default();
+    let (what, text) = (read(&what), read(&text));
+    let lines = catch_unwind(|| by_name(&what).map_or(String::new(), |d| told(&draw(d, Shown { value, choice: choice.into(), second, text: &text, dot }, w, h, big != 0)))).unwrap_or_default();
+    env.new_string(lines).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+/// Looks (theme.rs). `what`: "presets" gives them all, one after the other with a line of "--" between; "dark" and "light" make the colors of one;
+/// "picture W H" draws it in small; "write" gives its file, "read" takes one ("!" and a sentence when it is none).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_bench_platform_Lookkit_look0<'l>(mut env: JNIEnv<'l>, _c: JClass<'l>, what: jni::objects::JString<'l>, text: jni::objects::JString<'l>) -> jni::sys::jstring {
+    use crate::theme::{from_lines, made, picture, presets, read};
+    let mut get = |s: &jni::objects::JString<'l>| env.get_string(s).map(String::from).unwrap_or_default();
+    let (what, text) = (get(&what), get(&text));
+    let answer = catch_unwind(|| match what.split(' ').collect::<Vec<_>>()[..] {
+        ["presets"] => presets().iter().map(|t| t.lines()).collect::<Vec<_>>().join("--\n"),
+        [mode @ ("dark" | "light")] => made(&text, mode == "dark"),
+        ["picture", w, h] => crate::drawings::told(&picture(&from_lines(&text), w.parse().unwrap_or(240.), h.parse().unwrap_or(150.))),
+        ["to", v] => crate::theme::to_slide(v.parse().unwrap_or(0.), text.parse().unwrap_or(0.)).to_string(),
+        ["from", s] => crate::theme::from_slide(s.parse().unwrap_or(0.), text.parse().unwrap_or(0.)).to_string(),
+        ["write"] => from_lines(&text).write(),
+        ["read"] => read(&text).map_or_else(|e| format!("!{e}"), |t| t.lines()),
+        _ => String::new(),
+    }).unwrap_or_default();
+    env.new_string(answer).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+/// which drawing a pattern of infill has
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_bench_platform_Lookkit_pattern0<'l>(mut env: JNIEnv<'l>, _c: JClass<'l>, word: jni::objects::JString<'l>) -> jint {
+    let word: String = env.get_string(&word).map(String::from).unwrap_or_default();
+    crate::infill::index(&word) as jint
+}
+
 /// A size as text (units.rs). `how`: 0 a length with `places` decimals in mm, 1 without zeros at the end, 2 with its unit;
 /// 3 an area, 4 a volume, both without their unit; 5 grams as oz, 6 mm as ft, 7 °C as °F.
 #[unsafe(no_mangle)]

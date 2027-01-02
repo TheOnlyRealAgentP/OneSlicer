@@ -1,8 +1,63 @@
 ---
 title: What is new
-about: The changes in each version of OneSlicer: 0.15.1 opens sooner in the browser, 0.15.0 brings five strengths and supports that come off more easily.
+about: The changes in each version of OneSlicer: 0.16 brings filament units, color without a purge tower, a new Easy, looks of your own and 29 makers.
 ---
 All versions with their files are on the [download page](https://github.com/TheOnlyRealAgentP/OneSlicer/releases).
+
+## 0.16.0 {#v0-16-0}
+
+Several colors without the waste, filament units that are set up in a minute, and a program that looks the way you like. The print files were checked line by line, but nobody has printed one yet; see [Not tested yet](not-tested.md#paths).
+
+### Several colors {#colors-0-16}
+
+- [Filament units](filament-units.md): touch the picture of yours once, AMS, CFS, MMU3, INDX and others. **Take over what is loaded** fills in the spools, and before a print a picture shows which slot each color comes from
+- [No purge tower](less-waste.md#inside): the old color goes inside the part, behind walls that hide it. A ball in four colors takes 180 g on a Bambu Lab P1S instead of 302 g
+- **Old color**, below the filaments, says where it goes and how much is thrown away. **Compare these ways** slices the plate with a tower, without one, and with what the printer throws out itself
+- [Creality K2 Plus](less-waste.md#by-file): the print file can decide how much is purged at each change
+- [Put a spool into a slot](spools.md#printer) of a Creality CFS from **My spools**, and take it back with one touch
+- [Scan the tag of a spool](spools.md#scan) with an Android phone that has NFC: OpenPrintTag, OpenSpool and TigerTag. Other spools are known by their number after you said once which one it is
+
+### Easy asks what it is for {#easy-0-16}
+
+- [What is it for?](easy.md#uses) chooses strength and extras, and says how your filament stands it
+- [Everything fits](easy.md#fits) looks at the plate after every change, and has a button for each thing that is in the way: turn on supports, lay it on another side, cut it in two with pins
+- [Ready by](easy.md#by): say when you need it, and it finds the finest quality that is done in time
+- [Back](easy.md#back) takes back each choice by its name
+- What most prints don't need is [folded](easy.md#more)
+
+### Yours {#yours-0-16}
+
+- [Looks](looks.md): 16 ready-made ones, light and dark, by day and by night. Or build your own beside the program and share it as a file
+- [29 makers](makers.md) instead of seven: jigsaws from a photo, vases from a curve you draw, jars with a screw lid, hinges, dice, name signs and more. Make your own ones, and give them to others as a file
+- The pictures of the [infill patterns](infill.md#pattern) show what is really printed
+- [Insignia](filaments.md#insignia) filament has its presets
+
+### Printers {#printers-0-16}
+
+- [The camera](add-a-printer.md#camera) of most printers that have one, on Android and Linux. The Creality K2 series shows its picture on Android and, through a print station, in the browser; on Linux it follows later
+- [Prusa](prusa.md) printers over PrusaLink, with or without MMU3 and INDX
+- About 16 printers that could slice nothing at all do it now, among them Anycubic Kobra Max, Kobra Plus and Vyper. Others refused only some of their presets, and that is repaired too
+- The purge tower stands on the plate with its skirt, also on round plates and beside places that are blocked
+
+### Design tool {#design-0-16}
+
+- A change shows at once: in a part with 200 steps after 0.11 to 0.16 seconds instead of 1.1 to 1.4
+- A model is seen as soon as its file is read. Large ones turn smoothly also without a graphics chip
+- [Look inside](design-tools.md#look-inside): cut the part open on the screen
+
+### Also new {#also-0-16}
+
+- On Android and Linux it [tells you about a new version](which-version.md#updates) at the start, from OneSlicer's own page on GitHub only. You can switch that off. Google Play looks after its own copies
+- Android and Linux have what Lite got with [0.15.1](#v0-15-1)
+
+### Repaired {#fixed-0-16}
+
+- A project or preset file made for it could close the program
+- A new project kept the color changes and pauses of the one before, so a print could stop for no reason
+- A strength that you choose now counts for the useful objects too, and supports can be switched on for them. Before, they kept their own walls and infill, and nothing said so
+- When a plate was sliced again while its print card was open, the card kept the old time, weight and slots, and **Add to queue** took the new plate under the old name
+- In the browser: after a plate was sliced again, a printer on a USB cable could get the plate from before, although the box showed the new one. So could a print station while an earlier print was on its way or waited for its yes, and **Share** on a phone. Please load the page again if it is still open from an older version
+- A drawing with four round corners: a size that was typed could end up at another corner
 
 ## 0.15.1 {#v0-15-1}
 

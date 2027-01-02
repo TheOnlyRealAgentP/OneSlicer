@@ -171,7 +171,7 @@ impl Paper {
     }
     fn solve(&self, s: &mut Sketch, pull: &[(u32, [f64; 2])]) -> bool {
         let v: HashMap<u32, f64> = s.rules.iter().filter_map(|r| Some((r.id, self.size(&r.rule)?))).collect();
-        solve::solve(s, &|id| v.get(&id).copied(), pull).is_ok()
+        solve::place(s, &|id| v.get(&id).copied(), pull)
     }
     /// Adds a rule when it says something new and goes together with the others.
     fn say(&self, s: &mut Sketch, rule: Rule) {
@@ -369,6 +369,10 @@ impl Paper {
 impl Inner {
     pub(super) fn sketch(&self) -> Option<&Sketch> {
         match &self.design.step(self.pen.as_ref()?.step)?.what { What::Draw { sketch, .. } => Some(sketch), _ => None }
+    }
+    /// The plane of the open drawing.
+    pub(super) fn open_paper(&self) -> Option<Frame> {
+        self.paper_frame(self.pen.as_ref()?.step)
     }
     /// The plane of a drawing, as its face is now.
     fn paper_frame(&self, step: u32) -> Option<Frame> {
@@ -811,7 +815,8 @@ impl Inner {
     /// A typed size. What it contradicts is named, and can be taken away instead.
     pub(super) fn pen_set(&mut self, key: &str, typed: &str) -> Result<(), Text> {
         let (Some(mut s), Some(id)) = (self.sketch().cloned(), key.get(1..).and_then(|k| k.parse::<u32>().ok())) else { return Ok(()) };
-        let old = if key.starts_with('r') { s.rules.iter().find(|r| r.id == id).map(|r| r.rule.clone()) } else { None };
+        let was = if key.starts_with('r') { s.rules.iter().position(|r| r.id == id) } else { None };
+        let old = was.map(|at| s.rules[at].rule.clone());
         let angle = matches!(old, Some(Rule::Angle { .. }));
         let kind = if angle { formula::Kind::Angle } else { formula::Kind::Length };
         let parsed = Formula::parse(typed).map_err(|p| p.text)?;
@@ -829,7 +834,17 @@ impl Inner {
             },
         };
         match solve::try_rule(&mut s, rule.clone(), &|r| paper.size(r)) {
-            Ok(_) => { self.change_sketch(s); if let Some(p) = &mut self.pen { p.clash = None } Ok(()) }
+            Ok((new, _)) => {
+                // it keeps its number and its place: who types one size after the other finds them where they were
+                if let (Some(at), Some(now)) = (was, s.rules.iter().position(|r| r.id == new)) {
+                    let mut said = s.rules.remove(now);
+                    said.id = id;
+                    s.rules.insert(at.min(s.rules.len()), said);
+                }
+                self.change_sketch(s);
+                if let Some(p) = &mut self.pen { p.clash = None }
+                Ok(())
+            }
             Err(other) => {
                 let words = other.and_then(|o| s.rules.iter().find(|r| r.id == o)).map(|r| self.words(&r.rule));
                 if let (Some(p), Some(o)) = (&mut self.pen, other) { p.clash = Some((o, rule)) }

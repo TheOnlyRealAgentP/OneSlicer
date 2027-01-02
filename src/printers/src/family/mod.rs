@@ -19,7 +19,6 @@ pub mod mks;
 pub mod moonraker;
 #[cfg(feature = "later")]
 pub mod octoprint;
-#[cfg(feature = "later")]
 pub mod prusalink;
 #[cfg(feature = "later")]
 pub mod repetier;
@@ -71,6 +70,11 @@ pub trait Link: Send {
 
     /// Klipper's own `bed_mesh`, with the range of its axes as `area`: left, front, right, back.
     fn mesh(&mut self) -> Result<Value> {
+        Err(unsupported())
+    }
+
+    /// The filaments it has in a list of its own; what is told to a slot has to be one of them.
+    fn filaments(&mut self) -> Result<Vec<crate::fill::Entry>> {
         Err(unsupported())
     }
 
@@ -127,7 +131,6 @@ pub fn open(target: &Target, net: &Net) -> Result<Box<dyn Link>> {
         Family::Usb => Box::new(usb::Usb::open(target, net)?),
         #[cfg(feature = "later")]
         Family::OctoPrint => Box::new(octoprint::OctoPrint::open(target, net)?),
-        #[cfg(feature = "later")]
         Family::PrusaLink => Box::new(prusalink::PrusaLink::open(target, net)?),
         #[cfg(feature = "later")]
         Family::Duet => Box::new(duet::Duet::open(target, net)?),

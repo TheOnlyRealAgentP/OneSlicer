@@ -43,7 +43,7 @@ fun SimplifyPanel(app: AppState, modifier: Modifier) {
     fun set(k: String, v: Any) = app.call("simplify.set", jobj(k to v)) { if (it is JSONObject) { st = it; app.redraw() } }
     val c = desk()
     val running = st.optBoolean("running")
-    Column(modifier.widthIn(max = 380.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+    Column(modifier.widthIn(max = 380.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(tr("Simplify"), style = deskText(14))
         Row { Text(tr("Mesh name") + ":", Modifier.width(110.dp), style = deskText(13)); Text(st.optString("name"), style = deskText(13, color = c.textDim), maxLines = 1) }
@@ -78,7 +78,7 @@ fun SimplifyPanel(app: AppState, modifier: Modifier) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (running) {
-                LinearProgressIndicator({ st.optInt("progress") / 100f }, Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)), color = OrcaColors.accent)
+                LinearProgressIndicator({ st.optInt("progress") / 100f }, Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))), color = OrcaColors.accent)
                 Text("${st.optInt("progress")}%", Modifier.padding(horizontal = 8.dp), style = deskText(12, color = c.textDim))
             } else Spacer(Modifier.weight(1f))
             PanelButton(tr("Apply"), primary = true, enabled = !running && st.optBoolean("ready")) {

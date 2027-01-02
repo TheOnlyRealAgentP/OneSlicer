@@ -27,7 +27,7 @@ press Sizes in inches
 key ESCAPE
 sleep 500
 # the search knows the switch
-press Colors and layout
+press Look
 until Layer heights, nozzles and speeds stay in mm
 click Back
 sleep 700

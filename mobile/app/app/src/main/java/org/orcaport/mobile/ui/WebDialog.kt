@@ -44,9 +44,9 @@ fun WebDialog(app: AppState, name: String, args: JSONObject = JSONObject(), onRe
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 85 / 100)
     // the dialog stays above the on-screen keyboard (its input rows: the terminal's command, the search fields)
     Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column((if (speedDial) Modifier.width(540.dp).height(height.coerceIn(60, maxHeight).dp).clip(RoundedCornerShape(10.dp)).background(desk().panel)
-               else if (name == "plugins") Modifier.width(900.dp).heightIn(max = 820.dp).fillMaxHeight(0.92f).background(desk().panel, RoundedCornerShape(6.dp))
-               else Modifier.width(820.dp).heightIn(max = 660.dp).fillMaxHeight(0.92f).background(desk().panel, RoundedCornerShape(6.dp))).imePadding()) {
+        Column((if (speedDial) Modifier.width(540.dp).height(height.coerceIn(60, maxHeight).dp).clip(RoundedCornerShape(Skin.corner(10.dp))).background(desk().panel)
+               else if (name == "plugins") Modifier.width(900.dp).heightIn(max = 820.dp).fillMaxHeight(0.92f).background(desk().panel, RoundedCornerShape(Skin.corner(6.dp)))
+               else Modifier.width(820.dp).heightIn(max = 660.dp).fillMaxHeight(0.92f).background(desk().panel, RoundedCornerShape(Skin.corner(6.dp)))).imePadding()) {
             if (!speedDial) Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(p.optString("title"), Modifier.weight(1f), style = deskText(15))
                 org.orcaport.mobile.ui.CloseKey(desk().textDim) { close() }

@@ -398,6 +398,8 @@ impl Link for ElegooCc {
             | Action::ClearProblem
             | Action::Skip { .. }
             | Action::Spool { .. }
+            | Action::Refill { .. }
+            | Action::Fill { .. }
             | Action::Move { .. }
             | Action::Home { .. } => Err(super::unsupported()),
         }

@@ -45,8 +45,8 @@ fun CommitField(
     Row(
         modifier
             .heightIn(min = 36.dp)
-            .border(1.dp, border, RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
+            .border(org.orcaport.mobile.ui.Skin.line, border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -91,8 +91,8 @@ fun Dropdown(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 36.dp)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
+                .border(org.orcaport.mobile.ui.Skin.line, MaterialTheme.colorScheme.outline, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
                 .clickable(enabled = enabled) { open = true }
                 .padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

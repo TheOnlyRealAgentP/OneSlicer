@@ -19,12 +19,16 @@ import bench.theme.Palette
 object Skin {
     var on by mutableStateOf(false)
     var scheme by mutableStateOf<Palette?>(null)
-    /** the dark version of the same scheme */
-    var night by mutableStateOf<Palette?>(null)
+    /** corners, outlines and letters of the look */
+    var form by mutableStateOf(bench.theme.Form())
+    /** a corner that is [usual] in the screens of before */
+    fun corner(usual: androidx.compose.ui.unit.Dp) = if (on) form.corner(usual) else usual
+    val line get() = if (on) androidx.compose.ui.unit.Dp(form.line) else androidx.compose.ui.unit.Dp(1f)
+    val textScale get() = if (on) form.text * (if (form.letters == "mono") 0.9f else 1f) else 1f
     val colors: Palette? get() = if (on) scheme else null
     val dark: Boolean? get() = colors?.let { it.ground.luminance() < 0.4f }
-    /** the bars of before carry white icons: they stay dark on a light scheme */
-    val bar: Palette? get() = if (on) night else null
+    /** the two bars at the top: every icon on them is one of ours, so they can be light as well */
+    val bar: Palette? get() = if (on) scheme else null
 }
 
 val LocalDeskFont = compositionLocalOf<FontFamily?> { null }
@@ -51,4 +55,4 @@ val OWN_ICONS: Map<String, androidx.compose.ui.graphics.vector.ImageVector> by l
 
 /** The corners of a button of Material. */
 @Composable
-fun keyShape(): androidx.compose.ui.graphics.Shape = if (Skin.on) androidx.compose.foundation.shape.RoundedCornerShape(3.dp) else androidx.compose.material3.ButtonDefaults.shape
+fun keyShape(): androidx.compose.ui.graphics.Shape = if (Skin.on) androidx.compose.foundation.shape.RoundedCornerShape(Skin.corner(3.dp)) else androidx.compose.material3.ButtonDefaults.shape

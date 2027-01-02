@@ -76,7 +76,12 @@ fn crop(m: &Make) -> String {
     format!(r#"<div class="crop" id="m-crop" style="aspect-ratio:{w}/{h};max-width:{:.0}px" role="group" aria-label="The picture, and the part of it that is used"><img src="{}" alt="" draggable="false"><i id="m-frame" style="left:{:.2}%;top:{:.2}%;width:{:.2}%;height:{:.2}%"></i></div>"#, 260. * (w / h).clamp(0.2, 8.), esc(&m.small), l * 100., u * 100., (r - l) * 100., (b - u) * 100.)
 }
 
-fn field(f: &Value) -> String {
+/// A line drawing of the maker's: SVG path data in a field of `w` x `h`.
+fn drawn(d: &str, w: u32, h: u32, class: &str) -> String {
+    format!(r#"<svg class="{class}" viewBox="0 0 {w} {h}" aria-hidden="true"><path d="{}"/></svg>"#, esc(d))
+}
+
+fn field(f: &Value, easy: bool) -> String {
     let (key, name, value, unit) = (esc(t(f, "key")), esc(t(f, "name")), esc(t(f, "value")), esc(t(f, "unit")));
     let note = if t(f, "note").is_empty() { String::new() } else { format!("<small>{}</small>", esc(t(f, "note"))) };
     match t(f, "kind") {
@@ -85,6 +90,10 @@ fn field(f: &Value) -> String {
         "choice" => {
             let l: Vec<(&str, &str)> = f["options"].as_array().into_iter().flatten().filter_map(|x| Some((x[0].as_str()?, x[1].as_str()?))).collect();
             let head = if t(f, "name") == t(f, "section") { note.clone() } else { format!("<h3>{name}</h3>{note}") };
+            // in Easy the choices that have a drawing show it, with their words under it
+            if easy && f["drawings"].is_object() {
+                return head + &format!(r#"<div class="pics" role="radiogroup" aria-label="{name}">{}</div>"#, l.iter().map(|(id, n)| format!(r#"<label><input type="radio" name="m-{key}" id="m-{key}-{0}" data-do="m-pick:{key}:{0}"{1}>{2}<span>{3}</span></label>"#, esc(id), if *id == t(f, "value") { " checked" } else { "" }, drawn(f["drawings"][*id].as_str().unwrap_or(""), 24, 24, "pic"), esc(n))).collect::<String>());
+            }
             // many or long words: a list
             if l.iter().map(|x| x.1.len()).sum::<usize>() > 36 {
                 return format!(r#"<label class="line-num"><span>{name}{note}</span><select id="m-{key}" data-do="m-set:{key}">{}</select></label>"#, l.iter().map(|(id, n)| format!(r#"<option value="{0}"{1}>{2}</option>"#, esc(id), if *id == t(f, "value") { " selected" } else { "" }, esc(n))).collect::<String>())
@@ -92,9 +101,48 @@ fn field(f: &Value) -> String {
             head + &crate::design::seg(&format!("m-{key}"), &name, &l, t(f, "value"), &format!("m-pick:{key}"))
         }
         "switch" => format!(r#"<label class="switch"><span><b>{name}</b>{note}</span><input type="checkbox" role="switch" id="m-{key}" data-do="m-set:{key}"{}><i></i></label>"#, if f["value"] == true { " checked" } else { "" }),
+        "curve" => {
+            let now = places(t(f, "value"));
+            let chips: String = f["options"].as_array().into_iter().flatten().filter_map(|x| Some((x[0].as_str()?, x[1].as_str()?))).map(|(v, n)| format!(r#"<button id="m-{key}-{0}" data-do="m-pick:{key}:{1}" aria-pressed="{2}">{0}</button>"#, esc(n), esc(v), places(v) == now)).collect();
+            format!(r#"<h3>{name}</h3>{note}<div class="curve" id="m-curve" data-key="{key}" data-value="{value}" role="img" aria-label="{name}">{}</div><div class="chips">{chips}</div>"#, curve(&now))
+        }
         "color" => format!(r#"<label class="line-num"><span>{name}{note}</span><input type="color" id="m-{key}" data-do="m-set:{key}" value="{value}" aria-label="{name}"></label>"#),
         _ => format!(r#"<label class="typed"><span>{name}</span><input type="text" id="m-{key}" data-do="m-live:{key}" value="{value}" maxlength="{}" autocomplete="off" autocapitalize="off" spellcheck="false">{note}</label>"#, f["most"].as_u64().unwrap_or(100)),
     }
+}
+
+/// The numbers of a curve: how wide it is at each place, from the bottom up.
+pub fn places(value: &str) -> Vec<f64> {
+    value.split(',').filter_map(|x| x.parse().ok()).collect()
+}
+
+/// The curve as a vase seen from the side, in a square of 200: both outlines and a dot at each place.
+pub fn curve(p: &[f64]) -> String {
+    if p.len() < 2 { return String::new() }
+    let n = p.len() - 1;
+    // (the same smooth line that the vase is made with)
+    let at = |t: f64| {
+        let x = (t * n as f64).min(n as f64 - 1e-9);
+        let (i, f) = (x as usize, x - x.floor());
+        let v = |k: isize| p[k.clamp(0, n as isize) as usize];
+        let (a, b, c, d) = (v(i as isize - 1), v(i as isize), v(i as isize + 1), v(i as isize + 2));
+        (0.5 * (2. * b + (c - a) * f + (2. * a - 5. * b + 4. * c - d) * f * f + (3. * b - a - 3. * c + d) * f * f * f)).clamp(0.1, 1.)
+    };
+    let line = |way: f64| (0..=48).map(|k| { let t = f64::from(k) / 48.; format!("{:.1} {:.1}", 100. + way * at(t) * 90., 190. - t * 180.) }).collect::<Vec<_>>().join(" L");
+    let dots: String = p.iter().enumerate().map(|(i, r)| format!(r#"<circle cx="{:.1}" cy="{:.1}" r="5"/>"#, 100. + r * 90., 190. - i as f64 / n as f64 * 180.)).collect();
+    format!(r#"<svg viewBox="0 0 200 200" aria-hidden="true"><path class="axis" d="M100 4V196"/><path d="M{} M{} M{:.1} 190 L{:.1} 190"/>{dots}</svg>"#, line(1.), line(-1.), 100. - p[0] * 90., 100. + p[0] * 90.)
+}
+
+/// A finger at (x, y), in shares of the square: the place it is at is made as wide as that, and the ones it went past on the way.
+pub fn drawn_to(p: &mut [f64], from: Option<usize>, x: f64, y: f64) -> usize {
+    let n = p.len().saturating_sub(1);
+    let k = (((190. - y * 200.) / 180. * n as f64).round().max(0.) as usize).min(n);
+    let r = (((x * 200. - 100.).abs() / 90.).clamp(0.1, 1.) * 100.).round() / 100.;
+    let was = from.unwrap_or(k);
+    let old = p[was];
+    for i in was.min(k)..=was.max(k) { p[i] = if was == k { r } else { old + (r - old) * (i as f64 - was as f64) / (k as f64 - was as f64) } }
+    for v in p.iter_mut() { *v = (*v * 100.).round() / 100. }
+    k
 }
 
 /// The panel beside the picture.
@@ -107,11 +155,12 @@ pub fn panel(s: &State) -> String {
     if v["maker"]["secrets"] == true { o += r#"<section><p class="q" id="m-secrets">What you type is only in the code itself. It is not kept, and it is in no log.</p></section>"#; }
     let fields: Vec<&Value> = v["fields"].as_array().into_iter().flatten().filter(|f| s.mode() != Mode::Easy || f["more"] != true).collect();
     for l in fields.chunk_by(|a, b| a["section"] == b["section"]) {
-        let _ = write!(o, "<section><h2>{}</h2>{}</section>", esc(t(l[0], "section")), l.iter().map(|f| field(f)).collect::<String>());
+        let _ = write!(o, "<section><h2>{}</h2>{}</section>", esc(t(l[0], "section")), l.iter().map(|f| field(f, s.mode() == Mode::Easy)).collect::<String>());
     }
     let grams = v["grams"].as_f64().map(|g| format!("about {} g", number(g, if g < 10. { 1 } else { 0 })));
     let get: Vec<String> = [size(s), grams].into_iter().flatten().collect();
-    let _ = write!(o, r#"<section><h2>What you get</h2><b id="m-size">{}</b>{}</section>"#, if get.is_empty() { "Nothing yet".into() } else { esc(&get.join(", ")) }, v["notes"].as_array().into_iter().flatten().map(|n| format!(r#"<p class="q">{}</p>"#, esc(&crate::design::sentence(n)))).collect::<String>());
+    let _ = write!(o, r#"<section><h2>What you get</h2><b id="m-size">{}</b>{}</section>"#, if get.is_empty() { "Nothing yet".into() } else { esc(&get.join(", ")) }, v["notes"].as_array().into_iter().flatten().map(|n| format!(r#"<p class="q">{}</p>"#, esc(&crate::design::sentence(n)))).chain(v["sketches"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|d| drawn(d, 200, 60, "sketch"))).collect::<String>());
+    if v["maker"]["design"] == true { o += r#"<section><button class="quiet" id="m-edit" data-do="m-edit">Edit in Design</button></section>"#; }
     o
 }
 
@@ -155,6 +204,19 @@ mod tests {
         crate::view::tests::sound(&o);
         assert!(o.contains(r#"id="m-light" data-do="m-light" title="Backlight" aria-pressed="true""#) && o.contains("m-turn:mirror") && !o.contains("m-drop"));
         assert!(!main_action(&s, "").contains("disabled"));
+    }
+
+    #[test]
+    fn a_curve_is_drawn_and_followed() {
+        let f = json!({"key": "curve", "name": "Draw its outline", "section": "Shape", "kind": "curve", "value": "0.5,0.5,1", "options": [["0.5,0.5,1", "Cup"], ["1,1,1", "Straight"]]});
+        let h = field(&f, true);
+        crate::view::tests::sound(&h);
+        assert!(h.contains(r#"data-do="m-pick:curve:1,1,1" aria-pressed="false">Straight"#) && h.contains(r#"aria-pressed="true">Cup"#) && h.contains(r#"cx="190.0" cy="10.0""#), "{h}");
+        let mut p = places("0.5,0.5,0.5,0.5,0.5,0.5,0.5");
+        // at the bottom right, then in one go to the top left
+        assert_eq!(drawn_to(&mut p, None, 0.95, 0.95), 0);
+        assert_eq!(drawn_to(&mut p, Some(0), 0.41, 0.05), 6);
+        assert_eq!(p, [1.0, 0.87, 0.73, 0.6, 0.47, 0.33, 0.2]);
     }
 
     #[test]

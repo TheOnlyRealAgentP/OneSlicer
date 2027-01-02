@@ -38,7 +38,7 @@ fun BrimEarsPanel(app: AppState, modifier: Modifier) {
             onValueChangeFinished = onEnd)
         Text(String.format(java.util.Locale.ROOT, "%.1f", st.optDouble(key)), Modifier.width(44.dp), style = deskText(13))
     }
-    Column(modifier.widthIn(max = 400.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+    Column(modifier.widthIn(max = 400.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // the radius: one undo step when the slider is released (apply_radius_change)
         row(labels.optString("brim_ear_radius"), "radius", 100f) { set("radius" to st.optDouble("radius"), "final" to true) }

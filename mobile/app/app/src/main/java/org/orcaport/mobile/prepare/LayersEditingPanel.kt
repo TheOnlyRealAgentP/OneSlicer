@@ -29,7 +29,7 @@ fun LayersEditingPanel(app: AppState, modifier: Modifier) {
     val c = desk()
     val labels = st.getJSONObject("labels")
     val sliderColors = SliderDefaults.colors(thumbColor = OrcaColors.accent, activeTrackColor = OrcaColors.accent)
-    Column(modifier.widthIn(max = 420.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+    Column(modifier.widthIn(max = 420.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             PanelButton(labels.optString("adaptive")) { cmd("adaptive", "quality" to st.optDouble("adaptive_quality")) }

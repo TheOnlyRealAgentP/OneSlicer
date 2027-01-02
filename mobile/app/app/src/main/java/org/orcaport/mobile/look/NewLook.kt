@@ -172,9 +172,10 @@ fun WideLook(app: AppState, content: @Composable () -> Unit) {
     // Back closes what is open before it leaves the app
     BackHandler(app.ready && (app.gizmo != null || app.tab != org.orcaport.mobile.MainTab.Prepare)) { if (app.gizmo != null) app.gizmo = null else app.tab = org.orcaport.mobile.MainTab.Prepare }
     run {
-        val colors = Bench.colors; val night = bench.theme.paletteFor(st.look, true)
-        SideEffect { if (st.palette != colors) st.palette = colors; org.orcaport.mobile.ui.Skin.scheme = colors; org.orcaport.mobile.ui.Skin.night = night }
+        val colors = Bench.colors; val form = bench.theme.LocalForm.current
+        SideEffect { if (st.palette != colors) st.palette = colors; org.orcaport.mobile.ui.Skin.scheme = colors; org.orcaport.mobile.ui.Skin.form = form }
         LaunchedEffect(colors, app.ready) { if (app.ready) app.call("look.scene", sceneColors(colors)) { app.redraw() } }
+        SystemBars(Bench.dark)
     }
     Box(Modifier.fillMaxSize()) {
         content()
@@ -257,7 +258,7 @@ fun ClassicBar(app: AppState, content: @Composable () -> Unit) {
     LaunchedEffect(app.tab) { if (app.single != null && app.tab != org.orcaport.mobile.MainTab.Models && app.tab != org.orcaport.mobile.MainTab.Device) app.leaveClassic() }
     val platform = remember(st) { AndroidPlatform(app, st) }
     Column(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalPlatform provides platform) { BenchTheme(st.look.copy(light = bench.theme.Light.Dark)) { ClassicStrip(app.single) { app.leaveClassic() } } }
+        CompositionLocalProvider(LocalPlatform provides platform) { BenchTheme(st.look) { ClassicStrip(app.single) { app.leaveClassic() } } }
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) { content() }
     }
 }
@@ -317,16 +318,10 @@ internal class AndroidPlatform(private val app: AppState, private val st: LookSt
         override val numbers = false
         @Composable
         override fun View(spec: SceneSpec, colors: Palette, dark: Boolean, modifier: Modifier) {
-            val night = bench.theme.paletteFor(st.look, true)
-            SideEffect { if (st.palette != colors) st.palette = colors; org.orcaport.mobile.ui.Skin.scheme = colors; org.orcaport.mobile.ui.Skin.night = night }
+            val form = bench.theme.LocalForm.current
+            SideEffect { if (st.palette != colors) st.palette = colors; org.orcaport.mobile.ui.Skin.scheme = colors; org.orcaport.mobile.ui.Skin.form = form }
             LaunchedEffect(colors) { app.call("look.scene", sceneColors(colors)) { app.redraw() } }
-            // the clock and the battery of the system stay readable on a light scheme
-            val view = androidx.compose.ui.platform.LocalView.current
-            DisposableEffect(dark) {
-                val bars = (view.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
-                fun light(on: Boolean) { bars?.isAppearanceLightStatusBars = on; bars?.isAppearanceLightNavigationBars = on }
-                light(!dark); onDispose { light(false) }
-            }
+            SystemBars(dark)
             // panels slide: the view follows them, and shows the whole plate once it knows its place
             var shown by remember { mutableStateOf(false) }
             val free by rememberUpdatedState(spec.free); SideEffect { st.free = spec.free }
@@ -350,7 +345,20 @@ internal class AndroidPlatform(private val app: AppState, private val st: LookSt
     @Composable override fun bars(): PaddingValues = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
 }
 
+private var barsOwner: Any? = null
+/** The clock and the battery of the system stay readable on a light look. */
+@Composable
+private fun SystemBars(dark: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(dark) {
+        val bars = (view.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        fun light(on: Boolean) { bars?.isAppearanceLightStatusBars = on; bars?.isAppearanceLightNavigationBars = on }
+        // a page slides in before the one under it is gone: only the last one that came gives the colors back
+        val me = Any(); barsOwner = me; light(!dark); onDispose { if (barsOwner === me) light(false) }
+    }
+}
+
 private fun hex(c: Color) = "#%06X".format(c.toArgb() and 0xFFFFFF)
 private fun sceneColors(c: Palette) = jobj("on" to true,
-    "colors" to jobj("ground" to hex(c.sceneGround), "plate" to hex(c.scenePlate), "grid" to hex(c.sceneGrid), "grid_bold" to hex(c.sceneGridBold), "rim" to hex(c.sceneRim), "select" to hex(c.sceneSelect), "blocked" to hex(c.sceneBlocked), "axis_x" to hex(c.axisX), "axis_y" to hex(c.axisY), "axis_z" to hex(c.axisZ), "model" to hex(c.sceneModel)),
+    "colors" to jobj("ground" to hex(c.sceneGround), "sky" to hex(c.sceneSky), "plate" to hex(c.scenePlate), "grid" to hex(c.sceneGrid), "grid_bold" to hex(c.sceneGridBold), "rim" to hex(c.sceneRim), "select" to hex(c.sceneSelect), "blocked" to hex(c.sceneBlocked), "axis_x" to hex(c.axisX), "axis_y" to hex(c.axisY), "axis_z" to hex(c.axisZ), "model" to hex(c.sceneModel)),
     "paths" to JSONObject().apply { for (r in ROLES) put("${r.number}", hex(r.color(c))) })

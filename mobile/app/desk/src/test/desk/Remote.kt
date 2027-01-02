@@ -113,6 +113,25 @@ object Remote {
         val p = bench.scene.SceneSpec(l.eye ?: return null, l.free).camera.at(bench.scene.P3(x, y, z)); return p.takeIf { l.free.contains(it) }
     }
     private fun screen(): java.awt.image.BufferedImage { robot.waitForIdle(); val r = ui { val p = window().contentPane; java.awt.Rectangle(p.locationOnScreen, p.size) }; return robot.createScreenCapture(r) }
+    private var view: java.awt.image.BufferedImage? = null
+    private val views = HashMap<String, java.awt.image.BufferedImage>()
+    /** the 3D view without what lies over it at its sides, as soon as two pictures of it in a row are the same */
+    private fun still(app: AppState): java.awt.image.BufferedImage? {
+        val end = System.currentTimeMillis() + 20_000; var last: java.awt.image.BufferedImage? = null
+        while (System.currentTimeMillis() < end) {
+            val f = app.look?.free ?: return null
+            val now = screen().getSubimage(f.left.toInt() + 2, f.top.toInt() + 2, f.width.toInt() - 4, f.height.toInt() - 4)
+            if (last != null && last.width == now.width && last.height == now.height && unlike(last, now) == 0.0) return now
+            last = now; Thread.sleep(400)
+        }
+        return null
+    }
+    /** how many of 100 points are another color */
+    private fun unlike(a: java.awt.image.BufferedImage, b: java.awt.image.BufferedImage): Double {
+        if (a.width != b.width || a.height != b.height) return 100.0
+        var n = 0; for (y in 0 until a.height) for (x in 0 until a.width) { val p = a.getRGB(x, y); val q = b.getRGB(x, y); if (p != q && intArrayOf(16, 8, 0).any { kotlin.math.abs((p shr it and 255) - (q shr it and 255)) > 8 }) n++ }
+        return 100.0 * n / (a.width * a.height)
+    }
     private fun button(b: String) = when (b) { "right" -> InputEvent.BUTTON3_DOWN_MASK; "middle" -> InputEvent.BUTTON2_DOWN_MASK; else -> InputEvent.BUTTON1_DOWN_MASK }
 
     private val known = HashSet<String>()
@@ -125,10 +144,22 @@ object Remote {
         "camera" to org.orcaport.mobile.engine.Native.vpCamera().joinToString(" ") { "%.3f".format(it) }, "words" to nodes().map { it.first }.sorted().joinToString(" | "))
     private var kept = emptyList<Pair<String, String>>()
 
+    /** a phone that can read tags: what is held against it comes from the script */
+    private var listening: ((org.orcaport.mobile.printers.TagSeen) -> Unit)? = null
+    private class Phone(override val on: Boolean) : org.orcaport.mobile.printers.TagReader {
+        override fun start(found: (org.orcaport.mobile.printers.TagSeen) -> Unit) { listening = found }
+        override fun stop() { listening = null }
+        override fun settings() {}
+    }
+
     private fun run(app: AppState, desk: Desk, line: String): String {
         val cmd = line.substringBefore(' '); val rest = line.substringAfter(' ', ""); val w = rest.split(' ')
         when (cmd) {
             "ready" -> { val end = System.currentTimeMillis() + (rest.toLongOrNull() ?: 120) * 1000; while (!app.ready && app.startupError == null && System.currentTimeMillis() < end) Thread.sleep(200); return if (app.ready) "ok" else "not ready: ${app.startupError ?: app.startup}" }
+            // "nfc on", "nfc off"; then "tag 04A1B2C3 message=BASE64" or memory=BASE64 or nothing more
+            "nfc" -> java.awt.EventQueue.invokeAndWait { app.tags = Phone(rest == "on") }
+            "tag" -> { val bytes = { key: String -> w.find { it.startsWith("$key=") }?.substringAfter('=')?.let { java.util.Base64.getDecoder().decode(it) } }
+                (listening ?: return "not there: nobody waits for a tag")(org.orcaport.mobile.printers.TagSeen(w[0], bytes("message"), bytes("memory"))) }
             "texts" -> return nodes().joinToString(" | ") { it.first.replace("\n", " ") }
             "where" -> return find(rest)?.toString() ?: "not there"
             "click" -> { val n = Regex("#(\\d+)$").find(rest); val r = find(rest.removeSuffix(n?.value ?: "").trim(), n?.groupValues?.get(1)?.toInt() ?: 0) ?: return "not there: $rest"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
@@ -151,6 +182,12 @@ object Remote {
             "seen" -> { val n = w.map { it.toInt() }; val end = System.currentTimeMillis() + 30_000; var part = 0
                 do { Thread.sleep(300); val i = screen().getSubimage(n[1], n[2], n[3], n[4]); var c = 0; for (y in 0 until i.height) for (x in 0 until i.width) { val v = i.getRGB(x, y); if ((v shr 16 and 255) + (v shr 8 and 255) + (v and 255) > 3 * 85) c++ }; part = c * 100 / (i.width * i.height) } while (part < n[0] && System.currentTimeMillis() < end)
                 return if (part >= n[0]) "ok" else "not seen: only $part %" }
+            // the 3D picture as it is now, when nothing moves in it any more; "changes": a while after something was pressed it is another one (and that is
+            // the one to compare with from then on), without a touch on it; "picture NAME" keeps it, "same NAME": it is that one again
+            "picture" -> { view = still(app) ?: return "not there: a picture that stands still"; views[rest] = view!! }
+            "changes", "same" -> { val was = (if (cmd == "same") views[rest] else view) ?: return "not there: a picture to compare with"; val end = System.currentTimeMillis() + 8_000; var far: Double
+                do { view = still(app) ?: return "not there: a picture that stands still"; far = unlike(was, view!!) } while ((far < 0.1) == (cmd == "changes") && System.currentTimeMillis() < end)
+                return if ((far < 0.1) != (cmd == "changes")) "ok" else if (cmd == "changes") "not seen: the picture is as before" else "not seen: %.2f %% of the picture are different".format(far) }
             // "fill Width = 60": clicks into the field, types over what is there, Enter
             "fill" -> { val name = rest.substringBefore(" = "); val new = rest.substringAfter(" = "); val r = field(name)?.first ?: return "not there: $name"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")); robot.waitForIdle(); Thread.sleep(150)
                 run(app, desk, "key CONTROL+A"); val end = System.currentTimeMillis() + 5000; while (!allChosen(name) && System.currentTimeMillis() < end) Thread.sleep(50)   // a busy computer shows it later; no person types that fast
@@ -185,6 +222,19 @@ object Remote {
             // a guided example by its name in the engine, and out of it again
             "example" -> ui { app.examples.open(rest, true) }
             "leave" -> ui { app.examples.leave() }
+            // it looks for updates at every start: "looks true"
+            "looks" -> { val end = System.currentTimeMillis() + 5_000; while (app.updates.on != (rest == "true") && System.currentTimeMillis() < end) Thread.sleep(50); return if (app.updates.on == (rest == "true")) "ok" else "not seen: looks $rest" }
+            // a question that is still on its way when the person asks too: "update_slow FILE" answers after 3 seconds, and by hand it is asked in between
+            "update_slow" -> { val end = System.currentTimeMillis() + 60_000; while (app.updates.busy && System.currentTimeMillis() < end) Thread.sleep(50)
+                ui { app.appContext!!.getSharedPreferences("updates", 0).edit().remove("asked").apply(); app.updates.read = { _, _ -> Thread.sleep(3000); File(w[0]).readText() }; app.updates.check(false) }; Thread.sleep(300); ui { app.updates.check(true) } }
+            // the last page that was handed to the browser is this one
+            "sent" -> { val u = desk.shown.lastOrNull { it.first == "url" }?.second; return if (u == rest) "ok" else "not seen: $rest, but $u" }
+            // "update FILE" at a start, "update FILE later" at one more than an hour later, "update FILE hand" from the menu: GitHub's answer is that file ("-": no network)
+            "update" -> { val end = System.currentTimeMillis() + 60_000; while (app.updates.busy && System.currentTimeMillis() < end) Thread.sleep(50)   // the program's own look at the start
+                ui { if (w.getOrNull(1) == "later") app.appContext!!.getSharedPreferences("updates", 0).edit().remove("asked").apply()
+                app.updates.read = { _, _ -> if (w[0] == "-") throw java.io.IOException("no network") else File(w[0]).readText() }; app.updates.check(w.getOrNull(1) == "hand") } }
+            // a useful object by its name in the engine, onto a free plate
+            "object" -> ui { app.examples.print(rest) }
             "page" -> { val p = bench.model.Page.entries.firstOrNull { it.name == rest } ?: return "unknown: $rest"; ui { app.look?.page(p) } }
             "gone" -> { val end = System.currentTimeMillis() + 10_000; while (find(rest) != null && System.currentTimeMillis() < end) Thread.sleep(200); return if (find(rest) == null) "ok" else "not seen: that it is gone: $rest" }
             "until" -> { val end = System.currentTimeMillis() + 90_000; while (find(rest) == null) { if (System.currentTimeMillis() > end) return "never came: $rest"; Thread.sleep(200) }; return "ok" }   // (one look decides: a list that closes between two looks was a failure)

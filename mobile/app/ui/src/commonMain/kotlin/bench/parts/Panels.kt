@@ -88,7 +88,7 @@ fun Modifier.solid(): Modifier = pointerInput(Unit) {}
 /** Something that floats over the 3D view: small, exact, with a thin outline. */
 @Composable
 fun Modifier.floating(edge: Color = Bench.colors.line, raised: Boolean = false): Modifier =
-    solid().shadow(if (Bench.dark) 6.dp else 4.dp, Corner.card, clip = false).background(if (raised) Bench.colors.raised else Bench.colors.panel, Corner.card).border(1.dp, edge, Corner.card)
+    solid().shadow(if (Bench.dark) 6.dp else 4.dp, Corner.card, clip = false).background(if (raised) Bench.colors.raised else Bench.colors.panel, Corner.card).border(Bench.outline, edge, Corner.card)
 
 @Composable
 fun Hair(modifier: Modifier = Modifier) = Spacer(modifier.fillMaxWidth().height(1.dp).line(Bench.colors.line, Side.Bottom))
@@ -127,8 +127,9 @@ fun Notice(tone: Tone, title: String, modifier: Modifier = Modifier, text: Strin
     }
 }
 
+/** The way out we would take, in the main color, as wide as its words. */
 @Composable
-private fun FixButton(f: Fix) {
+fun FixButton(f: Fix) {
     val c = Bench.colors
     Row(Modifier.room(0.dp).press(f.act, fill = c.main, hover = c.mainHover, pressed = c.mainPress, edge = c.signal, ring = c.onMain).heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (f.icon != null) { Ico(f.icon, size = 20.dp, color = c.onMain); Spacer(Modifier.width(Gap.s)) }
@@ -141,7 +142,7 @@ private fun FixButton(f: Fix) {
 fun Tag(text: String, modifier: Modifier = Modifier, tone: Tone? = null, icon: ImageVector? = null, signal: Boolean = false) {
     val c = Bench.colors
     val ink = if (tone != null) toneColors(tone).first else if (signal) c.signalInk else c.ink2
-    Row(modifier.border(1.dp, if (tone != null || signal) ink else c.edge, Corner.mark).padding(horizontal = 6.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.border(Bench.outline, if (tone != null || signal) ink else c.edge, Corner.mark).padding(horizontal = 6.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Ico(icon, size = 13.dp, color = ink); Spacer(Modifier.width(4.dp)) }
         Txt(text, style = Bench.type.small, color = ink, lines = 1)
     }

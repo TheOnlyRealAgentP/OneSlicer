@@ -1454,6 +1454,26 @@ void Viewport::draw_volumes(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
     Gizmos::get().render(vols, revision, camera(), view, proj);
 }
 
+// The background of a look that turns into another color toward the top: one cleared strip for each step a screen can show, so no step can be
+// seen and nothing has to be drawn.
+static void clear_sky(const LookColors &c, int width, int height)
+{
+    const float d[3] = {c.sky.r() - c.ground.r(), c.sky.g() - c.ground.g(), c.sky.b() - c.ground.b()};
+    const int   steps = std::min(128, int(std::lround(255.f * std::max({std::abs(d[0]), std::abs(d[1]), std::abs(d[2])}))));
+    if (steps < 1 || width < 1 || height < 1) return;
+    const auto at = [&](int i) { return int(std::lround(height * (0.25 + 0.75 * i / steps))); };
+    glEnable(GL_SCISSOR_TEST);
+    for (int i = 0; i < steps; ++i) {
+        const float t = float(i + 1) / steps;
+        const int   y = at(i), h = at(i + 1) - y;
+        if (h < 1) continue;
+        glScissor(0, y, width, h);
+        glClearColor(c.ground.r() + d[0] * t, c.ground.g() + d[1] * t, c.ground.b() + d[2] * t, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    glDisable(GL_SCISSOR_TEST);
+}
+
 bool Viewport::draw()
 {
     if (!m_gl_ready) return false;
@@ -1471,6 +1491,7 @@ bool Viewport::draw()
     else if (dark) glClearColor(0.329f, 0.329f, 0.353f, 1.f); else glClearColor(0.906f, 0.906f, 0.906f, 1.f);
     Realistic::get().begin_scene(m_preview, cam.width, cam.height);   // _render_ssao_pass reads the scene back
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    if (look.on) clear_sky(look, cam.width, cam.height);
     double far_z = cam.distance * 4 + 2000;
     Eigen::Matrix4f view = cam.view().cast<float>(), proj = cam.projection(std::max(1.0, cam.distance * 0.01), far_z).cast<float>();
     Eigen::Matrix4f vp = proj * view;
@@ -1486,10 +1507,10 @@ bool Viewport::draw()
     }
     bool animate = false;
     if (cad_view::on()) {
-        cad_view::draw(cam, view, proj);
+        const bool again = cad_view::draw(cam, view, proj);
         Realistic::get().end_scene(view, proj, float(far_z));
         m_dirty = false;
-        return false;
+        return again;
     }
     draw_bed(view, proj);
     draw_shadows(view, proj);
@@ -1619,6 +1640,7 @@ void Viewport::auto_type(bool ortho)
 void Viewport::orbit(double dx, double dy)
 {
     Preview::get().pace().moved();
+    cad_view::pace().moved();
     std::lock_guard<std::mutex> l(m_cam_mutex);
     auto_type(false);   // GLCanvas3D::on_mouse rotation
     m_auto_fit = false;
@@ -1639,6 +1661,7 @@ void Viewport::set_free(double l, double t, double r, double b)
 void Viewport::pan(double dx, double dy)
 {
     Preview::get().pace().moved();
+    cad_view::pace().moved();
     std::lock_guard<std::mutex> l(m_cam_mutex);
     m_auto_fit = false;
     // world units per pixel at the target distance
@@ -1652,6 +1675,7 @@ void Viewport::pan(double dx, double dy)
 void Viewport::zoom(double factor, double px, double py)
 {
     Preview::get().pace().moved();
+    cad_view::pace().moved();
     std::lock_guard<std::mutex> l(m_cam_mutex);
     m_auto_fit = false;
     // the zoom keys (Camera::update_zoom): toward the centre of the view

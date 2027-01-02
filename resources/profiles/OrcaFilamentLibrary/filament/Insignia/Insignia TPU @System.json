@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "Insignia TPU @System",
+	"inherits": "Insignia TPU @base",
+	"from": "system",
+	"setting_id": "dvXMa5s7cSGF89oq",
+	"instantiation": "true",
+	"compatible_printers": []
+}

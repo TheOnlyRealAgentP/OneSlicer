@@ -57,8 +57,9 @@ fun PreferencesDialog(app: AppState, onClose: () -> Unit) {
                 val items = tabs.getOrNull(tab)?.optJSONArray("items") ?: JSONArray()
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 14.dp else 20.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 6.dp)) {
+                    if (tab == 0 && app.newLook) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Look", Modifier.weight(1f), style = deskText(14)); androidx.compose.material3.TextButton({ onClose(); app.look?.page(bench.model.Page.Look) }) { Text("Colors, shapes, letters", style = deskText(14, color = desk().accent)) } }
                     if (tab == 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("New look", Modifier.weight(1f), style = deskText(14)); Switch(app.newLook, { app.useNewLook(it); onClose() }) }
-                    for (k in 0 until items.length()) PrefRow(items.getJSONObject(k), compact, ::set) { v ->
+                    for (k in 0 until items.length()) if (items.getJSONObject(k).optString("key") == "check_stable_update_only") UpdatesRow(app) else PrefRow(items.getJSONObject(k), compact, ::set) { v ->
                         // the buttons that open another dialog: Keyboard shortcuts, 3D scene benchmark (closes Preferences), Network test
                         when (v) {
                             "item_shortcuts" -> app.shortcutsDialog = "global"
@@ -69,6 +70,19 @@ fun PreferencesDialog(app: AppState, onClose: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** in the place of OrcaSlicer's own row for its updates; Google Play keeps its copies up to date itself */
+@Composable
+private fun UpdatesRow(app: AppState) {
+    if (app.updates.fromPlay) Text("Google Play keeps this copy up to date.", style = deskText(14), color = desk().textDim)
+    else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Look for a new version at every start"), style = deskText(14))
+            Text(tr("Asks GitHub for the list of %s versions, nothing else").replace("%s", bench.APP_NAME), style = deskText(12, color = desk().textDim))
+        }
+        DeskCheck(app.updates.on, onChange = app.updates::look)
     }
 }
 

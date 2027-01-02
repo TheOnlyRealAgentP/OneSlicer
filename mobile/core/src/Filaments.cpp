@@ -11,8 +11,11 @@
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/log/trivial.hpp>
 
+#include "libslic3r/GCode/InsidePurge.hpp"
+#include "libslic3r/Layer.hpp"
 #include "libslic3r/TexturePainting.hpp"
 #include "libslic3r/MeshRepair.hpp"
 #include "libslic3r/PNGReadWrite.hpp"
@@ -1401,6 +1404,47 @@ static json color_purge(const json &a)
     return r;
 }
 
+// "No tower: old color goes inside": what came out of it on the sliced plate (mm³). The words and the choices are in lookkit (old_color.rs).
+static json color_inside(const json &a)
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    const DynamicPrintConfig &print = b.prints.get_edited_preset().config;
+    DynamicPrintConfig printer = b.printers.get_edited_preset().config;
+    own_settings_resolve(printer);
+    const auto purger = InsidePurge::purger(printer.opt_string("change_filament_gcode"), printer.opt_bool("purge_in_prime_tower"));
+    json r = {{"on", false}, {"sliced", false}, {"tower", print.opt_bool("enable_prime_tower")}, {"wanted", print.opt_bool("purge_inside")},
+              // the printer's own change of filament purges as much as it is told; or always as much as it likes
+              {"chute", purger == InsidePurge::Purger::Told}, {"itself", purger == InsidePurge::Purger::Itself},
+              // the print file could tell it, and does
+              {"by_file", purge_by_file_known(printer) ? json(printer.opt_bool("purge_by_file")) : json()}};
+    PlateSlice *ps = Slicer::get().slice(a.value("plate", Plater::get().current_plate));
+    if (!ps || !ps->valid || !ps->print) return r;
+    const InsidePurge *inside = ps->print->inside_purge();
+    r.update({{"sliced", true}, {"on", inside != nullptr}});
+    if (!inside) return r;
+    const PrintConfig &c = ps->print->config();
+    json   list = json::array();
+    double left = 0.;
+    // all layers of the plate, so that the person is told which ones are short
+    std::vector<double> layers;
+    for (const PrintObject *object : ps->print->objects())
+        for (const Layer *layer : object->layers()) layers.push_back(layer->print_z);
+    std::sort(layers.begin(), layers.end());
+    layers.erase(std::unique(layers.begin(), layers.end(), [](double a, double b) { return b - a < EPSILON; }), layers.end());
+    for (const InsidePurge::Short &s : inside->shortages()) {
+        left += s.left;
+        list.push_back({{"z", s.z}, {"need", s.need}, {"left", s.left}, {"from", s.from}, {"to", s.to}, {"layer", std::lower_bound(layers.begin(), layers.end(), s.z - 0.001) - layers.begin()}});
+    }
+    auto name = [&](int filament) {
+        const Preset *p = filament >= 0 && size_t(filament) < b.filament_presets.size() ? b.filaments.find_preset(b.filament_presets[filament]) : nullptr;
+        return (p ? p->label(false) : std::string()) + (b.filament_presets.size() > 1 ? " (" + std::to_string(filament + 1) + ")" : "");
+    };
+    r.update({{"changes", ps->result.print_statistics.total_filament_changes}, {"inside", inside->inside()}, {"left", left}, {"short", list}, {"layers", layers.size()},
+              {"density_most", c.purge_inside_density.value}, {"multiplier", c.flush_multiplier.values.empty() ? 1. : c.flush_multiplier.values.front()},
+              {"shines", inside->shining() > 0. ? inside->shines() : 0.}, {"shining", inside->shining()}, {"shines_names", {name(inside->shines_pair().first), name(inside->shines_pair().second)}}});
+    return r;
+}
+
 // one factor for all the flushing volumes, the table itself stays as it is
 static json color_purge_set(const json &a)
 {
@@ -1435,6 +1479,132 @@ template<class F> static json with_sidebar(F &&f)
     presets_changed();
     ++Plater::get().revision;
     return {{"presets", presets_state()}, {"project", Plater::get().state()}};
+}
+
+// ---- the filaments in another order
+
+// Settings that name a filament by its number, 0 for none: "extruder", "support_filament", "outer_wall_filament_id" and so on
+static bool names_filament(const std::string &key)
+{
+    if (key == "extruder") return true;
+    const ConfigOptionDef *def = print_config_def.get(key);
+    return def && def->type == coInt && (boost::ends_with(key, "_filament") || boost::ends_with(key, "_filament_id"));
+}
+
+static void renumber(DynamicPrintConfig &c, const std::vector<int> &to)
+{
+    for (const std::string &key : c.keys())
+        if (names_filament(key))
+            if (const int now = c.option(key)->getInt(); now > 0 && size_t(now) < to.size()) c.set_key_value(key, new ConfigOptionInt(to[size_t(now)]));
+}
+
+// lists with one value for each filament
+static void in_order(DynamicPrintConfig &c, const DynamicPrintConfig &was, const std::vector<size_t> &place)
+{
+    for (const std::string &key : was.keys()) {
+        const auto *old = dynamic_cast<const ConfigOptionVectorBase *>(was.option(key));
+        // the mixed filaments stay where they are, and "flush_multiplier" counts nozzles
+        if (!old || old->size() != place.size() || key == "flush_multiplier" || key == "filament_is_mixed" || key == "filament_mixed_components" || !boost::starts_with(key, "filament_")) continue;
+        ConfigOption *fresh = old->clone();
+        for (size_t i = 0; i < place.size(); ++i) dynamic_cast<ConfigOptionVectorBase *>(fresh)->set_at(old, i, place[i]);
+        c.set_key_value(key, fresh);
+    }
+}
+
+// "order" has for each place the number of the filament that comes there. Everything that uses a filament goes along: objects, parts, height ranges, paint,
+// supports, walls and infill, changes of filament by hand, the order on the first layer, flushing volumes. The paint is moved by "Merge with": a copy at
+// the end, and the old one merged into it. That command keeps only a part of the numbers right, so all others are written down before and set again here.
+static json filaments_order(const json &a)
+{
+    PresetBundle &b = *Core::get().preset_bundle;
+    auto &c = b.project_config;
+    orca::Plater &pl = Plater::get();
+    const size_t total = b.filament_presets.size();
+    size_t physical = total;
+    if (const auto *mixed = c.option<ConfigOptionBools>("filament_is_mixed"))
+        physical -= size_t(std::count_if(mixed->values.begin(), mixed->values.end(), [](unsigned char m) { return m != 0; }));
+    const auto order = a.at("order").get<std::vector<size_t>>();
+    std::vector<size_t> sorted = order;
+    std::sort(sorted.begin(), sorted.end());
+    for (size_t i = 0; i < sorted.size(); ++i)
+        if (sorted[i] != i) throw CommandError("not an order");
+    if (order.size() != physical) throw CommandError("not an order");
+    if (order == sorted) return {{"presets", presets_state()}, {"project", pl.state()}};
+    if (physical != total) throw CommandError(_u8L("Mixed filaments are made from others by their numbers. Remove them first, then change the order."));
+    if (total >= size_t(MAXIMUM_EXTRUDER_NUMBER)) throw CommandError(_u8L("There are too many filaments."));
+    // changes that were not saved belong to the filament that is open, and would be gone afterwards
+    if (b.filaments.current_is_dirty()) return {{"unsaved", b.filaments.get_selected_preset_name()}};
+
+    std::vector<int> to(total + 1, 0);   // the new number of each filament, both from 1
+    for (size_t i = 0; i < total; ++i) to[order[i] + 1] = int(i) + 1;
+
+    const DynamicPrintConfig project = c;
+    const auto presets = b.filament_presets;
+    const auto multi   = b.ams_multi_color_filment;
+    const auto by_hand = pl.model().plates_custom_gcodes;
+    std::vector<DynamicPrintConfig> plates, configs;
+    for (auto &p : pl.plates) plates.push_back(p.config);
+    const auto each_config = [&pl](auto &&f) {
+        for (ModelObject *o : pl.model().objects) {
+            f(o->config);
+            for (auto &range : o->layer_config_ranges) f(range.second);
+            for (ModelVolume *v : o->volumes) f(v->config);
+        }
+    };
+    each_config([&](ModelConfig &m) { configs.push_back(m.get()); });
+    DynamicPrintConfig &print = b.prints.get_edited_preset().config;
+    DynamicPrintConfig  prints = print;
+
+    return with_sidebar([&](FlSidebar &s) {
+        std::vector<size_t> now(total);   // which filament is at each place
+        std::iota(now.begin(), now.end(), size_t(0));
+        for (size_t id : order) {
+            const size_t from = size_t(std::find(now.begin(), now.end(), id) - now.begin());
+            s.add_filament();
+            s.change_filament(from, total);
+            now.erase(now.begin() + ptrdiff_t(from));
+            now.push_back(id);
+        }
+        for (size_t i = 0; i < total; ++i) b.filament_presets[i] = presets[order[i]];
+        size_t k = 0;
+        each_config([&](ModelConfig &m) {
+            renumber(configs[k], to);
+            m.assign_config(std::move(configs[k++]));
+        });
+        renumber(prints, to);
+        print = std::move(prints);
+        for (size_t i = 0; i < plates.size() && i < pl.plates.size(); ++i) {
+            DynamicPrintConfig fresh = plates[i];
+            in_order(fresh, plates[i], order);
+            if (auto *first = fresh.option<ConfigOptionInts>("first_layer_print_sequence"))
+                for (int &n : first->values)
+                    if (n > 0 && size_t(n) < to.size()) n = to[size_t(n)];
+            pl.plates[i].config = std::move(fresh);
+            FlPlate plate(pl.plates[i]);
+            auto    later = plate.get_other_layers_print_sequence();
+            for (auto &layers : later)
+                for (int &n : layers.second)
+                    if (n > 0 && size_t(n) < to.size()) n = to[size_t(n)];
+            if (!later.empty()) plate.set_other_layers_print_sequence(later);
+        }
+        auto &gcodes = pl.model().plates_custom_gcodes;
+        gcodes = by_hand;
+        for (auto &plate : gcodes)
+            for (auto &item : plate.second.gcodes)
+                if (item.extruder > 0 && size_t(item.extruder) < to.size()) item.extruder = to[size_t(item.extruder)];
+        in_order(c, project, order);
+        if (const auto *was = project.option<ConfigOptionFloats>("flush_volumes_matrix"); was && total > 0 && was->values.size() % (total * total) == 0) {
+            auto *fresh = new ConfigOptionFloats(was->values);
+            for (size_t n = 0; n < was->values.size() / (total * total); ++n)
+                for (size_t i = 0; i < total; ++i)
+                    for (size_t j = 0; j < total; ++j) fresh->values[(n * total + i) * total + j] = was->values[(n * total + order[i]) * total + order[j]];
+            c.set_key_value("flush_volumes_matrix", fresh);
+        }
+        if (multi.size() == total) {
+            b.ams_multi_color_filment.resize(total);
+            for (size_t i = 0; i < total; ++i) b.ams_multi_color_filment[i] = multi[order[i]];
+        }
+    });
 }
 
 // Plater::priv::on_filament_color_changed / on_select_preset: the flushing volumes of a slot (-1: all) are recalculated,
@@ -1479,6 +1649,7 @@ static Commands reg({
      }},
     // the filament menu's "Merge with" (Sidebar::change_filament)
     {"filaments.merge", [](const json &a) { return with_sidebar([&](FlSidebar &s) { s.change_filament(a.at("from"), a.at("to")); }); }},
+    {"filaments.order", filaments_order},
     // a colour change of a slot: the flushing volumes follow (auto_calculate_flush)
     {"filaments.auto_flush", [](const json &a) { return with_sidebar([&](FlSidebar &s) { s.auto_calc_flushing_volumes(a.value("index", -1)); }); }},
     {"mixed.add", [](const json &) { return with_sidebar([](FlSidebar &s) { s.add_mixed_filament(); }); }},
@@ -1513,6 +1684,7 @@ static Commands reg({
                  {"cancel", _u8L("Cancel")}};
      }},
     {"colors.purge", color_purge},
+    {"colors.inside", color_inside},
     // the table of flushing volumes, for a page that draws it itself
     {"purge_table.get", [](const json &) { return flushing_init(); }},
     {"purge_table.set", [](const json &a) {

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -46,7 +47,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 @Composable
 fun TextureDisplacementPanel(app: AppState, modifier: Modifier) {
     var st by remember { mutableStateOf(JSONObject()) }
+    val ctx = LocalContext.current
     LaunchedEffect(app.project.optJSONArray("selection")?.toString(), app.project.optInt("revision"), app.gizmoRevision) {
+        app.call("texdisp.limits", reliefLimits(freeMemory(ctx)))   // painting shows the relief at once
         app.call("texdisp.state") { if (it is JSONObject) st = it }
     }
     fun apply(r: Any?) { if (r is JSONObject) { st = r; r.optJSONObject("project")?.let { p -> app.project = p }; app.redraw() } }
@@ -62,7 +65,7 @@ fun TextureDisplacementPanel(app: AppState, modifier: Modifier) {
     val active = (0 until layers.length()).map { layers.getJSONObject(it) }.firstOrNull { it.optInt("slot") == activeSlot }
 
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Column(Modifier.width(400.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)) {
+    Column(Modifier.width(400.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)) {
         // the title bar: the name and Standard / Pro
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Texture displacement"), Modifier.weight(1f), style = deskText(15, FontWeight.Bold))
@@ -130,7 +133,7 @@ fun TextureDisplacementPanel(app: AppState, modifier: Modifier) {
                 else LayerRow(l) { cmd("texdisp.activate", "slot" to l.optInt("slot")) }
             }
             val full = layers.length() >= st.optInt("max_layers", 8)
-            Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp))
+            Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
                 .clickable(enabled = !busy && !full) { cmd("texdisp.add_layer") }, Alignment.Center) {
                 Text("+  " + tr("Add layer"),
                     style = deskText(13, color = if (full) c.textDisabled else c.text))
@@ -138,11 +141,14 @@ fun TextureDisplacementPanel(app: AppState, modifier: Modifier) {
             if (st.optBoolean("pro")) { ProPrepare(st, busy, call); ProResult(st, call) }
         }
         HorizontalDivider(color = c.border)
+        if (st.optDouble("coarser") > 0)
+            Text(String.format(Locale.ROOT, tr("This device does not have the memory for the finest relief on a part of this size. It is made with edges of %.2f mm."), st.optDouble("coarser")),
+                Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), style = deskText(12, color = Color(0xFFFF6F00)))
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!st.optBoolean("painted")) Text(tr("Nothing is painted yet."), Modifier.weight(1f), style = deskText(12, color = c.textDim))
             else Spacer(Modifier.weight(1f))
             PanelButton(if (busy) tr("Baking...") else trc("Bake", "Texture Displacement"), primary = true, enabled = !busy && st.optBoolean("painted")) {
-                cmd("texdisp.bake")
+                app.call("texdisp.limits", reliefLimits(freeMemory(ctx))) { cmd("texdisp.bake") }
             }
             Spacer(Modifier.width(8.dp))
             PanelButton(tr("Close")) { app.gizmo = null }
@@ -163,6 +169,10 @@ fun TextureDisplacementPanel(app: AppState, modifier: Modifier) {
         onExplore = { picker = -1; app.openOrcaCloud("/app/plugins/plugin-hub?types=resource-textures") })
 }
 
+/** How many triangles the relief may have while it is worked out: that many fit into what is free now. The engine only makes it coarser when it needs more. */
+internal fun reliefLimits(free: Long): JSONObject = jobj("refined" to (free / RELIEF_BYTES).coerceIn(100_000, 1_000_000_000))
+private const val RELIEF_BYTES = 1000L   // measured: 3DBenchy painted all over needs 2.1 GB for 3.1 million
+
 /** the active layer: its image and name (open the picker), move up / down, remove, Depth / Tile size / Rotation and More settings */
 @Composable
 private fun LayerCard(app: AppState, st: JSONObject, l: JSONObject, index: Int, count: Int, busy: Boolean, openPicker: (Int) -> Unit,
@@ -170,10 +180,10 @@ private fun LayerCard(app: AppState, st: JSONObject, l: JSONObject, index: Int, 
     val c = desk()
     val slot = l.optInt("slot")
     fun set(k: String, v: Any) = call("texdisp.layer", arrayOf("slot" to slot, k to v))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).border(1.5.dp, OrcaColors.accent, RoundedCornerShape(6.dp)).padding(8.dp),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).border(1.5.dp, OrcaColors.accent, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Thumb(l.optString("image"), 34.dp, Modifier.border(1.dp, OrcaColors.accent, RoundedCornerShape(3.dp)).clickable { openPicker(slot) })
+            Thumb(l.optString("image"), 34.dp, Modifier.border(org.orcaport.mobile.ui.Skin.line, OrcaColors.accent, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).clickable { openPicker(slot) })
             Text(l.optString("name"), Modifier.weight(1f).padding(horizontal = 8.dp).clickable { openPicker(slot) }, style = deskText(13),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!l.optBoolean("painted")) Text(tr("not painted"), Modifier.padding(end = 4.dp), style = deskText(11, color = c.textDim))
@@ -288,7 +298,7 @@ private fun LayerCard(app: AppState, st: JSONObject, l: JSONObject, index: Int, 
 @Composable
 private fun LayerRow(l: JSONObject, onClick: () -> Unit) {
     val c = desk()
-    Row(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, c.border, RoundedCornerShape(6.dp)).clickable(onClick = onClick)
+    Row(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp))).clickable(onClick = onClick)
         .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Thumb(l.optString("image"), 28.dp)
         Text(l.optString("name"), Modifier.weight(1f).padding(horizontal = 8.dp), style = deskText(13), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -400,7 +410,7 @@ private fun AdjustImageWindow(adj: JSONObject, call: (String, Array<out Pair<Str
     val c = desk()
     fun set(k: String, v: Any) = call("texdisp.adjust", arrayOf(k to v))
     Dialog({ call("texdisp.adjust", arrayOf("action" to "cancel")) }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        Column(Modifier.width(380.dp).clip(RoundedCornerShape(8.dp)).background(c.panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.width(380.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Adjust image"), Modifier.weight(1f), style = deskText(15, FontWeight.Bold))
                 Text("✕", Modifier.clickable { call("texdisp.adjust", arrayOf("action" to "cancel")) }.padding(6.dp), style = deskText(15, color = c.textDim))
@@ -438,7 +448,7 @@ private fun TexturePicker(st: JSONObject, layers: JSONArray, slot: Int, onDismis
     val entries = (0 until lib.length()).map { lib.getJSONObject(it) }
     val current = (0 until layers.length()).map { layers.getJSONObject(it) }.firstOrNull { it.optInt("slot") == slot }?.optString("image")
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.width(560.dp).fillMaxHeight(0.85f).clip(RoundedCornerShape(8.dp)).background(c.panel).padding(14.dp)) {
+        Column(Modifier.width(560.dp).fillMaxHeight(0.85f).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel).padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Choose a texture"), Modifier.weight(1f), style = deskText(15, FontWeight.Bold))
                 org.orcaport.mobile.ui.CloseKey(c.textDim, onDismiss)
@@ -450,17 +460,17 @@ private fun TexturePicker(st: JSONObject, layers: JSONArray, slot: Int, onDismis
                     val tiles = items.map { it as JSONObject? } + if (user) listOf(null) else emptyList()
                     for (row in tiles.chunked(6)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                         for (e in row) {
-                            if (e == null) Box(Modifier.size(80.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp))
+                            if (e == null) Box(Modifier.size(80.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp)))
                                 .clickable(onClick = onImport), Alignment.Center) { Text("+", style = deskText(24, color = c.textDim)) }
                             else {
                                 var menu by remember { mutableStateOf(false) }
                                 Box {
                                     Column(Modifier.width(80.dp).clickable { onPick(e.optString("path")) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                         Thumb(e.optString("path"), 80.dp, Modifier.border(if (e.optString("path") == current) 2.dp else 1.dp,
-                                            if (e.optString("path") == current) OrcaColors.accent else c.border, RoundedCornerShape(3.dp)))
+                                            if (e.optString("path") == current) OrcaColors.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))))
                                         Text(e.optString("name"), style = deskText(10), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    if (user) Text("✕", Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(9.dp)).background(c.panel.copy(alpha = 0.8f))
+                                    if (user) Text("✕", Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(9.dp))).background(c.panel.copy(alpha = 0.8f))
                                         .clickable { onRemove(e.optString("path")) }.padding(horizontal = 5.dp), style = deskText(12, color = c.textDim))
                                 }
                             }
@@ -495,15 +505,15 @@ private fun Thumb(path: String, size: Dp, modifier: Modifier = Modifier) {
             }.getOrNull()
         }
     }
-    if (bmp != null) Image(bmp, null, modifier.size(size).clip(RoundedCornerShape(3.dp)), contentScale = ContentScale.Crop)
-    else Box(modifier.size(size).clip(RoundedCornerShape(3.dp)).background(desk().field), Alignment.Center) { Text("?", style = deskText(13)) }
+    if (bmp != null) Image(bmp, null, modifier.size(size).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))), contentScale = ContentScale.Crop)
+    else Box(modifier.size(size).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(3.dp))).background(desk().field), Alignment.Center) { Text("?", style = deskText(13)) }
 }
 
 @Composable
 private fun IconToggle(icon: String, selected: Boolean, size: Dp, enabled: Boolean = true, onClick: () -> Unit) {
     val c = desk()
-    Box(Modifier.size(size).clip(RoundedCornerShape(4.dp)).background(if (selected) c.selection else Color.Transparent)
-        .border(1.dp, if (selected) OrcaColors.accent else Color.Transparent, RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick),
+    Box(Modifier.size(size).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (selected) c.selection else Color.Transparent)
+        .border(org.orcaport.mobile.ui.Skin.line, if (selected) OrcaColors.accent else Color.Transparent, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(enabled = enabled, onClick = onClick),
         Alignment.Center) { OrcaIcon(icon, size * 0.62f, alpha = if (enabled) 1f else 0.35f) }
 }
 

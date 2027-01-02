@@ -1,0 +1,41 @@
+# An object of the shelf brings its own walls and infill: that is said, and it stays until somebody chooses a strength
+# window 1440x900
+ready 120
+until Creality K1C 0.4 nozzle
+size 1440 900
+sleep 1500
+object shelf_bracket
+sleep 4000
+wheel 200 600 8
+sleep 700
+until Shelf bracket has its own
+shot /w/tmp/desk/own-1.png
+press Slice plate
+until Total estimation
+sleep 2500
+click Prepare
+sleep 1500
+until Shelf bracket has its own
+press Light. Display and drafts
+sleep 1500
+gone Shelf bracket has its own
+engine strength.values {"print":["wall_loops"],"filament":[]}
+answered "parts":[]
+answered "choice":"light"
+press Slice plate
+until Total estimation
+sleep 2500
+click Prepare
+sleep 2000
+shot /w/tmp/desk/own-2.png
+until Back: Light
+click Back: Light
+sleep 2000
+until Shelf bracket has its own
+engine strength.values {"print":["wall_loops","sparse_infill_density"],"filament":[]}
+answered "wall_loops":"4"
+shot /w/tmp/desk/own-3.png
+close
+sleep 1200
+maybe No
+sleep 1200

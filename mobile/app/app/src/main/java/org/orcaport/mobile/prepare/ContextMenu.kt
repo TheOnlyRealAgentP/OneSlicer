@@ -60,7 +60,7 @@ private fun MenuRow(n: JSONObject, enabled: Boolean, trailing: String?, onClick:
             Box(Modifier.size(20.dp), Alignment.Center) {
                 when {
                     n.has("checked") -> if (n.optBoolean("checked")) OrcaIcon("check_on", 18.dp, darkVariant = false) else OrcaIcon("check_off", 18.dp, darkVariant = false)
-                    n.has("color") -> Box(Modifier.size(16.dp).background(parseColor(n.optString("color")) ?: c.panel, RoundedCornerShape(2.dp)).border(1.dp, c.border, RoundedCornerShape(2.dp)))
+                    n.has("color") -> Box(Modifier.size(16.dp).background(parseColor(n.optString("color")) ?: c.panel, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(2.dp))).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(2.dp))))
                     n.optString("icon").isNotEmpty() -> OrcaIcon(n.optString("icon"), 18.dp, alpha = if (enabled) 1f else 0.4f)
                 }
             }
@@ -222,7 +222,7 @@ fun MenuDialogs(app: AppState) {
 @Composable
 fun DeskDialog(title: String, onDismiss: () -> Unit, ok: () -> Unit, okLabel: String = "OK", cancelLabel: String? = "Cancel",
                cancel: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, containerColor = desk().panel, shape = RoundedCornerShape(6.dp),
+    AlertDialog(onDismissRequest = onDismiss, containerColor = desk().panel, shape = RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(6.dp)),
         title = if (title.isNotEmpty()) ({ Text(title, style = deskText(16)) }) else null,
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content) },
         confirmButton = { PanelButton(okLabel, primary = true, onClick = ok) },

@@ -11,6 +11,8 @@ use std::sync::Arc;
 pub struct Layer {
     pub body: u32,
     pub picture: Arc<Picture>,
+    /// few triangles with the same corners, for while the view is turned; none when all can be drawn
+    pub light: Arc<Vec<[u32; 3]>>,
     /// triangles of what is selected, drawn over the part in another color
     pub marked: Vec<[u32; 3]>,
     /// pairs of points
@@ -40,7 +42,7 @@ pub struct Scene {
     pub ghost: Vec<[f32; 3]>,
 }
 
-fn pairs(p: &Picture) -> Vec<[f32; 3]> {
+pub(crate) fn pairs(p: &Picture) -> Vec<[f32; 3]> {
     let mut out = Vec::new();
     for s in p.strips.iter().filter(|s| !s.smooth) {
         let line = &p.lines[s.first as usize..(s.first + s.count) as usize];
@@ -85,7 +87,7 @@ impl Scene {
             for s in solids {
                 let p = picture(s);
                 let lines = Arc::new(pairs(&p));
-                scene.layers.push(Layer { body: 0, picture: p, marked: Vec::new(), lines, geometry: s.fingerprint().wrapping_add(tint as u64), tint, color: None, glow: Vec::new() });
+                scene.layers.push(Layer { body: 0, light: Arc::new(crate::light::light(&p)), picture: p, marked: Vec::new(), lines, geometry: s.fingerprint().wrapping_add(tint as u64), tint, color: None, glow: Vec::new() });
             }
         }
         scene
@@ -95,12 +97,13 @@ impl Scene {
         let mut scene = Scene::default();
         for b in &state.bodies {
             let id = b.solid.fingerprint();
-            let (picture, lines) = match old.layers.iter().position(|l| l.geometry == id) {
-                Some(i) => (old.layers[i].picture.clone(), old.layers[i].lines.clone()),
+            let (picture, lines, light) = match old.layers.iter().position(|l| l.geometry == id) {
+                Some(i) => (old.layers[i].picture.clone(), old.layers[i].lines.clone(), old.layers[i].light.clone()),
                 None => {
                     let p = picture(&b.solid);
                     let l = Arc::new(pairs(&p));
-                    (p, l)
+                    let few = Arc::new(crate::light::light(&p));
+                    (p, l, few)
                 }
             };
             let faces: Vec<FaceId> = match selection {
@@ -112,7 +115,7 @@ impl Scene {
                 _ => Vec::new(),
             };
             let marked = if faces.is_empty() { Vec::new() } else { picture.triangles.iter().zip(&picture.face_of_triangle).filter(|(_, f)| faces.contains(f)).map(|(t, _)| *t).collect() };
-            scene.layers.push(Layer { body: b.id, picture, marked, lines, geometry: id, tint: Tint::Part, color: None, glow: Vec::new() });
+            scene.layers.push(Layer { body: b.id, picture, light, marked, lines, geometry: id, tint: Tint::Part, color: None, glow: Vec::new() });
         }
         // edges that are picked and could not be changed, or the inside of a hollow
         if let Selection::Shape(step) = selection && let Some(x) = state.extra(*step) && (state.note(*step).is_some_and(|n| n.left_out) || x.out == Vec3::ZERO) {

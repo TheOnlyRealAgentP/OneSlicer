@@ -62,7 +62,7 @@ fun Modifier.mark(on: Boolean, color: Color, side: Side = Side.Bottom, width: Dp
 @Composable
 fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, icons: List<ImageVector>? = null, height: Dp = 40.dp, even: Boolean = true) {
     val c = Bench.colors
-    val all = modifier.room(0.dp).height(IntrinsicSize.Min).border(1.dp, c.edge, Corner.control).background(c.field, Corner.control).padding(1.dp).selectableGroup()
+    val all = modifier.room(0.dp).height(IntrinsicSize.Min).border(Bench.outline, c.edge, Corner.control).background(c.field, Corner.control).padding(1.dp).selectableGroup()
     val cells: @Composable () -> Unit = {
         options.forEachIndexed { i, o ->
             val on = i == selected
@@ -106,7 +106,7 @@ fun ChoiceCell(name: String, number: AnnotatedString, on: Boolean, onClick: () -
 fun Switch(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val c = Bench.colors
     val x by animateDpAsState(if (on) 18.dp else 2.dp, Bench.motion.quick())
-    Box(modifier.size(38.dp, 22.dp).background(if (on && enabled) c.main else c.field, Corner.control).border(1.dp, if (!enabled) c.line else if (on) c.signal else c.edge, Corner.control)) {
+    Box(modifier.size(38.dp, 22.dp).background(if (on && enabled) c.main else c.field, Corner.control).border(Bench.outline, if (!enabled) c.line else if (on) c.signal else c.edge, Corner.control)) {
         Box(Modifier.offset(x, 3.dp).size(17.dp, 16.dp).background(if (!enabled) c.line else if (on) c.onMain else c.edge, Corner.mark))
     }
 }
@@ -114,7 +114,7 @@ fun Switch(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) 
 @Composable
 fun Check(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val c = Bench.colors
-    Box(modifier.size(20.dp).background(if (on && enabled) c.main else c.field, Corner.mark).border(1.dp, if (!enabled) c.line else if (on) c.signal else c.edge, Corner.mark), Alignment.Center) {
+    Box(modifier.size(20.dp).background(if (on && enabled) c.main else c.field, Corner.mark).border(Bench.outline, if (!enabled) c.line else if (on) c.signal else c.edge, Corner.mark), Alignment.Center) {
         if (on) Ico(Icons.Check, size = 16.dp, color = if (enabled) c.onMain else c.inkOff)
     }
 }
@@ -163,13 +163,13 @@ fun OpenRow(
 /** A material by its color, named beside it. A light or dark material keeps an outline, so it never melts into the panel. */
 @Composable
 fun Swatch(color: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) =
-    Box(modifier.size(size).background(color, Corner.mark).border(1.dp, Bench.colors.edge, Corner.mark))
+    Box(modifier.size(size).background(color, Corner.mark).border(Bench.outline, Bench.colors.edge, Corner.mark))
 
 /** mm or inches for the size of things: both are written, the one that counts is lit. One tap, no menu. */
 @Composable
 fun UnitSwitch(onChange: (inches: Boolean) -> Unit, modifier: Modifier = Modifier, height: Dp = 36.dp, /** a lesson says its sizes in mm */ onlyMm: Boolean = false) {
     val c = Bench.colors
-    Row(modifier.height(height).border(1.dp, c.edge, Corner.control).background(c.field, Corner.control).padding(1.dp).selectableGroup()) {
+    Row(modifier.height(height).border(Bench.outline, c.edge, Corner.control).background(c.field, Corner.control).padding(1.dp).selectableGroup()) {
         for ((inches, name) in listOf(false to "mm", true to "in")) {
             val on = (bench.model.Units.inches && !onlyMm) == inches
             Box(Modifier.width(38.dp).press({ onChange(inches) }, enabled = !onlyMm, label = if (onlyMm) "This lesson is in mm" else if (inches) "Sizes in inches" else "Sizes in mm", role = Role.RadioButton, selected = on, fill = if (on) c.raised else Color.Transparent, shape = Corner.mark).mark(on, c.signal).fillMaxHeight(), Alignment.Center) {

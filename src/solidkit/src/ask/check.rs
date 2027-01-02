@@ -1,10 +1,12 @@
 //! Is the solid as it should be? Closed, oriented and manifold it always is; here are the things that no proof can promise.
 
 use crate::body::{Body, Solid};
+use crate::bvh::Bvh;
 use crate::error::Result;
 use crate::geom::{Box3, Vec3};
 use crate::job::{Job, Stage};
 use rayon::prelude::*;
+use std::borrow::Cow;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Check {
@@ -148,27 +150,35 @@ impl Body {
         (n, some.iter().filter(|s| bad(s.1)).count())
     }
 
+    /// What the questions about these triangles need: the tree of their neighborhood, or the one of everything when it is there or they are many.
+    fn around(&self, list: &[u32], tol: f64) -> Cow<'_, Bvh> {
+        if self.bvh.get().is_some() || list.len() > self.tri.len() / 4 {
+            return Cow::Borrowed(self.bvh());
+        }
+        let region = list.iter().fold(Box3::EMPTY, |b, &t| b.union(Box3::of(self.corners(t))));
+        Cow::Owned(self.near(&region.grown(2.0 * tol)))
+    }
     /// Does one of these triangles run through any other, or lie on it?
     pub fn runs_into_itself(&self, list: &[u32]) -> bool {
         let tol = self.tol();
+        let tree = self.around(list, tol);
         if list.len() < 1024 {
-            return list.iter().any(|&t| self.runs(t, tol));
+            return list.iter().any(|&t| self.runs(t, tol, &tree));
         }
-        self.bvh();
-        list.par_iter().with_min_len(256).any(|&t| self.runs(t, tol))
+        list.par_iter().with_min_len(256).any(|&t| self.runs(t, tol, &tree))
     }
     /// The same two questions, but they can be stopped.
     pub fn runs_into_itself_or_stops(&self, list: &[u32], job: &Job) -> Result<bool> {
         let tol = self.tol();
-        self.bvh();
-        let found = list.par_iter().with_min_len(256).any(|&t| job.is_canceled() || self.runs(t, tol));
+        let tree = self.around(list, tol);
+        let found = list.par_iter().with_min_len(256).any(|&t| job.is_canceled() || self.runs(t, tol, &tree));
         job.check()?;
         Ok(found)
     }
     pub fn running_into_or_stops(&self, list: &[u32], job: &Job) -> Result<Vec<u32>> {
         let tol = self.tol();
-        self.bvh();
-        let found = list.par_iter().with_min_len(256).copied().filter(|&t| !job.is_canceled() && self.runs(t, tol)).collect();
+        let tree = self.around(list, tol);
+        let found = list.par_iter().with_min_len(256).copied().filter(|&t| !job.is_canceled() && self.runs(t, tol, &tree)).collect();
         job.check()?;
         Ok(found)
     }
@@ -176,9 +186,12 @@ impl Body {
     pub fn has_contacts(&self, places: &[Box3], margin: f64) -> bool {
         let tol = self.tol();
         let mut list: Vec<u32> = Vec::new();
+        let all = places.iter().fold(Box3::EMPTY, |a, b| a.union(*b)).grown(margin.max(tol));
+        // (a triangle that reaches into one of the places can be long: others lie on it anywhere)
+        let first = self.bvh.get().map_or_else(|| Cow::Owned(self.near(&all)), Cow::Borrowed);
         for b in places {
             let b = b.grown(margin.max(tol));
-            self.bvh().near_box(&b, |t| list.extend(b.touches(&Box3::of(self.corners(t))).then_some(t)));
+            first.near_box(&b, |t| list.extend(b.touches(&Box3::of(self.corners(t))).then_some(t)));
             if list.len() > 2 * self.tri.len() {
                 list.sort_unstable();
                 list.dedup();
@@ -186,11 +199,12 @@ impl Body {
         }
         list.sort_unstable();
         list.dedup();
+        let tree = self.around(&list, tol);
         let lies = |&t: &u32| {
             let p = self.corners(t);
             let around = Box3::of(p).grown(tol);
             let mut found = false;
-            self.bvh().near_box(&around, |u| {
+            tree.near_box(&around, |u| {
                 // Always in the same order, as the answer can depend on it. The other one need not be in the list.
                 let (x, y) = (self.corners(t.min(u)), self.corners(t.max(u)));
                 found |= !found && u != t && lie(&x, &y, self.shared(t, u), tol).is_some();
@@ -202,14 +216,21 @@ impl Body {
     /// Those of these triangles that run through others.
     pub fn running_into(&self, list: &[u32]) -> Vec<u32> {
         let tol = self.tol();
-        self.bvh();
-        list.par_iter().with_min_len(256).copied().filter(|&t| self.runs(t, tol)).collect()
+        let tree = self.around(list, tol);
+        list.par_iter().with_min_len(256).copied().filter(|&t| self.runs(t, tol, &tree)).collect()
     }
-    fn runs(&self, t: u32, tol: f64) -> bool {
+    fn runs(&self, t: u32, tol: f64, tree: &Bvh) -> bool {
         let p = self.corners(t);
         let around = Box3::of(p).grown(tol);
         let mut found = false;
-        self.bvh().near_box(&around, |u| {
+        // What lies in one flat face and looks the same way can't run through itself or lie on itself; a large face with many holes has thousands of such
+        // pairs for every one that counts.
+        let patch = self.patch[t as usize];
+        let flat = matches!(self.patches[patch as usize].surface, crate::Surface::Plane { .. }).then(|| self.cross(t));
+        tree.near_box(&around, |u| {
+            if self.patch[u as usize] == patch && u != t && flat.is_some_and(|n| n.dot(self.cross(u)) > 0.0) {
+                return;
+            }
             let q = self.corners(u);
             if found || u == t || !around.touches(&Box3::of(q)) {
                 return;
@@ -239,10 +260,7 @@ impl Solid {
         }
         let tree = b.bvh();
         let most = job.limits().bytes / 64;
-        let pairs = tree.pairs(tree, 0.0, most, job, |x, y, out: &mut Vec<(u32, u32, Vec3, bool)>| {
-            if x > y {
-                return;
-            }
+        let pairs = tree.own_pairs(0.0, most, job, |x, y, out: &mut Vec<(u32, u32, Vec3, bool)>| {
             for &t in tree.triangles(x) {
                 let p = b.corners(t);
                 let around = Box3::of(p).grown(tol);

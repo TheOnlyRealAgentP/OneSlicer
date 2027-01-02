@@ -367,7 +367,13 @@ impl Link for Duet {
                 self.seen = json!({});
                 self.ask()?;
             }
-            Action::Light { .. } | Action::Skip { .. } | Action::Spool { .. } | Action::Move { .. } | Action::Home { .. } => {
+            Action::Light { .. }
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Refill { .. }
+            | Action::Fill { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => {
                 return Err(super::unsupported());
             }
         }

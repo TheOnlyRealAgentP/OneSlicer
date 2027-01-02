@@ -5,6 +5,7 @@
 //! file ([`FILE`]). Texts are JSON: a [`Request`] from the page, a [`Reply`] or [`News`] from the station.
 
 use crate::crypt::{Id, Key};
+use crate::joining::{Place, Refill, Want, Word};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -189,6 +190,9 @@ pub struct Printer {
     /// as the maker writes it: `K2 Plus`, `A1`; empty when the printer does not say
     #[serde(default)]
     pub model: String,
+    /// the version of its software, as it tells it: `1.1.8.2`; empty when it does not
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub firmware: String,
     /// `bambu`, `creality`, `moonraker`, ...
     pub family: String,
     pub takes: Takes,
@@ -205,11 +209,27 @@ pub struct Printer {
     /// what is wrong, in words
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trouble: Vec<String>,
-    /// `start pause stop skip level_bed timelapse slots`
+    /// `start pause stop skip level_bed timelapse slots fill`
     #[serde(default)]
     pub can: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<Slot>,
+    /// the filament units these slots are in
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<UnitNow>,
+    /// it goes on with another spool of the same material when one runs out; `None`: it does not say
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refill: Option<bool>,
+    /// it films its prints, as it is set at the printer; `None`: it does not say
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timelapse: Option<bool>,
+    /// how its camera is watched: `webrtc` by this page itself after [`Request::Camera`], any other word only by the app. `None`: it
+    /// has none, or the station is from before the cameras and must not be asked
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
+    /// its light; only told while the station shows the cameras
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<bool>,
     /// this browser started the running print, so it may pause and stop it
     #[serde(default)]
     pub mine: bool,
@@ -219,6 +239,30 @@ pub struct Printer {
     /// it reports what it uses to a Spoolman by itself: to this spool
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reports: Option<SpoolNumber>,
+}
+
+/// A filament unit as the printer reports it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UnitNow {
+    /// `id` in the table of `units.rs`
+    pub kind: String,
+    /// as its slots call it: `CFS 1`
+    #[serde(default)]
+    pub label: String,
+    /// 0: the printer does not say how many
+    #[serde(default)]
+    pub slots: u8,
+    /// `dry`, `a little damp`, `damp`
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub air: String,
+    /// percent
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub humidity: Option<u8>,
+    #[serde(default)]
+    pub drying: bool,
+    /// minutes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dry_left: Option<u32>,
 }
 
 /// A spool by its number in Spoolman; none: no spool of Spoolman.
@@ -307,12 +351,96 @@ pub struct Slot {
     pub color: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub percent: Option<f64>,
+    /// what is left, for printers that know the weight
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grams: Option<f64>,
+    /// all of them, when the filament has several
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<String>,
     /// the spool holder: feeds only a print with one filament
     #[serde(default)]
     pub external: bool,
+    /// or it can take part in a print together with the slots of the boxes
+    #[serde(default)]
+    pub beside: bool,
     /// `None`: the printer does not say
     #[serde(default)]
     pub filled: Option<bool>,
+    /// the spool somebody has put there with [`Request::Fill`], while the printer still says so
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mine: Option<Hung>,
+    /// or the one it says nothing of any more: it was switched off, or somebody has put in another
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lost: Option<Hung>,
+}
+
+/// A spool of somebody's "My spools", as it was put into a slot.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hung {
+    /// its name in the list it came from, which may be that of another browser
+    pub spool: String,
+    /// brand and name for people
+    pub title: String,
+    pub name: String,
+    pub material: String,
+    /// of the spool; what the printer shows is that of the slot
+    pub color: String,
+    /// the filament setting it is sliced with
+    pub preset: String,
+}
+
+/// A spool that shall hang in a slot.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Spool {
+    pub id: String,
+    pub brand: String,
+    pub name: String,
+    pub material: String,
+    /// `#RRGGBB`
+    pub color: String,
+    pub preset: String,
+}
+
+/// What shall be done with a slot.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fill {
+    /// `yes`: the number that came with the question ([`Filled::number`]), once the person has agreed
+    Put {
+        spool: Spool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        yes: Option<String>,
+    },
+    /// what the printer said before
+    Back,
+    /// the same once more, after the printer has forgotten it
+    Again,
+    /// it stays as the printer says now; comes without an answer
+    Leave,
+}
+
+/// What came of [`Request::Fill`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Filled {
+    /// `ask`: nothing was written yet, and `lines` say why; `done`; `error`
+    pub state: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<String>,
+    /// what the printer would take instead
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub number: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// for the person, when it is done
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// what was there before can be put back
+    pub back: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<Trouble>,
 }
 
 /// One filament of the project. All of them are named, in their order, used on the plate or not.
@@ -330,7 +458,7 @@ pub struct Filament {
 pub fn propose(filaments: &[Filament], used: &[bool], slots: &[Slot]) -> Vec<Option<String>> {
     fn offer(s: &Slot) -> crate::pick::Offer<'_> {
         let color = Some(s.color.as_str()).filter(|c| !c.is_empty());
-        crate::pick::Offer { material: &s.material, color, loaded: s.filled == Some(true), external: s.external }
+        crate::pick::Offer { material: &s.material, color, loaded: s.filled == Some(true), external: s.external && !s.beside }
     }
     let used = |i: usize| used.get(i).copied().unwrap_or(false);
     let wanted: Vec<_> =
@@ -339,14 +467,68 @@ pub fn propose(filaments: &[Filament], used: &[bool], slots: &[Slot]) -> Vec<Opt
     crate::pick::pick(&wanted, &offers).into_iter().map(|place| place.map(|j| slots[j].id.clone())).collect()
 }
 
+/// The filament setting for what is in this slot. `known`: name and material of each setting there is.
+pub fn preset(slot: &Slot, known: &[(&str, &str)]) -> Option<usize> {
+    crate::pick::preset(&slot.material, &slot.name, known)
+}
+
+/// The same with settings the person has not switched on; `Err` is the place in `off`.
+///
+/// A spool that a person has put there counts more than what the printer makes of it, which may only know "Generic PLA".
+pub fn preset_of_all(slot: &Slot, on: &[(&str, &str)], off: &[(&str, &str)]) -> Option<std::result::Result<usize, usize>> {
+    let Some(mine) = &slot.mine else { return crate::pick::preset_of_all(&slot.material, &slot.name, on, off) };
+    let own = |list: &[(&str, &str)]| list.iter().position(|(name, _)| !mine.preset.is_empty() && *name == mine.preset);
+    own(on).map(Ok).or_else(|| own(off).map(Err)).or_else(|| crate::pick::preset_of_all(&mine.material, &mine.name, on, off))
+}
+
+fn spool_place(s: &Slot) -> Place {
+    Place {
+        id: s.id.clone(),
+        label: s.label.clone(),
+        material: s.material.clone(),
+        color: Some(s.color.clone()).filter(|c| !c.is_empty()),
+        grams: s.grams.or(s.percent.map(|p| p * 10.0)),
+        filled: s.filled,
+        outside: s.external,
+        beside: s.beside,
+    }
+}
+
+/// What hangs in the slots of the boxes now instead of what was taken over once, slot by slot.
+pub fn changed(before: &[Slot], now: &[Slot]) -> Vec<String> {
+    let of = |slots: &[Slot]| slots.iter().filter(|s| !s.external).map(spool_place).collect::<Vec<_>>();
+    crate::joining::changed(&of(before), &of(now))
+}
+
+/// What is said about each filament and the slot it was joined with, in the words of the app. `grams`: what the plate needs of
+/// each, as far as it is known.
+pub fn check(filaments: &[Filament], used: &[bool], grams: &[f64], printer: &Printer, chosen: &[Option<String>]) -> Vec<Vec<Word>> {
+    let wants: Vec<_> = filaments
+        .iter()
+        .enumerate()
+        .map(|(i, f)| Want {
+            material: f.material.clone(),
+            color: f.color.clone(),
+            grams: grams.get(i).copied().unwrap_or(0.0),
+            used: used.get(i).copied().unwrap_or(false),
+        })
+        .collect();
+    let places: Vec<_> = printer.slots.iter().map(spool_place).collect();
+    let at: Vec<_> = chosen.iter().map(|id| id.as_ref().and_then(|id| places.iter().position(|p| p.id == *id))).collect();
+    let refill = match printer.refill {
+        Some(true) => Refill::On,
+        Some(false) => Refill::Off,
+        None => Refill::Unknown,
+    };
+    crate::joining::check(&wants, &places, &at, refill)
+}
+
 /// "Creality K2 Plus" is a "K2 Plus". True when one of them is not known.
 pub fn fits(sliced: &str, model: &str) -> bool {
-    // "Creality K1C_CFS-C" is the K1C with a filament box
-    let sliced = sliced.split("_CFS").next().unwrap_or_default().trim().to_lowercase();
-    let model = model.trim().to_lowercase();
+    let (sliced, model) = (sliced.trim(), model.trim());
     // a code such as F021 is no name to compare
     let code = model.len() == 4 && model.starts_with(|c: char| c.is_ascii_alphabetic()) && model[1..].bytes().all(|b| b.is_ascii_digit());
-    model.is_empty() || sliced.is_empty() || code || format!(" {sliced}").ends_with(&format!(" {model}"))
+    model.is_empty() || sliced.is_empty() || code || crate::units::is_model(sliced, model)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -490,6 +672,24 @@ pub enum Request {
         printer: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
+    },
+    /// The greeting of this page's player for the camera of the printer (WebRTC); the answer comes as [`News::Camera`]. The pictures then
+    /// go from the printer straight to the browser. Only when somebody has switched the cameras on at the station.
+    Camera {
+        printer: String,
+        sdp: String,
+    },
+    /// The light in the printer, for its camera.
+    Light {
+        printer: String,
+        on: bool,
+    },
+    /// Which spool hangs in a slot; the answer comes as [`News::Filled`]. Only when the printer `can` `fill`: an older station ends the
+    /// connection.
+    Fill {
+        printer: String,
+        slot: String,
+        what: Fill,
     },
     /// The prints this browser has started, and how they went. From then on [`News::Print`] tells every change.
     Prints,
@@ -707,6 +907,20 @@ pub enum News {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         trouble: Option<Trouble>,
     },
+    /// the answer to [`Request::Camera`]
+    Camera {
+        printer: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        sdp: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trouble: Option<Trouble>,
+    },
+    /// the answer to [`Request::Fill`]
+    Filled {
+        printer: String,
+        slot: String,
+        is: Filled,
+    },
     /// the station is being switched off
     Bye,
 }
@@ -877,6 +1091,48 @@ mod tests {
         assert_eq!(ids(&[want("PLA", "#FF0000"), want("PLA", "#0000F0")], &[false, true]), "- 1");
         assert_eq!(ids(&[want("ABS", "#FF0000"), want("PETG", "")], &[true, true]), "- 3");
         assert_eq!(ids(&[want("PLA", "")], &[]), "-");
+    }
+
+    #[test]
+    fn the_spool_in_a_slot_says_which_setting() {
+        let mut slot = Slot { material: "PLA".into(), name: "Generic PLA".into(), ..Slot::default() };
+        let (on, off) = ([("Generic PLA @K2", "PLA")], [("PolyTerra PLA @K2", "PLA")]);
+        assert_eq!(preset_of_all(&slot, &on, &off), Some(Ok(0)));
+        slot.mine = Some(Hung { name: "PolyTerra PLA".into(), material: "PLA".into(), preset: "PolyTerra PLA @K2".into(), ..Hung::default() });
+        assert_eq!(preset_of_all(&slot, &on, &off), Some(Err(0)));
+        assert_eq!(preset_of_all(&slot, &off, &on), Some(Ok(0)));
+        // kept with the setting for another printer: then its name counts
+        slot.mine.as_mut().unwrap().preset = "PolyTerra PLA @X1C".into();
+        assert_eq!(preset_of_all(&slot, &on, &off), Some(Err(0)));
+        assert_eq!(preset_of_all(&slot, &on, &[]), Some(Ok(0)));
+    }
+
+    #[test]
+    fn what_is_said_about_the_slots() {
+        let slot = |id: &str, material: &str, color: &str, percent: Option<f64>| Slot {
+            id: id.into(),
+            label: id.into(),
+            material: material.into(),
+            color: color.into(),
+            percent,
+            filled: Some(true),
+            ..Slot::default()
+        };
+        let mut p: Printer = serde_json::from_str(
+            r#"{"id":"p1","name":"K2","model":"K2 Plus","family":"creality","takes":"gcode","online":true,"state":"idle"}"#,
+        )
+        .unwrap();
+        p.slots = vec![slot("1A", "PLA", "#FF0000", Some(3.0)), slot("1B", "PETG", "#FF0000", None), slot("1C", "PLA", "#FF0000", None)];
+        let red = [Filament { material: "PLA".into(), color: "#FF0000".into(), slot: None }];
+        let say = |p: &Printer, slot: Option<&str>| {
+            let words = check(&red, &[true], &[40.0], p, &[slot.map(str::to_owned)]);
+            words[0].iter().map(|w| w.text.clone()).collect::<Vec<_>>().join(" | ")
+        };
+        assert_eq!(say(&p, Some("1B")), "Slot 1B has PETG, the plate wants PLA.");
+        assert_eq!(say(&p, Some("gone")), "Choose a slot.");
+        assert_eq!(say(&p, Some("1A")), "Slot 1A may run out: 40 g needed, about 30 g left. Slot 1C has the same.");
+        p.refill = Some(true);
+        assert!(say(&p, Some("1A")).ends_with("The printer then goes on with slot 1C, which has the same."));
     }
 
     #[test]

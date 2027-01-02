@@ -77,7 +77,7 @@ fun ModelsScreen(app: AppState) {
             verticalAlignment = Alignment.CenterVertically) {
             @Composable
             fun Chip(label: String, on: Boolean = false, enabled: Boolean = true, click: () -> Unit) =
-                Text(label, Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(18.dp)).background(if (on) FrameColors.tabSelected else FrameColors.tabbar)
+                Text(label, Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(Skin.corner(18.dp))).background(if (on) FrameColors.tabSelected else FrameColors.tabbar)
                     .clickable(enabled = enabled, onClick = click).padding(horizontal = 16.dp, vertical = 9.dp),
                     color = if (enabled) FrameColors.text else FrameColors.textDim, fontSize = 14.sp, maxLines = 1)
             Chip("‹  " + tr("Back"), enabled = canBack) { view?.goBack() }

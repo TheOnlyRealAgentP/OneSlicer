@@ -35,7 +35,18 @@ def inside(data, depth=0):
     if data[:2] == b'\x1f\x8b':
         yield from inside(gzip.decompress(data), depth + 1)
     elif data[:4] == b'PK\x03\x04':
-        z = zipfile.ZipFile(io.BytesIO(data))
+        try:
+            z = zipfile.ZipFile(io.BytesIO(data))
+        except zipfile.BadZipFile:   # torn, as some test files are on purpose: what can still be unpacked, entry by entry
+            for m in re.finditer(rb'PK\x03\x04', data):
+                at = m.start()
+                size = int.from_bytes(data[at + 26:at + 28], 'little') + int.from_bytes(data[at + 28:at + 30], 'little')
+                if data[at + 8:at + 10] == b'\x08\x00':
+                    try:
+                        yield from inside(zlib.decompressobj(-15).decompress(data[at + 30 + size:]), depth + 1)
+                    except zlib.error:
+                        pass
+            return
         for n in z.namelist():
             yield n.encode()
             yield from inside(z.read(n), depth + 1)

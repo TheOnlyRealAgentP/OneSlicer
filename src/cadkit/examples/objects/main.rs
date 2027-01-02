@@ -6,6 +6,7 @@ mod first;
 mod fourth;
 mod guide;
 mod make;
+mod makers;
 mod second;
 mod sixth;
 mod third;
@@ -29,6 +30,16 @@ fn stl(parts: &[SlicerMesh], path: &Path) {
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let font = Font::new(std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/fonts/HarmonyOS_Sans_SC_Regular.ttf")).unwrap()).unwrap();
+    if a[0] == "--makers" {
+        std::fs::create_dir_all(&a[1]).unwrap();
+        let mut all: Vec<_> = first::all(&font).into_iter().chain(second::all(&font)).chain(third::all(&font)).chain(fourth::all(&font)).chain(fifth::all(&font)).chain(sixth::all(&font)).collect();
+        let shelf = makers::FROM_SHELF.map(|(id, name, line, words)| makers::shelf(all.iter_mut().find(|o| o.id == id).unwrap_or_else(|| panic!("no object {id}")), id, name, line, words));
+        for m in [makers::box_lid(&font), makers::name(&font), makers::organizer(&font), makers::ornament(&font), makers::token(&font), makers::frame(&font)].into_iter().chain(shelf) {
+            let id = m["id"].as_str().unwrap();
+            std::fs::write(Path::new(&a[1]).join(format!("{id}.json")), serde_json::to_string(&m).unwrap() + "\n").unwrap();
+        }
+        return;
+    }
     if a[0] == "--guide" {
         for mut o in guide::all(&font) {
             // (as they are, not finer: they are compiled into the program)

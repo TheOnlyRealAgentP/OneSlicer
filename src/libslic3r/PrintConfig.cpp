@@ -419,20 +419,6 @@ static t_config_enum_values s_keys_map_AdaptiveInfillGradient{
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(AdaptiveInfillGradient)
 
-static t_config_enum_values s_keys_map_TallSlowdownMode{
-    { "off",    int(TallSlowdownMode::Off) },
-    { "height", int(TallSlowdownMode::Height) },
-    { "thin",   int(TallSlowdownMode::Thin) },
-};
-CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(TallSlowdownMode)
-
-static t_config_enum_values s_keys_map_GradedInfillMode{
-    { "off",           int(GradedInfillMode::Off) },
-    { "walls_and_top", int(GradedInfillMode::WallsAndTop) },
-    { "top",           int(GradedInfillMode::Top) },
-};
-CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(GradedInfillMode)
-
 //BBS
 static t_config_enum_values s_keys_map_PrintSequence {
     { "by layer",     int(PrintSequence::ByLayer) },
@@ -3865,47 +3851,6 @@ void PrintConfigDef::init_fff_params()
     def->mode       = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<AdaptiveInfillGradient>(AdaptiveInfillGradient::Linear));
 
-    // Straight patterns that are lighter further inside.  The defaults are ours: 8 mm is a bit more than the distance of the
-    // lines of a grid with 15 %, so that each wall has at least one of them beside it; 5 % is what Adaptive density has.
-    def             = this->add("graded_infill", coEnum);
-    def->label      = L("Lighter inside");
-    def->category   = L("Strength");
-    def->tooltip    = L("Infill is needed most near the walls, which carry the load, and under the top, which rests on it. Further inside, "
-                        "every second line ends, and further in again every second of the rest: each step halves the density. "
-                        "A line only ends at one that goes on.\n"
-                        "Near the walls and top: the sparse infill density is used near both, less further inside.\n"
-                        "Only under the top: the infill is light everywhere else.\n"
-                        "Works with Rectilinear, Aligned Rectilinear, Grid, Triangles and Cubic. Gyroid and TPMS have Adaptive density for "
-                        "this, and Adaptive Cubic is a pattern of its own.");
-    def->enum_keys_map = &ConfigOptionEnum<GradedInfillMode>::get_enum_values();
-    def->enum_values   = { "off", "walls_and_top", "top" };
-    def->enum_labels   = { L("Off"), L("Near the walls and top"), L("Only under the top") };
-    def->mode          = comSimple;
-    def->set_default_value(new ConfigOptionEnum<GradedInfillMode>(GradedInfillMode::Off));
-
-    def             = this->add("graded_infill_depth", coFloat);
-    def->label      = L("Lightest from");
-    def->category   = L("Strength");
-    def->tooltip    = L("How far from the inside of the walls, and below the closed layers on top, the lightest infill begins. The steps lie "
-                        "evenly before that.");
-    def->sidetext   = L("mm");
-    def->min        = 0.5;
-    def->max        = 200;
-    def->mode       = comAdvanced;
-    def->set_default_value(new ConfigOptionFloat(8));
-
-    def             = this->add("graded_infill_inside", coPercent);
-    def->label      = L("Lightest density");
-    def->category   = L("Strength");
-    // xgettext:no-c-format, no-boost-format
-    def->tooltip    = L("The density inside is halved as often as it stays at or above this: 40 % with 5 % here goes over 20 % and 10 % to 5 %, "
-                        "15 % only to 7.5 %.");
-    def->sidetext   = "%";
-    def->min        = 1;
-    def->max        = 100;
-    def->mode       = comAdvanced;
-    def->set_default_value(new ConfigOptionPercent(5));
-
     // Z-buckling bias optimization (experimental). Tightens the gyroid wave along the Z
     // (vertical) axis at low infill density to shorten the effective column length under
     // Z-axis compression. Filament use at the same `sparse_infill_density` setting is
@@ -5290,27 +5235,6 @@ void PrintConfigDef::init_fff_params()
     def->enum_labels.push_back(L("All solid layers"));
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<IroningType>(IroningType::NoIroning));
-
-    def           = this->add("ironing_min_area", coFloat);
-    def->label    = L("Smallest area");
-    def->category = L("Quality");
-    def->tooltip  = L("Surfaces smaller than this are not ironed: on small ones the nozzle stays too long in one place and leaves marks. "
-                      "10 mm × 10 mm are 100 mm². What is painted for ironing is always ironed. 0 irons everything.");
-    def->sidetext = L(u8"mm²");
-    def->min      = 0;
-    def->max      = 1000000;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionFloat(0));
-
-    def           = this->add("ironing_every_layers", coInt);
-    def->label    = L("Only every ... layers");
-    def->category = L("Quality");
-    def->tooltip  = L("For All solid layers: irons only every so many layers. In between, only real top surfaces are ironed. 1 irons each layer.");
-    def->sidetext = L("layers");
-    def->min      = 1;
-    def->max      = 1000;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionInt(1));
 
     def                = this->add("ironing_pattern", coEnum);
     def->label         = L("Ironing Pattern");
@@ -8109,88 +8033,6 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(false));
     
-    // Tall prints slower toward the top.  Where the values come from: Bambu Lab's own presets for its large printer with a
-    // moving bed ("0.20mm Standard @BBL A2L" and others, enable_height_slowdown) let the acceleration fall from its normal
-    // 6000 mm/s2 at 64 mm to 1000 at 225 mm, 17 %, and leave the speeds as they are.  The two heights and what is left of the
-    // acceleration are taken from there.  Speed to 70 % and thinness from 5 to 12 are our own estimates: no source, no test
-    // print yet.
-    def           = this->add("tall_slowdown", coEnum);
-    def->label    = L("Slow down tall prints");
-    def->category = L("Speed");
-    def->tooltip  = L("Tall, thin parts swing while they are printed, and the walls near the top get uneven. This lowers speed "
-                      "and acceleration toward the top.\n"
-                      "From a height: between two heights that you set.\n"
-                      "Thin parts: where the part is tall for how thick it is. A pencil gets slower early, a wide box never does.\n"
-                      "On printers whose bed moves back and forth, the part that needs it most slows down everything on that layer. "
-                      "Never faster than without it, and never below the filament's lowest speed.");
-    def->enum_keys_map = &ConfigOptionEnum<TallSlowdownMode>::get_enum_values();
-    def->enum_values   = { "off", "height", "thin" };
-    def->enum_labels   = { L("Off"), L("From a height"), L("Thin parts") };
-    def->mode          = comSimple;
-    def->set_default_value(new ConfigOptionEnum<TallSlowdownMode>(TallSlowdownMode::Off));
-
-    def           = this->add("tall_slowdown_start_height", coFloat);
-    def->label    = L("Slower from");
-    def->category = L("Speed");
-    def->tooltip  = L("Height above the plate from which the print gets slower.");
-    def->sidetext = L("mm");
-    def->min      = 0;
-    def->max      = 5000;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionFloat(65));
-
-    def           = this->add("tall_slowdown_end_height", coFloat);
-    def->label    = L("Slowest at");
-    def->category = L("Speed");
-    def->tooltip  = L("Height above the plate from which speed and acceleration stay at their lowest. In between they fall evenly.");
-    def->sidetext = L("mm");
-    def->min      = 0;
-    def->max      = 5000;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionFloat(225));
-
-    def           = this->add("tall_slowdown_start_ratio", coFloat);
-    def->label    = L("Slower from thinness");
-    def->category = L("Speed");
-    def->tooltip  = L("Height divided by thickness from which the print gets slower: 5 is a column 10 mm thick at a height of 50 mm. "
-                      "For parts that are not equally thick everywhere, each place counts by how much it bends. A thin neck near "
-                      "the plate counts most.");
-    def->min      = 0;
-    def->max      = 1000;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionFloat(5));
-
-    def           = this->add("tall_slowdown_end_ratio", coFloat);
-    def->label    = L("Slowest at thinness");
-    def->category = L("Speed");
-    def->tooltip  = L("Height divided by thickness from which speed and acceleration stay at their lowest: 12 is a column 10 mm "
-                      "thick at a height of 120 mm. In between they fall evenly.");
-    def->min      = 0;
-    def->max      = 1000;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionFloat(12));
-
-    def           = this->add("tall_slowdown_speed", coPercent);
-    def->label    = L("Speed left");
-    def->category = L("Speed");
-    def->tooltip  = L("How much of each speed is left at the slowest. Bridges and ironing keep their speed: they are slow already.");
-    def->sidetext = "%";
-    def->min      = 10;
-    def->max      = 100;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionPercent(70));
-
-    def           = this->add("tall_slowdown_acceleration", coPercent);
-    def->label    = L("Acceleration left");
-    def->category = L("Speed");
-    def->tooltip  = L("How much of each acceleration is left at the slowest. This does more against swinging than the speed. It has no "
-                      "effect where the normal acceleration is 0, because then the printer decides.");
-    def->sidetext = "%";
-    def->min      = 5;
-    def->max      = 100;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionPercent(20));
-
     def = this->add("support_ironing", coBool);
     def->label = L("Ironing Support Interface");
     def->category = L("Support");
@@ -8995,36 +8837,6 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("filament_dev_drying_cooling_temperature", coFloats);
     def->set_default_value(new ConfigOptionFloats{0});
-
-    // Speeds and accelerations of the print settings that a filament may set itself (GCode/FilamentOverrides).
-    for (const std::string &key : FilamentOverrides::keys()) {
-        const ConfigOptionDef &print = options.at(key);
-        def = this->add_nullable(FilamentOverrides::prefix + key, print.type);
-        def->label      = print.label;
-        def->full_label = print.full_label;
-        def->category   = L("Speed");
-        def->tooltip    = L("A value of this material's own. While it is off, the print settings decide. "
-                            "A value that was set for a single object or part counts more than this one.");
-        def->sidetext   = print.sidetext;
-        def->ratio_over = print.ratio_over;
-        def->min        = print.type == coFloats && boost::ends_with(key, "_speed") ? 1 : 0;
-        def->max        = print.max;
-        def->mode       = comAdvanced;
-        if (print.type == coFloats)
-            def->set_default_value(new ConfigOptionFloatsNullable{ ConfigOptionFloatsNullable::nil_value() });
-        else
-            def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{ ConfigOptionFloatsOrPercentsNullable::nil_value() });
-    }
-
-    def = this->add_nullable("filament_print_wall_loops", coInts);
-    def->label    = L("Wall loops");
-    def->category = L("Strength");
-    def->tooltip  = L("The number of walls of everything whose outer wall is printed with this material. While it is off, the print settings decide. "
-                      "A number that was set for a single object or part counts more than this one. Areas painted with another color keep the number of the part they are on.");
-    def->min      = 0;
-    def->max      = 1000;
-    def->mode     = comAdvanced;
-    def->set_default_value(new ConfigOptionIntsNullable{ ConfigOptionIntsNullable::nil_value() });
 
     // Declare retract values for filament profile, overriding the printer's extruder profile.
     for (auto& opt_key : filament_extruder_override_keys) {
@@ -10448,27 +10260,7 @@ std::set<std::string> filament_options_with_variant = {
     "filament_ironing_spacing",
     "filament_ironing_inset",
     "filament_ironing_speed",
-    // What a filament sets instead of the print settings (GCode/FilamentOverrides)
-    "filament_print_outer_wall_speed",
-    "filament_print_inner_wall_speed",
-    "filament_print_sparse_infill_speed",
-    "filament_print_internal_solid_infill_speed",
-    "filament_print_top_surface_speed",
-    "filament_print_gap_infill_speed",
-    "filament_print_bridge_speed",
-    "filament_print_overhang_1_4_speed",
-    "filament_print_overhang_2_4_speed",
-    "filament_print_overhang_3_4_speed",
-    "filament_print_overhang_4_4_speed",
-    "filament_print_support_speed",
-    "filament_print_support_interface_speed",
-    "filament_print_initial_layer_speed",
-    "filament_print_initial_layer_infill_speed",
-    "filament_print_default_acceleration",
-    "filament_print_outer_wall_acceleration",
-    "filament_print_inner_wall_acceleration",
-    "filament_print_top_surface_acceleration",
-    "filament_print_initial_layer_acceleration",
+    OWN_FILAMENT_VARIANT_OPTIONS
     // Orca: pressure advance
     "enable_pressure_advance",
     "pressure_advance",

@@ -46,6 +46,7 @@ open class WebChromeClient {
     open fun onProgressChanged(v: WebView, p: Int) {}
     open fun onCreateWindow(v: WebView, isDialog: Boolean, isUserGesture: Boolean, result: android.os.Message): Boolean = false
     open fun onCloseWindow(x: WebView) {}
+    open fun getDefaultVideoPoster(): android.graphics.Bitmap? = null
     open fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean = false
     class FileChooserParams { val mode = 0; fun createIntent() = android.content.Intent()
         companion object { const val MODE_OPEN_MULTIPLE = 1; fun parseResult(code: Int, data: android.content.Intent?): Array<Uri>? = data?.data?.let { arrayOf(it) } } }
@@ -54,7 +55,7 @@ class WebSettings {
     var javaScriptEnabled = false; var domStorageEnabled = false; var allowFileAccess = false; var allowContentAccess = false
     var allowFileAccessFromFileURLs = false; var allowUniversalAccessFromFileURLs = false; var userAgentString = "Mozilla/5.0 (X11; Linux x86_64)"
     var mixedContentMode = 0; var builtInZoomControls = false; var displayZoomControls = false; var useWideViewPort = false; var loadWithOverviewMode = false
-    var javaScriptCanOpenWindowsAutomatically = false
+    var javaScriptCanOpenWindowsAutomatically = false; var mediaPlaybackRequiresUserGesture = true
     fun setSupportMultipleWindows(on: Boolean) {}
     companion object { const val MIXED_CONTENT_NEVER_ALLOW = 1 }
 }
@@ -96,6 +97,7 @@ class WebView(c: Context) : ViewGroup(c) {
         bridge = { m.invoke(o, it) }
     }
     fun setDownloadListener(l: DownloadListener?) {}
+    fun setBackgroundColor(c: Int) {}
     fun canGoBack() = false
     fun goBack() {}
     fun stopLoading() {}
@@ -159,6 +161,8 @@ class WebView(c: Context) : ViewGroup(c) {
 
     companion object {
         fun setWebContentsDebuggingEnabled(on: Boolean) {}
+        /** there is no browser inside this program */
+        fun getCurrentWebViewPackage(): Any? = null
         private val open = mutableMapOf<Long, WebView>()
         private var ear: Thread? = null
         private fun listen() { if (ear == null) ear = Kit.aside("pages") { while (true) {

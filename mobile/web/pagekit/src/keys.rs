@@ -45,7 +45,7 @@ pub fn does(key: &str) -> Option<Does> {
         "rotate_selection_left" => Turn(45.), "rotate_selection_right" => Turn(-45.),
         "gizmo_move" => Tool("Move"), "gizmo_rotate" => Tool("Rotate"), "gizmo_scale" => Tool("Scale"), "gizmo_flatten" => Tool("Lay on face"), "gizmo_cut" => Tool("Cut"), "gizmo_mesh_boolean" => Tool("Mesh boolean"),
         "gizmo_fdm_supports" => Tool("Support painting"), "gizmo_seam" => Tool("Seam painting"), "gizmo_mmu_segmentation" => Tool("Color painting"), "gizmo_emboss" => Tool("Text shape"), "gizmo_measure" => Tool("Measure"),
-        "gizmo_fuzzy_skin" => Tool("Fuzzy skin painting"), "gizmo_brim_ears" => Tool("Brim ears"), "gizmo_assembly" => Tool("Assemble"),
+        "gizmo_fuzzy_skin" => Tool("Fuzzy skin painting"), "gizmo_displacement" => Tool(crate::texture::TOOL), "gizmo_brim_ears" => Tool("Brim ears"), "gizmo_assembly" => Tool("Assemble"),
         "paint_tool_circle" => Brush("circle"), "paint_tool_sphere" => Brush("sphere"), "paint_tool_height_range" => Brush("height_range"), "paint_tool_fill" => Brush("smart_fill"), "paint_tool_gap_fill" => Brush("gap_fill"),
         "zoom_in" => Zoom(1.2), "zoom_out" => Zoom(1. / 1.2),
         "layer_slider_up" => Layer(1), "layer_slider_down" => Layer(-1), "moves_slider_left" => Moves(-1), "moves_slider_right" => Moves(1), "moves_slider_start" => Moves(i64::MIN), "moves_slider_end" => Moves(i64::MAX),
@@ -76,7 +76,7 @@ fn has(s: &State, d: Does) -> bool {
     let more = s.mode() != Mode::Easy;
     match d {
         Does::Tool("Color painting") => more && s.slots().len() > 1,
-        Does::Tool(t) => more && (crate::tools::TOOLS.iter().any(|x| x.0 == t) || extra::TOOLS.iter().any(|x| x.0 == t && extra::level(s.mode()) >= extra::level(x.3))),
+        Does::Tool(t) => more && (crate::tools::TOOLS.iter().any(|x| x.0 == t) || extra::tools().any(|x| x.0 == t && extra::level(s.mode()) >= extra::level(x.3))),
         Does::Brush(_) | Does::Moves(_) | Does::Search => more,
         _ => true,
     }

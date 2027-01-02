@@ -1,0 +1,88 @@
+# The filaments in another order: objects, painted parts, supports and flushing volumes go along, so the same is printed from other numbers
+printer {"name": "Creality K2 Plus 0.4 nozzle", "filaments": ["CR-PLA @K2 Plus-all", "Generic PLA @K2 Plus-all", "Hyper PLA @K2 Plus-all"]}
+presets.filament_color {"slot": 0, "color": "#FF0000"}
+presets.filament_color {"slot": 1, "color": "#00FF00"}
+presets.filament_color {"slot": 2, "color": "#0000FF"}
+project.load {"paths": ["${models}/good/cube.stl"]}
+project.load {"paths": ["${models}/good/pipe.stl"]}
+project.load {"paths": ["${models}/good/table.stl"]}
+object.extruder {"obj": 0, "extruder": 1}
+object.extruder {"obj": 1, "extruder": 2}
+object.extruder {"obj": 2, "extruder": 3}
+config.set {"type": "print", "key": "enable_support", "value": "1"}
+config.set {"type": "print", "key": "support_filament", "value": "2"}
+# What a filament gives to the tower follows the order of the changes, and the layer between support and part is printed with the filament that is
+# in just then. Neither belongs to the question here.
+config.set {"type": "print", "key": "support_interface_filament", "value": "2"}
+config.set {"type": "print", "key": "enable_prime_tower", "value": "0"}
+arrange {}
+slice
+cost.facts {"plate": 0}
+keep {"name": "parts", "at": "/objects"}
+printers.print_info {"plate": 0}
+keep {"name": "red", "at": "/filaments/0/grams"}
+keep {"name": "green", "at": "/filaments/1/grams"}
+keep {"name": "blue", "at": "/filaments/2/grams"}
+
+# blue comes to the first place, red to the second, green to the third
+filaments.order {"order": [2, 0, 1]}
+expect {"at": "/presets/filaments/0/name", "is": "Hyper PLA @K2 Plus-all"}
+expect {"at": "/presets/filaments/1/name", "is": "CR-PLA @K2 Plus-all"}
+expect {"at": "/presets/filaments/2/name", "is": "Generic PLA @K2 Plus-all"}
+expect {"at": "/presets/filaments/0/color", "is": "#0000FF"}
+expect {"at": "/presets/filaments/2/color", "is": "#00FF00"}
+config.get {"type": "print"}
+expect {"at": "/values/support_filament", "is": "3"}
+expect {"at": "/values/support_interface_filament", "is": "3"}
+slice
+cost.facts {"plate": 0}
+expect {"at": "/objects", "is": "${parts}"}
+printers.print_info {"plate": 0}
+expect {"at": "/filaments/0/color", "is": "#0000FF"}
+expect {"at": "/filaments/0/grams", "is": "${blue}"}
+expect {"at": "/filaments/1/grams", "is": "${red}"}
+expect {"at": "/filaments/2/grams", "is": "${green}"}
+
+# back again: the third, the first, the second
+filaments.order {"order": [1, 2, 0]}
+expect {"at": "/presets/filaments/0/color", "is": "#FF0000"}
+config.get {"type": "print"}
+expect {"at": "/values/support_filament", "is": "2"}
+slice
+printers.print_info {"plate": 0}
+expect {"at": "/filaments/0/grams", "is": "${red}"}
+expect {"at": "/filaments/1/grams", "is": "${green}"}
+
+# painted, and two changes to the same filament at a height
+config.set {"type": "print", "key": "enable_support", "value": "0"}
+answer {"if": "unsaved changes", "button": "No"}
+objects.delete_all {}
+project.load {"paths": ["${here}/../files/painted_tee.3mf"]}
+object.extruder {"obj": 0, "extruder": 1}
+slice
+printers.print_info {"plate": 0}
+expect {"at": "/filaments/0/used", "is": true}
+expect {"at": "/filaments/1/used", "is": true}
+expect {"at": "/filaments/2/used", "is": false}
+keep {"name": "body", "at": "/filaments/0/grams"}
+keep {"name": "paint", "at": "/filaments/1/grams"}
+filaments.order {"order": [2, 1, 0]}
+slice
+printers.print_info {"plate": 0}
+expect {"at": "/filaments/0/used", "is": false}
+# the edges of the painted areas are cut a hair differently in another order
+expect {"at": "/filaments/1/grams", "near": ["${paint}", 0.0005]}
+expect {"at": "/filaments/2/grams", "near": ["${body}", 0.0005]}
+
+objects.delete_all {}
+project.load {"paths": ["${models}/good/cube.stl"]}
+object.extruder {"obj": 0, "extruder": 1}
+ticks.change {"layer": 2, "what": "tool:2", "layers": [0.2, 0.4, 0.6, 0.8, 1.0, 1.2]}
+ticks.change {"layer": 3, "what": "tool:3", "layers": [0.2, 0.4, 0.6, 0.8, 1.0, 1.2]}
+ticks.change {"layer": 4, "what": "tool:2", "layers": [0.2, 0.4, 0.6, 0.8, 1.0, 1.2]}
+filaments.order {"order": [1, 0, 2]}
+ticks.get {"layers": [0.2, 0.4, 0.6, 0.8, 1.0, 1.2]}
+expect {"at": "/ticks", "count": 3}
+expect {"at": "/ticks/0/extruder", "is": 1}
+expect {"at": "/ticks/1/extruder", "is": 3}
+expect {"at": "/ticks/2/extruder", "is": 1}

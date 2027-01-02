@@ -173,7 +173,7 @@ pub fn code(a: &Ask) -> Result<Made> {
     let two = v.text("colors") == "parts";
     let (light, black) = (v.color("light"), v.color("dark"));
     let mut made = Made { solid: base + up < 3.5, ..Default::default() };
-    for (s, name, is_dark) in parts { made.parts.push(Part { name: name.into(), mesh: Mesh::of(&s), color: Some(if is_dark { black } else { light }), glow: None }) }
+    for (s, name, is_dark) in parts { made.parts.push(Part { name: name.into(), mesh: Mesh::of(&s), color: Some(if is_dark { black } else { light }), glow: None, drawn: None }) }
     if !two { made.changes.push((base, black)) }
     if v.on("fine") { made.settings.push(("layer_height", plain(printer.nozzle * 0.3, 2))) }
     made.notes.push(Say::new("Each square is %1% wide, %2% of them in a row.").with_length((one * 100.0).round() / 100.0).with(q.len()));

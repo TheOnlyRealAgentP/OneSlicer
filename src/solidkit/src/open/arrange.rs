@@ -111,6 +111,64 @@ impl Points {
     }
 }
 
+/// Two triangles of which it is certain that they only meet in the corner or side they have in common: then `meet` finds nothing else, and most neighbors
+/// are of this kind. `t`, `u`: their corners by number. `stubs`: lines of a few tolerances at the corner they share are nothing, too.
+fn only_neighbors(p: &[Vec3; 3], q: &[Vec3; 3], t: &[u32; 3], u: &[u32; 3], tol: f64, stubs: bool) -> bool {
+    let (n, m) = ((p[1] - p[0]).cross(p[2] - p[0]), (q[1] - q[0]).cross(q[2] - q[0]));
+    // Farther from a plane than the tolerance, or from a line in it: squared, without roots. `d` is how far, times the length of `n`.
+    let far = |d: f64, n: Vec3| d * d > 4.0 * tol * tol * n.length2();
+    let at = |v: u32| u.iter().position(|&x| x == v);
+    let here = [at(t[0]), at(t[1]), at(t[2])];
+    match here.iter().flatten().count() {
+        1 => {
+            let Some(i) = here.iter().position(|x| x.is_some()) else { return false };
+            let j = here[i].unwrap_or(0);
+            let c = p[i];
+            let (x, y) = ([p[(i + 1) % 3] - c, p[(i + 2) % 3] - c], [q[(j + 1) % 3] - c, q[(j + 2) % 3] - c]);
+            // One has both of its other corners clearly on one side of the plane of the other, which does not lie in its plane.
+            let over = |o: &[Vec3; 2], n: Vec3, s: &[Vec3; 2], m: Vec3| {
+                let h = o.map(|v| v.dot(n));
+                h[0] * h[1] > 0.0 && far(h[0], n) && far(h[1], n) && s.iter().any(|v| far(v.dot(m), m))
+            };
+            if over(&y, n, &x, m) || over(&x, m, &y, n) {
+                return true;
+            }
+            if !stubs {
+                return false;
+            }
+            // Or a side of one lies between them, and does not end right beside the other.
+            let clear = |d: f64, n: Vec3| d * d > 256.0 * tol * tol * n.length2();
+            // At a small angle the sides of both would be closer than the tolerance for a long way.
+            let wide = |a: Vec3, v: Vec3| a.dot(v) <= 0.0 || a.cross(v).length2() > 0.25 * a.length2() * v.length2();
+            if !x.iter().all(|a| y.iter().all(|v| wide(*a, *v))) {
+                return false;
+            }
+            let between = |a: Vec3, own: Vec3, o: &[Vec3; 2], n: Vec3| {
+                let w = a.cross(n);
+                let s = own.dot(w);
+                clear(s, w) && o.iter().all(|v| { let d = v.dot(w); d * s < 0.0 && clear(d, w) && clear(a.cross(*v).length(), *v) })
+            };
+            between(x[0], x[1], &y, n) || between(x[1], x[0], &y, n) || between(y[0], y[1], &x, m) || between(y[1], y[0], &x, m)
+        }
+        2 => {
+            let (Some(i), Some(j)) = (here.iter().position(|x| x.is_none()), (0..3).find(|j| !t.contains(&u[*j]))) else { return false };
+            let (c, d) = (p[i], q[j]);
+            let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]);
+            if far((d - a).dot(n), n) && far((c - a).dot(m), m) {
+                return true;
+            }
+            // On both sides of what they share, seen in both planes.
+            let apart = |n: Vec3| {
+                let w = (b - a).cross(n);
+                let (x, y) = ((c - a).dot(w), (d - a).dot(w));
+                x * y < 0.0 && far(x, w) && far(y, w)
+            };
+            apart(n) && apart(m)
+        }
+        _ => false,
+    }
+}
+
 /// Lines in which two triangles meet: up to one if they cross, up to six if they lie in one plane.
 /// `shared`: corners that both have by number; those meet there anyway.
 fn meet(p: &[Vec3; 3], q: &[Vec3; 3], shared: &[Vec3], tol: f64, out: &mut Vec<(Vec3, Vec3)>) {
@@ -253,16 +311,16 @@ pub(super) fn skin(
     let tree = Bvh::new(pos, tri);
     let at = |t: u32| tri[t as usize].map(|v| pos[v as usize]);
     let most = job.limits().bytes / 128;
-    let pairs: Vec<(u32, u32)> = tree.pairs(&tree, tol, most, job, |x, y, out| {
-        if x > y {
-            return;
-        }
+    let pairs: Vec<(u32, u32)> = tree.own_pairs(tol, most, job, |x, y, out| {
         let mut l = Vec::new();
         for &t in tree.triangles(x) {
             let p = at(t);
             let around = Box3::of(p).grown(tol);
             for &u in tree.triangles(y) {
                 if (x == y && u <= t) || !around.touches(&Box3::of(at(u))) {
+                    continue;
+                }
+                if only_neighbors(&p, &at(u), &tri[t as usize], &tri[u as usize], tol, false) {
                     continue;
                 }
                 l.clear();
@@ -280,6 +338,7 @@ pub(super) fn skin(
     })?;
     let mut pairs = pairs;
     par::sort(&mut pairs);
+    crate::watch::lap("skin: pairs");
 
     let mut points = Points { pos: Vec::new(), group: Groups::default(), cells: HashMap::new(), tol };
     points.pos.extend_from_slice(pos);
@@ -324,6 +383,7 @@ pub(super) fn skin(
     }
     job.check()?;
 
+    crate::watch::lap("skin: lines");
     // Until every triangle is content.
     let mut cut: HashMap<u32, Cut> = HashMap::new();
     let mut fresh = vec![true; n];
@@ -516,6 +576,7 @@ pub(super) fn skin(
         }
     }
 
+    crate::watch::lap("skin: rounds");
     // All pieces: whole triangles and cut ones, grouped into parts that no line divides.
     let mut out: Vec<([u32; 3], u32)> = Vec::new();
     let mut part: Vec<u32> = Vec::new();
@@ -727,19 +788,28 @@ fn fan(outline: &[(u32, u32)]) -> Cut {
     Cut { tris, next }
 }
 
+/// For each side how often the kept triangles run along it, more in one direction than in the other: only sides where that does not even out, in order,
+/// with the first triangle there.
+fn unbalanced(out: &[([u32; 3], u32)], part: &[u32], keep: &[i8]) -> Vec<((u32, u32), i32, u32)> {
+    let mut all: Vec<(u32, u32, u32, i8)> = (0..3 * out.len())
+        .into_par_iter()
+        .filter_map(|h| {
+            let k = keep[part[h / 3] as usize];
+            let c = &out[h / 3].0;
+            let (a, b) = (c[h % 3], c[(h + 1) % 3]);
+            (k != 0).then(|| (a.min(b), a.max(b), h as u32, if a < b { k } else { -k }))
+        })
+        .collect();
+    par::sort(&mut all);
+    let sum = |g: &[(u32, u32, u32, i8)]| g.iter().map(|x| i32::from(x.3)).sum::<i32>();
+    all.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)).map(|g| ((g[0].0, g[0].1), sum(g), out[g[0].2 as usize / 3].1)).filter(|x| x.1 != 0).collect()
+}
+
 /// Where lines are still open, a piece that is thinner than the tolerance is missing or too much. The rings of these lines, in
 /// the direction of the triangles that are missing there, each with a triangle next to it.
 fn open_rings(out: &[([u32; 3], u32)], part: &[u32], keep: &[i8]) -> Vec<(Vec<u32>, u32)> {
-    let mut sum: BTreeMap<(u32, u32), (i32, u32)> = BTreeMap::new();
-    for ((c, t), &p) in out.iter().zip(part) {
-        let k = keep[p as usize] as i32;
-        for i in (0..3).filter(|_| k != 0) {
-            let (a, b) = (c[i], c[(i + 1) % 3]);
-            sum.entry((a.min(b), a.max(b))).or_insert((0, *t)).0 += if a < b { k } else { -k };
-        }
-    }
     let mut from: BTreeMap<u32, Vec<(u32, u32)>> = BTreeMap::new();
-    for ((a, b), (n, t)) in sum {
+    for ((a, b), n, t) in unbalanced(out, part, keep) {
         for _ in 0..n.abs() {
             let (a, b) = if n > 0 { (b, a) } else { (a, b) };
             from.entry(a).or_default().push((b, t));
@@ -771,14 +841,7 @@ fn open_rings(out: &[([u32; 3], u32)], part: &[u32], keep: &[i8]) -> Vec<(Vec<u3
 /// file was closed, this ends.
 fn go_back(out: &[([u32; 3], u32)], part: &[u32], base: &[i8], keep: &mut [i8]) {
     loop {
-        let mut sum: HashMap<(u32, u32), i32> = HashMap::new();
-        for ((c, _), &p) in out.iter().zip(part) {
-            for i in 0..3 {
-                let (a, b) = (c[i], c[(i + 1) % 3]);
-                *sum.entry((a.min(b), a.max(b))).or_default() += keep[p as usize] as i32 * if a < b { 1 } else { -1 };
-            }
-        }
-        sum.retain(|_, s| *s != 0);
+        let sum: HashMap<(u32, u32), i32> = unbalanced(out, part, keep).into_iter().map(|x| (x.0, x.1)).collect();
         if sum.is_empty() {
             return;
         }
@@ -806,14 +869,7 @@ fn common(tri: &[[u32; 3]], pos: &[Vec3], t: u32, u: u32) -> Vec<Vec3> {
 /// Pieces whose stoutest triangle is stouter than `widest` keep their answer.
 fn balance(out: &[([u32; 3], u32)], part: &[u32], speaker: &[(f64, u32)], widest: f64, keep: &mut [i8]) {
     let key = |a: u32, b: u32| (a.min(b), a.max(b));
-    let mut sum: HashMap<(u32, u32), i32> = HashMap::new();
-    for ((c, _), &p) in out.iter().zip(part) {
-        for i in 0..3 {
-            let (a, b) = (c[i], c[(i + 1) % 3]);
-            *sum.entry(key(a, b)).or_default() += keep[p as usize] as i32 * if a < b { 1 } else { -1 };
-        }
-    }
-    sum.retain(|_, s| *s != 0);
+    let mut sum: HashMap<(u32, u32), i32> = unbalanced(out, part, keep).into_iter().map(|x| (x.0, x.1)).collect();
     if sum.is_empty() {
         return;
     }
@@ -981,20 +1037,21 @@ pub(super) fn separate(raw: &mut Raw) -> Result<()> {
 pub(super) fn is_simple(b: &Body, job: &Job) -> Result<bool> {
     let tree = b.bvh();
     let tol = b.tol();
-    let found = tree.pairs(tree, tol, 1 << 20, job, |x, y, out: &mut Vec<u32>| {
-        if x > y || !out.is_empty() {
+    let found = tree.own_pairs(tol, 1 << 20, job, |x, y, out: &mut Vec<u32>| {
+        if !out.is_empty() {
             return;
         }
         let mut l = Vec::new();
         for &t in tree.triangles(x) {
-            let around = Box3::of(b.corners(t)).grown(tol);
+            let p = b.corners(t);
+            let around = Box3::of(p).grown(tol);
             for &u in tree.triangles(y) {
-                if (x == y && u <= t) || !around.touches(&Box3::of(b.corners(u))) {
+                if (x == y && u <= t) || !around.touches(&Box3::of(b.corners(u))) || only_neighbors(&p, &b.corners(u), &b.tri[t as usize], &b.tri[u as usize], tol, true) {
                     continue;
                 }
                 let shared = common(&b.tri, &b.pos, t, u);
                 l.clear();
-                meet(&b.corners(t), &b.corners(u), &shared, tol, &mut l);
+                meet(&p, &b.corners(u), &shared, tol, &mut l);
                 match shared[..] {
                     [p, q] => l.retain(|s| !(on(s.0, p, q, tol) && on(s.1, p, q, tol))),
                     [p] => l.retain(|s| s.0.distance(p).max(s.1.distance(p)) > 4.0 * tol),
@@ -1010,5 +1067,53 @@ pub(super) fn is_simple(b: &Body, job: &Job) -> Result<bool> {
         Ok(f) => Ok(f.is_empty()),
         Err(e) if e.kind == ErrorKind::TooLarge => Ok(false),
         Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::vec3;
+    use crate::rng::Rng;
+
+    /// What `skin` asks about two triangles, and with `stubs` what `is_simple` asks: the lines in which they meet besides what they share.
+    fn lines(p: &[Vec3; 3], q: &[Vec3; 3], t: &[u32; 3], u: &[u32; 3], tol: f64, stubs: bool) -> usize {
+        let shared: Vec<Vec3> = t.iter().zip(p).filter(|x| u.contains(x.0)).map(|x| *x.1).collect();
+        let mut l = Vec::new();
+        meet(p, q, &shared, tol, &mut l);
+        if let [a, b] = shared[..] { l.retain(|s| !(on(s.0, a, b, tol) && on(s.1, a, b, tol))) }
+        if let ([c], true) = (&shared[..], stubs) { l.retain(|s| s.0.distance(*c).max(s.1.distance(*c)) > 4.0 * tol) }
+        l.len()
+    }
+
+    /// The quick answer never hides a place where neighbors meet: thin ones, folded ones, flat ones, in any order of their corners.
+    #[test]
+    fn neighbors_that_only_share_a_corner_or_side() {
+        let mut r = Rng::new(3);
+        let tol = 1e-4;
+        let (mut quick, mut slow, mut meets) = ([[0; 2]; 2], [[0; 2]; 2], 0);
+        for k in 0..std::env::var("ROUNDS").map_or(400_000, |n| n.parse().unwrap()) {
+            let flat = [1.0, 1.0, 1e-4, 1e-5, 0.0][k % 5];
+            let corner = |r: &mut Rng| { let size = [1.0, 0.1, 3e-4][r.below(3) as usize]; vec3(r.range(-size, size), r.range(-size, size), r.range(-size, size) * flat) };
+            let all = [corner(&mut r), corner(&mut r), corner(&mut r), corner(&mut r), corner(&mut r)];
+            let two = k % 2 == 0;
+            let (mut t, mut u) = if two { ([0, 1, 2], [0, 1, 3]) } else { ([0, 1, 2], [0, 3, 4]) };
+            t.rotate_left(r.below(3) as usize);
+            u.rotate_left(r.below(3) as usize);
+            if r.chance(0.5) { u.swap(0, 1) }
+            let (p, q) = (t.map(|v| all[v as usize]), u.map(|v| all[v as usize]));
+            for stubs in [false, true] {
+                let n = lines(&p, &q, &t, &u, tol, stubs);
+                meets += usize::from(n > 0);
+                if only_neighbors(&p, &q, &t, &u, tol, stubs) {
+                    quick[usize::from(two)][usize::from(stubs)] += 1;
+                    assert_eq!(n, 0, "{k}, {stubs}: {p:?} {q:?} {t:?} {u:?}");
+                } else if n == 0 {
+                    slow[usize::from(two)][usize::from(stubs)] += 1;
+                }
+            }
+        }
+        println!("quick {quick:?}, asked for nothing {slow:?}, meet {meets}");
+        assert!(quick.iter().flatten().all(|q| *q > 20_000) && meets > 10_000, "{quick:?} {meets}");
     }
 }

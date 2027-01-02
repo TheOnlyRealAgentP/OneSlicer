@@ -20,7 +20,6 @@ pub mod moonraker;
 pub mod mqtt;
 #[cfg(feature = "later")]
 pub mod octoprint;
-#[cfg(feature = "later")]
 pub mod prusalink;
 #[cfg(feature = "later")]
 pub mod repetier;
@@ -31,7 +30,7 @@ pub mod tls;
 
 use crate::model::Family;
 use crate::net::stop::Stop;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::io;
 #[cfg(feature = "later")]
@@ -73,6 +72,8 @@ pub struct Faults {
     pub huge: bool,
     /// Says yes to orders and does nothing.
     pub ignore_orders: bool,
+    /// Knows only a few colors for its slots, and takes the nearest: here the one with a zero at the end of each part.
+    pub few_colors: bool,
     /// Refuses to start any print.
     pub refuse_start: bool,
     /// Forgets everybody who is signed in, once.
@@ -83,6 +84,10 @@ pub struct Faults {
     pub no_names: bool,
     /// Hangs up when it is asked for filament boxes it does not have.
     pub touchy_boxes: bool,
+    /// Hangs up when it is asked how its boxes are set.
+    pub touchy_config: bool,
+    /// A Prusa that asks at its own screen before it prints, because a filament does not fit its slot.
+    pub asks_first: bool,
     /// Hangs up right after it has taken the order to start, as K1 printers do.
     pub hang_up_after_start: bool,
 }
@@ -131,6 +136,18 @@ pub struct Machine {
     /// The Spoolman it reports to, and the spool it prints from.
     pub shelf: Option<spoolman::Shelf>,
     pub spool: Option<i64>,
+    /// It goes on with another spool of the same material.
+    pub refill: bool,
+    /// Creality: what a person has written into the slots, by box and place. Empty after a restart, if the printer forgets it.
+    pub written: BTreeMap<(i64, i64), Value>,
+    /// When that was; with `STANDIN_FORGETS=20` it is gone after so many seconds, for looking at it in the app.
+    pub wrote: Option<Instant>,
+    /// Happy Hare: the gate of each tool.
+    pub gates: Vec<i64>,
+    /// QIDI: what was saved with `SAVE_VARIABLE`.
+    pub kept: Map<String, Value>,
+    /// It has begun to find its start position, which takes a moment.
+    pub homing: Option<Instant>,
 }
 
 impl Default for Machine {
@@ -155,6 +172,12 @@ impl Default for Machine {
             plate: 0,
             shelf: None,
             spool: None,
+            refill: false,
+            written: BTreeMap::new(),
+            wrote: None,
+            gates: vec![0, 1, 2, 3],
+            kept: Map::new(),
+            homing: None,
         }
     }
 }
@@ -394,10 +417,14 @@ impl Drop for Standin {
     }
 }
 
+/// More printers of the same families, with other filament units.
+pub const WITH_UNITS: &[&str] =
+    &["bambu-h2s", "creality-two", "creality-real", "happy-hare", "qidi-box", "afc", "snapmaker-u1", "prusa-mmu3", "prusa-indx"];
+
 /// All there are. Some families have several, because their members differ a lot.
 #[cfg(not(feature = "later"))]
 pub const NAMES: &[&str] =
-    &["creality-k2", "creality-new", "creality-k1c", "moonraker-k2", "moonraker", "moonraker-key", "bambu-a1", "bambu-p2s"];
+    &["creality-k2", "creality-new", "creality-k1c", "moonraker-k2", "moonraker", "moonraker-key", "bambu-a1", "bambu-p2s", "prusalink"];
 #[cfg(feature = "later")]
 pub const NAMES: &[&str] = &[
     "creality-k2",
@@ -428,16 +455,20 @@ impl Standin {
         match name {
             "bambu-a1" => bambu::start("bambu-a1", ports),
             "bambu-p2s" => bambu::start("bambu-p2s", ports),
+            "bambu-h2s" => bambu::start("bambu-h2s", ports),
             "creality-k1c" => creality::start("creality-k1c", ports),
             "creality-k2" => creality::start("creality-k2", ports),
             "creality-new" => creality::start("creality-new", ports),
+            "creality-two" => creality::start("creality-two", ports),
+            "creality-real" => creality::start("creality-real", ports),
             #[cfg(feature = "later")]
             "creality-box" => simple::creality_box(ports),
-            "moonraker" | "moonraker-key" | "moonraker-k2" => moonraker::start(name, ports),
+            "moonraker" | "moonraker-key" | "moonraker-k2" | "happy-hare" | "qidi-box" | "afc" | "snapmaker-u1" => {
+                moonraker::start(name, ports)
+            }
             #[cfg(feature = "later")]
             "octoprint" => octoprint::start(ports),
-            #[cfg(feature = "later")]
-            "prusalink" => prusalink::start(ports),
+            "prusalink" | "prusa-mmu3" | "prusa-indx" => prusalink::start(name, ports),
             #[cfg(feature = "later")]
             "duet" => duet::start("duet", ports),
             #[cfg(feature = "later")]

@@ -6,6 +6,7 @@ pub mod mqtt;
 pub mod stop;
 pub mod tls;
 pub mod url;
+pub mod watch;
 pub mod ws;
 
 use crate::error::{Error, Kind, Result};
@@ -68,6 +69,8 @@ pub struct Net {
     pub home: bool,
     /// A folder of our own for files that are being printed from here.
     pub folder: Option<PathBuf>,
+    /// Nobody in the app; see [`watch`].
+    pub watch: watch::Watcher,
 }
 
 impl std::fmt::Debug for Trust {
@@ -78,7 +81,7 @@ impl std::fmt::Debug for Trust {
 
 impl Net {
     pub fn new(id: &str, trust: Trust, stop: Stop) -> Self {
-        Self { id: id.to_owned(), trust, stop, limits: Limits::default(), client: crate::CLIENT.into(), home: false, folder: None }
+        Self { id: id.to_owned(), trust, stop, limits: Limits::default(), client: crate::CLIENT.into(), home: false, folder: None, watch: watch::Watcher::default() }
     }
 
     /// The same, with a switch of its own that also goes off with this one.
@@ -157,6 +160,7 @@ impl Net {
         let end = Instant::now() + self.limits.connect;
         for (i, place) in places.iter().enumerate() {
             self.stop.check()?;
+            self.watch.goes(watch::Out::Open(*place))?;
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;

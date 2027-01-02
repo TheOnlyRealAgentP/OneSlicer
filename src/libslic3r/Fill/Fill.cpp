@@ -31,6 +31,7 @@
 #include "ExtrusionEntity.hpp"
 #include "Fill.hpp"
 #include "OverhangArcs.hpp"
+#include "../GCode/InsidePurge.hpp"
 #include "libslic3r/Fill/FillBase.hpp"
 #include "FillAdaptive.hpp"
 #include "FillRectilinear.hpp"
@@ -1553,8 +1554,11 @@ void Layer::make_fills(const FillAdaptive::RegionOctrees* fill_octrees, FillLigh
 			f->fill_surface_extrusion(&surface_fill.surface,
 				params,
 				m_regions[surface_fill.region_id]->fills.entities);
+            InsidePurge::add_room(*f, *this, *layerm, surface_fill.surface, params);
 		}
     }
+
+    InsidePurge::cut(*this);
 
     // add thin fill regions
     // Unpacks the collection, creates multiple collections per path.

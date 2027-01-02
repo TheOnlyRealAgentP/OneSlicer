@@ -4,20 +4,22 @@ use crate::{draw::icon, state::{Mode, State}, units::{self, Unit}, words::escape
 use serde_json::Value;
 use std::fmt::Write;
 
-/// (the engine's name of the tool, ours, icon, the mode it starts in). The first seven have a button over the plate; `Simplify` and `SVG`
+/// (the engine's name of the tool, ours, icon, the mode it starts in). The first eight have a button over the plate; `Simplify` and `SVG`
 /// are reached through the menu of a part.
-pub const TOOLS: [(&str, &str, &str, Mode); 9] = [
-    ("Text shape", "Text", "text", Mode::Middle), ("Measure", "Measure", "measure", Mode::Pro), ("Mesh boolean", "Combine", "combine", Mode::Pro),
+pub const TOOLS: [(&str, &str, &str, Mode); 10] = [
+    ("Text shape", "Text", "text", Mode::Middle), (crate::texture::TOOL, "Texture", "pattern", Mode::Middle), ("Measure", "Measure", "measure", Mode::Pro), ("Mesh boolean", "Combine", "combine", Mode::Pro),
     ("Fuzzy skin painting", "Fuzzy", "fuzzy", Mode::Pro), ("Ironing painting", "Ironing", "surface", Mode::Pro), ("Brim ears", "Brim ears", "brim", Mode::Pro), ("Assemble", "Assemble", "package", Mode::Pro),
     ("Simplify", "Simplify", "layers", Mode::Pro), ("SVG", "SVG", "sketch", Mode::Middle),
 ];
-const IN_BAR: usize = 7;
+const IN_BAR: usize = 7 + crate::texture::ON as usize;
+/// Those that are there.
+pub fn tools() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str, Mode)> { TOOLS.iter().filter(|t| crate::texture::ON || t.0 != crate::texture::TOOL) }
 
 pub fn level(m: Mode) -> u8 {
     match m { Mode::Easy => 0, Mode::Middle => 1, Mode::Pro => 2 }
 }
 pub fn head(tool: &str) -> Option<(&'static str, &'static str)> {
-    TOOLS.iter().find(|t| t.0 == tool).map(|t| (t.1, t.2))
+    tools().find(|t| t.0 == tool).map(|t| (t.1, t.2))
 }
 /// These work without a part being chosen first: they make one, or look at whatever is pressed.
 pub fn free(tool: &str) -> bool {
@@ -26,7 +28,7 @@ pub fn free(tool: &str) -> bool {
 /// Their buttons for the bar over the plate.
 pub fn bar(s: &State) -> String {
     let mut o = String::new();
-    for (tool, name, ic, from) in TOOLS.iter().take(IN_BAR) {
+    for (tool, name, ic, from) in tools().take(IN_BAR) {
         if level(s.mode()) < level(*from) { continue }
         let _ = write!(o, r#"<button id="tool-{}" data-do="tool:{tool}" aria-pressed="{}" title="{name}">{}<span>{name}</span></button>"#, name.split(' ').next().unwrap_or("").to_lowercase(), s.tool == *tool, icon(ic));
     }
@@ -36,6 +38,7 @@ pub fn body(s: &State, tool: &str) -> String {
     match tool {
         "Text shape" => crate::text::view(s),
         "SVG" => crate::svg::view(s),
+        crate::texture::TOOL => crate::texture::view(s),
         "Measure" | "Assemble" => crate::measure::view(s),
         "Fuzzy skin painting" | "Ironing painting" => crate::tools::paint(s, tool),
         "Brim ears" => crate::brim::view(s),
@@ -58,6 +61,8 @@ pub fn dialog(s: &State, kind: &str, v: &Value) -> (String, String) {
         "taken" => crate::takeover::dialog(v),
         "speed" => crate::speed::dialog(v),
         "doctor" => crate::doctor_box::dialog(s, v),
+        "textures" => crate::texture::library(s, v),
+        "texadjust" => crate::texture::adjusting(s),
         _ => Default::default(),
     }
 }
@@ -147,7 +152,10 @@ pub mod run {
             "export" => crate::export::run::act(verb),
             "code" => crate::code::run::act(verb),
             "inside" => crate::inside::run::act(verb, value, done),
+            "open" => crate::cut_open::run::act(verb, value, done),
             "taken" => crate::takeover::run::act(verb, rest, value, done),
+            "texture" => crate::texture::run::act(verb, rest, value, done),
+            "uv" => crate::uv::run::act(verb, rest),
             _ => {}
         }
     }
@@ -156,6 +164,7 @@ pub mod run {
         Ok(Some(match tool {
             "Text shape" => crate::text::run::with_faces(call("text.state", json!({})).await?).await?,
             "SVG" => call("svg.state", json!({})).await?,
+            crate::texture::TOOL => crate::texture::run::info().await?,
             "Measure" | "Assemble" => crate::measure::run::info().await?,
             "Brim ears" => call("brim_ears.state", json!({})).await?,
             "Fuzzy skin painting" | "Ironing painting" => json!({"paint": call("paint.state", json!({})).await?}),
@@ -167,6 +176,7 @@ pub mod run {
     /// Before the engine is told that a tool is open.
     pub async fn ready_for(tool: &str) -> Result<(), String> {
         if tool == "Text shape" { crate::text::run::fonts().await?; }
+        if tool == crate::texture::TOOL { crate::texture::run::ready().await?; }
         Ok(())
     }
     /// A press on the picture while one of these tools is open. True: it was taken.

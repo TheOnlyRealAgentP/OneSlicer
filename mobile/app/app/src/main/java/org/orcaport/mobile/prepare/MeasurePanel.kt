@@ -36,7 +36,7 @@ fun MeasurePanel(app: AppState, modifier: Modifier) {
     val labels = st.optJSONObject("labels") ?: JSONObject()
     val clipboard = LocalClipboardManager.current
     val assembly = st.optBoolean("assembly")
-    Column(modifier.widthIn(max = 420.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+    Column(modifier.widthIn(max = 420.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).background(c.panel)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (assembly) Row(verticalAlignment = Alignment.CenterVertically) {   // render_assembly_mode_combo
             Text(labels.optString("mode"), Modifier.width(80.dp), style = deskText(13))

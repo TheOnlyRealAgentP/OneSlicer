@@ -102,7 +102,7 @@ fun DailyTipsWindow(app: AppState, onClose: () -> Unit) {
     LaunchedEffect(Unit) { load("curr") }
     val t = tip ?: return
     Dialog(onDismissRequest = onClose) {
-        Column(Modifier.width(520.dp).background(desk().panel, RoundedCornerShape(8.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.width(520.dp).background(desk().panel, RoundedCornerShape(Skin.corner(8.dp))).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t.optJSONObject("strings")?.optString("daily_tips") ?: "Daily Tips", Modifier.weight(1f), style = deskText(16))
                 org.orcaport.mobile.ui.CloseKey(desk().textDim, onClose)

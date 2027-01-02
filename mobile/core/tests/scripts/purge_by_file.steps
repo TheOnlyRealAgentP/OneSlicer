@@ -1,0 +1,39 @@
+# Creality K2 Plus: the print file decides how much is purged. Every change of filament stands in it step by step, as in the files of Creality Print
+# (linux/root.sh run .../core_paths change FILE checks it), and the old color can go inside. Off, nothing of it is in the file.
+printer {"name": "Creality K2 Plus 0.4 nozzle", "filaments": ["CR-PLA @K2 Plus-all", "CR-PLA @K2 Plus-all"]}
+presets.filament_color {"slot": 0, "color": "#101010"}
+presets.filament_color {"slot": 1, "color": "#F8F8F8"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+colors.inside {}
+expect {"at": "/by_file", "is": false}
+expect {"at": "/itself", "is": true}
+slice
+gcode "off.gcode"
+print_file "off.gcode"
+expect {"at": "/settings/purge_by_file", "exists": false}
+config.set {"type": "printer", "key": "purge_by_file", "value": "1"}
+colors.inside {}
+expect {"at": "/by_file", "is": true}
+expect {"at": "/chute", "is": true}
+slice
+gcode "tower.gcode"
+print_file "tower.gcode"
+expect {"at": "/settings/purge_by_file", "is": "1"}
+expect {"at": "/settings/change_filament_gcode", "has": "M8200 L I[next_extruder]"}
+expect {"at": "/settings/machine_start_gcode", "has": "M8200 L I[initial_no_support_extruder]"}
+config.set {"type": "print", "key": "enable_prime_tower", "value": "0"}
+slice
+gcode "chute.gcode"
+config.set {"type": "print", "key": "purge_inside", "value": "1"}
+slice
+gcode "inside.gcode"
+colors.inside {}
+expect {"at": "/on", "is": true}
+expect {"at": "/changes", "min": 50}
+# the full amounts, as Creality Print has them: several steps in one change
+config.set {"type": "print", "key": "purge_inside", "value": "0"}
+colors.purge_set {"multiplier": 1}
+slice
+gcode "clean.gcode"

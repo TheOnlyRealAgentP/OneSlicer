@@ -58,7 +58,7 @@ The main menu has fixed views under **View**, for example **Top View**. The [key
 
 ## Colors and size of the text {#look}
 
-Press the half circle in the title bar. There are eight color schemes, each dark and light. **High contrast** has the strongest contrast. **My color** builds a scheme around a color you pick.
+Press the half circle in the title bar. There are sixteen [looks](looks.md), each dark and light, and you can make your own. **High contrast** has the strongest contrast.
 
 The same page has **Narrow rows** for people who work with a mouse, and **No motion**. The size of the text follows the setting of your device.
 

@@ -54,6 +54,7 @@ for name, files in {
 # OrcaSlicer brings this file along without a text for it
 text.append(f'{"=" * 100}\nHarmonyOS Sans SC (the letters of the design tool)\nCopyright 2021 Huawei Device Co., Ltd. All Rights Reserved. Made by Hanyi Fonts.\nThe font file comes with OrcaSlicer and is passed on unchanged.\n')
 text.append(f'{"=" * 100}\nGridfinity\nThe bins and base plates work with Gridfinity by Zack Freedman. Only the published measures (gridfinity.xyz/specification) are used here, no files.\n')
+text.append(f'{"=" * 100}\nCreality Print\nThe steps of a filament change on the Creality K2 Plus (purge_by_file) come from its profiles: https://github.com/CrealityOfficial/CrealityPrint\nAGPL-3.0, the text stands at the top.\n')
 env = dict(os.environ, RUSTC_BOOTSTRAP='1')
 crates = {}
 for toml in (ORCA / 'src/oneslicer-rs/Cargo.toml', W / 'pagekit/Cargo.toml', W / 'unpack/Cargo.toml'):

@@ -167,3 +167,15 @@ fn a_plate_from_outlines_through_the_c_interface() {
     unsafe { ffi::cad_sweep(points.as_ptr(), sizes.as_ptr(), 2, steps.as_mut_ptr()) };
     assert_eq!(steps, [18.0, 18.0]);
 }
+
+/// A maker that is a file opens in the design tool with only the sizes it asks for.
+#[test]
+fn edit_in_design_asks_what_the_maker_asks() {
+    let design = cadkit::recipe::built_in().iter().find(|r| r.id == "box_lid").map(|r| r.design(&makers::form::Values::new(r.fields), 0.4).unwrap().0).unwrap();
+    assert!(cadkit::own::candidates(&design).iter().any(|c| c["key"] == "nozzle"));
+    let mut d = design.clone();
+    for (_, f) in &mut d.names { if f == "0.4 mm" { *f = "0.4 mm + 0 mm + 0 mm".into() } }
+    assert!(!cadkit::own::candidates(&d).iter().any(|c| c["key"] == "nozzle"));
+    assert!(!cadkit::objects::named(&d, false).iter().any(|n| n.name == "nozzle"), "the design tool offers it as a size");
+    assert!(d.values()["nozzle"].as_ref().is_ok_and(|v| (v.value - 0.4).abs() < 1e-9));
+}

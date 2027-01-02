@@ -874,3 +874,182 @@ fn designs_of_two_projects_keep_apart() {
     // a number there is no room for is left out
     assert_eq!(from_shelf(&join(&one, &shelve(&[], u32::MAX, b"last", None).0).0, 1), Some(&b"first"[..]));
 }
+
+/// A part with many steps: a picture of it comes before the result that is kept, it shows the same part, and nobody takes it for the result.
+#[test]
+fn many_steps_are_seen_before_they_are_done() {
+    use std::sync::{Arc, Mutex, OnceLock, Weak};
+    type Seen = (bool, bool, f64);
+    let (me, seen): (Arc<OnceLock<Weak<Session>>>, Arc<Mutex<Vec<Seen>>>) = Default::default();
+    let (m, l) = (me.clone(), seen.clone());
+    let s = Arc::new(Session::new(move || {
+        let Some(s) = m.get().and_then(Weak::upgrade) else { return };
+        let state = s.state();
+        if let Some(b) = state.bodies.first() { let x = s.shown(); assert!(x.busy.is_none() || !x.looks, "nobody has to wait for what can be seen"); l.lock().unwrap().push((x.settled, x.looks, b.solid.volume())) }
+    }));
+    me.set(Arc::downgrade(&s)).unwrap();
+    let mut d = Design::default();
+    let size = |k: &str, v: f64| (k.to_string(), v.into());
+    let plate = d.add(What::Shape { kind: Kind::Box, sizes: vec![size("width", 200.0), size("depth", 120.0), size("height", 8.0)], place: Place::at(0.0, 0.0), how: How::New, body: 0, drawn: None, text: String::new() });
+    for n in 0..40 {
+        let place = Place { lift: 8.0.into(), ..Place::at(-90.0 + 20.0 * f64::from(n % 10), -45.0 + 30.0 * f64::from(n / 10)) };
+        let (kind, how) = if n % 4 == 3 { (Kind::Cylinder, How::Adds) } else { (Kind::Hole, How::Cuts) };
+        d.add(What::Shape { kind, sizes: vec![size("diameter", 6.0)], place, how, body: plate, drawn: None, text: String::new() });
+    }
+    s.load(d, Models::default());
+    assert!(s.settle(WAIT));
+    for change in [None, Some("210"), Some("205")] {
+        if let Some(width) = change {
+            seen.lock().unwrap().clear();
+            s.select_step(plate);
+            s.set("width", width).unwrap();
+            assert!(s.settle(WAIT));
+        }
+        let end = s.state().bodies[0].solid.volume();
+        let fresh = Computer::default().compute(&s.design(), &Store::default(), &Job::new()).unwrap();
+        assert_eq!(s.state().bodies[0].solid.fingerprint(), fresh.bodies[0].solid.fingerprint(), "what is kept is done step by step");
+        let first = seen.lock().unwrap().iter().any(|(settled, looks, v)| !settled && *looks && (v - end).abs() < 1e-6 * end);
+        assert!(first || std::env::var("ALONE").is_ok(), "{:?}, {end}", seen.lock().unwrap());
+    }
+    // undone while it is still at work
+    let (before, design) = (s.state().bodies[0].solid.fingerprint(), s.design());
+    for w in ["150", "160", "170"] { s.set("width", w).unwrap() }
+    for _ in 0..3 { s.undo() }
+    assert!(s.settle(WAIT));
+    assert_eq!((s.design(), s.state().bodies[0].solid.fingerprint()), (design, before));
+}
+
+fn open_solid(h: &Hand, s: &Solid) {
+    let m = s.slicer_mesh();
+    h.0.open(m.positions, m.triangles, Source::default(), OpenOptions::default());
+}
+
+/// Cut open to look inside: what is in front of the plane can't be touched, what is behind it can, and the part stays as it is.
+#[test]
+fn a_part_that_is_cut_open_is_touched_inside() {
+    let h = Hand::new();
+    // a block of 60 x 40 x 30 standing on the ground with a room inside: 20 x 20 x 10
+    let block = cuboid(vec3(60.0, 40.0, 30.0), 1).unwrap();
+    let room = cuboid(vec3(20.0, 20.0, 10.0), 2).unwrap().moved(vec3(20.0, 10.0, 10.0)).unwrap();
+    let all = combine::cut(&block, &room, &Job::new()).unwrap().solid;
+    open_solid(&h, &all);
+    let s = h.wait();
+    let (volume, steps) = (s.volume, s.steps.len());
+    let (low, high) = (v3(s.low), v3(s.high));
+    let mid = (low + high) * 0.5;
+    assert!(s.section.is_none() && h.0.section_plane().is_none());
+    // from the front, in the middle: the room's floor is seen and touched
+    h.0.section("front", None);
+    let s = h.wait();
+    let cut = s.section.unwrap();
+    assert_eq!((cut.way, cut.value.as_str()), ("front", "20"));
+    assert!((cut.whole - 40.0).abs() < 1e-9 && (cut.deep - 20.0).abs() < 1e-9);
+    let [x, y, z, w] = h.0.section_plane().unwrap();
+    assert!((vec3(x, y, z) - vec3(0.0, -1.0, 0.0)).length() < 1e-12 && (w + mid.y).abs() < 1e-9);
+    let floor = vec3(mid.x, mid.y + 5.0, low.z + 10.0);
+    h.tap(floor.x, floor.y, floor.z);
+    let s = h.wait();
+    assert_eq!(s.selected, "feature", "the room");
+    // the cut itself is the part, and nothing behind it
+    h.tap(low.x + 5.0, mid.y, low.z + 5.0);
+    assert_eq!(h.wait().selected, "body");
+    // the other half is not there: a finger on its front goes on to what is behind the plane
+    h.0.section("flip", None);
+    let s = h.wait();
+    assert!((s.section.unwrap().deep - 20.0).abs() < 1e-9);
+    h.0.tap(finger_from(vec3(mid.x, high.y, low.z + 5.0), vec3(0.0, 200.0, 20.0)));
+    assert_eq!(h.wait().selected, "body", "the cut, 20 mm behind where the back was");
+    h.0.tap(finger_from(vec3(low.x + 5.0, mid.y + 10.0, high.z), vec3(0.0, 0.0, 200.0)));
+    assert_eq!(h.wait().selected, "none", "the top over the half that is left out");
+    h.0.tap(finger_from(vec3(low.x + 5.0, mid.y - 10.0, high.z), vec3(0.0, 0.0, 200.0)));
+    assert_ne!(h.wait().selected, "none", "the top that is still there");
+    h.0.tap(finger_from(vec3(low.x + 5.0, mid.y - 10.0, high.z), vec3(0.0, 0.0, 200.0)));
+    assert_eq!(h.wait().selected, "face");
+    // seen from behind it is the half at the back that is left out, and from behind and in front the same place
+    h.0.section("front", Some([mid.x, 500.0, 300.0]));
+    assert!(h.0.section_plane().unwrap()[1] > 0.0 && h.wait().section.unwrap().way == "front");
+    // along this face
+    h.0.section("face", None);
+    let c = h.wait().section.unwrap();
+    assert_eq!((c.way, c.whole.round(), c.deep.round()), ("face", 30.0, 15.0));
+    // typed, by the slider and by the arrow
+    h.0.section_typed("12.5 mm").unwrap();
+    assert_eq!(h.wait().section.unwrap().value, "12.5");
+    h.0.section_to(8.04);
+    assert_eq!(h.wait().section.unwrap().value, "8");
+    h.0.section_to(1000.0);
+    assert_eq!(h.wait().section.unwrap().value, "30");
+    h.0.section_to(10.0);
+    h.pull("section", -6.0);
+    assert_eq!(h.wait().section.unwrap().value, "16");
+    // the part knows nothing of it
+    let s = h.wait();
+    assert_eq!((s.volume, s.steps.len(), s.can_undo), (volume, steps, h.wait().can_undo));
+    h.0.section("off", None);
+    assert!(h.wait().section.is_none());
+    h.0.section("on", None);
+    assert_eq!(h.wait().section.unwrap().value, "16", "as it was last");
+    h.0.load(Design::default(), Models::default());
+    h.0.settle(WAIT);
+    h.0.section("front", None);
+    assert!(h.wait().section.is_none(), "nothing is there to be cut");
+}
+
+/// The plane goes through the middle of a hole that is near, where one sees how wide it is.
+#[test]
+fn the_cut_goes_through_the_middle_of_a_hole() {
+    let h = Hand::new();
+    let block = cuboid(vec3(60.0, 40.0, 30.0), 1).unwrap();
+    let drill = cylinder(4.0, 60.0, Detail::NORMAL, 2).unwrap().moved(vec3(20.0, 17.3, -10.0)).unwrap();
+    open_solid(&h, &combine::cut(&block, &drill, &Job::new()).unwrap().solid);
+    h.wait();
+    h.0.section("front", None);
+    assert_eq!(h.wait().section.unwrap().value, "17.3");
+    h.0.section_to(30.0);
+    assert_eq!(h.wait().section.unwrap().value, "30");
+    h.0.section_to(17.1);
+    assert_eq!(h.wait().section.unwrap().value, "17.3");
+    h.0.section_typed("17.1").unwrap();
+    assert_eq!(h.wait().section.unwrap().value, "17.1", "what is typed is meant");
+}
+
+/// A model that is opened is seen as it is in the file, before it is repaired and its faces are found, and goes from sight when it is left.
+#[test]
+fn a_model_is_seen_while_it_is_opened() {
+    use std::sync::{Arc, Mutex, OnceLock, Weak};
+    type Seen = (usize, bool, [f64; 3], bool);
+    if std::env::var_os("ALONE").is_some() { return }   // without threads there is nobody who could show it meanwhile
+    let (me, seen): (Arc<OnceLock<Weak<Session>>>, Arc<Mutex<Vec<Seen>>>) = Default::default();
+    let (m, l) = (me.clone(), seen.clone());
+    let s = Arc::new(Session::new(move || {
+        let Some(s) = m.get().and_then(Weak::upgrade) else { return };
+        let x = s.shown();
+        l.lock().unwrap().push((s.scene().1.layers.iter().filter(|l| l.body == 0).map(|l| l.picture.triangles.len()).sum(), x.looks && !x.settled, x.high, x.size.is_some()));
+    }));
+    me.set(Arc::downgrade(&s)).unwrap();
+    // in inches, which has to be seen from the beginning
+    let (mut c, t) = site_file();
+    c.iter_mut().flatten().for_each(|x| *x /= 60.0);
+    let many = t.len();
+    s.open(c.clone(), t.clone(), Source::default(), OpenOptions::default());
+    assert!(s.settle(WAIT));
+    let x = s.shown();
+    assert!(x.settled && x.looks && x.parts == 1 && s.scene().1.layers.iter().all(|l| l.body != 0), "the part has taken its place");
+    let early: Vec<Seen> = seen.lock().unwrap().iter().filter(|s| s.0 > 0).copied().collect();
+    assert!(!early.is_empty() && early.iter().all(|e| e.0 == many && e.1 && !e.3), "{early:?}");
+    for k in 0..3 { assert!((early[0].2[k] - x.high[k]).abs() < 1e-3, "where it is, and as large: {:?} {:?}", early[0].2, x.high) }
+    // left on the way
+    let (big, tri) = { let n = 700u32; let (mut c, mut t) = (Vec::new(), Vec::new());
+        for i in 0..=n { for j in 0..n { let (a, b) = (f64::from(i) / f64::from(n) * PI, f64::from(j) / f64::from(n) * 2.0 * PI); let r = 50.0 + (a * 20.0).sin() * (b * 24.0).sin(); c.push([(r * a.sin() * b.cos()) as f32, (r * a.sin() * b.sin()) as f32, (r * a.cos()) as f32]) } }
+        for i in 0..n { for j in 0..n { let (p, q) = (i * n + j, i * n + (j + 1) % n); if i > 0 { t.push([p, q, q + n]) } if i + 1 < n { t.push([p, q + n, p + n]) } } }
+        (c, t) };
+    s.new_sheet(7, true);
+    assert!(s.settle(WAIT));
+    s.open(big, tri, Source::default(), OpenOptions::default());
+    let end = std::time::Instant::now() + WAIT;
+    while s.scene().1.layers.is_empty() { assert!(std::time::Instant::now() < end && !s.settle(Duration::ZERO)); std::thread::sleep(Duration::from_millis(1)) }
+    assert!(s.shown().busy.is_some_and(|b| b.can_cancel && b.opens), "it says that it is at work, and can be left");
+    s.cancel_open();
+    assert!(s.scene().1.layers.is_empty(), "nothing is left of it");
+    assert!(s.settle(WAIT) && s.shown().empty && s.scene().1.layers.is_empty());
+}

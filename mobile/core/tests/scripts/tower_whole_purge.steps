@@ -1,0 +1,53 @@
+# The prime tower that takes the whole purge (one nozzle, purge_in_prime_tower) is larger than OrcaSlicer's guess. With four colors on a K1 Max it
+# stood 2 mm over the edge, and slicing stopped. It is placed so that the largest it can get is on the plate, and the parts keep away from that.
+printer {"name": "Creality K1 Max_CFS-C 0.4 nozzle", "filaments": ["CR-PLA @K1 Max_CFS-C-all", "CR-PLA @K1 Max_CFS-C-all", "CR-PLA @K1 Max_CFS-C-all", "CR-PLA @K1 Max_CFS-C-all"]}
+presets.filament_color {"slot": 0, "color": "#101010"}
+presets.filament_color {"slot": 1, "color": "#F8F8F8"}
+presets.filament_color {"slot": 2, "color": "#D02020"}
+presets.filament_color {"slot": 3, "color": "#F0D020"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl", "${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+object.extruder {"obj": 2, "extruder": 3}
+object.extruder {"obj": 3, "extruder": 4}
+arrange {}
+slice
+gcode "four.gcode"
+# plates that are no rectangle: one with lugs at two edges, and a round one. The tower stands within the real outline
+project.new {"skip_confirm": true}
+printer {"name": "Artillery M1 Pro 0.6 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice
+project.new {"skip_confirm": true}
+printer {"name": "Anycubic Predator 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice
+# a turned tower beside clamps at the back of the plate, a tower that gets larger than it was guessed, and a printer whose preset says absolute extrusion
+project.new {"skip_confirm": true}
+printer {"name": "Snapmaker A250 Dual QSKit (0.6 nozzle)"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice
+project.new {"skip_confirm": true}
+printer {"name": "Prusa MK4 MMU3 0.4 nozzle"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice
+project.new {"skip_confirm": true}
+printer {"name": "Flashforge Adventurer 4 Series 0.4 Nozzle"}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}
+object.extruder {"obj": 1, "extruder": 2}
+arrange {}
+slice
+gcode "relative.gcode"
+# one color: as the preset says
+object.extruder {"obj": 1, "extruder": 1}
+slice
+gcode "absolute.gcode"
+print_file "absolute.gcode"
+expect {"at": "/settings/use_relative_e_distances", "is": "0"}

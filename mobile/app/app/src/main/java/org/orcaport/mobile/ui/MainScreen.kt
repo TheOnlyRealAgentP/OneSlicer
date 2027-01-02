@@ -142,7 +142,8 @@ fun MainScreen(app: AppState, activity: Activity, look: (@Composable () -> Unit)
         app.arrived?.let { a -> org.orcaport.mobile.printers.AfterDownload(a.name, app.siteOfLast, { app.arrivedAs("plate", it) }, { app.arrivedAs("print", it) }, if (app.canEdit(a)) ({ app.arrivedAs("edit", it) }) else null, { app.arrivedAs(null, false) }) }
         app.quick?.let { q -> if (q.closed) app.quick = null else org.orcaport.mobile.printers.QuickPrintDialog(q, app.printers, { app.showQuick(MainTab.Prepare) }, { app.showQuick(MainTab.Device) }, { app.exportGcode() }) }
         app.editing?.let { type -> SettingsEditor(app, type) { app.editing = null } }
-        app.wizard?.let { page -> SetupWizard(app, page) { app.wizard = null } }
+        app.wizard?.let { page -> SetupWizard(app, page) { app.wizard = null; app.units.afterSetup(page) } }
+        org.orcaport.mobile.printers.UnitDialogs(app)
         org.orcaport.mobile.prepare.MenuDialogs(app)
         if (app.objectTable) org.orcaport.mobile.prepare.ObjectTableDialog(app) { app.objectTable = false }
         app.calibration?.let { k -> CalibrationDialog(app, k) { app.calibration = null } }
@@ -159,13 +160,12 @@ fun MainScreen(app: AppState, activity: Activity, look: (@Composable () -> Unit)
         app.settingsFile?.let { org.orcaport.mobile.printers.SettingsFileDialog(it) { app.settingsFile = null } }
         if (app.spoolman.shown) org.orcaport.mobile.printers.SpoolmanDialog(app.spoolman, app.printers)
         app.shelf.warning?.let { org.orcaport.mobile.look.SpoolWarningDialog(app, it) }
-        app.cardAsk?.let { org.orcaport.mobile.card.CardDialog(app, it) { app.cardAsk = null } }
+        app.cardAsk?.let { org.orcaport.mobile.card.CardDialog(app, it) { app.cardAsk = null; if (it is org.orcaport.mobile.card.CardState.Saved) app.units.forCard(app.project.optInt("current_plate")) } }
         if (app.doctor) DoctorDialog(app) { app.doctor = false }
         if (app.colorAsk) org.orcaport.mobile.prepare.ColorChangeDialog(app) { app.colorAsk = false }
         app.arrangeAsk?.let { org.orcaport.mobile.prepare.ArrangeDialog(app, it) { app.arrangeAsk = null } }
         org.orcaport.mobile.settings.PresetFilesDialog(app.presetFiles)
         app.benchmark?.let { b -> BenchmarkDialog(app, b) }
-        app.updateAvailable?.let { u -> UpdateVersionDialog(app, u) { app.updateAvailable = null } }
         org.orcaport.mobile.plugins.PluginLayer(app)
         for (d in app.webDialogs.toList()) key(d) { WebDialog(app, d) { app.webDialogs.remove(d) } }
         // OAuthDialog / TokenAuthDialog
@@ -315,6 +315,7 @@ private fun MainMenu(app: AppState, open: Boolean, onDismiss: () -> Unit) {
             check(tr("Show &Overhang").replace("&", ""), "overhang", prepare, close)
             check(tr("Show Selected Outline (beta)"), "show_outline", prepare, close)
         }
+        if (app.newLook) MenuItem("Look") { onDismiss(); app.look?.page(bench.model.Page.Look) }
         MenuItem(tr("Preferences"), keys = app.keyOf("preferences")) { onDismiss(); app.preferences = true }
         MenuItem("New look") { onDismiss(); app.useNewLook(true) }
         HorizontalDivider()
@@ -346,7 +347,7 @@ private fun MainMenu(app: AppState, open: Boolean, onDismiss: () -> Unit) {
             MenuItem(tr("Benchmark 3D Scene")) { close(); onDismiss(); app.startBenchmark() }
             HorizontalDivider()
             MenuItem(tr("Show Tip of the Day")) { close(); onDismiss(); app.dailyTips = true }
-            MenuItem(tr("Check for Updates")) { close(); onDismiss(); app.checkUpdates(true) }
+            MenuItem(tr("Check for Updates")) { close(); onDismiss(); app.updates.check(byHand = true) }
             MenuItem(tr("About %s").replace("%s", "OneSlicer")) { close(); onDismiss(); app.about = true }
         }
     }

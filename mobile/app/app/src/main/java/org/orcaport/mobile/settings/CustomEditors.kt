@@ -121,7 +121,7 @@ private fun BedShapeDialog(app: AppState, st: ConfigState, onSet: (String, Any) 
         }
     }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth(0.95f).heightIn(max = 640.dp), shape = RoundedCornerShape(12.dp)) {
+        Surface(Modifier.fillMaxWidth(0.95f).heightIn(max = 640.dp), shape = RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(12.dp))) {
             Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(s.optString("title", "Bed Shape"), style = MaterialTheme.typography.titleMedium)
                 Row {
@@ -207,7 +207,7 @@ private fun CompatibleDialog(app: AppState, key: String, st: ConfigState, onSet:
         }
     }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.85f), shape = RoundedCornerShape(12.dp)) {
+        Surface(Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.85f), shape = RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(12.dp))) {
             Column(Modifier.padding(16.dp)) {
                 Text(if (key == "compatible_printers") "Compatible printers" else "Compatible process profiles", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(all, { all = it }); Text(tr("All")) }
@@ -290,7 +290,7 @@ private fun RammingDialog(value: String, onSet: (String) -> Unit, onDismiss: () 
     val volume = if (time <= 0f) 0f else { val k = 400; (0 until k).sumOf { spline((it + 0.5f) * time / k).toDouble() }.toFloat() * time / k }
     val c = org.orcaport.mobile.ui.desk()
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.widthIn(max = 900.dp).fillMaxWidth(0.95f), shape = RoundedCornerShape(12.dp), color = c.panel) {
+        Surface(Modifier.widthIn(max = 900.dp).fillMaxWidth(0.95f), shape = RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(12.dp)), color = c.panel) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Ramming customization"), style = deskText(16))
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -436,7 +436,7 @@ private fun RammingSpin(label: String, value: Int, unit: String, min: Int, max: 
     val c = org.orcaport.mobile.ui.desk()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(80.dp), style = deskText(14))
-        Row(Modifier.weight(1f).height(36.dp).border(1.dp, c.border, RoundedCornerShape(4.dp)), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).height(36.dp).border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))), verticalAlignment = Alignment.CenterVertically) {
             if (typing && enabled) CommitField("$value", true, true, Modifier.weight(1f), unit) { s -> s.toIntOrNull()?.let { onChange(it.coerceIn(min, max)) } }
             else Text("$value $unit", Modifier.weight(1f).padding(start = 8.dp), style = deskText(14, color = if (enabled) c.text else c.textDisabled))
             if (enabled) {

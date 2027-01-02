@@ -6,10 +6,13 @@
 //! - `field`: shapes given by a number at each place, their outlines and borders; `stack`: straight pieces on each other as one closed body
 //! - `litho`, `press`, `logo`, `qr`, `grid`: the makers themselves; `sample`: pictures to try them with
 //! - `plate`: a drawing with very many lines as one plate, for the import of SVG files
+pub mod card;
 pub mod field;
 pub mod flat;
 pub mod form;
 pub mod grid;
+pub mod jigsaw;
+pub mod layers;
 pub mod litho;
 pub mod logo;
 pub mod mesh;
@@ -21,6 +24,7 @@ pub mod sample;
 pub mod sheet;
 pub mod stack;
 pub mod tone;
+pub mod vase;
 
 use solidkit::Job;
 
@@ -62,6 +66,9 @@ pub struct Part {
     pub glow: Option<Vec<f32>>,
     /// the color it should have, where the thing has several
     pub color: Option<[u8; 3]>,
+    /// how it is drawn, when who made it knows its true edges better than its triangles tell them (a design of the design tool does:
+    /// the thin triangles of a thread on a smooth wall are no edges)
+    pub drawn: Option<solidkit::Picture>,
 }
 
 /// What a maker made.
@@ -117,7 +124,7 @@ pub struct Maker {
     pub sample: Option<fn() -> picture::Picture>,
     pub make: fn(&Ask) -> Result<Made>,
 }
-pub static ALL: [Maker; 7] = [
+pub static ALL: [Maker; 10] = [
     Maker { id: "lithophane", name: "Lithophane", line: "A photo that appears when light shines through it", words: &["photo", "picture", "image", "lamp", "light", "frame", "gift"], fields: &litho::LITHO, sample: Some(sample::landscape), make: litho::lithophane },
     Maker { id: "relief", name: "Relief", line: "A picture you can feel: bright places stand out", words: &["photo", "picture", "image", "coin", "medal", "3d"], fields: &litho::RELIEF, sample: Some(sample::landscape), make: litho::relief },
     Maker { id: "logo", name: "Key tag or sign", line: "From a logo: each of its colors is a part of its own", words: &["logo", "picture", "image", "colors", "keychain", "key ring", "sign", "badge", "tag"], fields: &logo::LOGO, sample: Some(sample::badge), make: logo::logo },
@@ -125,6 +132,9 @@ pub static ALL: [Maker; 7] = [
     Maker { id: "cutter", name: "Cookie cutter", line: "The outline of a picture with a thin edge", words: &["picture", "drawing", "cookie", "biscuit", "dough", "clay", "baking", "christmas"], fields: &press::CUTTER, sample: Some(sample::cat), make: press::cutter },
     Maker { id: "qr", name: "QR code", line: "Wi-Fi, a web address or a contact to scan", words: &["wifi", "wi-fi", "network", "password", "link", "url", "vcard", "scan", "barcode", "tag", "key"], fields: &qr::QR, sample: None, make: qr::code },
     Maker { id: "gridfinity", name: "Bins and base plates", line: "Boxes on a grid for drawers. They work with Gridfinity", words: &["gridfinity", "bin", "box", "drawer", "organizer", "storage", "screws", "workshop", "grid", "magnets", "stack"], fields: &grid::FIELDS, sample: None, make: grid::grid },
+    Maker { id: "vase", name: "Vase from a curve", line: "Draw the outline with a finger: a vase, pot or pen holder", words: &["vase", "pot", "planter", "curve", "draw", "flower", "pen holder", "decor", "spiral"], fields: &vase::VASE, sample: None, make: vase::vase },
+    Maker { id: "jigsaw", name: "Jigsaw from a photo", line: "A puzzle with your picture on it, printed already put together", words: &["puzzle", "jigsaw", "photo", "picture", "image", "game", "gift", "kids"], fields: &jigsaw::JIGSAW, sample: Some(sample::landscape), make: jigsaw::jigsaw },
+    Maker { id: "layers", name: "Picture in colored layers", line: "A picture in your filaments: print the test strip first", words: &["photo", "picture", "image", "color", "layers", "painting", "filament"], fields: &layers::LAYERS, sample: Some(sample::landscape), make: layers::layers },
 ];
 pub fn maker(id: &str) -> Option<&'static Maker> {
     ALL.iter().find(|m| m.id == id)

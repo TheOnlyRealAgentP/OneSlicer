@@ -1,0 +1,57 @@
+# what Easy does to put a part right (PutRight.cpp): on which sides it can lie, lay it down, cut it in two, make it smaller; each is one step back
+printer {"name": "Creality K1C 0.4 nozzle", "filaments": ["Generic PLA @System", "Generic PETG @System"]}
+project.load {"paths": ["${here}/../files/hanger.stl"]}
+look.check {}
+expect {"at": "/parts/0/hangs", "min": 1500, "max": 1900}
+expect {"at": "/parts/0/open", "is": 0}
+expect {"at": "/parts/0/size/2", "min": 79.9, "max": 80.1}
+expect {"at": "/parts/0/turn", "count": 9}
+look.ways {"objs": [0]}
+expect {"at": "/parts/0/ways", "count_min": 4}
+# on the back of the wall nothing hangs
+look.lay {"obj": 0, "to": [0, 1, 0]}
+look.check {}
+expect {"at": "/parts/0/hangs", "max": 1}
+expect {"at": "/parts/0/height", "min": 64.9, "max": 65.1}
+project.undo {}
+look.check {}
+expect {"at": "/parts/0/height", "min": 79.9, "max": 80.1}
+# all copies lie down, also one that is turned
+selection.set {"items": [{"obj": 0, "inst": -1, "vol": -1}], "add": false}
+objects.instances {"delta": 2}
+look.lay {"obj": 0, "to": [0, 1, 0]}
+look.check {}
+expect {"at": "/parts", "count": 3}
+expect {"at": "/parts/2/height", "max": 65.1}
+look.scale {"obj": 0, "percent": 50}
+look.check {}
+expect {"at": "/parts/2/height", "min": 32.4, "max": 32.6}
+look.filament {"slot": 2}
+expect {"at": "/objects/0/extruder", "is": 2}
+! look.filament {"slot": 9}
+! look.lay {"obj": 7, "to": [0, 1, 0]}
+! look.lay {"obj": 0, "to": [0, 0, 0]}
+! look.scale {"obj": 0, "percent": 0}
+# too tall for the printer: two halves with pins, and one step brings it back
+project.new {"skip_confirm": true}
+project.load {"paths": ["${here}/../files/tall_bar.stl"]}
+look.check {}
+expect {"at": "/parts/0/height", "is": 400.0}
+project.state {}
+keep {"name": "before", "at": "/taken"}
+look.halve {"obj": 0}
+expect {"at": "/pins", "is": 2}
+expect {"at": "/objects", "count": 2}
+look.check {}
+expect {"at": "/parts", "count": 2}
+expect {"at": "/parts/0/height", "min": 199, "max": 207}
+expect {"at": "/parts/1/height", "min": 199, "max": 207}
+expect {"at": "/parts/0/outside", "is": false}
+expect {"at": "/parts/1/outside", "is": false}
+slice {}
+expect {"at": "/plates/0/time", "min": 600}
+picture {"file": "halves.png", "view": "iso", "zoom_to": "all"}
+project.undo {}
+expect {"at": "/objects", "count": 1}
+look.check {}
+expect {"at": "/parts/0/height", "is": 400.0}

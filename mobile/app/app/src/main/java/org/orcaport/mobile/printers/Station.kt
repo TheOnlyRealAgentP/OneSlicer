@@ -40,6 +40,9 @@ class Station(private val engine: Engine, private val scope: CoroutineScope, pri
         private set
     var ask by mutableStateOf("first")
         private set
+    /** the connected pages may see the cameras of the printers */
+    var camera by mutableStateOf(false)
+        private set
     var name by mutableStateOf("")
         private set
     /** when the code on the screen runs out */
@@ -66,14 +69,14 @@ class Station(private val engine: Engine, private val scope: CoroutineScope, pri
     fun begin() {
         val all = vault.load()
         browsers = all.filter { it.optString("id") != SETTINGS }
-        all.find { it.optString("id") == SETTINGS }?.let { keep = it.optBoolean("keep"); ask = it.optString("ask", "first"); name = it.optString("name") }
+        all.find { it.optString("id") == SETTINGS }?.let { keep = it.optBoolean("keep"); ask = it.optString("ask", "first"); camera = it.optBoolean("camera"); name = it.optString("name") }
         printers.stayAwake = { on }
         printers.onSaved = { if (on) call("station.names", jobj("names" to names())) }
         // the paired browsers can be seen and removed while it is off, too
         if (keep) start() else if (browsers.isNotEmpty()) call("station.names", jobj("browsers" to JSONArray(browsers)))
     }
 
-    private fun save() = vault.save(browsers + jobj("id" to SETTINGS, "keep" to keep, "ask" to ask, "name" to name))
+    private fun save() = vault.save(browsers + jobj("id" to SETTINGS, "keep" to keep, "ask" to ask, "camera" to camera, "name" to name))
     private fun names() = JSONObject().apply { printers.saved.forEach { put(it.optString("id"), title(printers, it)) } }
 
     private fun call(command: String, args: JSONObject = JSONObject()) = scope.launch {
@@ -90,13 +93,14 @@ class Station(private val engine: Engine, private val scope: CoroutineScope, pri
 
     private fun start() {
         printers.open()
-        call("station.start", jobj("name" to name.ifEmpty { guard.deviceName }, "ask" to ask, "names" to names(), "reports" to reports(), "browsers" to JSONArray(browsers)))
+        call("station.start", jobj("name" to name.ifEmpty { guard.deviceName }, "ask" to ask, "camera" to camera, "names" to names(), "reports" to reports(), "browsers" to JSONArray(browsers)))
     }
 
     /** Shows that it is on. Again when the person has just allowed notifications: one from before that never appears. */
     fun show() { if (on) guard.on(tr("The print station is on"), tr("Connected web pages in this network can print on your printers.")) }
 
     fun keep(yes: Boolean) { keep = yes; save() }
+    fun camera(yes: Boolean) { camera = yes; save(); if (on) call("station.camera", jobj("camera" to yes)) }
     fun ask(mode: String) { ask = mode; save(); call("station.ask", jobj("ask" to mode)) }
     /** counts from the next time it is switched on */
     fun name(text: String) { name = text; save() }

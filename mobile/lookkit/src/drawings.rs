@@ -1,6 +1,7 @@
 //! What a setting does, drawn like in a machining handbook: beads and layers in section or from above, to scale, with the measure on it.
 //! One rule everywhere: what the setting changes is in the main color, all the rest is gray. The same pictures as `parts/Drawings.kt` of the
 //! app, as a list of marks with color roles, so that any screen can show them. Lengths are the screen's own units (dp in the app, px on a page).
+use crate::infill;
 use std::f64::consts::PI;
 use std::fmt::Write;
 
@@ -15,6 +16,35 @@ pub enum Draw {
     Extra,
 }
 
+/// all of them, for the screens that ask by name
+pub const ALL: [Draw; 54] = [
+    Draw::Extra, Draw::Tall, Draw::Lighter, Draw::Tips,
+    Draw::Layer, Draw::FirstLayer, Draw::Walls, Draw::WallKind, Draw::Seam, Draw::TopLayers, Draw::BottomLayers, Draw::TopPattern, Draw::Ironing, Draw::InfillAmount, Draw::InfillPattern, Draw::Supports,
+    Draw::SupportKind, Draw::SupportAngle, Draw::SupportPlace, Draw::SupportGap, Draw::SupportFace, Draw::Brim, Draw::Skirt, Draw::Raft, Draw::Foot, Draw::Plate, Draw::SpeedOuter, Draw::SpeedInner,
+    Draw::SpeedInfill, Draw::SpeedFirst, Draw::SpeedTravel, Draw::HeatNozzle, Draw::HeatBed, Draw::Fan, Draw::Flow, Draw::MaxFlow, Draw::Pullback, Draw::Fuzzy, Draw::Vase, Draw::Order, Draw::Tower,
+    Draw::HoleSize, Draw::Dome, Draw::Strength, Draw::LineWidth, Draw::Bridge, Draw::Overhang, Draw::WallOrder, Draw::Arcs, Draw::Anchor, Draw::Detour, Draw::OneWallTop, Draw::ThinWall, Draw::ExtraWall,
+];
+pub fn by_name(name: &str) -> Option<Draw> { ALL.into_iter().find(|d| format!("{d:?}") == name) }
+
+/// The marks as text, one in a line: F color, share, path; L color, share, width, dash, gap, path; T color, share, x, y, at, size, text; G color,
+/// share, color, share, x0, y0, x1, y1, path; ( path, and ) for what is cut off at it.
+pub fn told(list: &[Mark]) -> String {
+    let mut o = String::new();
+    tell(list, &mut o);
+    o
+}
+fn tell(list: &[Mark], o: &mut String) {
+    for m in list {
+        let _ = match m {
+            Mark::Fill { path, tint } => writeln!(o, "F\t{}\t{}\t{path}", tint.0, tint.1),
+            Mark::Line { path, tint, width, dash } => { let (a, b) = dash.unwrap_or((0., 0.)); writeln!(o, "L\t{}\t{}\t{width}\t{a}\t{b}\t{path}", tint.0, tint.1) }
+            Mark::Text { x, y, at, size, text, tint } => writeln!(o, "T\t{}\t{}\t{x}\t{y}\t{at}\t{size}\t{}", tint.0, tint.1, text.replace(['\n', '\t'], " ")),
+            Mark::Shade { path, from, to, at } => writeln!(o, "G\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{path}", from.0, from.1, to.0, to.1, at[0], at[1], at[2], at[3]),
+            Mark::Inside { path, marks } => { let _ = writeln!(o, "(\t{path}"); tell(marks, o); writeln!(o, ")") }
+        };
+    }
+}
+
 /// A color role of the scheme (`scheme.rs`) and how much of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tint(pub &'static str, pub f64);
@@ -26,6 +56,8 @@ pub enum Mark {
     Line { path: String, tint: Tint, width: f64, dash: Option<(f64, f64)> },
     /// `at`: 0 the text begins at x, 0.5 its middle, 1 it ends there; y is its middle
     Text { x: f64, y: f64, at: f64, size: f64, text: String, tint: Tint },
+    /// filled from one color to another, from x0, y0 to x1, y1
+    Shade { path: String, from: Tint, to: Tint, at: [f64; 4] },
     /// only what lies inside of `path`
     Inside { path: String, marks: Vec<Mark> },
 }
@@ -38,13 +70,15 @@ pub struct Shown<'a> {
     pub choice: i64,
     pub second: f64,
     pub text: &'a str,
+    /// one dot of the screen in the picture's units: straight edges are put between two of them. 0: one unit
+    pub dot: f64,
 }
 
 /// The picture, `w` wide and `h` high. `big` ones carry their measures as numbers.
 pub fn draw(what: Draw, s: Shown, w: f64, h: f64, big: bool) -> Vec<Mark> {
     // too small to show anything, or no size at all; a screen is never larger than this
     if !(w > 4. && h > 4.) { return vec![] }
-    let mut p = Pen { w: w.min(2000.), h: h.min(1000.), big, out: vec![] };
+    let mut p = Pen { w: w.min(2000.), h: h.min(1000.), big, dot: if s.dot > 0.05 && s.dot <= 1. { s.dot } else { 1. }, out: vec![] };
     let real = |v: f64| if v.is_finite() { v.clamp(-1e6, 1e6) } else { 0. };
     let (v, second) = (real(s.value), real(s.second));
     let n = (v.round() as i64).clamp(0, 40);
@@ -53,7 +87,7 @@ pub fn draw(what: Draw, s: Shown, w: f64, h: f64, big: bool) -> Vec<Mark> {
         Draw::Layer => p.layer(v, t),
         Draw::FirstLayer => p.first_layer(v, t),
         Draw::Dome => p.dome(v),
-        Draw::Strength => p.strength(n, second, c == 1),
+        Draw::Strength => p.strength(n, second, c, t),
         Draw::Walls => p.walls(n, t),
         Draw::WallKind => p.wall_kind(c),
         Draw::Seam => p.seam(c),
@@ -155,6 +189,14 @@ fn round(l: f64, t: f64, w: f64, h: f64, r: f64) -> String {
 }
 fn circle(x: f64, y: f64, r: f64) -> String { let r = r.max(0.); format!("M{} {}A{r2} {r2} 0 1 1 {} {}A{r2} {r2} 0 1 1 {} {}Z", n(x - r), n(y), n(x + r), n(y), n(x - r), n(y), r2 = n(r)) }
 
+/// shapes for the other drawings of this library
+pub mod pieces {
+    pub fn rect(l: f64, t: f64, r: f64, b: f64) -> String { super::rect(l, t, r, b) }
+    pub fn round(l: f64, t: f64, w: f64, h: f64, r: f64) -> String { super::round(l, t, w, h, r) }
+    pub fn circle(x: f64, y: f64, r: f64) -> String { super::circle(x, y, r) }
+    pub fn outline(xy: &[f64]) -> String { super::outline(xy) }
+}
+
 /// a line that goes up and down by `a` every `l`
 fn wave(x0: f64, x1: f64, y: f64, a: f64, l: f64, shift: f64) -> String {
     let mut p = Path::default();
@@ -175,10 +217,13 @@ struct Pen {
     w: f64,
     h: f64,
     big: bool,
+    dot: f64,
     out: Vec<Mark>,
 }
 
 impl Pen {
+    /// the nearest place between two dots of the screen
+    fn even(&self, v: f64) -> f64 { (v / self.dot).round() * self.dot }
     fn fill(&mut self, path: String, tint: Tint) { self.out.push(Mark::Fill { path, tint }) }
     fn path(&mut self, path: String, tint: Tint, width: f64) { self.out.push(Mark::Line { path, tint, width: width.max(0.1), dash: None }) }
     fn dashed(&mut self, path: String, tint: Tint, width: f64) { self.out.push(Mark::Line { path, tint, width, dash: Some((4., 3.)) }) }
@@ -187,7 +232,7 @@ impl Pen {
     fn frame(&mut self, l: f64, t: f64, r: f64, b: f64, tint: Tint, width: f64) { if r > l && b > t { self.path(rect(l, t, r, b), tint, width) } }
     /// what `f` draws is cut off at `path`
     fn inside(&mut self, path: String, f: impl FnOnce(&mut Pen)) {
-        let mut p = Pen { w: self.w, h: self.h, big: self.big, out: vec![] };
+        let mut p = Pen { w: self.w, h: self.h, big: self.big, dot: self.dot, out: vec![] };
         f(&mut p);
         self.out.push(Mark::Inside { path, marks: p.out });
     }
@@ -503,10 +548,7 @@ impl Pen {
         let x0 = if big { w * 0.24 } else { 7. };
         let y0 = if big { 26. } else { 7. };
         let deep = count as f64 * lw;
-        self.inside(rect(x0 + deep, y0 + deep, w, h.max(y0 + deep)), |d| {
-            let g = 2.6 * s * 0.62;
-            for x in every(-h, w + h, g) { d.line(x, h, x + h, 0., EDGE, lw * 0.55); d.line(x, 0., x + h, h, EDGE, lw * 0.55); }
-        });
+        self.layer_of("grid", 15., [x0 + deep, y0 + deep, w, h], [x0 + deep, y0 + deep, w * 2., h * 2.], (w * 0.6, h * 0.6), s, EDGE, lw * 0.7);
         for i in 0..count {
             let o = (i as f64 + 0.5) * lw;
             let p = Path::default().to(x0 + o, h + lw).by(x0 + o, y0 + o).by(w + lw, y0 + o).0;
@@ -521,22 +563,47 @@ impl Pen {
         }
     }
 
-    /// Easy mode's picture of strength: a cut through the part with its walls and its infill
-    /// `waves`: an infill that is as strong from every side, for Impact
-    fn strength(&mut self, count: i64, amount: f64, waves: bool) {
-        let (dx, dy, lw) = ((self.w * 0.12).min(10.), (self.h * 0.14).min(9.), (self.h * 0.046).min(2.6));
-        let (x0, x1, y0, y1) = (dx, self.w - dx, dy, self.h - dy);
-        let deep = count as f64 * lw;
-        // the amount is a percentage: more than 100 would only be black
-        let gap = 100. * lw / amount.clamp(4., 100.);
-        self.inside(rect(x0 + deep, y0 + deep, (x1 - deep).max(x0 + deep), (y1 - deep).max(y0 + deep)), |d| {
-            if waves {
-                for (i, y) in every(y0, y1 + gap, gap * 0.9).enumerate() { d.path(wave(x0, x1, y, gap * 0.42, gap * 3.4, if i % 2 == 0 { 0. } else { PI }), RIM, FINE); }
-            } else {
-                for x in every(x0 - d.h, x1 + d.h, gap) { d.line(x, y1, x + (y1 - y0), y0, RIM, FINE); d.line(x, y0, x + (y1 - y0), y1, RIM, FINE); }
+    /// Infill of one layer inside of `area`, cut at its edge. `room`: where the inner walls are, `c`: the middle of the pattern, `s`: how long a mm is.
+    #[allow(clippy::too_many_arguments)]
+    fn layer_of(&mut self, pattern: &str, percent: f64, area: [f64; 4], room: [f64; 4], c: (f64, f64), s: f64, tint: Tint, width: f64) {
+        let [l, t, r, b] = area;
+        if r - l < 1. || b - t < 1. { return }
+        let half = [(c.0 - l).abs().max((r - c.0).abs()) / s + 0.5, (c.1 - t).abs().max((b - c.1).abs()) / s + 0.5];
+        let what = infill::layer(pattern, percent, half, [(room[0] - c.0) / s, (room[1] - c.1) / s, (room[2] - c.0) / s, (room[3] - c.1) / s]);
+        self.inside(rect(l, t, r, b), |d| {
+            for (lines, tint) in [(what.below, Tint(tint.0, tint.1 * 0.4)), (what.lines, tint)] {
+                let mut p = String::new();
+                for line in lines { for (i, [x, y]) in line.into_iter().enumerate() { let _ = write!(p, "{}{} {}", if i == 0 { 'M' } else { 'L' }, n(c.0 + x * s), n(c.1 + y * s)); } }
+                if !p.is_empty() { d.path(p, tint, width); }
             }
         });
-        for i in 0..count { let o = (i as f64 + 0.5) * lw; self.frame(x0 + o, y0 + o, x1 - o, y1 - o, INK, lw - (lw * 0.4).min(HAIR)); }
+    }
+
+    /// Easy mode's picture of strength: always the same piece of a part, seen from above and as large, with its walls and its infill as they are
+    /// printed. `pattern`: which of `infill::PATTERNS`. `text`: the amount, as a small label on it. A wider place does not make it larger.
+    fn strength(&mut self, count: i64, amount: f64, pattern: i64, text: &str) {
+        let small = self.h < 45.;
+        // from one wall to the next: whole dots. Where there is no room for a seam between them the walls are one band, as thick as they are together
+        let pitch = self.even(if small { 1.4 } else { 2.2 }).max(if small { self.dot } else { 2. * self.dot });
+        let (s, seam) = (pitch / infill::STEP, if pitch < 1.9 * self.dot { 0. } else { self.even(if small { 0.5 } else { 0.7 }).max(self.dot) });
+        let edge = self.even(if small { 3. } else { 8. });
+        let (x0, y0) = (edge, edge);
+        let (x1, y1) = (self.even(if small { self.w - edge } else { (self.w - edge).min(edge + 88.) }), self.even(self.h - if small { edge } else { 4. }));
+        let deep = count as f64 * pitch;
+        let what = infill::PATTERNS.get(pattern.max(0) as usize).unwrap_or(&infill::PATTERNS[0]).0;
+        let area = [x0 + deep - seam, y0 + deep - seam, x1 - deep + seam, y1 - deep + seam];
+        let c = ((x0 + x1) / 2., (y0 + y1) / 2.);
+        self.layer_of(what, amount, area, area, c, s, INK3, infill::WIDTH * s - seam);
+        for i in 0..count {
+            let o = i as f64 * pitch + (pitch - seam) / 2.;
+            self.frame(x0 + o, y0 + o, x1 - o, y1 - o, INK, pitch - seam);
+        }
+        if !text.is_empty() && !small {
+            let (wide, high) = (text.chars().count() as f64 * 6.2 + 7., 15.);
+            let b = y1 - deep - 2.;
+            self.rect(c.0 - wide / 2., b - high, c.0 + wide / 2., b, FIELD);
+            self.sized(text, c.0, b - high / 2., INK, 0.5, LETTER);
+        }
     }
 
     /// What the extras are for, each in a field of 52 x 40: a smooth side, a peg in its hole, water in a vessel, little noise, a slim column.
@@ -690,65 +757,20 @@ impl Pen {
         } else { self.nozzle(nx, y - lh, h * 0.17, false); }
     }
 
-    /// the infill from above. 0 grid, 1 gyroid, 2 lines, 3 triangles, 4 honeycomb, 5 cubic, 6 lightning. Distances follow the amount.
+    /// The infill from above, behind two walls. `kind`: which of `infill::PATTERNS`.
     fn infill(&mut self, amount: f64, kind: i64, text: &str) {
         let (w, h, big) = (self.w, self.h, self.big);
-        let x0 = if big { 10. } else { 6. };
+        let x0 = if big { 10. } else if h < 40. { 4. } else { 6. };
         let (y0, y1) = (x0, h - x0);
         let x1 = if big { (w * 0.72).min(x0 + h * 2.) } else { w - x0 };
-        let s = if big { 3.4 } else { 2.6 };
-        let lw = (0.45_f64 * s).max(FINE);
-        self.inside(rect(x0, y0, x1, y1), |d| d.pattern(kind, amount.clamp(0., 100.), s, lw, [x0, y0, x1, y1]));
-        self.frame(x0 + lw / 2., y0 + lw / 2., x1 - lw / 2., y1 - lw / 2., INK2, lw * 1.6);
+        // a small one shows 16 mm of the part, enough to know a pattern by; a large one shows more, and never so that a line gets thinner than a hair
+        let s = if big { 4.4 } else { ((y1 - y0) / 16.).clamp(1.6, 2.8) };
+        let wall = self.even(2. * infill::STEP * s);
+        let area = [x0 + wall, y0 + wall, x1 - wall, y1 - wall];
+        let what = infill::PATTERNS.get(kind.max(0) as usize).unwrap_or(&infill::PATTERNS[0]).0;
+        self.layer_of(what, amount.clamp(0., 100.), area, area, ((x0 + x1) / 2., (y0 + y1) / 2.), s, HOT, (infill::WIDTH * s).max(HAIR));
+        self.frame(x0 + wall / 2., y0 + wall / 2., x1 - wall / 2., y1 - wall / 2., INK2, wall);
         if big && !text.is_empty() { self.sized(text, x1 + 16., y0 + 12., INK, 0., LETTER * 2.); self.words("of the inside", x1 + 16., y0 + 40., INK3, 0.); }
-    }
-
-    fn pattern(&mut self, kind: i64, amount: f64, s: f64, lw: f64, [x0, y0, x1, y1]: [f64; 4]) {
-        if amount <= 0. { return }
-        let f = amount / 100.;
-        let hh = y1 - y0;
-        let rows = |d: &mut Pen, angle: f64, gap: f64| {
-            let (dy, dx) = angle.to_radians().sin_cos();
-            let r = (x1 - x0).hypot(hh);
-            let (cx, cy) = ((x0 + x1) / 2., (y0 + y1) / 2.);
-            let mut p = String::new();
-            for o in every(-r, r, gap.max(1.2)) { let (px, py) = (cx - dy * o, cy + dx * o); let _ = write!(p, "M{} {}L{} {}", n(px - dx * r), n(py - dy * r), n(px + dx * r), n(py + dy * r)); }
-            d.path(p, HOT, lw);
-        };
-        match kind {
-            0 => { let g = 2. * 0.45 / f * s; rows(self, 45., g); rows(self, -45., g); }
-            2 => rows(self, 45., 0.45 / f * s),
-            3 | 5 => { let g = 3. * 0.45 / f * s; rows(self, 0., g); rows(self, 60., g); rows(self, -60., g); }
-            4 => {
-                let a = (0.45 / f * s * 0.95).max(1.5);
-                let dx = a * 3f64.sqrt();
-                let mut p = String::new();
-                for (r, y) in every(y0, y1 + a, a * 1.5).enumerate() {
-                    for x in every(x0 - if r % 2 == 0 { 0. } else { dx / 2. }, x1 + dx, dx) {
-                        let _ = write!(p, "M{} {}L{} {}L{} {}M{} {}V{}", n(x), n(y - a / 2.), n(x + dx / 2.), n(y - a), n(x + dx), n(y - a / 2.), n(x), n(y - a / 2.), n(y + a / 2.));
-                    }
-                }
-                self.path(p, HOT, lw);
-            }
-            6 => {
-                let mut p = String::new();
-                for i in 0..6 {
-                    let bx = x0 + (x1 - x0) * (i as f64 + 0.5) / 6.;
-                    let (a, b) = if i % 2 == 0 { (5., -3.) } else { (-5., 4.) };
-                    let _ = write!(p, "M{} {}L{} {}L{} {}", n(bx), n(y0), n(bx + a), n(y0 + hh * 0.3), n(bx + b), n(y0 + hh * 0.52));
-                }
-                let _ = write!(p, "M{} {}L{} {}", n(x0), n(y1 - hh * 0.2), n(x0 + (x1 - x0) * 0.3), n(y1 - hh * 0.32));
-                self.path(p, HOT, lw);
-            }
-            _ => {
-                let g = (0.45 / f * s * 1.15).max(1.5);
-                let mut p = String::new();
-                for (k, x) in every(x0 - g, x1 + g, g).enumerate() {
-                    for (i, y) in every(y0, y1 + 2., 2.).enumerate() { let _ = write!(p, "{}{} {}", if i == 0 { 'M' } else { 'L' }, n(x + g * 0.42 * (y / g * PI / 1.15 + k as f64 * PI).sin()), n(y)); }
-                }
-                self.path(p, HOT, lw);
-            }
-        }
     }
 
     // ---- supports -------------------------------------------------------------------------------------------------------------------------
@@ -1108,18 +1130,25 @@ impl Pen {
         }
     }
 
-    /// A part cut open from the side: walls, a closed top, and the infill. 1: dense near walls and top, 2: only under the top.
+    /// A part cut open from the side: walls, a closed top, and the cubes of the infill, which stand on a corner. 1: dense near walls and top,
+    /// 2: only under the top. Further inside every second line is missing.
     fn lighter(&mut self, choice: i64) {
         let (w, h) = (self.w, self.h);
         let (l, t, r, b) = (6., 6., w - 6., h - 6.);
-        let (wall, zone, g) = (4., h * 0.24, h * 0.085);
+        let (wall, zone, g) = (self.even(3.).max(2.), h * 0.25, h * 0.15);
         let (x0, y0, x1) = (l + wall, t + wall, r - wall);
-        let lines = |d: &mut Pen, from: f64| for x in every(x0 - h + from * g, x1, 2. * g) { d.line(x, b, x + h, b - h, HOT, FINE) };
+        // cut along the direction of one family of lines: one way every line, the other way the two that are left, at a right angle to it
+        let (one, two) = ((0.5f64).sqrt(), 2f64.sqrt());
+        let lines = |d: &mut Pen, from: f64| {
+            let (mut p, tall) = (String::new(), b - t);
+            for x in every(x0 + from * g - tall * 2. - (tall * 2.) % (2. * g), x1 + tall, 2. * g) { let _ = write!(p, "M{} {}L{} {}", n(x), n(b), n(x + tall * one), n(t)); }
+            for x in every(x0 + from * 2. * g - (tall * 2.) % (4. * g), x1 + tall * two + 4. * g, 4. * g) { let _ = write!(p, "M{} {}L{} {}", n(x), n(b), n(x - tall * two), n(t)); }
+            d.path(p, HOT, FINE);
+        };
         self.inside(rect(x0, y0, x1, b), |d| lines(d, 0.));
         let dense = match choice { 1 => [rect(x0, y0, x1, y0 + zone), rect(x0, y0 + zone, x0 + zone, b), rect(x1 - zone, y0 + zone, x1, b)].concat(), 2 => rect(x0, y0, x1, y0 + zone), _ => rect(x0, y0, x1, b) };
         self.inside(dense, |d| lines(d, 1.));
-        for (a, c, e, f) in [(l, t, r, t + wall), (l, t, l + wall, b), (r - wall, t, r, b)] { self.rect(a, c, e, f, GRAY); }
-        self.frame(l, t, r, b, INK2, FINE);
+        for (a, c, e, f) in [(l, t, r, t + wall), (l, t, l + wall, b), (r - wall, t, r, b)] { self.rect(a, c, e, f, INK2); }
     }
 
     /// A wide part and a thin one of the same height: the warmer a layer, the slower it is printed. 1: from a height on, 2: where a part is
@@ -1167,16 +1196,9 @@ impl Pen {
 #[cfg(test)]
 mod tests {
     use super::*;
-    pub const ALL: [Draw; 54] = [
-        Draw::Extra, Draw::Tall, Draw::Lighter, Draw::Tips,
-        Draw::Layer, Draw::FirstLayer, Draw::Walls, Draw::WallKind, Draw::Seam, Draw::TopLayers, Draw::BottomLayers, Draw::TopPattern, Draw::Ironing, Draw::InfillAmount, Draw::InfillPattern, Draw::Supports,
-        Draw::SupportKind, Draw::SupportAngle, Draw::SupportPlace, Draw::SupportGap, Draw::SupportFace, Draw::Brim, Draw::Skirt, Draw::Raft, Draw::Foot, Draw::Plate, Draw::SpeedOuter, Draw::SpeedInner,
-        Draw::SpeedInfill, Draw::SpeedFirst, Draw::SpeedTravel, Draw::HeatNozzle, Draw::HeatBed, Draw::Fan, Draw::Flow, Draw::MaxFlow, Draw::Pullback, Draw::Fuzzy, Draw::Vase, Draw::Order, Draw::Tower,
-        Draw::HoleSize, Draw::Dome, Draw::Strength, Draw::LineWidth, Draw::Bridge, Draw::Overhang, Draw::WallOrder, Draw::Arcs, Draw::Anchor, Draw::Detour, Draw::OneWallTop, Draw::ThinWall, Draw::ExtraWall,
-    ];
 
     fn count(m: &[Mark]) -> usize { m.iter().map(|m| match m { Mark::Inside { marks, .. } => 1 + count(marks), _ => 1 }).sum() }
-    fn hot(m: &[Mark]) -> bool { m.iter().any(|m| match m { Mark::Fill { tint, .. } | Mark::Line { tint, .. } | Mark::Text { tint, .. } => tint.0 == "signal", Mark::Inside { marks, .. } => hot(marks) }) }
+    fn hot(m: &[Mark]) -> bool { m.iter().any(|m| match m { Mark::Fill { tint, .. } | Mark::Line { tint, .. } | Mark::Text { tint, .. } => tint.0 == "signal", Mark::Shade { .. } => false, Mark::Inside { marks, .. } => hot(marks) }) }
 
     /// 29 December 2026: an amount of 1e9 made a step of nearly 0, and the picture grew until the computer had no memory left.
     #[test]
@@ -1187,10 +1209,10 @@ mod tests {
         for step in [0., -0., 1e-300, f64::NAN, f64::INFINITY, 1e-9] { assert_eq!(every(0., 100., step).count(), 0, "{step}"); }
         for (a, b, step) in [(0., 1e12, 1.), (-1e300, 1e300, 0.5), (0., f64::INFINITY, 1.), (f64::NAN, 1., 1.)] { assert!(every(a, b, step).count() <= 600); }
         for second in [1e9, 1e300, f64::INFINITY, f64::NAN, -1e9] {
-            for d in ALL { assert!(count(&draw(d, Shown { value: 2., choice: 1, second, text: "" }, 96., 56., false)) < 4000, "{d:?} {second}"); }
+            for d in ALL { assert!(count(&draw(d, Shown { value: 2., choice: 1, second, text: "", dot: 0. }, 96., 56., false)) < 4000, "{d:?} {second}"); }
         }
         for (w, h) in [(0., 0.), (-5., 50.), (50., 0.), (f64::NAN, 50.), (5., 5.), (1e12, 1e12), (f64::INFINITY, 40.), (300., 5.)] {
-            for d in ALL { for big in [false, true] { assert!(count(&draw(d, Shown { value: 3., choice: 1, second: 15., text: "3" }, w, h, big)) < 20000, "{d:?} {w} x {h}"); } }
+            for d in ALL { for big in [false, true] { assert!(count(&draw(d, Shown { value: 3., choice: 1, second: 15., text: "3", dot: 0. }, w, h, big)) < 20000, "{d:?} {w} x {h}"); } }
         }
     }
 
@@ -1200,7 +1222,7 @@ mod tests {
             for (w, h, big) in [(46., 46., false), (34., 34., false), (300., 132., true), (420., 112., true)] {
                 for value in [0., 0.02, 0.2, 1., 15., 100., 1e9, -5., f64::NAN, f64::INFINITY] {
                     for choice in [-3, 0, 1, 2, 6, 99] {
-                        let m = draw(d, Shown { value, choice, second: value, text: "0.20 mm" }, w, h, big);
+                        let m = draw(d, Shown { value, choice, second: value, text: "0.20 mm", dot: 0. }, w, h, big);
                         let t = format!("{m:?}");
                         assert!(!m.is_empty() && !t.contains("NaN") && !t.contains("inf"), "{d:?} {value} {choice}");
                         assert!(count(&m) < 4000, "{d:?} {value} {choice}: {} marks", count(&m));
@@ -1214,14 +1236,51 @@ mod tests {
     fn what_the_setting_changes_is_in_the_main_color() {
         for d in ALL {
             if matches!(d, Draw::Dome | Draw::Strength) { continue }
-            let m = draw(d, Shown { value: if d == Draw::Fan { 40. } else { 2. }, choice: 1, second: 15., text: "" }, 300., 132., true);
+            let m = draw(d, Shown { value: if d == Draw::Fan { 40. } else { 2. }, choice: 1, second: 15., text: "", dot: 0. }, 300., 132., true);
             assert!(hot(&m), "{d:?}");
         }
     }
 
+    /// 1 January 2027: a wider card showed the same part larger, and the lines of its infill ended before the wall.
+    #[test]
+    fn every_strength_shows_the_same_piece_as_large() {
+        let card = |w: f64, walls: f64, percent: f64, kind: i64, text: &'static str| draw(Draw::Strength, Shown { value: walls, choice: kind, second: percent, dot: 1. / 3., text }, w, 76., false);
+        let numbers = |p: &str| -> Vec<f64> { p.split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-').filter_map(|t| t.parse().ok()).collect() };
+        for (walls, percent, kind) in [(2., 10., 0), (2., 15., 0), (4., 30., 5), (6., 40., 0), (4., 60., 1)] {
+            let m = card(104., walls, percent, kind, "");
+            for w in [110., 180., 600.] { assert_eq!(card(w, walls, percent, kind, ""), m); }
+            assert_eq!(m.len(), 1 + walls as usize);
+            let Mark::Inside { path, marks } = &m[0] else { panic!("the infill is cut at the wall") };
+            let Mark::Line { path: lines, .. } = &marks[0] else { panic!("lines") };
+            let Mark::Line { path: wall, width, .. } = &m[walls as usize] else { panic!("the inner wall") };
+            // the infill begins exactly where the last wall ends, on all four sides, and its lines go on behind that
+            let (cut, inner) = (numbers(path), numbers(wall));   // left, top, right, bottom, left
+            for (i, side) in [1., 1., -1., -1.].into_iter().enumerate() { assert!((inner[i] + side * width / 2. - cut[i]).abs() < 0.03, "{cut:?} {inner:?} {width}"); }
+            let xs: Vec<f64> = numbers(lines).chunks(2).map(|p| p[0]).collect();
+            assert!(xs.iter().any(|x| *x < cut[0]) && xs.iter().any(|x| *x > cut[2]), "it reaches from wall to wall");
+            // most of the picture is infill, also behind six walls
+            assert!((cut[2] - cut[0]) * (cut[3] - cut[1]) > 0.33 * 88. * 64., "{walls} walls");
+            let named = told(&card(104., walls, percent, kind, "40 %"));
+            assert!(named.contains("\t40 %\n") && named.lines().count() == told(&m).lines().count() + 2);
+        }
+    }
+
+    #[test]
+    fn every_pattern_can_be_drawn_and_looks_like_itself() {
+        let of = |i: usize, percent: f64| told(&draw(Draw::InfillPattern, Shown { choice: i as i64, second: percent, ..Shown::default() }, 128., 96., false));
+        let all: Vec<String> = (0..infill::PATTERNS.len()).map(|i| of(i, 15.)).collect();
+        for (i, a) in all.iter().enumerate() {
+            assert!(a.lines().count() >= 4 && a.len() < 60_000, "{}: {}", infill::PATTERNS[i].0, a.len());
+            assert_ne!(*a, of(i, 30.), "{}", infill::PATTERNS[i].0);
+        }
+        // the seven of Intermediate can all be told apart
+        for i in 0..7 { for j in 0..i { assert_ne!(all[i], all[j]); } }
+        for p in [0.1, 99., 100.] { for i in 0..all.len() { let n = of(i, p).len(); assert!(n < 400_000, "{} {p} %: {n}", infill::PATTERNS[i].0); } }
+    }
+
     #[test]
     fn a_picture_follows_its_value() {
-        let of = |d, value, choice| draw(d, Shown { value, choice, second: 1., text: "" }, 300., 132., true);
+        let of = |d, value, choice| draw(d, Shown { value, choice, second: 1., text: "", dot: 0. }, 300., 132., true);
         for (d, a, b) in [(Draw::Layer, 0.12, 0.28), (Draw::Walls, 2., 4.), (Draw::InfillAmount, 10., 40.), (Draw::TopLayers, 3., 5.), (Draw::SupportAngle, 20., 60.), (Draw::Brim, 3., 8.), (Draw::Fan, 20., 100.), (Draw::HoleSize, -0.1, 0.2), (Draw::LineWidth, 0.4, 0.6)] { assert_ne!(of(d, a, 1), of(d, b, 1), "{d:?}"); }
         for d in [Draw::WallKind, Draw::Seam, Draw::TopPattern, Draw::Ironing, Draw::InfillPattern, Draw::Supports, Draw::SupportKind, Draw::SupportPlace, Draw::Plate, Draw::Fuzzy, Draw::Vase, Draw::Order, Draw::Tower] { assert_ne!(of(d, 1., 0), of(d, 1., 1), "{d:?}"); }
     }

@@ -11,6 +11,7 @@ pub mod diary;
 pub mod come_off;
 #[path = "../../../lookkit/src/compare.rs"]
 pub mod compare;
+pub mod cut_open;
 pub mod compare_box;
 pub mod strengths;
 #[path = "../../../lookkit/src/days.rs"]
@@ -25,6 +26,8 @@ pub mod code;
 pub mod combine;
 pub mod export;
 pub mod extra;
+pub mod feeding;
+pub mod fill_box;
 pub mod groove;
 pub mod measure;
 pub mod moving;
@@ -40,8 +43,13 @@ pub mod doctor;
 pub mod drawings;
 #[path = "../../../lookkit/src/easy.rs"]
 pub mod easy;
+/// (the program looks for new versions of its own; the page is always the newest one and only has the code)
+#[path = "../../../lookkit/src/updates.rs"]
+pub mod updates;
 #[path = "../../../lookkit/src/find.rs"]
 pub mod find;
+#[path = "../../../lookkit/src/infill.rs"]
+pub mod infill;
 #[path = "../../../lookkit/src/join.rs"]
 pub mod join;
 #[path = "../../../lookkit/src/mark.rs"]
@@ -55,6 +63,7 @@ pub mod preset_files;
 #[cfg(target_arch = "wasm32")]
 mod page;
 pub mod cable;
+pub mod camera_box;
 pub mod calib;
 pub mod changes;
 pub mod heights;
@@ -74,10 +83,26 @@ pub mod paper;
 #[path = "../../../lookkit/src/prints.rs"]
 pub mod prints;
 pub mod prints_box;
+#[path = "../../../lookkit/src/old_color.rs"]
+pub mod old_color;
 #[path = "../../../lookkit/src/purge.rs"]
 pub mod purge;
+#[path = "../../../lookkit/src/by.rs"]
+pub mod by;
+#[path = "../../../lookkit/src/more.rs"]
+pub mod more;
+#[path = "../../../lookkit/src/own.rs"]
+pub mod own;
+#[path = "../../../lookkit/src/purpose.rs"]
+pub mod purpose;
+#[path = "../../../lookkit/src/ready.rs"]
+pub mod ready;
 #[path = "../../../lookkit/src/scheme.rs"]
 pub mod scheme;
+#[path = "../../../lookkit/src/theme.rs"]
+pub mod theme;
+pub mod look_box;
+pub mod easy_box;
 pub mod settings;
 pub mod skipping;
 pub mod speed;
@@ -111,6 +136,8 @@ pub mod view;
 pub mod wiki;
 pub mod words;
 pub mod work;
+pub mod texture;
+pub mod uv;
 
 pub const APP: &str = env!("APP_NAME");
 /// What this page is called: the program in the browser. Files, storage and the print station know only the name above.

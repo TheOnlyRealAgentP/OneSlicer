@@ -58,7 +58,7 @@ impl Inner {
         let direct = self.hit(t);
         let ray = Ray { spread: t.ray().spread * reach, ..t.ray() };
         self.state.bodies.iter().filter_map(|b| {
-            let near = b.solid.pick(ray).edge?;
+            let near = self.look(&b.solid, ray).edge?;
             let e = &b.solid.edges()[near.what as usize];
             let hidden = direct.is_some_and(|(body, face, _, far)| far < near.distance - 2.0 * REACH * t.mm && !(body == b.id && e.faces.contains(&face)));
             (!e.smooth && !hidden).then_some((b.id, near.what as EdgeId, near.distance))

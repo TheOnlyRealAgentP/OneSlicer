@@ -105,6 +105,8 @@ fonts()
 sizes['benchy'] = pack([('handy_models/3DBenchy.drc', (RES / 'handy_models/3DBenchy.drc').read_bytes())], out / 'res/benchy.pack')
 # the ready models of the menu ("Add Handy models"): fetched when one is chosen
 sizes['handy'] = pack(tree('handy_models', RES), out / 'res/handy.pack')
+# the pictures of the tool "Texture", fetched when it is opened for the first time
+sizes['textures'] = pack(tree('textures/displacement', RES), out / 'res/textures.pack')
 # what is printed on the plates, one picture for each kind of plate; fetched together with the first brand's plates
 sizes['plates'] = pack([(f'images/{f.name}', f.read_bytes()) for f in sorted((RES / 'images').glob('*.svg')) if f.name.startswith('bbl_bed_') or f.name == 'orca_bed_pct_left.svg' or '_extruder_only_area' in f.name], out / 'res/plates.pack')
 # the parts of the test prints, fetched when somebody makes one
@@ -302,12 +304,16 @@ if not o.trial:
     things = objects(o.objects, out, made)
     b = brands()
     (out / 'brands.json').write_text(json.dumps(b, separators=(',', ':'), ensure_ascii=False))
-    # Latin, Greek and Cyrillic letters, all weights; the widths are not used here
-    ttf = W / '../app/ui/src/commonMain/composeResources/font/plex_sans.ttf'
+    # Latin, Greek and Cyrillic letters, all weights. The narrow ones and the typewriter's are for looks that want them, and loaded only then.
+    fonts = W / '../app/ui/src/commonMain/composeResources/font'
     with tempfile.TemporaryDirectory() as t:
-        subprocess.run([sys.executable, '-m', 'fontTools.varLib.instancer', '-q', str(ttf), 'wdth=100', '-o', f'{t}/f.ttf'], check=True)
-        subprocess.run([sys.executable, '-m', 'fontTools.subset', f'{t}/f.ttf', '--unicodes=U+20-17F,U+2B0-2FF,U+370-45F,U+2010-2044,U+20AC,U+2122,U+2190-2193,U+2212,U+2264-2265',
-                        '--layout-features=*', '--flavor=woff2', f'--output-file={out}/sans.woff2'], check=True)
+        for name, ttf, width in [('sans', 'plex_sans.ttf', 100), ('narrow', 'plex_sans.ttf', 88), ('mono', 'plex_mono.ttf', None)]:
+            f = fonts / ttf
+            if width:
+                subprocess.run([sys.executable, '-m', 'fontTools.varLib.instancer', '-q', '--no-recalc-timestamp', str(f), f'wdth={width}', '-o', f'{t}/f.ttf'], check=True)
+                f = f'{t}/f.ttf'
+            subprocess.run([sys.executable, '-m', 'fontTools.subset', str(f), '--unicodes=U+20-17F,U+2B0-2FF,U+370-45F,U+2010-2044,U+20AC,U+2122,U+2190-2193,U+2212,U+2264-2265',
+                            '--layout-features=*', '--flavor=woff2', f'--output-file={out}/{name}.woff2'], check=True)
     h = hashlib.sha256()
     for p in sorted(out.rglob('*')):
         if p.is_file():

@@ -292,7 +292,13 @@ impl Link for OctoPrint {
             // the only problem known here is the missing connection
             Action::ClearProblem => self.order("/api/connection", json!({"command": "connect"}))?,
             Action::Refresh => self.storage()?,
-            Action::Light { .. } | Action::Skip { .. } | Action::Spool { .. } | Action::Move { .. } | Action::Home { .. } => {
+            Action::Light { .. }
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Refill { .. }
+            | Action::Fill { .. }
+            | Action::Move { .. }
+            | Action::Home { .. } => {
                 return Err(super::unsupported());
             }
         }

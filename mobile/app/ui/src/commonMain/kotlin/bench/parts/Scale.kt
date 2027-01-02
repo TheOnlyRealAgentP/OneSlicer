@@ -82,7 +82,7 @@ fun Scale(
     val pad = 20.dp
     fun fit(v: Float) = (if (snap) marks.from + ((v - marks.from) / marks.step).roundToInt() * marks.step else v).coerceIn(marks.from, marks.to)
     Canvas(
-        modifier.fillMaxWidth().height(height).keyFocus().background(c.field, Corner.control).border(1.dp, c.edge, Corner.control)
+        modifier.fillMaxWidth().height(height).keyFocus().background(c.field, Corner.control).border(Bench.outline, c.edge, Corner.control)
             .semantics {
                 contentDescription = name; stateDescription = say
                 progressBarRangeInfo = ProgressBarRangeInfo(value, marks.from..marks.to)
@@ -140,7 +140,7 @@ fun LayerScale(
             Num("$to", "of $layers", style = Bench.type.strong); Num(number(top, 1), "mm", style = Bench.type.small, color = c.ink2)
         }
         Canvas(
-            Modifier.fillMaxSize().keyFocus().background(c.panel, Corner.control).border(1.dp, c.line, Corner.control)
+            Modifier.fillMaxSize().keyFocus().background(c.panel, Corner.control).border(Bench.outline, c.line, Corner.control)
                 .semantics {
                     contentDescription = "Layer shown last"; stateDescription = "Layer $to of $layers"
                     progressBarRangeInfo = ProgressBarRangeInfo(to.toFloat(), 1f..layers.toFloat())

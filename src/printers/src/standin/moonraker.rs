@@ -13,10 +13,31 @@ pub const KEY: &str = "0123456789abcdef0123456789abcdef";
 const PASS: &str = "header.payload.signature-of-the-pass";
 const USER: (&str, &str) = ("tester", "open-sesame");
 
+/// What it has to hold its filaments.
+#[derive(Clone, Copy, PartialEq)]
+enum Kit {
+    Plain,
+    /// Creality's own Klipper with a CFS
+    K2,
+    Hare,
+    Qidi,
+    Afc,
+    U1,
+}
+
 pub fn start(name: &str, mut ports: Ports) -> io::Result<Standin> {
     let (locked, k2) = (name == "moonraker-key", name == "moonraker-k2");
+    let (name, kit) = match name {
+        "moonraker-key" => ("moonraker-key", Kit::Plain),
+        "moonraker-k2" => ("moonraker-k2", Kit::K2),
+        "happy-hare" => ("happy-hare", Kit::Hare),
+        "qidi-box" => ("qidi-box", Kit::Qidi),
+        "afc" => ("afc", Kit::Afc),
+        "snapmaker-u1" => ("snapmaker-u1", Kit::U1),
+        _ => ("moonraker", Kit::Plain),
+    };
     let bench = Bench::new();
-    let port = bench.tcp(ports.next(), move |socket, bench| serve(socket, bench, locked, k2))?;
+    let port = bench.tcp(ports.next(), move |socket, bench| serve(socket, bench, locked, kit))?;
     let camera = bench.tcp(ports.next(), move |mut socket, bench| {
         if k2 {
             return super::creality::video(&mut socket, bench);
@@ -34,13 +55,6 @@ pub fn start(name: &str, mut ports: Ports) -> io::Result<Standin> {
     if locked {
         connect["key"] = json!(KEY);
     }
-    let name = if locked {
-        "moonraker-key"
-    } else if k2 {
-        "moonraker-k2"
-    } else {
-        "moonraker"
-    };
     Ok(Standin::new(name, Family::Moonraker, bench, connect))
 }
 
@@ -58,7 +72,7 @@ pub(super) fn peek_head(socket: &TcpStream) -> io::Result<String> {
     }
 }
 
-fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, k2: bool) -> io::Result<()> {
+fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, kit: Kit) -> io::Result<()> {
     let head = peek_head(&socket)?;
     if head.to_lowercase().contains("upgrade: websocket") {
         if !head.starts_with("GET /websocket ") {
@@ -67,7 +81,7 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, k2: bool) -> io::Re
         // the key may come with the greeting
         let known = !locked || head.contains(&format!("X-Api-Key: {KEY}")) || head.contains(&format!("Authorization: Bearer {PASS}"));
         socket.set_read_timeout(Some(Duration::from_millis(15)))?;
-        return talk(socket, bench, known && !bench.faults().wrong_secret, k2);
+        return talk(socket, bench, known && !bench.faults().wrong_secret, kit);
     }
     http::serve(&mut socket, bench, |r| {
         let faults = bench.faults();
@@ -82,6 +96,13 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, k2: bool) -> io::Re
                 )));
             }
             return Ok(refuse(401, "Invalid Password"));
+        }
+        if kit == Kit::Qidi && r.path == "/server/files/config/officiall_filas_list.cfg" {
+            return Ok(Some(Reply::new(
+                200,
+                "text/plain",
+                "[colordict]\n1 = #FF0000\n2 = #00FF00\n[fila1]\nfilament = PLA\n[fila2]\nfilament = PETG\n",
+            )));
         }
         let known = r.header("X-Api-Key") == Some(KEY) || r.header("Authorization") == Some(&format!("Bearer {PASS}"));
         if locked && (!known || faults.wrong_secret) {
@@ -119,7 +140,7 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, k2: bool) -> io::Re
             }
             // the same calls as over the WebSocket
             (method, path) => {
-                let mut talk = Talk { bench, k2, known: true, watched: Vec::new(), sent: Map::new() };
+                let mut talk = Talk { bench, kit, known: true, watched: Vec::new(), sent: Map::new() };
                 let result = match (method, path) {
                     ("GET", "/printer/info") => talk.call("printer.info", &json!({})),
                     ("GET", "/printer/objects/query") => {
@@ -160,8 +181,7 @@ fn server_info(bench: &Bench) -> Value {
 
 struct Talk<'a> {
     bench: &'a Bench,
-    /// Creality's own Klipper with a CFS.
-    k2: bool,
+    kit: Kit,
     known: bool,
     watched: Vec<String>,
     sent: Map<String, Value>,
@@ -197,9 +217,34 @@ impl Talk<'_> {
                 "profiles": {"default": {}, "hot": {"points": [[0.0, 0.1], [0.05, 0.4]], "mesh_params": {"min_x": 20.0, "max_x": 330.0, "min_y": 20.0, "max_y": 320.0}}}},
             "exclude_object": {"objects": machine.parts(), "excluded_objects": machine.skipped, "current_object": machine.current()},
             "toolhead": {"axis_minimum": [0.0, 0.0, -2.0, 0.0], "axis_maximum": [350.0, 350.0, 340.0, 0.0], "position": [round(machine.percent), 0.0, 0.0, 0.0]},
-            "mmu": {"num_gates": 2, "gate": 0, "filament": "Loaded", "gate_status": [1, 0], "gate_material": ["PLA", ""], "gate_color": ["ff8800", ""], "gate_temperature": [210, 200]}
+            "mmu": {"num_gates": 2, "gate": 0, "filament": "Loaded", "gate_status": [1, 0], "gate_material": ["PLA", ""], "gate_color": ["ff8800", ""], "gate_temperature": [210, 200], "ttg_map": machine.gates.iter().take(2).collect::<Vec<_>>()}
         });
-        if self.k2 {
+        let list = all.as_object_mut().expect("an object");
+        match self.kit {
+            Kit::Plain | Kit::K2 => {}
+            Kit::Hare => {
+                list.insert("mmu".into(), json!({"num_gates": 4, "gate": 1, "filament": "Unloaded", "gate_status": [1, 2, 0, -1], "gate_material": ["PLA", "PETG", "", ""],
+                    "gate_color": ["ff0000", "00ff00", "", ""], "gate_temperature": [210, 240, 200, 200], "gate_filament_name": ["Red", "Green", "", ""],
+                    "ttg_map": machine.gates, "endless_spool_enabled": i32::from(machine.refill)}));
+            }
+            Kit::Qidi => {
+                list.remove("mmu");
+                let mut kept = json!({"box_count": 2, "enable_box": 0, "value_t0": "slot0", "filament_slot0": 1, "color_slot0": 1, "vendor_slot0": 1, "filament_slot5": 2, "color_slot5": 2, "vendor_slot5": 0});
+                machine.kept.iter().for_each(|(k, v)| kept[k] = v.clone());
+                list.insert("save_variables".into(), json!({"variables": kept}));
+                for i in 0..8 {
+                    list.insert(format!("box_stepper slot{i}"), json!({"runout_button": i32::from(i != 0 && i != 5)}));
+                }
+            }
+            Kit::Afc => drop(list.remove("mmu")),
+            Kit::U1 => {
+                list.remove("mmu");
+                list.insert("filament_detect".into(), json!({"info": [{"FIRST_LAYER_TEMP": 220}, {"FIRST_LAYER_TEMP": 0}, {}, {}]}));
+                list.insert("print_task_config".into(), json!({"filament_exist": [true, true, false, false], "filament_type": ["PLA", "PETG", "NONE", "NONE"], "filament_sub_type": ["Silk", "NONE", "NONE", "NONE"],
+                    "filament_vendor": ["Snapmaker", "NONE", "NONE", "NONE"], "filament_color_rgba": ["FF0000FF", "00FF00FF", "", ""]}));
+            }
+        }
+        if self.kit == Kit::K2 {
             for (gone, new, value) in [
                 (
                     "mmu",
@@ -243,7 +288,7 @@ impl Talk<'_> {
             "printer.info" => {
                 Ok(json!({"state": "ready", "state_message": "Printer is ready", "hostname": "voron", "software_version": "v0.12.0"}))
             }
-            "server.webcams.list" if self.k2 => Ok(json!({"webcams": []})),
+            "server.webcams.list" if self.kit == Kit::K2 => Ok(json!({"webcams": []})),
             "server.webcams.list" => Ok(json!({"webcams": [
                 {"name": "off", "enabled": false, "service": "mjpegstreamer", "stream_url": "/x"},
                 {"name": "bed", "enabled": true, "service": "mjpegstreamer-adaptive", "stream_url": "/webcam/?action=stream", "snapshot_url": "/webcam/?action=snapshot"}
@@ -255,6 +300,13 @@ impl Talk<'_> {
                 let Some(shelf) = self.bench.machine().shelf.clone() else { return Err((-32601, "Method not found".into())) };
                 self.spoolman(method, params, &shelf)
             }
+            // newer versions of AFC name the lanes by the number of the tool
+            "server.database.get_item" if self.kit == Kit::Afc => Ok(json!({"namespace": "lane_data", "key": null, "value": {
+                "T0": {"lane": "0", "color": "#FF0000", "material": "PLA", "vendor_name": "Polymaker", "name": "Red", "nozzle_temp": 215, "weight": 412.5},
+                "T1": {"lane": "1", "color": "#00FF00", "material": "PETG", "vendor_name": "", "name": "", "nozzle_temp": 240, "weight": 0},
+                "T2": {"lane": "2", "color": "", "material": "", "weight": 0},
+                "T3": {"lane": "3", "color": "#0000FF", "material": "PLA", "weight": 20}
+            }})),
             "server.database.get_item" => Err((404, "Namespace 'lane_data' not found".into())),
             "server.files.metadata" => Ok(json!({"estimated_time": self.bench.machine().print_time.as_secs_f64(), "layer_count": LAYERS})),
             "printer.objects.list" => Ok(json!({"objects": self.objects().keys().collect::<Vec<_>>()})),
@@ -300,6 +352,27 @@ impl Talk<'_> {
                         }
                     }
                     machine.skipped.sort();
+                } else if let Some(map) = line.strip_prefix("MMU_TTG_MAP MAP=") {
+                    let gates = if self.kit == Kit::Hare { 4 } else { 2 };
+                    assert!(matches!(self.kit, Kit::Hare | Kit::Plain));
+                    let map: Vec<i64> =
+                        map.split(' ').next().unwrap_or_default().split(',').map(|n| n.parse().expect("a number")).collect();
+                    // it only grumbles in its console when the count is wrong
+                    if map.len() == gates && !faults.refuse_start {
+                        machine.gates = map;
+                    }
+                } else if line.starts_with("SAVE_VARIABLE") {
+                    assert!(self.kit == Kit::Qidi);
+                    for one in line.lines().filter(|_| !faults.refuse_start) {
+                        let (key, value) =
+                            one.strip_prefix("SAVE_VARIABLE VARIABLE=").and_then(|l| l.split_once(" VALUE=")).expect("only this form");
+                        // texts come in two pairs of quotes: one for the line, one for the value
+                        let value = match value.strip_prefix("\"'") {
+                            Some(text) => json!(text.strip_suffix("'\"").expect("closed quotes")),
+                            None => json!(value.parse::<i64>().expect("a number")),
+                        };
+                        machine.kept.insert(key.into(), value);
+                    }
                 } else if line.starts_with("M220") {
                     machine.speed = number("S").unwrap_or(100.0) as i64;
                 }
@@ -355,9 +428,9 @@ impl Talk<'_> {
     }
 }
 
-fn talk(socket: TcpStream, bench: &Bench, known: bool, k2: bool) -> io::Result<()> {
+fn talk(socket: TcpStream, bench: &Bench, known: bool, kit: Kit) -> io::Result<()> {
     let mut ws = greet(socket, &[])?;
-    let mut talk = Talk { bench, k2, known, watched: Vec::new(), sent: Map::new() };
+    let mut talk = Talk { bench, kit, known, watched: Vec::new(), sent: Map::new() };
     nonsense(&mut ws, bench)?;
     let mut told = Instant::now();
     let mut ready = !bench.faults().locked;

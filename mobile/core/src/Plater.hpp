@@ -93,6 +93,8 @@ public:
     // with another answer (the web page without threads). What was opened as a project in between cannot be taken back.
     size_t taken() const { return m_taken; }
     void   take_back(size_t then);
+    // all snapshots taken since then become the first of them: what several commands did together is one step
+    void   one_step(size_t then);
 
     void changed(bool snapshot_taken = true);   // after any edit: plates, dirty flag, event to the UI
     json state();                               // what the object list / plate bar show
@@ -111,11 +113,12 @@ private:
         int                     current_plate;
         std::set<SelItem>       selection;
         std::array<std::vector<double>, 2> towers;   // where the prime tower stands on each plate
+        size_t                  id{0};               // its own number: who made a step can tell whether it is still the last one
     };
     Snapshot snapshot(const std::string &name);
     void     restore(Snapshot &&s);
     std::vector<Snapshot> m_undo, m_redo;
-    size_t                m_taken{0};
+    size_t                m_taken{0}, m_ids{0};
 };
 
 } // namespace orca

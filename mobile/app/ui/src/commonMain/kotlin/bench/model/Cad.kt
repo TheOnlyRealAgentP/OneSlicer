@@ -49,6 +49,10 @@ data class CadState(
     val mates: List<String> = emptyList(),
     /** the drawing on paper, while it is open: what was chosen, and its lines */
     val leaf: CadLeaf? = null, val paper: CadPaper? = null,
+    /** the part is shown cut open, to look inside */
+    val inside: CadInside? = null,
+    /** what one sees is a first look, the exact part is still being worked out. Nobody has to wait for it */
+    val firstLook: Boolean = false,
 )
 
 /** A drawing while one draws in it. [out] is where its plane looks to. */
@@ -69,6 +73,8 @@ data class CadState(
 @Immutable data class CadMark(val key: String, val name: String, val value: String, val lead: String, val a: P3, val b: P3, val fromA: P3, val fromB: P3, /** the side of the part it lies on; none when it is seen from everywhere */ val side: P3? = null)
 /** in cubic millimeters, and what the model was before */
 @Immutable data class CadCompared(val added: Double, val removed: Double, val size: P3, val volume: Double)
+/** Cut open from the front, the side, the top or along a face ([way]). [deep] of [whole] millimeters are left out of the picture; [value] is how the first one is read. */
+@Immutable data class CadInside(val way: String, val deep: Double, val whole: Double, val value: String)
 @Immutable data class CadOffer(val text: String?, val label: String, val act: String)
 @Immutable data class CadBusy(val text: String, val percent: Int, val canCancel: Boolean, /** a file is opened, not a step worked out */ val opens: Boolean = true)
 @Immutable data class CadName(val name: String, val label: String, val value: String, val unit: String)

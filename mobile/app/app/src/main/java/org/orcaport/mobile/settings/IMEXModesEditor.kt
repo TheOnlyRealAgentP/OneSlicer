@@ -113,7 +113,7 @@ fun IMEXModesEditor(m: ParamsModel) {
                         for (rowStart in 0 until tiles.length() step cols) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             for (k in rowStart until minOf(rowStart + cols, tiles.length())) {
                                 val t = tiles.getJSONObject(k)
-                                Box(Modifier.size(38.dp).clip(RoundedCornerShape(4.dp)).background(color(t.optString("bg")))
+                                Box(Modifier.size(38.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(color(t.optString("bg")))
                                     .clickable(enabled = t.optBoolean("enabled")) { edit("what" to "tile", "row" to i, "tile" to k) }, Alignment.Center) {
                                     Text(t.optString("label"), style = deskText(12, FontWeight.Bold, color(t.optString("fg"))))
                                 }

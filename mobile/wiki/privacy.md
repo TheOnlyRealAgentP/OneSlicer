@@ -12,6 +12,7 @@ Models, projects, settings, prices, the addresses and codes of your printers, an
 
 | When | What happens |
 |---|---|
+| The program starts, on Android and Linux | It asks GitHub for the list of OneSlicer's versions, at most once an hour. Nothing about you or your files is sent; GitHub sees the address of your device, as with every website. [You can switch it off](which-version.md#updates). Apps from Google Play don't ask |
 | You open a model site | You visit the real site, with its rules, cookies and ads |
 | You search for printers | The program asks the devices in your own network. Nothing leaves it |
 | You print over the network | The file goes to your printer, nowhere else |
@@ -20,7 +21,7 @@ Models, projects, settings, prices, the addresses and codes of your printers, an
 | A plugin runs | It can use the network when you allowed it |
 | You press a help link | This wiki opens in your browser |
 
-Nothing in this list happens by itself.
+Only the first line happens by itself.
 
 ## OneSlicer Lite in the browser {#browser}
 

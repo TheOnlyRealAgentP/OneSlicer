@@ -32,13 +32,13 @@ fun AboutDialog(app: AppState, onClose: () -> Unit) {
     val a = about ?: return
     val grey = Color(0xFF949494)
     Dialog(onDismissRequest = onClose) {
-        Column(Modifier.widthIn(max = 560.dp).background(desk().panel, RoundedCornerShape(6.dp)).verticalScroll(rememberScrollState())) {
+        Column(Modifier.widthIn(max = 560.dp).background(desk().panel, RoundedCornerShape(Skin.corner(6.dp))).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(a.optString("title"), Modifier.weight(1f), style = deskText(15))
                 org.orcaport.mobile.ui.CloseKey(desk().textDim, onClose)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(64.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B2E33), Color(0xFF121316))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(64.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B2E33), Color(0xFF121316))), RoundedCornerShape(Skin.corner(12.dp))), contentAlignment = Alignment.Center) {
                     bench.icons.AppMark(size = 50.dp, ink = Color(0xFFF6F7F9), lit = Color(0xFFFFD606))
                 }
                 Column(Modifier.padding(start = 16.dp)) {
@@ -70,7 +70,7 @@ fun AboutDialog(app: AppState, onClose: () -> Unit) {
 @Composable
 private fun CopyrightsDialog(app: AppState, l: JSONObject, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose) {
-        Column(Modifier.width(560.dp).heightIn(max = 600.dp).background(desk().panel, RoundedCornerShape(6.dp)).padding(16.dp)) {
+        Column(Modifier.width(560.dp).heightIn(max = 600.dp).background(desk().panel, RoundedCornerShape(Skin.corner(6.dp))).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(l.optString("title"), Modifier.weight(1f), style = deskText(18, FontWeight.Bold))
                 org.orcaport.mobile.ui.CloseKey(desk().textDim, onClose)

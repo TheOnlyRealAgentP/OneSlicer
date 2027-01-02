@@ -70,6 +70,7 @@ import bench.parts.Swatch
 import bench.parts.SwitchRow
 import bench.parts.TextField
 import bench.parts.Tone
+import bench.parts.SpoolDisc
 import bench.parts.Txt
 import bench.parts.floating
 import bench.parts.mark
@@ -81,7 +82,6 @@ import bench.theme.Frame
 import bench.theme.Gap
 import bench.theme.Side
 import bench.theme.line
-import kotlin.math.sqrt
 
 /** "My spools": what is at home, how much is left of it, and where it hangs. */
 @Composable
@@ -114,6 +114,7 @@ private fun SpoolTools(l: Spools, a: Actions) {
         MenuItem("Save as a table (CSV)", Icons.Download, enabled = l.rows.isNotEmpty() || l.filters.isNotEmpty()) { a.shelf("csv") }, MenuItem("Add from a table or a copy", Icons.Upload, enabled = !l.newer) { a.shelf("import") }, MenuItem("Save a copy of spools and prints", Icons.Save) { a.shelf("backup") },
         MenuItem("When it runs low", Icons.Gauge, enabled = !l.newer) { a.shelf("limits") }, MenuItem("Spoolman", Icons.Wifi, enabled = !l.newer) { a.shelf("spoolman") },
         MenuItem.LINE, MenuItem("Prints", Icons.History) { a.page(bench.model.Page.Prints) }, MenuItem("What it costs", Icons.Coins) { a.page(bench.model.Page.Cost) })) }
+    if (l.scan) Btn("Scan", { a.shelf("scan") }, icon = Icons.Wifi, kind = BtnKind.Quiet, enabled = !l.newer)
     Btn("Add", { a.shelf("new", l.chosen.firstOrNull()?.slot?.toString().orEmpty()) }, Modifier.padding(start = Gap.xs, end = Gap.s), icon = Icons.Plus, enabled = !l.newer)
 }
 
@@ -180,24 +181,10 @@ private fun SpoolLine(x: SpoolRow, on: Boolean, wide: Boolean, onOpen: () -> Uni
 
 /** The number on the label of the spool. */
 @Composable
-internal fun SpoolNumber(n: Int) { val c = Bench.colors; Box(Modifier.border(1.dp, c.edge, Corner.mark).padding(horizontal = 5.dp)) { Txt("$n", style = Bench.type.small, color = c.ink2, lines = 1) } }
+internal fun SpoolNumber(n: Int) { val c = Bench.colors; Box(Modifier.border(Bench.outline, c.edge, Corner.mark).padding(horizontal = 5.dp)) { Txt("$n", style = Bench.type.small, color = c.ink2, lines = 1) } }
 
 @Composable
 private fun LeftBar(x: SpoolRow, modifier: Modifier, height: Dp) { val c = Bench.colors; Box(modifier.height(height).background(c.line, Corner.mark)) { if (x.share > 0) Box(Modifier.fillMaxWidth(x.share / 100f).fillMaxHeight().background(if (x.gone) c.ink3 else if (x.low) c.warn else c.ink2, Corner.mark)) } }
-
-/** A spool from the side: the flange, the hub, and between them as much filament as is left. */
-@Composable
-fun SpoolDisc(color: Color, share: Float, size: Dp, modifier: Modifier = Modifier) {
-    val c = Bench.colors
-    Canvas(modifier.size(size)) {
-        val o = Offset(this.size.width / 2, this.size.height / 2); val thin = 1.dp.toPx(); val r = this.size.width / 2 - thin; val hub = r * 0.3f
-        drawCircle(c.field, r, o); drawCircle(c.edge, r, o, style = Stroke(thin))
-        // the area of the ring is what is left, as on a real one; the last grams keep enough of it to see the color
-        val out = r * 0.9f; val least = r * 0.56f; val full = sqrt(least * least + share.coerceIn(0f, 1f) * (out * out - least * least))
-        if (share > 0.004f) { drawCircle(color, full, o); drawCircle(c.edge, full, o, style = Stroke(thin)) }
-        drawCircle(c.panel, hub, o); drawCircle(c.edge, hub, o, style = Stroke(thin))
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -227,6 +214,10 @@ private fun SpoolDetail(l: Spools, x: SpoolOpen, a: Actions, alone: Boolean) {
                     Box(Modifier.width(208.dp)) { Pick(now?.let { "Filament ${it.slot}" } ?: if (r.place != null) "Another printer" else "Not loaded", { where = true }, Modifier.fillMaxWidth(), "Loaded in"); Menu(where, { where = false }, l.chosen.map { p -> MenuItem("${p.slot}  ${p.name}", on = p.slot == now?.slot) { a.shelf("hang", id, "${p.slot}") } } + listOf(MenuItem.LINE, MenuItem("Not loaded", on = r.place == null) { a.shelf("hang", id, "0") })) }
                 }
             }
+            x.put?.let { put -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = Gap.m)) { Txt("In the printer"); Txt(put.ifEmpty { "The printer then shows the same filament and color" }, style = Bench.type.note, color = c.ink3, lines = 2) }
+                Btn(if (put.isEmpty()) "Put into a slot" else "Another slot", { a.shelf("put", id) }, icon = Icons.Spool)
+            } }
             x.price?.let { ShelfFieldRow(it, a) }
             ShelfFieldRow(x.weigh, a)
             x.usual?.let { (text, list) -> Column { Txt(text, style = Bench.type.note, color = c.ink2); FlowRow(Modifier.padding(top = Gap.xs), horizontalArrangement = Arrangement.spacedBy(Gap.s)) { for ((g, n) in list) Btn(n, { a.shelfSet("$id:usual", g) }) } } }
@@ -300,7 +291,7 @@ private fun ColumnScope.AddForm(l: Spools, f: SpoolForm, a: Actions, onClose: ()
         Column { Row(verticalAlignment = Alignment.CenterVertically) { Txt(f.full.label, Modifier.weight(1f)); FormField(full, f.full.label, { full = it; wrong = null }, Modifier.width(132.dp), f.full.unit, true, wrong?.first == "full") }
             FlowRow(Modifier.padding(top = Gap.xs), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for ((v, n) in f.weights) Btn(n, { full = v; wrong = null }, on = v == full) }; said("full") }
         Row(verticalAlignment = Alignment.CenterVertically) { Txt("How many of these", Modifier.weight(1f)); Segments(listOf("1", "2", "3", "4", "5"), count - 1, { count = it + 1 }, Modifier.width(220.dp)) }
-        if (f.slot > 0) Box(Modifier.border(1.dp, c.line, Corner.control)) { SwitchRow(if (count > 1) "One of them is loaded in filament ${f.slot} now" else "It is loaded in filament ${f.slot} now", hang, { hang = it }, check = true) }
+        if (f.slot > 0) Box(Modifier.border(Bench.outline, c.line, Corner.control)) { SwitchRow(if (count > 1) "One of them is loaded in filament ${f.slot} now" else "It is loaded in filament ${f.slot} now", hang, { hang = it }, check = true) }
     }
     Row(Modifier.fillMaxWidth().line(c.line, Side.Top).padding(Gap.m), Arrangement.spacedBy(Gap.s, Alignment.End), Alignment.CenterVertically) {
         Btn("Not now", onClose, kind = BtnKind.Quiet); MainAction(if (count == 1) "Add it" else "Add $count of these", { wrong = a.spoolAdd(color, price, full, count, hang && f.slot > 0) }, Modifier.widthIn(min = 190.dp), Icons.Plus)

@@ -12,10 +12,11 @@ import androidx.compose.ui.graphics.Color
     /** the last change, when it can be taken back */ val undo: String? = null, /** written by a later version: only to be looked at */ val newer: Boolean = false, /** below how many grams */ val low: ShelfField? = null,
     val filter: String = "all", val search: String = "", val sort: String = "number", val open: SpoolOpen? = null, /** what just happened, or went wrong */ val say: String? = null,
     /** what "Add" offers: the filaments of the project; and where a spool can hang now */ val chosen: List<SpoolSlot> = emptyList(), val printer: String = "",
-    /** "Add" is open */ val form: SpoolForm? = null, /** the limits for running low are open: for every material, then for each */ val limits: List<ShelfField>? = null, /** labels can be printed */ val labels: Boolean = false,
+    /** "Add" is open */ val form: SpoolForm? = null, /** the limits for running low are open: for every material, then for each */ val limits: List<ShelfField>? = null, /** labels can be printed */ val labels: Boolean = false, /** this device can read the tags of spools */ val scan: Boolean = false,
 )
 @Immutable data class SpoolRow(val id: String, val number: Int, val title: String, val about: String, val color: Color, val left: String, val of: String, val share: Int, val low: Boolean = false, val gone: Boolean = false, val place: String? = null, val note: String = "")
-@Immutable data class SpoolOpen(val row: SpoolRow, val others: String, val weigh: ShelfField, /** when nobody knows the weight of the empty spool: a question, and usual ones (what is sent, what is said) */ val usual: Pair<String, List<Pair<String, String>>>? = null, val price: ShelfField? = null, val from: String? = null, val fields: List<Pair<String, List<ShelfField>>>, /** name, day, grams */ val prints: List<List<String>> = emptyList())
+@Immutable data class SpoolOpen(val row: SpoolRow, val others: String, val weigh: ShelfField, /** when nobody knows the weight of the empty spool: a question, and usual ones (what is sent, what is said) */ val usual: Pair<String, List<Pair<String, String>>>? = null, val price: ShelfField? = null, val from: String? = null, val fields: List<Pair<String, List<ShelfField>>>, /** name, day, grams */ val prints: List<List<String>> = emptyList(),
+    /** a connected printer can be told that this spool hangs in it: where it hangs, or "" */ val put: String? = null)
 /** [kind]: number, text, color or day */
 @Immutable data class ShelfField(val id: String, val label: String, val value: String, val unit: String = "", val kind: String = "number", val hint: String = "")
 @Immutable data class ShelfFilter(val id: String, val name: String, val count: Int)

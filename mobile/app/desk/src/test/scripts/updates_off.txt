@@ -1,0 +1,36 @@
+# Switched off it asks nobody, switched on again it does, and not twice within an hour
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 1500
+update /w/app/app/desk/src/test/files/releases.json
+until OneSlicer 9.1.0 is out
+click Look for a new version at every start
+sleep 500
+looks false
+press Later
+gone is out
+update /w/app/app/desk/src/test/files/releases.json later
+sleep 1000
+gone is out
+update /w/app/app/desk/src/test/files/releases.json hand
+until OneSlicer 9.1.0 is out
+click Look for a new version at every start
+sleep 500
+looks true
+press Later
+gone is out
+# less than an hour since it was asked
+update /w/app/app/desk/src/test/files/releases.json
+sleep 1000
+gone is out
+update /w/app/app/desk/src/test/files/releases.json later
+until OneSlicer 9.1.0 is out
+press Later
+gone is out
+# asked by hand while the look at the start is still on its way: that one gets an answer too
+update_slow /w/app/app/desk/src/test/files/releases_of_others.json
+until is the newest version.
+close
+sleep 1200
+maybe No
+sleep 1200

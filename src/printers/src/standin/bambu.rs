@@ -20,9 +20,11 @@ struct Model {
     small: bool,
 }
 
-const MODELS: [Model; 2] = [
+const MODELS: [Model; 3] = [
     Model { name: "bambu-a1", product: "Bambu Lab A1", serial: "03919A000000000", small: true },
     Model { name: "bambu-p2s", product: "Bambu Lab P2S", serial: "22E8BJ000000000", small: false },
+    // with two AMS 2 Pro and an AMS HT, the first of them drying
+    Model { name: "bambu-h2s", product: "Bambu Lab H2S", serial: "0938BJ000000000", small: false },
 ];
 
 pub fn start(name: &str, mut ports: Ports) -> io::Result<Standin> {
@@ -97,7 +99,7 @@ impl Talk {
             "spd_mag": machine.speed,
             "spd_lvl": 2,
             "sdcard": !faults.no_card,
-            "home_flag": if faults.no_card { 0 } else { 0x100 },
+            "home_flag": if faults.no_card { 0 } else { 0x100 } | i64::from(machine.refill) << 10,
             "hms": [],
             "lights_report": [{"node": "chamber_light", "mode": if machine.light { "on" } else { "off" }}],
             "wifi_signal": "-48dBm",
@@ -110,6 +112,14 @@ impl Talk {
             {"id": "3"}
         ]);
         out["ams"] = json!({"ams": [{"id": "0", "humidity": "5", "temp": "0.0", "tray": trays}], "ams_exist_bits": "1", "tray_exist_bits": "7", "tray_now": if machine.doing == Doing::Printing { "1" } else { "255" }, "version": 2});
+        if self.model.name == "bambu-h2s" {
+            let spool = |id: &str, kind: &str, color: &str, rest: i64| json!({"id": id, "tray_type": kind, "tray_color": color, "cols": [color], "remain": rest, "tray_sub_brands": format!("{kind} Basic"), "tag_uid": "DE6CF07300000100"});
+            out["ams"] = json!({"ams": [
+                {"id": "0", "info": "2003", "humidity": "4", "humidity_raw": "22", "temp": "55.5", "dry_time": 95, "tray": [spool("0", "PLA", "FF0000FF", 80), spool("1", "PLA", "FF0000FF", 100), {"id": "2"}, {"id": "3"}]},
+                {"id": "1", "info": "2003", "humidity": "1", "humidity_raw": "71", "temp": "24.0", "dry_time": 0, "tray": [spool("0", "PETG", "00FF00FF", 3), {"id": "1"}, {"id": "2"}, {"id": "3"}]},
+                {"id": "128", "info": "2004", "humidity": "5", "humidity_raw": "15", "temp": "25.0", "dry_time": 0, "tray": [spool("0", "PA-CF", "101010FF", 50)]}
+            ], "ams_exist_bits": "10003", "tray_exist_bits": "10013", "tray_now": if machine.doing == Doing::Printing { "0" } else { "255" }});
+        }
         let external = json!({"id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF", "remain": 0});
         if self.model.small {
             out["vt_tray"] = external;
@@ -164,6 +174,7 @@ impl Talk {
                 ("print", "gcode_line") => gcode(&mut machine, line),
                 ("print", "print_speed") => machine.speed = [50, 100, 124, 166][line.parse::<usize>().unwrap_or(2) - 1],
                 ("print", "clean_print_error") => machine.error = 0,
+                ("print", "print_option") => machine.refill = body["auto_switch_filament"].as_bool().expect("true or false"),
                 ("print", "skip_objects") => {
                     let file = machine.files.get(&machine.file).cloned().unwrap_or_default();
                     let known = marks(&file, machine.plate);

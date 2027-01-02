@@ -48,16 +48,14 @@ impl Soup {
         let good: Vec<bool> = self.pos.iter().map(|p| p.abs().largest() <= crate::FARTHEST && p.is_finite()).collect();
         report.add(Repair::BadNumbers, self.keep(|t| t.iter().all(|&v| v < n && good[v as usize])));
         self.pos.iter_mut().for_each(|p| *p = *p + Vec3::ZERO);
-        let mut order: Vec<u32> = (0..n).filter(|&v| good[v as usize]).collect();
-        let key = |v: &u32| {
-            let p = self.pos[*v as usize];
-            [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]
-        };
-        order.sort_unstable_by_key(|v| (key(v), *v));
+        let mut order: Vec<([u64; 3], u32)> =
+            (0..n).filter(|&v| good[v as usize]).map(|v| { let p = self.pos[v as usize]; ([p.x.to_bits(), p.y.to_bits(), p.z.to_bits()], v) }).collect();
+        crate::par::sort(&mut order);
         let mut to = vec![0; n as usize];
-        for g in order.chunk_by(|a, b| key(a) == key(b)) {
-            g.iter().for_each(|&v| to[v as usize] = g[0]);
+        for g in order.chunk_by(|a, b| a.0 == b.0) {
+            g.iter().for_each(|v| to[v.1 as usize] = g[0].1);
         }
+        drop(order);
         self.renumber(&to);
         // Only corners in use are left: a stray one would falsify the size of the model.
         let mut used = vec![NONE; n as usize];
@@ -103,13 +101,20 @@ impl Soup {
 
     /// Removes what `tidy` says and returns how many.
     fn single(&mut self, once: bool) -> usize {
-        let mut seen: HashMap<[u32; 3], (u32, u32)> = HashMap::with_capacity(self.tri.len());
+        let mut seen: HashMap<[u32; 3], (u32, u32)> = HashMap::new();
         let turn = |t: &[u32; 3]| {
             // Sorted corners, and whether that was an even change.
             let i = (0..3).min_by_key(|&i| t[i]).unwrap_or(0);
             let (a, b, c) = (t[i], t[(i + 1) % 3], t[(i + 2) % 3]);
             if b < c { ([a, b, c], true) } else { ([a, c, b], false) }
         };
+        // Nearly always there are none.
+        let mut all = crate::par::make(self.tri.len(), |t| turn(&self.tri[t]).0);
+        crate::par::sort(&mut all);
+        if all.windows(2).all(|w| w[0] != w[1]) {
+            return 0;
+        }
+        drop(all);
         for t in &self.tri {
             let (k, even) = turn(t);
             let e = seen.entry(k).or_default();
@@ -258,26 +263,33 @@ impl Soup {
         six / 6.0
     }
 
+    fn side(&self, h: u32) -> (u32, u32) {
+        let t = self.tri[h as usize / 3];
+        (t[h as usize % 3], t[next(h) as usize % 3])
+    }
+    /// All sides, those between the same corners next to each other: smaller corner, larger corner, whether it runs backward, side number.
+    fn sides(&self) -> Vec<(u32, u32, bool, u32)> {
+        let mut all = crate::par::make(3 * self.tri.len(), |h| {
+            let (a, b) = self.side(h as u32);
+            (a.min(b), a.max(b), a > b, h as u32)
+        });
+        crate::par::sort(&mut all);
+        all
+    }
+
     /// Sides without a partner: (from, to, side number).
     pub fn open_sides(&self) -> Vec<(u32, u32, u32)> {
-        let side = |h: u32| {
-            let t = self.tri[h as usize / 3];
-            (t[h as usize % 3], t[next(h) as usize % 3])
-        };
-        let mut all: Vec<(u32, u32, bool, u32)> = (0..3 * self.tri.len() as u32)
-            .map(|h| {
-                let (a, b) = side(h);
-                (a.min(b), a.max(b), a > b, h)
-            })
-            .collect();
-        crate::par::sort(&mut all);
+        let all = self.sides();
         let mut out = Vec::new();
         for g in all.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+            if let [a, b] = g && a.2 != b.2 {
+                continue;
+            }
             let back = g.iter().filter(|x| x.2).count();
             let forth = g.len() - back;
             let (many, extra) = if back > forth { (true, back - forth) } else { (false, forth - back) };
             out.extend(g.iter().filter(|x| x.2 == many).take(extra).map(|x| {
-                let (a, b) = side(x.3);
+                let (a, b) = self.side(x.3);
                 (a, b, x.3)
             }));
         }
@@ -286,15 +298,12 @@ impl Soup {
 
     /// Makes neighbors look the same way, as far as sides with exactly two triangles tell. Returns how many were turned.
     pub fn agree(&mut self) -> usize {
-        let mut around: HashMap<(u32, u32), [u32; 3]> = HashMap::with_capacity(self.tri.len() * 3 / 2);
-        for h in 0..3 * self.tri.len() as u32 {
-            let t = self.tri[h as usize / 3];
-            let (a, b) = (t[h as usize % 3], t[next(h) as usize % 3]);
-            let e = around.entry((a.min(b), a.max(b))).or_insert([0, NONE, NONE]);
-            if e[0] < 2 {
-                e[1 + e[0] as usize] = h;
+        // The other side, where exactly two triangles meet.
+        let mut other = vec![NONE; 3 * self.tri.len()];
+        for g in self.sides().chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+            if let [x, y] = g {
+                (other[x.3 as usize], other[y.3 as usize]) = (y.3, x.3);
             }
-            e[0] += 1;
         }
         let n = self.tri.len();
         let mut state = vec![0u8; n];
@@ -309,10 +318,11 @@ impl Soup {
             let mut group = vec![s as u32];
             while let Some(t) = stack.pop() {
                 for h in 3 * t..3 * t + 3 {
-                    let v = self.tri[t as usize];
-                    let (a, b) = (v[h as usize % 3], v[next(h) as usize % 3]);
-                    let Some(&[2, x, y]) = around.get(&(a.min(b), a.max(b))) else { continue };
-                    let g = if x == h { y } else { x };
+                    let a = self.tri[t as usize][h as usize % 3];
+                    let g = other[h as usize];
+                    if g == NONE {
+                        continue;
+                    }
                     let u = g as usize / 3;
                     if u == t as usize || state[u] != 0 {
                         continue;
@@ -636,6 +646,7 @@ pub(super) fn repair(
 ) -> Result<(Raw, Option<Soup>)> {
     let no = |why: &str| Error::new(ErrorKind::NotPossible, why);
     s.weld(report);
+    crate::watch::lap("repair: weld");
     if s.tri.is_empty() {
         return Err(no("no triangles are left"));
     }
@@ -659,6 +670,7 @@ pub(super) fn repair(
         }
     };
     agree(&mut s, &mut open, report);
+    crate::watch::lap("repair: open sides");
     job.check()?;
     report.open_before = open;
     if open > 0 && !allowed {
@@ -696,19 +708,31 @@ pub(super) fn repair(
     if s.tri.is_empty() || !s.open_sides().is_empty() {
         return Err(no("the surface cannot be closed"));
     }
+    crate::watch::lap("repair: closing");
     report.add(Repair::ShellsTurned, orient(&mut s));
+    crate::watch::lap("repair: orient");
     job.check()?;
     let m = Mender { patches, grain, size, job };
+    // It closes, but runs through itself: known already, and not asked again below.
+    let mut crossed = false;
     match m.whole(&s) {
         // Most models are fine now.
-        Ok(b) if b.misplaced_shells().1 == 0 && arrange::is_simple(&b, job)? => return Ok((b.raw(), None)),
+        Ok(b) if b.misplaced_shells().1 == 0 => {
+            if arrange::is_simple(&b, job)? {
+                crate::watch::lap("repair: simple, yes");
+                return Ok((b.raw(), None));
+            }
+            crossed = true;
+        }
         Err(e) if stop(&e) => return Err(e),
         // Shells in each other, crossings, triangles without height.
         _ => {}
     }
+    crate::watch::lap("repair: simple, no");
     if !allowed {
         return Err(no("the surface runs through itself, and repairs are not allowed"));
     }
-    let raw = m.solid(&s, report)?;
+    let raw = m.solid(&s, crossed, report)?;
+    crate::watch::lap("repair: crossings");
     Ok((raw, Some(s)))
 }

@@ -1,0 +1,29 @@
+# A tablet of 1390 x 870 with four and with eight filaments: whoever scrolls in the settings moves the printer and the filaments out of the way first
+# window 1390x900
+ready 120
+until Creality K1C 0.4 nozzle
+size 1390 870
+engine presets.filament_count {"delta":3}
+sleep 2500
+shot /w/tmp/desk/many-1.png
+until Old color
+wheel 200 820 6
+sleep 700
+shot /w/tmp/desk/many-2.png
+gone Variant
+until Strong
+wheel 200 400 -40
+sleep 700
+until Variant
+engine presets.filament_count {"delta":4}
+sleep 2500
+shot /w/tmp/desk/many-3.png
+wheel 200 820 12
+sleep 700
+shot /w/tmp/desk/many-4.png
+gone Variant
+until Strong
+close
+sleep 1200
+maybe No
+sleep 1200

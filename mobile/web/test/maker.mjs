@@ -1,7 +1,7 @@
 // The tests of the makers, run by page.mjs: a photo and a code become something to print. How the shapes are made is tested in src/makers; here it is
 // the page that is looked at, and that the browser's engine makes the same as a computer does: the volumes are those of
 //   cargo run --release --example make -- lithophane picture=tests/pictures/plain.jpg     (and what else a test sets, as key=value)
-import { has, idle, text, press, give, o } from './drive.mjs';
+import { has, idle, text, press, give, o, answered } from './drive.mjs';
 import { mode } from './settings.mjs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ const png = (w, h) => {
 /// what the engine says of the open maker is `window.made`; all that is asked of it is in `window.asked`
 const spy = async b => { const q = (await b.pages())[0]; await q.evaluateOnNewDocument(() => { const W = Worker; window.asked = []; window.Worker = class extends W { constructor(...a) { super(...a); this.addEventListener('message', ({ data: d }) => { if (d.event === 'result' && d.data.startsWith('{"cmd":"cad.call"')) { const r = JSON.parse(d.data).ok; if (r?.maker) window.made = r; } }); } postMessage(m, ...a) { if (m.type === 'call') window.asked.push(m.cmd); return super.postMessage(m, ...a); } }; }); };
 /// everything that was asked for is made
-const calm = async p => { await has(p, '#m-title'); await wait(120); await p.waitForFunction(() => window.made && !window.made.stale && !document.querySelector('.told[aria-busy]'), { timeout: 120e3, polling: 50 }); await wait(80); };
+const calm = async p => { await has(p, '#m-title'); await wait(120); await answered(p); await p.waitForFunction(() => window.made && !window.made.stale && !document.querySelector('.told[aria-busy]'), { timeout: 120e3, polling: 50 }); await wait(80); };
 const made = p => p.evaluate(() => window.made);
 const near = (a, b, by, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a}, not ${b}`);
 const phone = p => p.evaluate(() => document.body.dataset.phone === 'upright');
@@ -102,6 +102,28 @@ export default ({ take, slice, conf, parts, ready, gcodeOf, model }) => {
               return out.map(x => `${id} ${w}x${h}: ${x}`); }, w, h, id));
             await p.screenshot({ path: `${o.shots}/maker-${id}-${w}x${h}${sheet ? '-open' : ''}.png` }); if (sheet) { await press(p, '#info'); await wait(300); } } } }
       assert.deepEqual(wrong, []); return p;
+    },
+    async maker_own(b, s) {   // a maker of one's own: made from a design, shown, used on the plate, shared as a file, removed, added from the file, there after a reload
+      await spy(b); const p = await ready(b, s), card = '[data-do^="m-open:own_"]';
+      const mine = async () => { await press(p, await phone(p) ? '#foot-models' : '#tab-models'); await has(p, '#fold-objects'); if (await p.$eval('#fold-objects', e => e.getAttribute('aria-expanded')) === 'false') await press(p, '#fold-objects'); await has(p, '#shelf-maker'); await press(p, '#shelf-maker'); await has(p, '#own-ask'); };
+      const drawn = id => p.waitForFunction(id => document.querySelector(`#make-${id}`)?.closest('li').querySelector('img')?.src.startsWith('data:image/png'), { timeout: 120e3 }, id);
+      // without a design there is nothing to make it of
+      // (on a first visit the page loads itself once more: the engine may still be on its way)
+      await mine(); for (let i = 0; !/Open a design/.test(await text(p, '.notes') ?? ''); i++) { assert.ok(i < 120, await text(p, '.notes')); if (await p.$('.note button:last-child')) await p.$eval('.note button:last-child', e => e.click()).catch(() => {}); if (!await p.$('#own-ask')) await mine(); await press(p, '#own-ask'); await wait(1500); }
+      // the box of a maker, opened in the design tool
+      await open(p, 'box_lid', 'lidded'); await press(p, '#m-edit'); await p.waitForFunction(() => document.body.dataset.tab === 'design', { timeout: 120e3 }); await idle(p);
+      await mine(); await press(p, '#own-ask'); await has(p, '#own-name'); assert.equal(await p.$('#own-open-nozzle'), null, 'only what is a size of the part');
+      await p.$eval('#own-name', e => e.focus()); await p.keyboard.type('Coin box'); await press(p, '#own-ask'); await wait(800); assert.equal(await p.$eval('#own-name', e => e.value), 'Coin box', 'what was typed stays');
+      await press(p, '#own-cancel'); await p.waitForFunction(() => !document.querySelector('#own-name'));
+      await press(p, '#own-ask'); await has(p, '#own-name'); await p.$eval('#own-name', e => e.focus()); await p.keyboard.type('Coin box'); await press(p, 'label:has(#own-open-width)'); await press(p, '#own-save');
+      await has(p, card); const id = await p.$eval(card, e => e.dataset.do.split(':')[1]); await drawn(id); assert.match(await p.$eval(`#make-${id}`, e => e.closest('li').innerText), /Coin box/); await shot(p, 'own');
+      // used: it asks for the one size that was left open, and goes onto the plate
+      await press(p, `#make-${id}`); await calm(p); await set(p, 'width', '100'); assert.equal(await p.$('#m-depth'), null); await press(p, '#go'); await p.waitForFunction(() => document.body.dataset.tab === 'prepare', { timeout: 60e3 }); await idle(p); assert.match((await parts(p)).join(), /Coin box/);
+      // shared as a file, removed, added again from that file
+      await mine(); const got = await take(b, p, `#own-share-${id}`), file = path.join(o.tmp, 'coin-box.json'); fs.copyFileSync(got, file); const j = JSON.parse(fs.readFileSync(file, 'utf8')); assert.deepEqual([j.name, j.id, path.basename(got)], ['Coin box', id, 'Coin box.json']);
+      await press(p, `#own-remove-${id}`); await p.waitForFunction(q => !document.querySelector(q), { timeout: 30e3 }, card);
+      const [chooser] = await Promise.all([p.waitForFileChooser({ timeout: 30e3 }), press(p, '#own-add')]); await chooser.accept([file]); await has(p, `#make-${id}`); await drawn(id);
+      await p.reload({ waitUntil: 'load' }); await has(p, '#tab-models'); await idle(p); await mine(); await has(p, `#make-${id}`); await drawn(id); return p;
     },
   };
 };

@@ -18,6 +18,8 @@ pub enum Kind {
     /// the same, and never kept or shown again
     Secret(usize),
     Color,
+    /// a curve drawn with a finger: numbers from 0.1 to 1, one for each place from the bottom up; curves to start with (name, numbers)
+    Curve(&'static [(&'static str, &'static str)]),
 }
 
 /// A field that is only there when another one has one of these values.
@@ -106,6 +108,10 @@ impl Values {
             Kind::Choice(l) => l.iter().find(|x| x.0 == value).ok_or(Say::new("This can't be chosen."))?.0.to_string(),
             Kind::Switch => if matches!(value, "on" | "true") { "on" } else { "off" }.to_string(),
             Kind::Text(n) | Kind::Secret(n) => value.chars().filter(|c| !c.is_control() || *c == '\n').take(n).collect(),
+            Kind::Curve(_) => {
+                let list = value.split(',').map(|v| v.trim().parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| plain(n.clamp(0.1, 1.0), 3))).collect::<Option<Vec<_>>>();
+                list.filter(|l| l.len() == f.begin.split(',').count()).ok_or(Say::new("This can't be chosen."))?.join(",")
+            }
             Kind::Color => { let c = color(value).ok_or(Say::new("This is no color."))?; format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]) }
         };
         self.set.insert(f.key, v);

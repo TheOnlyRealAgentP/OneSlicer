@@ -1225,6 +1225,8 @@ impl<'a> Weave<'a> {
             starts.push(h0);
             give(&mut tri, &twin, h0, v)?;
         }
+        // Kept triangles beside the seams: a corner of theirs may have moved a little.
+        let mut beside: Vec<u32> = Vec::new();
         for (of, h) in touched {
             let b = m.solids[of];
             let turned = self.sense(of) < 0;
@@ -1233,6 +1235,7 @@ impl<'a> Weave<'a> {
                 if n == NONE {
                     continue;
                 }
+                beside.push(n);
                 let i = g % 3;
                 let c = 3 * n + if turned { (3 - i) % 3 } else { i };
                 if tri[n as usize][c as usize % 3] == NONE {
@@ -1246,7 +1249,13 @@ impl<'a> Weave<'a> {
         }
         part_double_edges(&mut pos, &mut tri, &mut twin, &mut patch, quiet, &mut starts);
         let patches = self.patches(&mut patch);
-        Ok(Raw { pos, tri, twin, patch, patches, grain: m.solids[0].grain.max(m.solids[1].grain), proven: quiet })
+        let fresh = m.solids[0].unseen_as(&number[0]).zip(m.solids[1].unseen_as(&number[1])).map(|(a, b)| {
+            let mut l: Vec<u32> = a.into_iter().chain(b).chain(beside).chain(kept..tri.len() as u32).collect();
+            l.sort_unstable();
+            l.dedup();
+            l
+        });
+        Ok(Raw { pos, tri, twin, patch, patches, grain: m.solids[0].grain.max(m.solids[1].grain), proven: quiet, fresh })
     }
 
     /// Regions where outlines wind more than once, or backwards: the copies of the triangles are joined layer by layer.

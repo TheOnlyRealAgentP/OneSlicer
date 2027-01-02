@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use solidkit::combine::{self, Effect, Outcome};
 use solidkit::edit::Blend;
 use solidkit::make::{self, Detail};
-use solidkit::{Curve3, EdgeId, ErrorKind, FaceId, FaceName, Frame, Job, Solid, Surface, Transform, Vec3, edit, vec2, vec3};
+use solidkit::{Box3, Curve3, EdgeId, ErrorKind, FaceId, FaceName, Frame, Job, Solid, Surface, Transform, Vec3, edit, vec2, vec3};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
@@ -441,6 +441,19 @@ pub struct Store {
 }
 
 const MOST_KEPT: usize = 400;
+/// Fewer new steps than this are done before a first look would be worth it, and a first look that has to do more of them one by one is given up.
+const FEW: usize = 12;
+
+/// What a result is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum For {
+    /// it is kept, saved and printed: always step by step
+    Good,
+    /// a finger drags: a size that is too large is shown as large as it fits
+    Dragging,
+    /// shown until the good one is there
+    FirstLook,
+}
 
 /// Computes designs and keeps the results of their steps.
 #[derive(Default)]
@@ -451,6 +464,8 @@ pub struct Computer {
     /// a finger drags: a size that is too large is cut down to what fits
     live: bool,
     shortened: bool,
+    /// while several steps are done in one go: how far the part reaches with what is added before
+    reach: Option<Box3>,
     /// the step that is being worked on, for those who watch
     pub now: std::sync::Arc<std::sync::atomic::AtomicU32>,
 }
@@ -600,10 +615,21 @@ impl Computer {
     pub fn compute(&mut self, design: &Design, store: &Store, job: &Job) -> Option<State> {
         self.compute_for(design, store, job, false)
     }
-    /// The same while a finger drags (`live`): cutters that follow each other are cut in one go, which is much faster for
-    /// parts with many holes. Such results are only looked at and never kept: what is kept and saved always comes from
+    /// The same while a finger drags (`live`): steps that follow each other are done in one go where their order makes no difference, which is many times
+    /// faster for parts with many of them. Such results are only looked at and never kept: what is kept and saved always comes from
     /// one step after the other, however the design was made.
+    ///
+    /// All of it is done by one of the threads that share the work. Asked from outside, each of the many small steps would have to wake one of them and
+    /// put this one to sleep: that took longer than the steps.
     pub fn compute_for(&mut self, design: &Design, store: &Store, job: &Job, live: bool) -> Option<State> {
+        rayon::scope(|_| self.compute_inside(design, store, job, if live { For::Dragging } else { For::Good }))
+    }
+    /// The same part sooner, to be looked at until the good result is there: everything in one go that can be. None when that would not be sooner.
+    pub fn first_look(&mut self, design: &Design, store: &Store, job: &Job) -> Option<State> {
+        rayon::scope(|_| self.compute_inside(design, store, job, For::FirstLook))
+    }
+    fn compute_inside(&mut self, design: &Design, store: &Store, job: &Job, what: For) -> Option<State> {
+        let (live, first) = (what == For::Dragging, what == For::FirstLook);
         self.clock += 1;
         self.live = live;
         let names = design.values();
@@ -617,6 +643,7 @@ impl Computer {
         let mut skip = 0;
         // steps before this one are done one by one: together did not work for them
         let mut apart = 0;
+        let mut one_by_one = 0;
         for (n, step) in steps.iter().enumerate() {
             if skip > 0 {
                 skip -= 1;
@@ -635,17 +662,23 @@ impl Computer {
                 state = kept.clone();
                 continue;
             }
-            if live && n >= apart {
-                match survive(steps.len(), || self.cut_together(&state, &steps[n..], &values, store, job)) {
+            if first && !loose && steps.len() - n < FEW { return None }
+            if (live || first) && n >= apart {
+                match survive(steps.len(), || self.together(&state, &steps[n..], &values, store, job)) {
                     Ok((next, count)) => {
                         state = next;
                         skip = count - 1;
                         loose = true;
                         continue;
                     }
+                    Err(count) if first && count >= FEW => return None,
                     Err(count) => apart = n + count.max(1),
                 }
             }
+            one_by_one += usize::from(loose);
+            if first && (one_by_one > FEW || job.is_canceled()) { return None }
+            // (what rests on something that was made in one go is only looked at)
+            let job = &if loose { job.quickly() } else { job.clone() };
             let mut next = state.clone();
             self.now.store(step.id, std::sync::atomic::Ordering::Relaxed);
             match fixed.map_err(Stop::No).and_then(|s| survive(Stop::No(gone("This does not work with this part.")), || self.apply(&mut next, &s, &values, store, job))) {
@@ -669,38 +702,92 @@ impl Computer {
         Some(state)
     }
 
-    /// Cuts the cutters at the beginning of `steps` from their part in one go. Gives the state after them and how many they
-    /// were. An error, with the number of steps that have to be done one by one, when there are only a few cutters or when
-    /// anything about them is not plain.
-    fn cut_together(&mut self, state: &State, steps: &[&Arc<Step>], values: &Values<'_>, store: &Store, job: &Job) -> Result<(State, usize), usize> {
-        let What::Shape { how: How::Cuts, body, .. } = steps[0].what else { return Err(1) };
-        let part = &state.body(body).ok_or(1usize)?.solid;
-        let run = steps.iter().take_while(|s| matches!(&s.what, What::Shape { how: How::Cuts, body: b, place, .. } if *b == body && place.on.is_none_or(|r| r.find(part).is_some()))).count();
-        if run < 3 {
-            return Err(run);
-        }
+    /// Does the steps at the beginning of `steps` in one go, as long as their order makes no difference: all that is added, then all that is cut away, then the
+    /// round edges and bevels. Gives the state after them and how many they were. An error, with the number of steps that have to be done one by one, when
+    /// they are only a few or when anything about them is not plain: only step by step there is a word for everything.
+    fn together(&mut self, state: &State, steps: &[&Arc<Step>], values: &Values<'_>, store: &Store, job: &Job) -> Result<(State, usize), usize> {
+        struct Tool { step: usize, solid: Solid, cuts: bool, around: Box3 }
+        // (a rounding that is being pulled has to know how large it can get)
+        let What::Shape { how: How::Cuts | How::Adds, body, .. } = steps[0].what else { return Err(1) };
+        let (part, job) = (&state.body(body).ok_or(1usize)?.solid, &job.quickly());
+        let near = 8.0 * part.tolerance();
         let mut next = state.clone();
-        let mut tools = Vec::with_capacity(run);
-        for s in &steps[..run] {
-            // placed as if it were the only one: cutters don't move each other
-            let mut alone = State { bodies: vec![Body { id: body, solid: part.clone() }], ..State::default() };
-            let fixed = values.fixed(s).map_err(|_| run)?;
-            self.place_shape(&mut alone, &fixed, values, store, job).map_err(|_| run)?;
-            let (frame, tool) = alone.shapes.remove(&s.id).ok_or(run)?;
-            tools.push(tool.clone());
-            next.shapes.insert(s.id, (frame, tool));
-            next.planes.extend(alone.planes.remove(&s.id).map(|p| (s.id, p)));
-            next.of.insert(s.id, body);
-            next.made.insert(s.id, Arc::new(fixed));
+        let (mut tools, mut blends): (Vec<Tool>, Vec<usize>) = (Vec::new(), Vec::new());
+        let mut reach = part.bounds();
+        let mut run = 0;
+        for (n, s) in steps.iter().enumerate() {
+            match &s.what {
+                What::Shape { how: how @ (How::Cuts | How::Adds), body: b, place, .. } if *b == body && place.on.is_none_or(|r| r.find(part).is_some()) => {
+                    // placed as if it were the only one: they don't move each other
+                    let mut alone = State { bodies: vec![Body { id: body, solid: part.clone() }], drawings: state.drawings.clone(), ..State::default() };
+                    let Ok(fixed) = values.fixed(s) else { break };
+                    self.reach = Some(reach);
+                    let placed = self.place_shape(&mut alone, &fixed, values, store, job);
+                    self.reach = None;
+                    let (Ok(_), Some((frame, solid))) = (placed, alone.shapes.remove(&s.id)) else { break };
+                    let (cuts, around) = (*how == How::Cuts, solid.bounds().grown(near));
+                    // what is added where something was cut away before stays
+                    if !cuts && tools.iter().any(|t| t.cuts && t.around.touches(&around)) { break }
+                    if !cuts { reach = reach.union(solid.bounds()) }
+                    next.shapes.insert(s.id, (frame, solid.clone()));
+                    next.planes.extend(alone.planes.remove(&s.id).map(|p| (s.id, p)));
+                    next.of.insert(s.id, body);
+                    next.made.insert(s.id, Arc::new(fixed));
+                    tools.push(Tool { step: n, solid, cuts, around });
+                }
+                What::Blend { body: b, .. } if *b == body => blends.push(n),
+                _ => break,
+            }
+            run = n + 1;
         }
-        let done = combine::cut_all(part, &tools, job).ok().filter(|o| o.effect == Effect::Changed).ok_or(run)?.solid;
-        // a cutter without a trace was swallowed by a larger one, or it missed; that needs a word, which only the way step
-        // by step finds
-        let traces: std::collections::HashSet<u32> = done.faces().iter().map(|f| f.name.step).collect();
-        let missed = |tool: &Solid| combine::common(part, tool, job).map_or(true, |o| o.effect == Effect::Empty);
-        if steps.iter().zip(&tools).any(|(s, tool)| !traces.contains(&s.id) && missed(tool)) {
+        if run < 3 || tools.is_empty() {
             return Err(run);
         }
+        let of = |cuts: bool| tools.iter().filter(|t| t.cuts == cuts).map(|t| t.solid.clone()).collect::<Vec<_>>();
+        let changed = |o: solidkit::Result<Outcome>| o.ok().filter(|o| o.effect == Effect::Changed).map(|o| o.solid).ok_or(run);
+        let (adds, cutters) = (of(false), of(true));
+        let mut done = part.clone();
+        if !adds.is_empty() { done = changed(combine::join_all(&adds, job).and_then(|all| combine::join(&done, &all.solid, job)))? }
+        let before = done.clone();
+        if !cutters.is_empty() { done = changed(combine::cut_all(&done, &cutters, job))? }
+        // one without a trace was swallowed by a larger one, or it missed; that needs a word, which only the way step by step finds
+        let traces: std::collections::HashSet<u32> = done.faces().iter().map(|f| f.name.step).collect();
+        let missed = |t: &Tool| !t.cuts || tools.iter().any(|o| o.cuts && o.step < t.step && o.around.touches(&t.around)) || combine::common(&before, &t.solid, job).map_or(true, |o| o.effect == Effect::Empty);
+        if tools.iter().any(|t| !traces.contains(&steps[t.step].id) && missed(t)) {
+            return Err(run);
+        }
+        // Edges of the same kind are done together when nobody asks later which step made which of these faces, and when they are apart.
+        let last = run == steps.len();
+        let mut group: Option<(Blend, Vec<EdgeId>, u32, Vec<Box3>)> = None;
+        for &n in &blends {
+            let Ok(Step { what: What::Blend { edges, bevel, size, other, .. }, id, .. }) = values.fixed(steps[n]) else { return Err(run) };
+            let (size, other) = (values.length(&size).map_err(|_| run)?, values.length(&other).map_err(|_| run)?);
+            if other > 0.0 && (other - size).abs() >= 1e-9 { return Err(run) }
+            let how = if bevel { Blend::Bevel { distance: size } } else { Blend::Round { radius: size } };
+            let find = |solid: &Solid| -> Result<(Vec<EdgeId>, Box3), usize> {
+                let ids: Vec<EdgeId> = edges.iter().filter_map(|e| e.find(solid)).collect();
+                if ids.len() < edges.len() || ids.is_empty() { return Err(run) }
+                let chain = edit::smooth_chain(solid, &ids);
+                let around = chain.iter().flat_map(|e| &solid.edges()[*e as usize].corners).fold(Box3::EMPTY, |b, c| b.with(solid.positions()[*c as usize]));
+                Ok((ids, around.grown(size + near)))
+            };
+            let (mut ids, around) = find(&done)?;
+            // a later step would change this edge
+            if tools.iter().any(|t| t.step > n && t.around.touches(&around)) { return Err(run) }
+            next.of.insert(id, body);
+            next.extras.insert(id, Arc::new(edge_extra(&done, &ids, &edit::smooth_chain(&done, &ids))));
+            if let Some(g) = &mut group {
+                if last && g.0 == how && !g.3.iter().any(|b| b.touches(&around)) {
+                    g.1.append(&mut ids);
+                    g.3.push(around);
+                    continue;
+                }
+                done = edit::blend(&done, &g.1, &g.0, Detail::NORMAL, g.2, job).map_err(|_| run)?;
+                ids = find(&done)?.0;
+            }
+            group = Some((how, ids, id, vec![around]));
+        }
+        if let Some((how, ids, id, _)) = group { done = edit::blend(&done, &ids, &how, Detail::NORMAL, id, job).map_err(|_| run)? }
         next.bodies.iter_mut().find(|b| b.id == body).ok_or(run)?.solid = done;
         Ok((next, run))
     }
@@ -794,7 +881,7 @@ impl Computer {
         let target = if *how == How::New { None } else { Some(index(state, *body)?) };
         // a hole without a depth comes out on the other side, wherever that is
         let through = target.map_or(100.0, |i| {
-            let b = state.bodies[i].solid.bounds();
+            let b = self.reach.unwrap_or_else(|| state.bodies[i].solid.bounds());
             let down = to_world.vector(Vec3::Z).unit();
             let far = |c: Vec3| (place_at - c).dot(down);
             let corner = vec3(if down.x > 0.0 { b.min.x } else { b.max.x }, if down.y > 0.0 { b.min.y } else { b.max.y }, if down.z > 0.0 { b.min.z } else { b.max.z });

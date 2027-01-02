@@ -51,13 +51,38 @@ static void on_event(void *, const char *kind, const char *data)
     Host::event(kind, d);
 }
 
+// The newest picture of each camera waits here until the screen fetches it. It is told of one only when it has taken the last, so nothing piles up.
+static std::mutex                                  s_pictures_mutex;
+static std::map<std::string, std::vector<uint8_t>> s_pictures;
+
+static void on_picture(void *, const char *id, const uint8_t *picture, size_t size)
+{
+    {
+        std::lock_guard<std::mutex> l(s_pictures_mutex);
+        std::vector<uint8_t> &last = s_pictures[id];
+        const bool waits = !last.empty();
+        last.assign(picture, picture + size);
+        if (waits) return;
+    }
+    Host::event("printer_picture", {{"id", id}});
+}
+
+std::vector<uint8_t> printers_take_picture(const std::string &id)
+{
+    std::lock_guard<std::mutex> l(s_pictures_mutex);
+    auto it = s_pictures.find(id);
+    std::vector<uint8_t> out;
+    if (it != s_pictures.end()) { out.swap(it->second); s_pictures.erase(it); }
+    return out;
+}
+
 static printers *hub()
 {
     // lives as long as the process
     static printers *const hub = [] {
         const json config = {{"client", APP_NAME "/" SoftFever_VERSION}, {"trust_file", (fs::path(data_dir()) / "printers.json").string()},
                              {"folder", (fs::path(data_dir()) / "prints").string()}};
-        return printers_new(config.dump().c_str(), on_event, nullptr, nullptr);
+        return printers_new(config.dump().c_str(), on_event, on_picture, nullptr);
     }();
     return hub;
 }
@@ -169,7 +194,7 @@ static json station_pass(const char *cmd, const json &a)
 
 #define STATION(name) {"station." name, [](const json &a) { return station_pass("station." name, a); }}
 static PureCommands station_pure({
-    STATION("state"), STATION("start"), STATION("stop"), STATION("code"), STATION("no_code"), STATION("remove"), STATION("ask"), STATION("answer"), STATION("names"),
+    STATION("state"), STATION("start"), STATION("stop"), STATION("code"), STATION("no_code"), STATION("remove"), STATION("ask"), STATION("camera"), STATION("answer"), STATION("names"),
 });
 #undef STATION
 
@@ -178,20 +203,48 @@ static PureCommands pure({
     PASS("families"), PASS("ports"), PASS("scan"), PASS("probe"), PASS("connect"), PASS("disconnect"), PASS("list"), PASS("status"), PASS("act"), PASS("send"), PASS("cancel"),
     PASS("match"), PASS("presets"), PASS("camera"), PASS("camera_stop"), PASS("camera_greet"), PASS("parts"), PASS("mesh"), PASS("mesh_view"), PASS("settings"), PASS("trust"), PASS("queue"), PASS("queue_add"), PASS("queue_move"), PASS("queue_remove"), PASS("queue_change"), PASS("queue_times"), PASS("queue_time"), PASS("queue_start"),
     PASS("journal"), PASS("journal_told"), PASS("spoolman"), PASS("spoolman_set"), PASS("spoolman_sync"), PASS("spoolman_heard"), PASS("forget"), PASS("certificates"), PASS("wake"), PASS("sleep"),
+    PASS("fill"), PASS("fill_back"), PASS("fill_again"), PASS("fill_forget"), PASS("tag"),
+    PASS("units"), PASS("unit_plan"), PASS("unit_check"), PASS("unit_changed"),
 });
 #undef PASS
 
-// the filaments in the slots of the printer become those of the project, in their order; surplus ones of the project stay
+// The filament settings for the chosen printer. `hidden`: those that are not switched on, too: a spool with a name of its own gets its own setting, which
+// is switched on when it is taken over.
+static json filament_settings()
+{
+    json known = json::array(), hidden = json::array();
+    for (const Preset &f : Core::get().preset_bundle->filaments.get_presets())
+        if (f.is_compatible && !f.is_default && (f.is_visible || f.is_system))
+            (f.is_visible ? known : hidden).push_back({{"name", f.name}, {"material", f.config.opt_string("filament_type", 0u)}, {"brand", f.config.opt_string("filament_vendor", 0u)}});
+    return {{"presets", known}, {"hidden", hidden}};
+}
+
+// what is in the slots of the printer, each with the filament setting that suits it: `[{id, label, material, name, color, preset}]`
+static json loaded_slots(const json &a)
+{
+    json ask = filament_settings();
+    ask["id"] = a.at("id");
+    return pass("printers.presets", ask);
+}
+
+// the filament setting for a spool that a tag tells of: {"brand", "name", "material"} -> {"preset", "fresh", "exact"}
+static json setting_for(const json &a)
+{
+    json ask = filament_settings();
+    ask["spool"] = a;
+    return pass("printers.setting", ask);
+}
+
+// the filaments in the slots of the printer become those of the project, in their order; surplus ones of the project stay.
+// "slots": what loaded_slots gave, after somebody has looked at it
 static json take_slots(const json &a)
 {
     Core         &core   = Core::get();
     PresetBundle &bundle = *core.preset_bundle;
-    json known = json::array();
-    for (const Preset &f : bundle.filaments.get_presets())
-        if (f.is_visible && f.is_compatible && !f.is_default)
-            known.push_back({{"name", f.name}, {"material", f.config.opt_string("filament_type", 0u)}});
-    const json slots = pass("printers.presets", {{"id", a.at("id")}, {"presets", known}});
+    json slots = a.contains("slots") ? a["slots"] : loaded_slots(a);
     if (!slots.is_array()) return slots;   // "failed"
+    if (!a.contains("slots"))
+        slots.erase(std::remove_if(slots.begin(), slots.end(), [](const json &s) { return !s.value("filled", false); }), slots.end());
     if (slots.empty()) throw CommandError(_u8L("No filament is loaded in the printer."));
     json left = json::array();             // materials the slicer has no filament for
     for (size_t i = 0; i < slots.size(); ++i) {
@@ -207,6 +260,8 @@ static json take_slots(const json &a)
 }
 
 static Commands reg({{"printers.take_slots", take_slots},
+    {"printers.loaded_slots", loaded_slots},
+    {"printers.setting_for", setting_for},
     // Android: a USB device the person has allowed (UsbManager), for the next connection
     {"printers.give_cable", [](const json &a) { return json(printers_give_cable(a.value("address", std::string()).c_str(), a.value("fd", -1))); }},
     {"printers.print_info", print_info},

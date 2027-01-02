@@ -48,11 +48,16 @@ interface Cables {
 
 /** A plate on its way to a printer: first the choices, then the progress. */
 class Sending(val printer: String, val info: JSONObject, /** the print out of the queue it is, if it is one */ val waiting: JSONObject? = null) {
+    /** the how manyth slice of its plate this card is about: see [Printers.resliced] */
+    var slice = 0
     val filaments: List<JSONObject> = info.optJSONArray("filaments").objects()
     /** for each filament of the project the id of its slot */
     val slots = mutableStateListOf<String?>().apply { filaments.forEach { _ -> add(null) } }
     var level by mutableStateOf(true)
-    var timelapse by mutableStateOf(false)
+    /** what is printed, seen from above */
+    var plate by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    /** null until somebody touches it: then it stays as it is set at the printer */
+    var timelapse by mutableStateOf<Boolean?>(null)
     /** "" while choosing, then the states of `printer_send` */
     var state by mutableStateOf("")
     var percent by mutableStateOf(0f)
@@ -63,6 +68,12 @@ class Sending(val printer: String, val info: JSONObject, /** the print out of th
     val used get() = filaments.indices.filter { filaments[it].optBoolean("used") }
     /** the spool of "My spools" that hangs there, for a print from one filament: `{name, spoolman}`; without a number Spoolman does not know it */
     var spool by mutableStateOf<JSONObject?>(null)
+    /** `printers.unit_check`: what is said about each filament and its slot, and the choice it was said about */
+    var checked by mutableStateOf<JSONObject?>(null)
+    /** the warnings somebody has said yes to, in their words: another warning is asked again */
+    val yes = mutableStateListOf<String>()
+    fun said(i: Int): List<JSONObject> = checked?.optJSONArray("words")?.optJSONArray(i).objects()
+    fun open(i: Int) = said(i).filter { it.optString("weight") == "stop" || it.optString("weight") == "ask" && "$i ${it.optString("text")}" !in yes }
     val project get() = waiting?.optJSONObject("facts")?.optBoolean("project") == true
     /** it waits for no printer in particular */
     val free get() = waiting?.isNull("printer") == true
@@ -73,12 +84,14 @@ class Sending(val printer: String, val info: JSONObject, /** the print out of th
  * The printers of the owner, as the screen sees them. All work is done by the Rust library behind the `printers.*`
  * commands (PRINTERS.md); this only keeps what it tells. Knows nothing of Android.
  */
-class Printers(private val engine: Engine, private val scope: CoroutineScope, private val vault: PrinterVault, private val lock: SearchLock, private val guard: SendGuard, private val cables: Cables) {
+class Printers(private val engine: Engine, internal val scope: CoroutineScope, private val vault: PrinterVault, private val lock: SearchLock, private val guard: SendGuard, private val cables: Cables) {
     var saved by mutableStateOf<List<JSONObject>>(emptyList())
         private set
     var current by mutableStateOf<String?>(null)
     val links = mutableStateMapOf<String, JSONObject>()
     val states = mutableStateMapOf<String, JSONObject>()
+    /** since when a printer that was there does not answer (`System.currentTimeMillis`) */
+    val silent = mutableStateMapOf<String, Long>()
     var families by mutableStateOf<List<JSONObject>>(emptyList())
         private set
 
@@ -114,6 +127,13 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
     var skipping by mutableStateOf<Skipping?>(null)
     /** "Bed level" is open */
     var bed by mutableStateOf<Bed?>(null)
+
+    /** the camera of the printer that is shown */
+    val camera = CameraNow(this)
+    /** keeps something with a printer, such as that its camera is on */
+    fun remember(id: String, key: String, value: Any) { saved = saved.map { if (it.optString("id") == id) JSONObject(it.toString()).put(key, value) else it }; vault.save(saved) }
+    /** a file the person chooses a place for: name, then what goes into it (`AppState.saveDocument`) */
+    var saveFile: (name: String, bytes: ByteArray) -> Unit = { _, _ -> }
 
     /** the answer to an order that did not work */
     var notice by mutableStateOf<JSONObject?>(null)
@@ -171,12 +191,22 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
         r.optJSONObject("failed")?.let { links[p.optString("id")] = jobj("state" to "refused", "error" to it) }
     }
 
+    /** why no slots are chosen before a print, when the order of the filaments in the file decides */
+    var orderHint: () -> String? = { null }
+    /** opens "Take over what is loaded" for this printer */
+    var lookAtSlots: (String) -> Unit = {}
+
     /** the project's filaments have changed; for the rest of the app */
     var onPresets: (JSONObject) -> Unit = {}
 
-    /** The filaments in the printer become those of the project. */
-    fun takeSlots(id: String) = scope.launch {
-        val r = try { engine.obj("printers.take_slots", jobj("id" to id)) } catch (e: Exception) { jobj("failed" to jobj("text" to (e.message ?: e.toString()))) }
+    /** What is in the slots of the printer, each with the filament setting that suits it. Null, and a notice, when that does not work. */
+    suspend fun loaded(id: String): List<JSONObject>? =
+        try { engine.call("printers.loaded_slots", jobj("id" to id)) } catch (e: Exception) { jobj("failed" to jobj("text" to (e.message ?: e.toString()))) }
+            .let { r -> (r as? JSONObject)?.optJSONObject("failed")?.let { notice = it; return null }; (r as? JSONArray).objects() }
+
+    /** The filaments in the printer become those of the project. [slots]: those that somebody has looked at */
+    fun takeSlots(id: String, slots: List<JSONObject>) = scope.launch {
+        val r = try { engine.obj("printers.take_slots", jobj("id" to id, "slots" to JSONArray(slots))) } catch (e: Exception) { jobj("failed" to jobj("text" to (e.message ?: e.toString()))) }
         r.optJSONObject("failed")?.let { notice = it; return@launch }
         r.optJSONObject("presets")?.let(onPresets)
         val unknown = r.optJSONArray("unknown").strings().distinct()
@@ -213,10 +243,14 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
         run("printers.disconnect", jobj("id" to id)); run("printers.forget", jobj("id" to id))
         saved = saved.filter { it.optString("id") != id }
         vault.save(saved); onSaved()
-        links.remove(id); states.remove(id)
+        links.remove(id); states.remove(id); silent.remove(id)
         if (current == id) current = saved.firstOrNull()?.optString("id")
         if (sending?.printer == id) sending = null
     }
+
+    internal suspend fun askCamera(what: String, vararg more: Pair<String, Any?>): JSONObject = run("printers.$what", jobj(*more))
+
+    internal suspend fun fill(command: String, args: JSONObject): JSONObject = run(command, args)
 
     fun act(action: String, vararg more: Pair<String, Any?>) = scope.launch {
         ask("printers.act", jobj("id" to current, "action" to action, *more))
@@ -249,13 +283,62 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
     fun prepare(plate: Int? = null) = scope.launch {
         val id = current ?: return@launch
         if (sending?.running == true) return@launch
-        val info = try { engine.obj("printers.print_info", jobj(*(if (plate == null) arrayOf() else arrayOf("plate" to plate)))) } catch (e: Exception) {
+        val s = try { card(id, plate) } catch (e: Exception) {
             notice = jobj("text" to (e.message ?: e.toString())); return@launch
         }
-        val s = Sending(id, info)
         propose(s)
         sending = s
+        s.plate = pictureOf(s.info.optInt("plate"))
+        follow(s)
     }
+
+    /** how often each plate was sliced */
+    private val slices = mutableMapOf<Int, Int>()
+    private fun outdated(s: Sending) = s.waiting == null && s.slice != (slices[s.info.optInt("plate")] ?: 0)
+    /** A card about the plate as it is now. The slices are counted before it is asked, so that one which ends meanwhile is noticed afterwards. */
+    private suspend fun card(printer: String, plate: Int?): Sending {
+        val count = slices.toMap()
+        val info = engine.obj("printers.print_info", if (plate == null) JSONObject() else jobj("plate" to plate))
+        return Sending(printer, info).apply { slice = count[info.optInt("plate")] ?: 0 }
+    }
+
+    /** A slice of this plate is done. A card about it that is open follows. */
+    fun resliced(plate: Int) { slices[plate] = (slices[plate] ?: 0) + 1; scope.launch { sending?.let { follow(it) } } }
+    private suspend fun follow(s: Sending) {
+        if (!outdated(s) || s.running || sending !== s) return
+        // the one before is through: this is another print
+        if (s.state == "done" || s.state == "queued") { sending = null; return }
+        val n = try { anew(s) } catch (_: Exception) { null }
+        // somebody may have closed it, printed it or gone to another printer meanwhile
+        if (sending !== s || s.running) return
+        sending = n
+        if (n != null) follow(n)
+    }
+    /** The card for the same printer and the plate as it is now. What was chosen stays as long as the filaments are the same. */
+    private suspend fun anew(s: Sending): Sending {
+        val n = card(s.printer, s.info.optInt("plate"))
+        propose(n)
+        if (needs(n.info) == needs(s.info)) { for (i in n.slots.indices) n.slots[i] = s.slots[i]; n.level = s.level; n.timelapse = s.timelapse }
+        n.plate = pictureOf(n.info.optInt("plate"))
+        return n
+    }
+    private fun needs(info: JSONObject) = info.optString("model") + info.optJSONArray("filaments").objects().joinToString { "${it.optString("material")} ${it.optString("color")} ${it.optBoolean("used")}" }
+    /** Not the name: it may have the clock in it. Besides the number of the slice, because a plate that is taken away moves the others up. */
+    private fun facts(info: JSONObject) = listOf("model", "seconds", "filaments", "parts", "names").joinToString { info.opt(it).toString() }
+
+    /** The file is made from the plate as it is now. True if that is the one of the card; if not there is a new card, and the person looks again. */
+    private suspend fun still(s: Sending, hint: String): Boolean {
+        if (!outdated(s) && facts(card(s.printer, s.info.optInt("plate")).info) == facts(s.info)) return true
+        again(s, hint); return false
+    }
+    private suspend fun again(s: Sending, hint: String) {
+        val n = anew(s)
+        if (sending === s) sending = n
+        notice = jobj("text" to "The plate has changed.", "hint" to hint)
+    }
+
+    /** a small picture of a sliced plate (`Shelf.look`) */
+    var pictureOf: suspend (plate: Int) -> androidx.compose.ui.graphics.ImageBitmap? = { null }
 
     /** A print out of the queue: the slots of this printer are proposed, everything else is chosen in the dialog. */
     fun prepareWaiting(w: JSONObject, printer: String) = scope.launch {
@@ -263,7 +346,7 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
         val f = w.optJSONObject("facts") ?: JSONObject(); val kept = w.optJSONObject("options")
         val info = jobj("name" to w.optString("name"), "model" to f.optString("model"), "seconds" to f.optLong("seconds"), "filaments" to (f.optJSONArray("filaments") ?: JSONArray()), "parts" to f.optInt("parts"), "names" to true)
         val s = Sending(printer, info, w)
-        kept?.let { if (it.has("level_bed")) s.level = it.optBoolean("level_bed"); s.timelapse = it.optBoolean("timelapse") }
+        kept?.let { if (it.has("level_bed")) s.level = it.optBoolean("level_bed"); if (it.has("timelapse") && !it.isNull("timelapse")) s.timelapse = it.optBoolean("timelapse") }
         propose(s)
         starting = s
     }
@@ -281,12 +364,16 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
     private fun enqueueNow(s: Sending, printers: List<String>, ask: Boolean) = scope.launch {
         if (s.running) return@launch
         val made = mutableListOf<String>()
+        // before anything else: a second touch must not put it in twice
         s.error = null; s.percent = 0f; s.state = "making"
+        val hint = "Check the slots again, then add it to the queue."
+        try { if (!still(s, hint)) return@launch } catch (e: Exception) { s.state = "error"; s.error = jobj("text" to (e.message ?: e.toString())); return@launch }
         val (bambu, others) = printers.partition { id -> saved.find { it.optString("id") == id }?.optString("family") == "bambu" }
         for ((group, project) in listOf(others to false, bambu to true)) {
             if (group.isEmpty()) continue
             val r = try {
                 val file = engine.obj("printers.print_file", jobj("plate" to s.info.optInt("plate"), "project" to project, "name" to s.info.optString("name"))).optString("file")
+                if (outdated(s)) { again(s, hint); return@launch }
                 val name = s.info.optString("name").removeSuffix(".gcode.3mf").removeSuffix(".gcode") + if (project) ".gcode.3mf" else ".gcode"
                 engine.pure("printers.queue_add", jobj("file" to file, "name" to name, "printers" to JSONArray(group), "options" to options(s, group.singleOrNull() == s.printer), "about" to about(s)))
             } catch (e: Exception) { jobj("failed" to jobj("text" to (e.message ?: e.toString()))) }
@@ -327,7 +414,8 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
         s.filaments.forEachIndexed { i, f -> filaments.put(jobj("material" to f.optString("material"), "color" to f.optString("color")).apply { if (slots) s.slots[i]?.let { put("slot", it) } }) }
         val out = JSONObject((s.waiting?.optJSONObject("options") ?: jobj("plate" to s.info.optInt("plate") + 1)).toString())
         if (can(s.printer, "spool")) s.spool?.let { out.put("spool", it.opt("spoolman") ?: JSONObject.NULL) }
-        return out.put("level_bed", s.level).put("timelapse", s.timelapse).put("filaments", filaments)
+        s.timelapse?.let { out.put("timelapse", it) }
+        return out.put("level_bed", s.level).put("filaments", filaments)
     }
 
     /** which spool of "My spools" hangs for a filament of this plate, counted from 0: `{name, spoolman}` */
@@ -359,8 +447,16 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
         r.optJSONArray("slots")?.let { a -> for (i in 0 until minOf(a.length(), s.slots.size)) s.slots[i] = if (a.isNull(i)) null else a.getString(i) }
     }
 
-    /** Every filament of the plate has a slot, or the printer has none to choose from. */
-    fun complete(s: Sending) = !can(s.printer, "slots") || s.filaments.indices.all { !s.filaments[it].optBoolean("used") || s.slots[it] != null }
+    /** Looks at every pair of filament and slot; the words come from the library. What the person's own spools have left is asked in [beforePrint]. */
+    suspend fun check(s: Sending) {
+        if (!can(s.printer, "slots")) { s.checked = null; return }
+        val filaments = JSONArray(s.filaments.map { f -> jobj("material" to f.optString("material"), "color" to f.optString("color"), "grams" to f.optDouble("grams", 0.0), "used" to f.optBoolean("used")) })
+        val r = run("printers.unit_check", jobj("id" to s.printer, "filaments" to filaments, "chosen" to JSONArray(s.slots.map { it ?: JSONObject.NULL })))
+        if (!r.has("failed")) s.checked = r
+    }
+
+    /** Every filament of the plate has a slot that can print it, or the person has said yes to another one; or the printer has no slots to choose from. */
+    fun complete(s: Sending) = !can(s.printer, "slots") || s.checked != null && s.used.all { s.slots[it] != null && s.open(it).isEmpty() }
 
     /**
      * The printer model the plate was sliced for, if the printer says that it is another one. Its start G-code and the
@@ -386,18 +482,11 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
         guard.begin(tr("Sending to the printer"), s.info.optString("name"))
         if (s.waiting != null) { sent(s, run("printers.queue_start", jobj("id" to s.waiting.optString("id"), "printer" to s.printer, "options" to options(s, true), "empty" to start))); return@launch }
         val r = try {
-            // the plate may have been sliced again since the choices were made
-            val now = engine.obj("printers.print_info", jobj("plate" to s.info.optInt("plate")))
-            if (now.optJSONArray("filaments").toString() != s.info.optJSONArray("filaments").toString() || now.optString("model") != s.info.optString("model")) {
-                val fresh = Sending(s.printer, now)
-                propose(fresh)
-                sending = fresh
-                guard.end()
-                notice = jobj("text" to "The plate has changed.", "hint" to "Check the slots again, then print.")
-                return@launch
-            }
+            val hint = "Check the slots again, then print."
+            if (!still(s, hint)) { guard.end(); return@launch }
             val project = saved.find { it.optString("id") == s.printer }?.optString("family") == "bambu"
             val file = engine.obj("printers.print_file", jobj("plate" to s.info.optInt("plate"), "project" to project)).optString("file")
+            if (outdated(s)) { again(s, hint); guard.end(); return@launch }
             run("printers.send", jobj("id" to s.printer, "file" to file, "name" to s.info.optString("name"), "start" to start, "options" to options(s, true), "about" to about(s)))
         } catch (e: Exception) { jobj("failed" to jobj("text" to (e.message ?: e.toString()))) }
         sent(s, r)
@@ -429,11 +518,19 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
     fun onEvent(kind: String, data: JSONObject): Boolean {
         val id = data.optString("id")
         when (kind) {
-            "printer_link" -> links[id] = data
+            "printer_link" -> {
+                when (data.optString("state")) {
+                    "online", "refused", "asleep" -> silent.remove(id)
+                    else -> if (link(id).optString("state") == "online") silent[id] = System.currentTimeMillis()
+                }
+                links[id] = data
+            }
             "printer_status" -> data.optJSONObject("status")?.let {
                 states[id] = it
                 if (isWired(id)) { val runs = busy(it); guard.hold(if (runs) tr("Printing over the USB cable") else null, it.optJSONObject("job")?.optString("name").orEmpty()) }
             }
+            "printer_camera", "printer_picture" -> camera.take(kind, data)
+            "printer_fill" -> filling?.take(data)
             "printer_parts" -> skipping?.takeIf { it.printer == id }?.take(data)
             "printer_mesh" -> bed?.takeIf { it.printer == id }?.let { b -> b.error = data.optJSONObject("error"); data.optJSONObject("mesh")?.let { b.area = data.optJSONArray("area"); b.mesh = it } }
             "printer_reply" -> {
@@ -459,13 +556,16 @@ class Printers(private val engine: Engine, private val scope: CoroutineScope, pr
     }
 
     /** Nobody looks: connections rest, but a file on its way goes on. */
-    fun sleep() { hidden = true; rest() }
+    fun sleep() { hidden = true; camera.stop(); rest() }
     fun wake() { hidden = false; if (loaded) scope.launch { run("printers.wake") } }
     /** Lets the connections rest if nobody looks and nobody else needs them. */
     fun rest() { if (loaded && hidden && !stayAwake() && waiting.none { !it.isNull("at") }) scope.launch { run("printers.sleep") } }
     private var hidden = false
     /** the print station works while nobody looks */
     var stayAwake: () -> Boolean = { false }
+    /** "Put into slot" */
+    var filling: PutIntoSlot? = null
+    fun nameOf(id: String): String = saved.find { it.optString("id") == id }?.let { title(this, it) }.orEmpty()
     /** the list of printers has changed */
     var onSaved: () -> Unit = {}
 }

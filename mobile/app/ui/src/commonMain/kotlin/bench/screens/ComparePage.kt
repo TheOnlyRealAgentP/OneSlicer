@@ -48,7 +48,7 @@ import bench.theme.Gap
 import bench.theme.Side
 import bench.theme.line
 
-private val KINDS = listOf("quality" to "Quality", "strength" to "Strength", "own" to "My choice")
+private val KINDS = listOf("quality" to "Quality", "strength" to "Strength", "old_color" to "Old color", "own" to "My choice")
 
 /** The same plate with several settings, sliced one after the other; the project stays as it is until one is taken. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -57,7 +57,8 @@ fun ComparePage(s: UiState, a: Actions) = PageFrame("Compare", a::back) { lanes 
     val c = Bench.colors; val x = s.compare ?: Compare(); val wide = lanes.width >= 720.dp
     Column(Modifier.fillMaxSize().background(c.ground), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.fillMaxWidth().background(c.panel).line(c.line, Side.Bottom).padding(horizontal = Gap.l, vertical = Gap.m), Arrangement.spacedBy(Gap.s)) {
-            Segments(KINDS.map { it.second }, KINDS.indexOfFirst { it.first == x.kind }, { a.compare("kind", KINDS[it].first) }, Modifier.widthIn(max = 420.dp).fillMaxWidth())
+            val kinds = KINDS.filter { it.first != "old_color" || x.oldColor || x.kind == "old_color" }
+            Segments(kinds.map { it.second }, kinds.indexOfFirst { it.first == x.kind }, { a.compare("kind", kinds[it].first) }, Modifier.widthIn(max = if (kinds.size > 3) 560.dp else 420.dp).fillMaxWidth())
             if (x.kind == "own") FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for ((id, n) in x.presets) Btn(n, { a.compare("pick", id) }, on = id in x.chosen, enabled = !x.running) }
         }
         Column(Modifier.weight(1f).widthIn(max = 1000.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {

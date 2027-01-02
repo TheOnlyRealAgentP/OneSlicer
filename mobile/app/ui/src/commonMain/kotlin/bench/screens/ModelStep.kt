@@ -132,7 +132,7 @@ fun classicFoot(s: UiState) = if (Has.Classic in s.has) listOf(Tool("classic", "
 /** The one main action of the path, whatever step one is on. */
 @Composable
 fun MainFor(s: UiState, a: Actions, modifier: Modifier) {
-    val bad = s.notices.any { it.tone == Tone.Bad }
+    val bad = s.notices.any { it.tone == Tone.Bad } || s.easy.items.any { it.tone == Tone.Bad }
     val m = modifier.lessonTarget("main")
     val ready = s.sliced != null && !s.stale
     when {
@@ -210,7 +210,7 @@ fun ColumnScope.PlatePanel(s: UiState, a: Actions) {
         Notices(s, a)
         if (s.tool in listOf("turn", "size", "move", "copies", "layflat", "mirror")) { ToolValues(s, a); Hair(Modifier.padding(top = Gap.m)) }
         for (i in s.items) ItemRow(s, a, i)
-        if (s.mode == Mode.Easy) Checks(s) else if (s.tool == null) { Section("Placement", Modifier.padding(start = Gap.l, top = Gap.l, bottom = Gap.xs)); ToolValues(s, a) }
+        if (s.mode == Mode.Easy) { if (s.easy.uses.isEmpty()) Checks(s) else ReadyBox(s, a) } else if (s.tool == null) { Section("Placement", Modifier.padding(start = Gap.l, top = Gap.l, bottom = Gap.xs)); ToolValues(s, a) }
         OwnSettings(s, a)
         Spacer(Modifier.height(Gap.m))
     }
@@ -361,7 +361,7 @@ private fun BeginCard(s: UiState, a: Actions) {
         }
         if (s.recents.isNotEmpty() && !low) {
             Section("Recent", Modifier.padding(top = Gap.xl, bottom = Gap.s))
-            Column(Modifier.border(1.dp, c.line, Corner.control)) {
+            Column(Modifier.border(Bench.outline, c.line, Corner.control)) {
                 s.recents.take(if (wide) 4 else 3).forEachIndexed { k, r ->
                     Row(Modifier.fillMaxWidth().then(if (k > 0) Modifier.line(c.line, Side.Top) else Modifier).press({ a.open() }, fill = c.panel, shape = RectangleShape).heightIn(min = 48.dp).padding(horizontal = Gap.l), verticalAlignment = Alignment.CenterVertically) {
                         Txt(r.name, Modifier.weight(1f), Bench.type.strong, lines = 1); if (wide) Txt(r.detail, Modifier.weight(1f), Bench.type.note, c.ink2, 1); Txt(r.whenText, style = Bench.type.note, color = c.ink3, lines = 1)

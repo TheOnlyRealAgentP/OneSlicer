@@ -22,7 +22,9 @@ pub fn lines(v: &Value) -> Vec<(String, String)> {
     let d = &v["device"];
     if d.is_object() {
         line("Device", format!("{} cores, {} of memory{}", number(f(d, "cores"), 0), if f(d, "gb") > 0. { format!("{} GB{}", number(f(d, "gb"), 1).trim_end_matches(".0"), if f(d, "gb") >= 8. { " or more" } else { "" }) } else { "an unknown amount".into() }, if d["touch"] == true { ", touch" } else { "" }));
-        line("Window", format!("{} × {} points, {} pixels for each", number(f(d, "width"), 0), number(f(d, "height"), 0), number(f(d, "scale"), 2).trim_end_matches('0').trim_end_matches('.')));
+        let each = number(f(d, "scale"), 2);
+        let each = each.trim_end_matches('0').trim_end_matches('.');
+        line("Window", format!("{} × {} points, {each} pixel{} for each", number(f(d, "width"), 0), number(f(d, "height"), 0), if each == "1" { "" } else { "s" }));
         line("Browser", d["browser"].as_str().unwrap_or("").into());
         line("Graphics", format!("{}{}", d["graphics"].as_str().filter(|t| !t.is_empty()).unwrap_or("not told by this browser"), if d["software"] == true { " (no graphics chip: the processor draws)" } else { "" }));
     }
@@ -127,7 +129,7 @@ mod tests {
         let v = json!({"release": "0.16.0", "build": "abc", "when": "1 Jan 2027", "done": true, "device": {"cores": 8, "gb": 4, "touch": true, "width": 1366, "height": 625, "scale": 1, "browser": "Chrome 147, ChromeOS", "graphics": "Mali <G52>", "software": false},
             "start": {"seen": 900., "engine": 1700., "ready": 6200., "network": 0.}, "core": 310.4, "slice": {"open": 800., "slice": 18_040., "shown": 1600., "threads": 4}, "turn": {"rate": 51.7, "light": true, "full": 130.}, "design": {"open": 2100., "box": 420., "size": 150.}, "memory": {"engine": 397.2, "page": 735.}});
         let t = text(&v);
-        for w in ["OneSlicer Lite 0.16.0 (abc), 1 Jan 2027\n", "Device: 8 cores, 4 GB of memory, touch\n", "Window: 1366 × 625 points, 1 pixels for each\n", "3DBenchy sliced in: 18 s on 4 threads\n", "Preview while it turns: 52 pictures a second, the lighter ones\n", "Came over the network: nothing, all from this device\n", "Memory of the engine: 397 MB\n"] { assert!(t.contains(w), "{w}: {t}"); }
+        for w in ["OneSlicer Lite 0.16.0 (abc), 1 Jan 2027\n", "Device: 8 cores, 4 GB of memory, touch\n", "Window: 1366 × 625 points, 1 pixel for each\n", "3DBenchy sliced in: 18 s on 4 threads\n", "Preview while it turns: 52 pictures a second, the lighter ones\n", "Came over the network: nothing, all from this device\n", "Memory of the engine: 397 MB\n"] { assert!(t.contains(w), "{w}: {t}"); }
         let h = dialog(&v).1;
         sound(&h);
         assert!(h.contains("Mali &lt;G52&gt;") && h.contains("speed-copy") && !h.contains("aria-current"));

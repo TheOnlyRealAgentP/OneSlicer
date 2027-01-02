@@ -1,0 +1,20 @@
+# A part with very many triangles in the design tool: it can be seen while it is opened, it is drawn with few triangles while the view is turned, and
+# whatever is touched then is the exact part.
+project.new
+cad.view {"on": true}
+cad.open_file {"path": "${models}/good/ball_300k.stl", "name": "ball"}
+cad.call {"do": "settle", "seconds": 120}
+expect {"at": "/parts", "is": 1}
+picture {"file": "rest.png", "width": 800, "height": 600, "view": "iso", "zoom_to": "all"}
+cad.call {"do": "touch", "phase": 4, "ray": [0, 0, 300, 0, 0, -1, 0.2, 290]}
+cad.call {"do": "show"}
+expect {"at": "/selected", "is": "body"}
+keep {"name": "volume", "at": "/volume"}
+keep {"name": "which", "at": "/which"}
+cad.call {"do": "act", "what": "deselect"}
+touch {"do": "orbit", "dx": 3, "dy": 2}
+picture {"file": "turning.png", "width": 800, "height": 600, "first": true}
+cad.call {"do": "touch", "phase": 4, "ray": [0, 0, 300, 0, 0, -1, 0.2, 290]}
+expect {"at": "/selected", "is": "body"}
+expect {"at": "/which", "is": "${which}"}
+expect {"at": "/volume", "is": "${volume}"}

@@ -70,7 +70,7 @@ fun TextPanel(app: AppState, modifier: Modifier) {
         }
     }
 
-    Column(modifier.widthIn(max = 420.dp).heightIn(max = 640.dp).shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+    Column(modifier.widthIn(max = 420.dp).heightIn(max = 640.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(8.dp)))
         .background(c.panel).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // draw_text_input: the text, in the style's look (bold / italic)
@@ -80,8 +80,8 @@ fun TextPanel(app: AppState, modifier: Modifier) {
             delay(350)
             set("text" to text)
         }
-        BasicTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(4.dp)).background(c.field)
-            .border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(8.dp),
+        BasicTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(c.field)
+            .border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).padding(8.dp),
             textStyle = deskText(16, if (st.optBoolean("bold")) FontWeight.Bold else FontWeight.Normal)
                 .copy(fontStyle = if (st.optBoolean("italic")) FontStyle.Italic else FontStyle.Normal),
             cursorBrush = SolidColor(c.accent))
@@ -159,8 +159,8 @@ fun TextPanel(app: AppState, modifier: Modifier) {
             labelled(l.optString("operation")) {
                 for ((key, label) in listOf("part" to "join", "negative" to "cut", "modifier" to "modifier")) {
                     val sel = st.optString("type") == key
-                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) OrcaColors.fill else c.field)
-                        .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable { set("type" to key) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (sel) OrcaColors.fill else c.field)
+                        .border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable { set("type" to key) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Text(l.optString(label), style = deskText(13, color = if (sel) OrcaColors.onAccent else c.text))
                     }
                 }
@@ -187,8 +187,8 @@ fun TextPanel(app: AppState, modifier: Modifier) {
 @Composable
 private fun ToggleBox(label: String, on: Boolean, weight: FontWeight, style: FontStyle, onClick: () -> Unit) {
     val c = desk()
-    Box(Modifier.padding(start = 4.dp).size(32.dp).clip(RoundedCornerShape(4.dp)).background(if (on) OrcaColors.fill else c.field)
-        .border(1.dp, c.border, RoundedCornerShape(4.dp)).clickable(onClick = onClick), Alignment.Center) {
+    Box(Modifier.padding(start = 4.dp).size(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (on) OrcaColors.fill else c.field)
+        .border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(onClick = onClick), Alignment.Center) {
         Text(label, style = deskText(15, weight, if (on) OrcaColors.onAccent else c.text).copy(fontStyle = style))
     }
 }
@@ -196,8 +196,8 @@ private fun ToggleBox(label: String, on: Boolean, weight: FontWeight, style: Fon
 @Composable
 private fun AlignBox(icon: String, on: Boolean, onClick: () -> Unit) {
     val c = desk()
-    Box(Modifier.padding(end = 2.dp).size(32.dp).clip(RoundedCornerShape(4.dp)).background(if (on) c.selection else Color.Transparent)
-        .border(1.dp, if (on) c.accent else c.border, RoundedCornerShape(4.dp)).clickable(onClick = onClick), Alignment.Center) {
+    Box(Modifier.padding(end = 2.dp).size(32.dp).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(if (on) c.selection else Color.Transparent)
+        .border(org.orcaport.mobile.ui.Skin.line, if (on) c.accent else c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).clickable(onClick = onClick), Alignment.Center) {
         OrcaIcon(icon, 20.dp)
     }
 }
@@ -211,8 +211,8 @@ private fun FontPicker(app: AppState, current: String, onDismiss: () -> Unit, on
     val c = desk()
     AlertDialog(onDismiss, confirmButton = { TextButton(onDismiss) { Text(tr("Cancel")) } }, text = {
         Column {
-            BasicTextField(filter, { filter = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field)
-                .border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(8.dp), textStyle = deskText(14), cursorBrush = SolidColor(c.accent), singleLine = true)
+            BasicTextField(filter, { filter = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).background(c.field)
+                .border(org.orcaport.mobile.ui.Skin.line, c.border, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(4.dp))).padding(8.dp), textStyle = deskText(14), cursorBrush = SolidColor(c.accent), singleLine = true)
             Spacer(Modifier.height(6.dp))
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(fonts.filter { it.contains(filter, ignoreCase = true) }) { f ->

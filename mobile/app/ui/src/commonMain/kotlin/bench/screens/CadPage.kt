@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import bench.parts.Num
 import bench.theme.Corner
@@ -57,7 +59,9 @@ import bench.parts.Notice
 import bench.parts.NumberField
 import bench.parts.NumberPad
 import bench.parts.PanelHead
+import bench.parts.Marks
 import bench.parts.Readout
+import bench.parts.Scale
 import bench.parts.SceneLines
 import bench.parts.Section
 import bench.parts.Segments
@@ -276,6 +280,26 @@ private fun ColumnScope.PenPanel(d: CadState, p: bench.model.CadPen, a: Actions,
 }
 
 /** A drawing is worth something without a part too: for a laser, for another program, for paper. */
+/** A look inside: where the part is cut open, and how far. Only the picture changes. */
+@Composable
+private fun Inside(d: CadState, a: Actions) {
+    val x = d.inside
+    if (x == null) { Row(Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.xs)) { Btn("Look inside", { a.design("section", "on") }, Modifier.lessonTarget("inside"), icon = Icons.Hollow, kind = BtnKind.Quiet) }; return }
+    Section("Look inside", Modifier.padding(start = Gap.l, top = Gap.l, bottom = Gap.xs))
+    Column(Modifier.padding(horizontal = Gap.l).lessonTarget("inside"), Arrangement.spacedBy(Gap.s)) {
+        Segments(WAYS.map { it.second }, WAYS.indexOfFirst { it.first == x.way }, { a.design("section", WAYS[it].first) }, Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Txt("Cut away", Modifier.weight(1f), Bench.type.strong, lines = 1); NumberField(x.value, if (d.inches) "in" else "mm", "Cut away", { a.design("section_typed", it); true }, free = d.inches) }
+        val one = if (d.inches) 25.4f else 1f; val whole = (x.whole / one).toFloat().coerceAtLeast(0.01f)
+        // about forty marks, whatever the size of the part
+        val step = generateSequence(0.001f) { it * 10f }.flatMap { sequenceOf(it, it * 2f, it * 5f) }.first { whole / it <= 50f }
+        var now by remember(x.deep) { mutableStateOf((x.deep / one).toFloat()) }
+        Scale(now, Marks(0f, whole, step, 10) { v -> number(v, if (step >= 0.1f) 0 else if (step >= 0.01f) 1 else 2) }, { now = it; a.design("section_to", "${it * one}") }, "Cut away", snap = false)
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap.s)) { Btn("The other half", { a.design("section", "flip") }, icon = Icons.Mirror); Btn("Whole again", { a.design("section", "off") }, kind = BtnKind.Quiet) }
+        if (d.selected == "face" && x.way != "face") Btn("Along this face", { a.design("section", "face") }, kind = BtnKind.Quiet)
+    }
+}
+private val WAYS = listOf("front" to "Front", "side" to "Side", "top" to "Top")
+
 @Composable
 private fun SaveDrawing(a: Actions) {
     Section("Save the drawing", Modifier.padding(start = Gap.l, top = Gap.l, bottom = Gap.xs))
@@ -300,7 +324,8 @@ private fun ColumnScope.CadPanel(s: UiState, d: CadState, a: Actions) {
     if (d.pen != null) return PenPanel(d, d.pen, a, s.mode != Mode.Easy)
     // "New part" has its place up here: further down it would move away under a finger whenever something arrives
     val head = when { d.selected != "none" -> d.name; d.title.isNotEmpty() -> d.title; !d.empty -> "Untitled part"; d.busy != null -> "A file is on its way"; else -> "New part" }
-    PanelHead(head, Modifier.line(c.line, Side.Bottom)) { if (!d.empty || d.busy != null) Btn("New part", { a.design("new") }, icon = Icons.Newfile, kind = BtnKind.Quiet) }
+    // the line under the name is colored while the part one sees is a first look
+    PanelHead(head, Modifier.line(if (d.firstLook) c.signal else c.line, Side.Bottom).semantics { if (d.firstLook) stateDescription = "The exact part is being worked out" }) { if (!d.empty || d.busy != null) Btn("New part", { a.design("new") }, icon = Icons.Newfile, kind = BtnKind.Quiet) }
     Column(Modifier.weight(1f).overKeys().verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(Gap.xs))
         if (d.names.isNotEmpty()) {
@@ -355,6 +380,7 @@ private fun ColumnScope.CadPanel(s: UiState, d: CadState, a: Actions) {
                 Readout("Volume", numbers(volume(d) to if (d.inches) "in³" else "cm³"))
             }
             Row(Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.s)) { Btn("Drawing on paper", { a.design("paper", s.material.type) }, Modifier.lessonTarget("paper"), icon = Icons.Drawing, kind = BtnKind.Quiet, enabled = d.busy == null) }
+            Inside(d, a)
         }
         if (d.goesAlong.isNotEmpty()) Column(Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.l), Arrangement.spacedBy(2.dp)) {
             Section("From the plate", Modifier.padding(bottom = Gap.xs))

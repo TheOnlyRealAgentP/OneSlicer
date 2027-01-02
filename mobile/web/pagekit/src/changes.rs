@@ -118,13 +118,15 @@ mod on_page {
     pub fn look_up() {
         let of = with(|a| (a.s.plate(), a.s.layer_heights().len()));
         if of.1 == 0 || with(|a| a.s.changes.of == of) { return }
-        with(|a| a.s.changes.of = of);
+        // what is known is that of another plate: a slow engine must not leave its marks here until it has answered
+        with(|a| { if a.s.changes.of.0 != of.0 { a.s.changes.list.clear(); } a.s.changes.of = of; });
         wasm_bindgen_futures::spawn_local(async { if fetch(None).await.is_ok() { render() } });
     }
     async fn fetch(layer: Option<usize>) -> Result<(), String> {
         let (plate, z) = with(|a| (a.s.plate(), a.s.layer_heights()));
         let r = call("ticks.get", json!({"plate": plate, "layers": z, "layer": layer.map_or(-1, |l| l as i64)})).await?;
         with(|a| {
+            if a.s.plate() != plate { return }
             a.s.changes.list = r["ticks"].as_array().cloned().unwrap_or_default();
             if layer.is_some() { a.s.changes.apart = r["menu"].as_array().into_iter().flatten().any(|m| m["id"] == "custom" && m["enabled"] == false); }   // own code needs no command of the printer, so it is only off for this reason
         });

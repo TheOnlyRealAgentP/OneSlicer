@@ -24,6 +24,11 @@ path = "src/bin/printers.rs"
 required-features = ["cli"]
 
 [[bin]]
+name = "one-printer"
+path = "src/bin/one-printer.rs"
+required-features = ["cli"]
+
+[[bin]]
 name = "standins"
 path = "src/bin/standins.rs"
 required-features = ["standins"]

@@ -13,7 +13,7 @@ fn of_quality(k: &str) -> bool { k.contains("layer_height") || k == "initial_lay
 
 fn short(name: &str) -> &str { name.split(" @").next().unwrap_or(name).trim() }
 
-/// `kind`: "quality", "strength" or "own"; `presets`, `nozzle`, `selected` as for Easy; `state` and `choice` as for `easy::profile`; `changed`: what differs from the preset now, {key: text}; `own`: names of presets.
+/// `kind`: "quality", "strength", "old_color" or "own"; `presets`, `nozzle`, `selected` as for Easy; `state` and `choice` as for `easy::profile`; `changed`: what differs from the preset now, {key: text}; `own`: names of presets.
 pub fn tries(q: &Value) -> Value {
     let selected = q["selected"].as_str().unwrap_or(""); let changed = q["changed"].as_object().cloned().unwrap_or_default();
     let presets: Vec<easy::Preset> = serde_json::from_value(q["presets"].clone()).unwrap_or_default(); let layer = |name: &str| presets.iter().find(|p| p.name == name).map(|p| p.layer); let mm = |v: f64| format!("{v:.2} mm");
@@ -23,7 +23,9 @@ pub fn tries(q: &Value) -> Value {
         json!({"id": id, "name": name, "about": about, "preset": preset, "values": values, "now": now})
     };
     let mut l: Vec<Value> = match q["kind"].as_str().unwrap_or("") {
-        "strength" => easy::tries(&q["state"], &q["choice"]).into_iter().map(|(id, name, about, values, now)| json!({"id": id, "name": name, "about": about, "preset": "", "values": values, "now": now})).collect(),
+        "strength" => easy::tries(&q["state"], &q["choice"]).into_iter().map(|(id, name, about, values, now)| json!({"id": id, "name": name, "about": about, "preset": "", "values": values, "now": now, "drop": crate::own::drop(&q["state"], ["wall_loops", "sparse_infill_density", "sparse_infill_pattern"].into_iter())})).collect(),
+        // where the old color can go, and what one can do when it finds no room: `ways` are the "places" or the "choices" of old_color::ask
+        "old_color" => q["ways"].as_array().into_iter().flatten().take(MOST).map(|w| json!({"id": w["id"], "name": w["name"], "about": if w["on"].is_boolean() { w["line"].as_str().unwrap_or("") } else { "" }, "preset": "", "values": w["set"], "now": w["on"] == true})).collect(),
         "own" => q["own"].as_array().into_iter().flatten().filter_map(Value::as_str).take(MOST).map(|p| one(format!("preset:{p}"), short(p), layer(p).map(mm).unwrap_or_default(), p, Map::new())).collect(),
         _ => { let keep: Map<String, Value> = changed.iter().filter(|(k, _)| !of_quality(k)).map(|(k, v)| (k.clone(), v.clone())).collect(); easy::qualities(&presets, q["nozzle"].as_f64().unwrap_or(0.4)).iter().map(|x| one(format!("quality:{}", x.id), x.name, mm(x.layer), &x.preset, keep.clone())).collect() }
     };
@@ -84,6 +86,7 @@ mod tests {
         let mut x = q("strength"); x["state"]["print"]["wall_loops"]["v"] = json!("3"); assert_eq!(is(&tries(&x))[0], ("now".into(), true)); // light and standard are the same for a preset that is light already
         let mut x = q("strength"); x["state"]["print"]["sparse_infill_density"] = json!({"v": "10%", "p": "10%"}); assert_eq!(tries(&x)["list"].as_array().unwrap().len(), 4);
         let mut x = q("own"); x["own"] = json!(["mine", "0.20mm Standard @K1C", 7]); let r = tries(&x); assert_eq!(is(&r), [("preset:mine".into(), false), ("preset:0.20mm Standard @K1C".into(), true)]); assert_eq!((r["list"][0]["name"].as_str(), r["list"][1]["name"].as_str(), r["list"][0]["about"].as_str()), (Some("mine"), Some("0.20mm Standard"), Some("0.20 mm")));
+        let r = tries(&json!({"kind": "old_color", "ways": [{"id": "denser", "name": "Denser infill there", "set": {"purge_inside_density": "80%"}}]})); assert_eq!(is(&r), [("now".into(), true), ("denser".into(), false)]); assert_eq!(r["list"][1]["values"]["purge_inside_density"], "80%");
         assert_eq!(is(&tries(&json!({}))), [("now".into(), true)]); assert!(is(&tries(&json!({"kind": "own", "own": (0..50).map(|i| i.to_string()).collect::<Vec<_>>()}))).len() <= MOST + 1);
     }
     #[test]

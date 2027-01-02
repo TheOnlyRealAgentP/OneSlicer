@@ -1,7 +1,7 @@
 ---
 title: Filaments and brands
 short: Filaments
-about: Find your filament brand in OneSlicer, Inland too, make a preset of your own for a new filament, and know which values to take from the spool.
+about: Find your filament brand in OneSlicer, Inland and Insignia too, make a preset of your own for a new filament, and know which values to take from the spool.
 ---
 A filament preset holds the temperatures, the flow and the fan for one filament. The right one saves most of the trouble.
 
@@ -11,11 +11,15 @@ A filament preset holds the temperatures, the flow and the fan for one filament.
 2. The list begins with what fits your printer. Type a few letters to search, for example `inland` or `petg`.
 3. **More brands** shows brands that are not switched on yet. Choosing one switches it on.
 
-There are more than 7,300 filament presets, among them those of Bambu Lab, Creality, Anycubic, Elegoo, eSUN, Hatchbox, Overture, Polymaker, Prusa, SUNLU and Inland.
+There are more than 7,300 filament presets, among them those of Bambu Lab, Creality, Anycubic, Elegoo, eSUN, Hatchbox, Overture, Polymaker, Prusa, SUNLU, Inland and Insignia.
 
 ### Inland {#inland}
 
 The filaments of Inland, the brand of Micro Center, have presets of their own: PLA, PLA+, PLA Basic, Matte, Silk, Glow and High Speed, PLA-CF, PETG and PETG+, ABS, ASA, TPU, PC and nylon.
+
+### Insignia {#insignia}
+
+The filaments of Insignia, the brand of Best Buy, have presets of their own: PLA, PLA+, PLA Matte, PLA Silk, PETG, ABS and TPU. The temperatures come from Best Buy's product pages; the plate temperature for PETG comes from [3dfilamentprofiles.com](https://3dfilamentprofiles.com/). Flow and cooling are general values for each material, and nobody has printed with these presets yet. If the label on your box says something else, the label is right.
 
 ### My brand isn't there {#not-there}
 

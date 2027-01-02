@@ -158,8 +158,17 @@ void Plater::take_snapshot(const std::string &name)
 {
     ++m_taken;
     m_undo.push_back(snapshot(name));
+    m_undo.back().id = ++m_ids;
     if (m_undo.size() > MAX_UNDO) m_undo.erase(m_undo.begin());
     m_redo.clear();
+}
+
+void Plater::one_step(size_t then)
+{
+    const size_t n = std::min(m_taken - std::min(then, m_taken), m_undo.size());
+    if (n < 2) return;
+    m_undo.erase(m_undo.end() - (n - 1), m_undo.end());
+    m_taken = then + 1;
 }
 
 void Plater::take_back(size_t then)
@@ -177,6 +186,7 @@ bool Plater::undo()
     Snapshot s = std::move(m_undo.back());
     m_undo.pop_back();
     m_redo.push_back(snapshot(s.name));
+    m_redo.back().id = s.id;
     restore(std::move(s));
     return true;
 }
@@ -187,6 +197,7 @@ bool Plater::redo()
     Snapshot s = std::move(m_redo.back());
     m_redo.pop_back();
     m_undo.push_back(snapshot(s.name));
+    m_undo.back().id = s.id;
     restore(std::move(s));
     return true;
 }
@@ -219,6 +230,7 @@ void Plater::reset_project()
     model().clear_objects();
     model().clear_materials();
     model().cad_recipe.clear();
+    model().plates_custom_gcodes.clear();   // pauses and color changes at heights belong to the project that is closed
     cad_view::project_closed();
     project_info_clear(model());
     plates.assign(1, Plate());
@@ -417,7 +429,7 @@ json Plater::state()
             {"plates", pl},
             {"current_plate", current_plate},
             {"selection", sel},
-            {"can_undo", !m_undo.empty()},
+            {"can_undo", !m_undo.empty()}, {"taken", m_undo.empty() ? 0 : m_undo.back().id},
             {"can_redo", !m_redo.empty()},
             {"undo_name", m_undo.empty() ? "" : m_undo.back().name},
             {"redo_name", m_redo.empty() ? "" : m_redo.back().name},

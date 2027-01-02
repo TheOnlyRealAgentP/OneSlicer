@@ -31,6 +31,13 @@ export async function serve(dir) {
   s.url = `http://127.0.0.1:${server.address().port}${PREFIX}`; s.stop = () => { server.closeAllConnections(); server.close(); };
   return s;
 }
+/** the design tool and the makers are asked beside the other orders: all of that is answered */
+export const answered = async p => { const w = p.workers().find(w => /\/worker\.js/.test(w.url())); for (let n = 0; w && n < 2400 && await w.evaluate(() => self.peek().besides > 0).catch(() => false); n++) await new Promise(r => setTimeout(r, 50)); };
+/** from dark to light and back, in the box "Look" */
+export async function turn(p) {
+  const to = await p.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === 'dark' ? 'light' : 'dark';
+  await press(p, '#shade'); await has(p, '#shade-' + to); await p.evaluate(to => document.querySelector('#shade-' + to).click(), to); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('dialog[open]'));
+}
 export async function browser({ width = 1366, height = 768, touch = false, args = [], profile, prefs, language = 'en-GB', ...more } = {}) {   // a place that measures in mm
   const dir = profile ?? fs.mkdtempSync(path.join(o.tmp, 'profile-')), down = fs.mkdtempSync(path.join(o.tmp, 'down-'));
   if (prefs) { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify(prefs)); }
@@ -62,6 +69,8 @@ export const press = async (p, sel) => {
   for (const began = Date.now(); ;) {
     if (await p.evaluate(sel => { const b = document.body.dataset, e = document.querySelector(sel), open = b.phone && b.sheet === '0' && e?.closest('#side') && !document.querySelector('dialog[open]'); if (open) document.querySelector('#grip').click(); return open; }, sel))
       for (let was = '', same = 0; same < 4;) { const now = await p.evaluate(() => { const r = document.querySelector('#side').getBoundingClientRect(); return `${r.x},${r.y},${r.height}`; }); same = now === was ? same + 1 : 0; was = now; await new Promise(r => setTimeout(r, 60)); }
+    // what Easy keeps folded is opened first, as a person does
+    await p.evaluate(sel => { const f = document.querySelector('#more-part[aria-expanded=false]'); if (f && !document.querySelector(sel) && !document.querySelector('dialog[open]')) f.click(); }, sel);
     await has(p, sel);
     const at = await p.evaluate(sel => { const e = document.querySelector(sel); if (!e) return null; const way = document.getAnimations().find(a => a instanceof CSSTransition && a.playState === 'running' && !a.effect.target.closest(sel)); if (way) return { by: `${way.effect.target.id || way.effect.target.className} still moves` }; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, on = document.elementFromPoint(x, y); return on && (e.contains(on) || on.contains(e)) ? [x, y] : { by: on ? `${on.tagName} ${on.id} ${on.className} "${(on.innerText ?? '').slice(0, 60)}"` : 'nothing', at: [r.x, r.y, r.width, r.height].map(Math.round), panel: [document.querySelector('#side').scrollTop, innerHeight], tab: document.body.dataset.tab, busy: document.body.dataset.busy, dialog: document.querySelector('dialog').open }; }, sel);
     if (Array.isArray(at)) return p.mouse.click(...at);

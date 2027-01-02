@@ -1,0 +1,70 @@
+[
+ {
+  "tag_name": "v9.9.0",
+  "name": "OneSlicer 9.9.0",
+  "html_url": "https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v9.9.0",
+  "draft": false,
+  "prerelease": true,
+  "body": "- not ours",
+  "assets": [
+   {
+    "name": "OneSlicer-9.9.0-arm64.apk",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v9.9.0/OneSlicer-9.9.0-arm64.apk"
+   },
+   {
+    "name": "OneSlicer-9.9.0-x86_64.apk",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v9.9.0/OneSlicer-9.9.0-x86_64.apk"
+   },
+   {
+    "name": "OneSlicer-9.9.0-x86_64.AppImage",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v9.9.0/OneSlicer-9.9.0-x86_64.AppImage"
+   },
+   {
+    "name": "oneslicer_9.9.0_amd64.deb",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v9.9.0/oneslicer_9.9.0_amd64.deb"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.15.0",
+  "name": "OneSlicer 0.15.0",
+  "html_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/tag/v0.15.0",
+  "draft": false,
+  "prerelease": true,
+  "body": "- old",
+  "assets": [
+   {
+    "name": "OneSlicer-0.15.0-arm64.apk",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-arm64.apk"
+   },
+   {
+    "name": "OneSlicer-0.15.0-x86_64.apk",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.apk"
+   },
+   {
+    "name": "OneSlicer-0.15.0-x86_64.AppImage",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/OneSlicer-0.15.0-x86_64.AppImage"
+   },
+   {
+    "name": "oneslicer_0.15.0_amd64.deb",
+    "state": "uploaded",
+    "size": 211153363,
+    "browser_download_url": "https://github.com/TheOnlyRealAgentP/OneSlicer/releases/download/v0.15.0/oneslicer_0.15.0_amd64.deb"
+   }
+  ]
+ }
+]

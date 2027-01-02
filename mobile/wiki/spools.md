@@ -20,6 +20,38 @@ The number beside a filament is the spool that is loaded there. Press it to choo
 
 A spool belongs to a printer model. If you have two printers of the same model, they share their slots.
 
+## Put a spool into a slot of the printer {#printer}
+
+A filament unit only knows by itself what is on a spool with the maker's own tag. For every other spool somebody has to enter it. OneSlicer can do that for you on Creality printers with a CFS:
+
+1. Hang the spool in the slot.
+2. Open the spool in **My spools** and press **Put into a slot**, or touch the slot on the page of the printer.
+3. Choose the slot or the spool. The printer then shows the same filament and color.
+
+A printer only takes what is in its own list. When your filament is not in there, OneSlicer shows the closest entry and asks first. Your project still uses your own filament settings, not those of the closest entry.
+
+- It works when the printer is connected and not printing.
+- **Put back what was there** undoes it.
+- When the printer shows something else later, for example after it was switched off, the page of the printer says so. You can put the spool in again with one touch.
+- When the printer has read a tag in the slot, OneSlicer asks before it changes anything.
+
+In the browser this works through a [print station](print-station.md).
+
+> OneSlicer has only tried this with simulated printers. The same order was sent once to a real K2 Plus by a small test program, and the printer took it. Look at the screen of the printer after the first time.
+
+## Scan the tag of a spool {#scan}
+
+Some spools have a small tag inside. An Android phone with NFC can read it: press **Scan** in **My spools**, or **Scan the spool** when you choose what hangs in a slot of the printer, and hold the tag against the back of the phone.
+
+- Tags in an open format (*OpenPrintTag*, *OpenSpool*, *TigerTag*) say the brand, material, color and weight. OneSlicer shows what it found and asks whether that is right.
+- Tags of Bambu Lab and Creality are locked by their makers. OneSlicer doesn't open them. You say once which spool it is, and OneSlicer knows it by the number of the tag from then on.
+
+The second time nothing is asked. A spool can have several tags. The numbers stay on your device, and nothing is ever written to a tag.
+
+Most tablets, and all computers and browsers, have no way to scan. That is no problem: the phone writes the slot of the printer itself. Connect the printer in OneSlicer on the phone, touch the slot, and scan. Every other device that is connected to the printer then sees what hangs there.
+
+> Not tried with a real phone and a real tag yet.
+
 ## How much is left {#left}
 
 There are three ways to keep the number right:

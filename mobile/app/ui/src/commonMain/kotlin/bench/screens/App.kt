@@ -32,6 +32,14 @@ import bench.parts.onScene
 import bench.platform.LocalPlatform
 import bench.platform.Platform
 import bench.scene.P3
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.draw.clip
+import bench.parts.solid
+import bench.theme.Bench
+import bench.theme.Corner
+import bench.theme.Side
+import bench.theme.line
 import bench.theme.BenchTheme
 import bench.theme.Frame
 import bench.theme.Gap
@@ -42,7 +50,8 @@ fun App(s: UiState, a: Actions, platform: Platform) = CompositionLocalProvider(L
     BenchTheme(s.look) {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { shortcut(it, s, a) }) {
             when (s.page) {
-                Page.Path, Page.Command -> when (s.step) { Step.Model -> ModelStep(s, a); Step.Settings -> SettingsStep(s, a); Step.Preview -> PreviewStep(s, a); Step.Print -> PrintStep(s, a) }
+                Page.Path, Page.Command -> Steps(s, a)
+                Page.LookOwn -> { if (!s.over) Steps(s, a); BuilderLayer(s, a) }
                 Page.Welcome -> WelcomePage(s, a)
                 Page.Sites -> SitesPage(s, a)
                 Page.Site -> SitePage(s, a)
@@ -61,6 +70,19 @@ fun App(s: UiState, a: Actions, platform: Platform) = CompositionLocalProvider(L
             if (s.page == Page.Command) CommandLayer(s, a)
             s.ask?.let { AskLayer(it, s, a) }
         }
+    }
+}
+
+@Composable
+private fun Steps(s: UiState, a: Actions) = when (s.step) { Step.Model -> ModelStep(s, a); Step.Settings -> SettingsStep(s, a); Step.Preview -> PreviewStep(s, a); Step.Print -> PrintStep(s, a) }
+
+/** The builder at the side of the program, or from below where it is narrow; what is beside it can be seen and not touched. */
+@Composable
+private fun BuilderLayer(s: UiState, a: Actions) = Window(open = true) { lanes, bars ->
+    Box(Modifier.fillMaxSize().solid()) {
+        val side = lanes.width >= 700.dp
+        LookBuilder(s, a, if (side) Modifier.align(if (s.look.leftHanded) androidx.compose.ui.Alignment.CenterStart else androidx.compose.ui.Alignment.CenterEnd).width(384.dp + bars.end).fillMaxHeight().padding(top = bars.top, bottom = bars.bottom).line(Bench.colors.edge, if (s.look.leftHanded) Side.End else Side.Start)
+            else Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.56f).clip(Corner.sheet).line(Bench.colors.edge, Side.Top).padding(bottom = bars.bottom))
     }
 }
 
