@@ -15,6 +15,7 @@
 #include "slic3r/GUI/Jobs/OAuthJob.hpp"
 
 #include "Core.hpp"
+#include "FileCheck.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
 #include "PluginMaker.hpp"
@@ -339,6 +340,7 @@ static json send(const json &a)
     upload_job.upload_data.post_action = start_print ? PrintHostPostUploadAction::StartPrint : PrintHostPostUploadAction::None;
     if (use_3mf) upload_job.upload_data.extended_info["plateindex"] = std::to_string(plate + 1);
 
+    before_it_leaves(*ps);
     fs::path source_path = fs::path(temporary_dir()) / fs::unique_path("." SLIC3R_APP_KEY ".upload.%%%%-%%%%-%%%%-%%%%");
     if (use_3mf) {
         // Plater::send_gcode: the plate as a .gcode.3mf

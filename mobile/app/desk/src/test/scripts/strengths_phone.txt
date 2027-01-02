@@ -12,25 +12,25 @@ sleep 1500
 press Make the panel larger or smaller
 sleep 900
 shot /w/tmp/desk/strengths-phone-1.png
-wheel 180 520 5
+reach 180 520 Extra strong. Heavy loads
 sleep 900
 press Extra strong. Heavy loads
 sleep 1500
 shot /w/tmp/desk/strengths-phone-2.png
-wheel 180 520 3
+reach 180 520 What changes
 sleep 900
 click What changes
 sleep 900
 until Generic PLA has a value of its own: 3. It is in the settings of the material, under Setting Overrides.
 shot /w/tmp/desk/strengths-phone-4.png
-clickat 313 719
+press Close
 sleep 900
 # the extras are folded until one is on
-wheel 180 520 20
+reach 180 520 More for this part
 sleep 2000
 click More for this part
 sleep 1500
-wheel 180 520 13
+reach 180 520 Tall and thin
 sleep 900
 shot /w/tmp/desk/strengths-phone-5.png
 click Tall and thin

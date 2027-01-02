@@ -45,11 +45,15 @@ impl Inner {
     pub(super) fn status_json(&self, id: &str, status: &Status) -> Value {
         let mut out = status.json();
         lock(&self.filled).mark(id, status, &mut out);
+        // so many seconds until the heat from here goes off; null: nobody here watches over it
+        out["warm"] = json!(lock(&self.warm).left(id, crate::warm::Moment::now()).map(|left| left.as_secs()));
+        // after so many minutes without a touch it goes off; 0: never
+        out["heat_off"] = json!(lock(&self.warm).minutes());
         out
     }
 
     /// Tells it once more after something was written down here.
-    fn tell_status(&self, session: &Session) {
+    pub(super) fn tell_status(&self, session: &Session) {
         let id = &session.target.id;
         let mut status = session.snapshot().status;
         self.count_parts(id, &mut status);

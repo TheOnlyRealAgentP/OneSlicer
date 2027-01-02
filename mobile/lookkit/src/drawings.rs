@@ -14,10 +14,13 @@ pub enum Draw {
     Tall, Lighter, Tips,
     /// the extras of Easy, in their order: `easy::EXTRAS`
     Extra,
+    /// the page Device: where the nozzle is over the plate, seen from above, and which of its fans blows
+    Head, Fans,
 }
 
 /// all of them, for the screens that ask by name
-pub const ALL: [Draw; 54] = [
+pub const ALL: [Draw; 56] = [
+    Draw::Head, Draw::Fans,
     Draw::Extra, Draw::Tall, Draw::Lighter, Draw::Tips,
     Draw::Layer, Draw::FirstLayer, Draw::Walls, Draw::WallKind, Draw::Seam, Draw::TopLayers, Draw::BottomLayers, Draw::TopPattern, Draw::Ironing, Draw::InfillAmount, Draw::InfillPattern, Draw::Supports,
     Draw::SupportKind, Draw::SupportAngle, Draw::SupportPlace, Draw::SupportGap, Draw::SupportFace, Draw::Brim, Draw::Skirt, Draw::Raft, Draw::Foot, Draw::Plate, Draw::SpeedOuter, Draw::SpeedInner,
@@ -138,6 +141,9 @@ pub fn draw(what: Draw, s: Shown, w: f64, h: f64, big: bool) -> Vec<Mark> {
         Draw::Lighter => p.lighter(c),
         Draw::Tips => p.tips(c),
         Draw::Extra => p.extra(c),
+        // where it is, as shares of the plate from the front left; the sizes stay as they came: outside of 0 to 1 it is not known
+        Draw::Head => p.place(s.value, s.second, c),
+        Draw::Fans => p.fans(v, c),
     }
     p.out
 }
@@ -1021,6 +1027,51 @@ impl Pen {
         }
     }
 
+    /// The plate from above, its front below. `homed`: 1 X, 2 Y, 3 both. Nothing is said about what nobody knows: no nozzle without a place, and the
+    /// edge of the plate is dashed as long as the printer has not found its zero.
+    fn place(&mut self, x: f64, y: f64, homed: i64) {
+        let (w, h) = (self.w, self.h); let side = (h - 14.).min(w - 14.).max(4.); let (l, t) = ((w - side) / 2., (h - side) / 2. - 2.);
+        self.rect(l, t, l + side, t + side, Tint("field", 1.));
+        for i in 1..4 { let k = side * i as f64 / 4.; self.line(l + k, t, l + k, t + side, EDGE, HAIR); self.line(l, t + k, l + side, t + k, EDGE, HAIR); }
+        let edge = rect(l, t, l + side, t + side); if homed & 3 == 3 { self.path(edge, INK2, FINE) } else { self.dashed(edge, RIM, FINE) }
+        // the front: a handle
+        self.line(l + side * 0.38, t + side + 4., l + side * 0.62, t + side + 4., INK2, BOLD);
+        let known = |v: f64, bit: i64| (v.is_finite() && (0. ..=1.).contains(&v) && homed & bit != 0).then_some(v);
+        let (x, y) = (known(x, 1).map(|v| l + v * side), known(y, 2).map(|v| t + side - v * side));
+        if let Some(x) = x { self.line(x, t, x, t + side, HOT, HAIR) }
+        if let Some(y) = y { self.line(l, y, l + side, y, HOT, HAIR) }
+        if let (Some(x), Some(y)) = (x, y) { let r = (side * 0.075).max(3.); self.fill(circle(x, y, r), WARM); self.path(circle(x, y, r), HOT, BOLD); self.fill(circle(x, y, r * 0.3), HOT) }
+    }
+
+    /// Three fans that are told apart by where they are and where they blow: 0 at the nozzle, onto the print; 1 at the side, across the plate; 2 out of the
+    /// housing. More air, more arrows; none when it is off.
+    fn fans(&mut self, v: f64, which: i64) {
+        let (w, h) = (self.w, self.h); let base = h - 9.; let blows = if v <= 0. { 0 } else { ((v / 34.).ceil() as i64).clamp(1, 3) }; let cx = w / 2.; let r = h * 0.15;
+        let air = if blows > 0 { HOT } else { INK2 };
+        let wheel = |d: &mut Self, x: f64, y: f64| {
+            d.fill(circle(x, y, r), if blows > 0 { WARM } else { GRAY }); d.path(circle(x, y, r), air, FINE);
+            let mut p = String::new(); for i in 0..4 { let a = (i as f64 * 90. + 20.).to_radians(); let _ = write!(p, "M{} {}L{} {}", n(x), n(y), n(x + r * 0.72 * a.cos()), n(y + r * 0.72 * a.sin())); } d.path(p, air, FINE);
+        };
+        if which == 2 {
+            // the housing, and what goes out of it
+            let (l, t, right) = (cx - h * 0.42, h * 0.14, cx + h * 0.3);
+            self.rect(l, t, right, base, Tint("field", 1.)); self.frame(l, t, right, base, INK2, FINE); self.plate_from(base, l, right);
+            self.rect(cx - h * 0.2, base - h * 0.16, cx + h * 0.04, base, GRAY); self.frame(cx - h * 0.2, base - h * 0.16, cx + h * 0.04, base, RIM, HAIR);
+            let y = t + r * 1.7; wheel(self, right, y);
+            for i in 0..blows { let (y, x) = (y + (i - (blows - 1) / 2) as f64 * r * 0.85, right + r * 1.35); self.line(x, y, x + h * 0.2, y, HOT, FINE); self.head(x + h * 0.24, y, 1., 0., HOT, 4.); }
+            return
+        }
+        self.plate(base); let top = base - h * 0.2; self.rect(cx - h * 0.26, top, cx + h * 0.26, base, GRAY); self.frame(cx - h * 0.26, top, cx + h * 0.26, base, RIM, HAIR);
+        self.nozzle(cx, top - 2., h * 0.15, false);
+        if which == 1 {
+            let (x, y) = (cx - h * 0.62, top + h * 0.02); wheel(self, x, y);
+            for i in 0..blows { let (y, x) = (y + (i - (blows - 1) / 2) as f64 * r * 0.75, x + r * 1.35); self.line(x, y, x + h * 0.13, y, HOT, FINE); self.head(x + h * 0.17, y, 1., 0., HOT, 4.); }
+        } else {
+            let (x, y) = (cx + h * 0.36, top - h * 0.38); wheel(self, x, y);
+            for i in 0..blows { let k = i as f64 * r * 0.7; let (x0, y0) = (x - r * 0.9 + k * 0.5, y + r * 1.05 + k * 0.35); self.line(x0, y0, x0 - h * 0.1, y0 + h * 0.11, HOT, FINE); self.head(x0 - h * 0.13, y0 + h * 0.143, -0.67, 0.74, HOT, 4.); }
+        }
+    }
+
     fn fan(&mut self, v: f64, text: &str) {
         let (w, h, big) = (self.w, self.h, self.big);
         let cx = if big { w * 0.3 } else { w / 2. };
@@ -1202,6 +1253,12 @@ mod tests {
 
     /// 29 December 2026: an amount of 1e9 made a step of nearly 0, and the picture grew until the computer had no memory left.
     #[test]
+    fn nothing_is_said_about_a_nozzle_nobody_knows() {
+        let hot = |value: f64, second: f64, choice: i64| draw(Draw::Head, Shown { value, second, choice, ..Shown::default() }, 120., 90., false).iter().filter(|m| matches!(m, Mark::Line { tint, .. } | Mark::Fill { tint, .. } if tint.0 == "signal")).count();
+        assert!(hot(0.5, 0.5, 3) > 3); assert_eq!(hot(f64::NAN, f64::NAN, 3), 0); assert_eq!(hot(-1., 2., 3), 0); assert_eq!(hot(0.5, 0.5, 0), 0, "not homed"); assert_eq!(hot(0.5, 0.5, 1), 1, "only where it is from left to right");
+        let arrows = |v: f64, c: i64| draw(Draw::Fans, Shown { value: v, choice: c, ..Shown::default() }, 120., 90., false).len(); for c in 0..3 { assert!(arrows(100., c) > arrows(30., c) && arrows(30., c) > arrows(0., c), "{c}"); }
+    }
+    #[test]
     fn no_value_makes_a_drawing_without_an_end() {
         assert_eq!(every(0., 10., 4.).collect::<Vec<_>>(), [0., 4., 8.]);
         assert_eq!(every(10., 0., -4.).collect::<Vec<_>>(), [10., 6., 2.]);
@@ -1236,7 +1293,8 @@ mod tests {
     fn what_the_setting_changes_is_in_the_main_color() {
         for d in ALL {
             if matches!(d, Draw::Dome | Draw::Strength) { continue }
-            let m = draw(d, Shown { value: if d == Draw::Fan { 40. } else { 2. }, choice: 1, second: 15., text: "", dot: 0. }, 300., 132., true);
+            // (a place on the plate is a share of it)
+            let m = draw(d, Shown { value: match d { Draw::Fan => 40., Draw::Head => 0.5, _ => 2. }, choice: 1, second: 15., text: "", dot: 0. }, 300., 132., true);
             assert!(hot(&m), "{d:?}");
         }
     }

@@ -36,6 +36,15 @@ It needs Chrome or Edge 105, Firefox 121, Safari 17, or newer ones. On a Chromeb
 - Formats of CAD programs, such as SLDPRT, IPT or F3D, are closed. Save the part as STEP there.
 - A download that stopped halfway is damaged. Load it again.
 
+### A large STEP file takes long {#large-step}
+
+Files of CAD programs with many parts can take half a minute or more. The bar shows how far it is. **Cancel** stops reading within a few seconds, and the plate stays as it was.
+
+- *"This file needs about 3 GB of memory":* the program says so before the memory runs out. Close other programs, or open the file with a coarser mesh: in the question that comes before, a larger number at **Linear Deflection**, for example 0.01.
+- Do you need only a few of the parts? Save those alone in the program the file comes from.
+
+In the browser it takes much longer: a minute or more for 20 MB, several minutes and 3 GB of memory for 100 MB. Large parts are shown coarser there, and the page says by how much. Use the app for such files.
+
 ### The part is tiny or huge {#scale}
 
 The file has another unit. See [too small or too large](move-turn-size.md#units).

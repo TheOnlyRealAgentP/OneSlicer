@@ -1,6 +1,6 @@
 // The tests of "What it costs". Run by page.mjs. What is worked out is tested in lookkit/src/cost.rs; here it is used: the numbers of a real
 // plate, prices typed in, kept, wrong ones, other countries, small screens, nothing sent.
-import { browser, open, has, idle, text, press, printer, give, saved, o } from './drive.mjs';
+import { browser, open, has, idle, text, press, printer, give, saved, o, soon } from './drive.mjs';
 import { mode } from './settings.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ export default ({ slice, ready, model, take }) => {
         await box(p); await fits(p); assert.match(await text(p, '.cost .about'), new RegExp(`^Plate 1, Creality K1C, \\d+ min, ${g} g$`)); await p.screenshot({ path: `${o.shots}/cost.png` });
         const before = await total(p); assert.match(await it(p, 'filament-0'), /at \$20\.00 for 1 kg\s*typical price/); assert.match(await it(p, 'power'), /kWh at \d+ watts for \d+ min, \$0\.18 per kWh\s*estimate/); assert.equal(await p.$('#cost-i-wear'), null, 'Easy shows what everybody has');
         // the button leads into the field; one price for all of the brand and material
-        await press(p, '#cost-paid-filament-0'); await wait(150); assert.match(await p.evaluate('document.activeElement.id'), /^cost-kind:.*:price$/); const id = (await p.evaluate('document.activeElement.id')).slice(5);
+        await press(p, '#cost-paid-filament-0'); await wait(150); await soon(async () => assert.match(await p.evaluate('document.activeElement.id'), /^cost-kind:.*:price$/)); const id = (await p.evaluate('document.activeElement.id')).slice(5);
         await type(p, id, '40'); assert.match(await it(p, 'filament-0'), /from a spool of 1 kg for \$40\.00/); assert.equal(await p.$('#cost-paid-filament-0'), null); assert.notEqual(await total(p), before); assert.ok(await p.$eval('#cost-all', e => e.checked));
         await type(p, id.replace('price', 'grams'), '500'); assert.match(await it(p, 'filament-0'), /from a spool of 500 g for \$40\.00/); const f = Number((await p.$eval('#cost-i-filament-0 strong', e => e.innerText)).slice(1)); assert.ok(Math.abs(f - g * 0.08) < 0.011, `${f} is not ${g} g at 0.08`);
         // what is no number stays in the field, with a reason; the old one counts on
@@ -43,8 +43,8 @@ export default ({ slice, ready, model, take }) => {
         const sum = await p.$$eval('.it strong', l => l.map(e => e.innerText).filter(t => t.startsWith('$')).reduce((n, t) => n + Math.round(Number(t.slice(1)) * 100), 0)); assert.equal(Math.round(Number((await total(p)).slice(1)) * 100), sum); assert.match(await text(p, '.sell'), /\$\d+\.\d\d/);
         // as a table and as text
         for (const f of fs.readdirSync(at.down)) fs.rmSync(`${at.down}/${f}`); await press(p, '#cost-csv'); const csv = fs.readFileSync(await saved(at), 'utf8'); assert.match(csv, /^\ufeffItem,USD,How,Where the numbers are from\r\n/); assert.match(csv, new RegExp(`\r\nTotal,${(await total(p)).slice(1)},`));
-        await press(p, '#cost-text'); await wait(200); assert.match(await text(p, '#cost-text'), /Copied/);
-        const end = await total(p); await press(p, '#dialog-close'); await wait(150); assert.equal(await text(p, '#cost b'), end); assert.equal(s.asked.length, asked, 'nothing was fetched or sent');
+        await press(p, '#cost-text'); await wait(200); await soon(async () => assert.match(await text(p, '#cost-text'), /Copied/));
+        const end = await total(p); await press(p, '#dialog-close'); await wait(150); await soon(async () => assert.equal(await text(p, '#cost b'), end)); assert.equal(s.asked.length, asked, 'nothing was fetched or sent');
         // another visit: the prices are there; a change makes the numbers old, and that is said
         await press(p, '#tab-prepare'); await press(p, '.card:has(#quality-fine)'); await idle(p); await press(p, '#tab-preview'); await box(p); assert.match(await text(p, '.cost .say'), /older numbers/); await press(p, '#cost-slice'); await wait(300); await p.waitForFunction(() => !document.querySelector('.main.stop') && document.querySelector('#cost'), { timeout: 300e3 }); await idle(p);
         await p.reload({ waitUntil: 'load' }); await idle(p); await give(p, model('cube20.stl')); await slice(p); await box(p); assert.match(await it(p, 'filament-0'), /from a spool of 500 g for \$40\.00/); assert.match(await it(p, 'wear'), /\$0\.10 an hour/); assert.deepEqual(p.log.filter(l => /page error/.test(l)), []);
@@ -53,7 +53,7 @@ export default ({ slice, ready, model, take }) => {
     },
     async costwaste(b, s) {   // supports and color changes that take much: said with grams and money, and where to change it
       const p = await ready(b, s); await give(p, model('tee.stl')); await press(p, '.switch'); await idle(p); await slice(p); await box(p); await fits(p); assert.match(await text(p, '.say.warn'), /Supports take \d+ % of the filament, [\d.]+ g or £\d\.\d\d/); await opened(p, 'filament-0'); assert.match(await text(p, '.in table'), /Model\s+[\d.]+ g\s+£.*\s+Supports\s+[\d.]+ g\s+£/s);
-      await press(p, '#cost-supports'); await wait(200); assert.equal(await p.evaluate('document.body.dataset.tab'), 'prepare'); assert.ok(await p.$('#supports')); assert.equal(await p.$('dialog[open]'), null); await press(p, '#part-del-0'); await idle(p);
+      await press(p, '#cost-supports'); await wait(200); await soon(async () => assert.equal(await p.evaluate('document.body.dataset.tab'), 'prepare')); assert.ok(await p.$('#supports')); assert.equal(await p.$('dialog[open]'), null); await press(p, '#part-del-0'); await idle(p);
       await give(p, model('cube_a.stl'), model('cube_b.stl')); await press(p, '#slot-add'); await idle(p); await p.$eval('#color-1', e => { e.value = '#101010'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await idle(p); await p.select('#part-slot-1', '2'); await idle(p); await slice(p); await box(p); await fits(p);
       assert.match(await text(p, '.cost .items'), /\(1\)[^]*\(2\)/); assert.match(await text(p, '.cost .sum'), /Color changes take \d+ % of the filament/); await opened(p, 'filament-1'); assert.match(await text(p, '.in table'), /Purge/); assert.match(await text(p, '.cost .rest'), /Each part[^]*only about right/); await p.screenshot({ path: `${o.shots}/cost-waste.png` });
       // one price for the brand and material; and one for this filament alone, whatever color it has
@@ -61,7 +61,7 @@ export default ({ slice, ready, model, take }) => {
       // to the choice between Clean and Thrifty; what is purged costs, so the total follows it
       const total = async () => Number((await text(p, '.cost .big')).match(/[\d.]+/)[0]), less = await total(); await press(p, '#cost-colors'); await has(p, 'dialog[open] .purging'); await idle(p); assert.equal(await p.$eval('#purging-thrifty', e => e.getAttribute('aria-pressed')), 'true'); await press(p, '#purging-clean'); await wait(150); await idle(p); await p.keyboard.press('Escape'); await wait(150); await slice(p); await box(p); assert.ok(await total() > less * 1.2, `${less}, clean ${await total()}`); await p.keyboard.press('Escape'); await wait(150);
       // a printer with a nozzle for each color purges nothing: there the tower is what can be changed
-      await press(p, '#tab-prepare'); await printer(p, 'xl 5', 'Prusa XL 5T'); await idle(p); await slice(p); await box(p); if (await p.$('#cost-colors')) { await press(p, '#cost-colors'); await wait(300); assert.equal(await p.evaluate('document.body.dataset.tab'), 'prepare'); assert.equal(await p.evaluate('document.body.dataset.mode'), 'middle'); assert.equal(await p.$eval('#group-special', e => e.getAttribute('aria-pressed')), 'true'); } else console.log('  no word about the tower on the XL'); return p;
+      await press(p, '#tab-prepare'); await printer(p, 'xl 5', 'Prusa XL 5T'); await idle(p); await slice(p); await box(p); if (await p.$('#cost-colors')) { await press(p, '#cost-colors'); await wait(300); await soon(async () => assert.equal(await p.evaluate('document.body.dataset.tab'), 'prepare')); assert.equal(await p.evaluate('document.body.dataset.mode'), 'middle'); assert.equal(await p.$eval('#group-special', e => e.getAttribute('aria-pressed')), 'true'); } else console.log('  no word about the tower on the XL'); return p;
     },
     async blockedcost(b, s) {   // the page without threads, in a browser that lets nothing be kept: the same sums, and a price counts until the page is closed
       const p = await ready(b, s); assert.equal(await p.evaluate('crossOriginIsolated'), false); await give(p, model('testpart.stl')); await slice(p); const g = Number((await text(p, '#side')).match(/([\d.]+) g/)[1]), n = t => Number(t.match(/£([\d.]+)/)[1]); const line = n(await text(p, '#cost')); await box(p); await fits(p);

@@ -2,6 +2,7 @@
 
 #include "../TexturePainting.hpp"
 #include "ResourcePathUtils.hpp"
+#include "../../toolpaths/include/toolpaths.h"
 
 #include <assimp/Importer.hpp>
 #include <assimp/color4.h>
@@ -282,6 +283,10 @@ bool load_assimp_textured_model(const std::string& path, TexturedMesh& out, std:
 {
     clear_textured_mesh(out);
 
+    if (model_nested_too_deeply(path.c_str())) { // Assimp would use up the stack
+        set_error_message(error_message, "Too many parts within each other.");
+        return false;
+    }
     Assimp::Importer importer;
     const unsigned int flags = assimp_import_flags(path);
     configure_importer(importer, path, flags);

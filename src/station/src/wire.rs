@@ -230,6 +230,9 @@ pub struct Printer {
     /// its light; only told while the station shows the cameras
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<bool>,
+    /// What can be done to it by hand and how things are: the state as `desk::page` reads it. Only while the station allows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hands: Option<serde_json::Value>,
     /// this browser started the running print, so it may pause and stop it
     #[serde(default)]
     pub mine: bool,
@@ -667,6 +670,10 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         with: Option<Start>,
     },
+    /// What lies on the printer; comes as [`News::Records`]. Only while the station lets web pages control the printers: the names are somebody's own.
+    Records {
+        printer: String,
+    },
     /// How high the plate is; comes as [`News::Mesh`]. Only when the printer `can` tell. `name`: a saved measurement.
     Mesh {
         printer: String,
@@ -683,6 +690,17 @@ pub enum Request {
     Light {
         printer: String,
         on: bool,
+    },
+    /// Something a person does to the printer by hand: `order` is `{"action": …}` as `printers.act` takes it, or `cool`, `touch` or `clock`. The
+    /// answer comes as [`News::Hand`]. Only for a printer that tells [`Printer::hands`].
+    ///
+    /// `at`: how late it is for the page, in milliseconds, by two clocks: its running time and the time of day. `clock` only tells that; what comes much
+    /// later than that lets expect was on its way for too long, and is not carried out.
+    Hand {
+        printer: String,
+        order: serde_json::Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<[f64; 2]>,
     },
     /// Which spool hangs in a slot; the answer comes as [`News::Filled`]. Only when the printer `can` `fill`: an older station ends the
     /// connection.
@@ -814,6 +832,9 @@ pub struct Welcome {
     /// it knows where the person's Spoolman is
     #[serde(default)]
     pub spools: bool,
+    /// OneSlicer's own version there, `0.17.0`. Empty: it is 0.16 or older, and knows nothing of [`Printer::hands`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub version: String,
 }
 
 /// Where a file is on its way from the page to the plate.
@@ -897,6 +918,13 @@ pub enum News {
     Queue(Queue),
     Print(Print),
     Spools(Spools),
+    /// the answer to [`Request::Records`]: `files`, `prints` and `films`, each the newest first or null
+    Records {
+        printer: String,
+        records: serde_json::Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trouble: Option<Trouble>,
+    },
     /// the answer to [`Request::Mesh`]: what [`crate::mesh::Mesh`] reads, and the plate
     Mesh {
         printer: String,
@@ -912,6 +940,13 @@ pub enum News {
         printer: String,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         sdp: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trouble: Option<Trouble>,
+    },
+    /// the printer's word to [`Request::Hand`]
+    Hand {
+        printer: String,
+        action: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         trouble: Option<Trouble>,
     },
@@ -957,6 +992,9 @@ mod tests {
         );
         assert_eq!(serde_json::to_string(&asked).unwrap(), order.replace("}]}", "}],\"other_model\":false}"));
         assert_eq!(serde_json::from_str::<Asked>(r#"{"n":1,"do":"hello"}"#).unwrap().what, Request::Hello);
+        // a station of 0.16 greets without its version
+        let old: Welcome = serde_json::from_str(r#"{"name":"Shed","printers":[],"largest":9}"#).unwrap();
+        assert!(old.version.is_empty() && !serde_json::to_string(&old).unwrap().contains("version"));
         for bad in ["", "{}", r#"{"n":1,"do":"format"}"#, r#"{"n":-1,"do":"hello"}"#, r#"{"n":1,"do":"print","printer":"x"}"#] {
             assert!(serde_json::from_str::<Asked>(bad).is_err(), "{bad}");
         }

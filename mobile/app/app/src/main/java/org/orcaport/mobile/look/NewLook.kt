@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import bench.screens.ColorsPanel
 import bench.screens.EasySettings
 import bench.screens.ProSearch
 import bench.screens.MiddleSettings
@@ -109,6 +110,7 @@ fun NewLook(app: AppState) {
         RealScene(app, st, onMenu = { menu = it })
         App(st.ui, st, platform)
         CompositionLocalProvider(LocalPlatform provides platform) { BenchTheme(st.look) {
+            SystemBars(Bench.dark)   // for the pages too: the 3D view, which wants the same, is not there then
             app.progress?.let { p ->
                 Row(Modifier.align(Alignment.Center).floating(Bench.colors.edge).widthIn(min = 220.dp, max = 420.dp).padding(start = Gap.l, end = Gap.s, top = Gap.s, bottom = Gap.s), verticalAlignment = Alignment.CenterVertically) {
                     Txt(if (app.progressPercent >= 0) "$p ${app.progressPercent} %" else p, Modifier.weight(1f, false).padding(vertical = Gap.s), Bench.type.strong)
@@ -235,7 +237,7 @@ fun LookMoves(app: AppState, from: Int, to: Int, now: Int, modifier: Modifier) {
 fun LookSettings(app: AppState, st: LookState, modifier: Modifier) {
     val platform = remember(st) { AndroidPlatform(app, st) }
     CompositionLocalProvider(LocalPlatform provides platform) { BenchTheme(st.look) {
-        Column(modifier.background(Bench.colors.panel)) { if (st.mode == bench.model.Mode.Easy) EasySettings(st.ui, st, bare = true) else MiddleSettings(st.ui, st, bare = true) }
+        Column(modifier.background(Bench.colors.panel)) { if (st.colors.open) ColorsPanel(st.ui, st) else if (st.mode == bench.model.Mode.Easy) EasySettings(st.ui, st, bare = true) else MiddleSettings(st.ui, st, bare = true) }
     } }
 }
 
@@ -258,7 +260,7 @@ fun ClassicBar(app: AppState, content: @Composable () -> Unit) {
     LaunchedEffect(app.tab) { if (app.single != null && app.tab != org.orcaport.mobile.MainTab.Models && app.tab != org.orcaport.mobile.MainTab.Device) app.leaveClassic() }
     val platform = remember(st) { AndroidPlatform(app, st) }
     Column(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalPlatform provides platform) { BenchTheme(st.look) { ClassicStrip(app.single) { app.leaveClassic() } } }
+        CompositionLocalProvider(LocalPlatform provides platform) { BenchTheme(st.look) { SystemBars(Bench.dark); ClassicStrip(app.single) { app.leaveClassic() } } }
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) { content() }
     }
 }
@@ -276,6 +278,7 @@ private fun RealScene(app: AppState, st: LookState, onMenu: (JSONObject) -> Unit
             override fun mouse() = app.mouse
             override fun onPick(hit: JSONObject, add: Boolean) {
                 if (state.preview || hit.optBoolean("design")) return   // the design tool has taken the touch already
+                if (state.colors.tap(hit.optDouble("x"), hit.optDouble("y"))) return
                 hit.optJSONObject("flatten")?.let { f -> app.projectCall("object.lay_on_face", jobj("obj" to f.getInt("obj"), "inst" to f.getInt("inst"), "normal" to f.getJSONArray("normal"))); return }
                 val p = hit.optInt("plate", -1)
                 if (hit.optBoolean("hit")) select(hit.getInt("obj"), add || app.multiSelect)
@@ -293,7 +296,7 @@ private fun RealScene(app: AppState, st: LookState, onMenu: (JSONObject) -> Unit
             }
             override fun onFrame() { camera(state) }
         }).also { v -> gl = v; app.redraw = { v.requestRender() } }
-    }, modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+    }, modifier = Modifier.fillMaxSize().colorsUnder(app).pointerInput(Unit) {
         // the wheel arrives in Compose, not in the view
         awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Scroll) e.changes.forEach { gl?.onWheel(-it.scrollDelta.y, it.position.x, it.position.y) } } }
     })
@@ -345,16 +348,18 @@ internal class AndroidPlatform(private val app: AppState, private val st: LookSt
     @Composable override fun bars(): PaddingValues = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
 }
 
-private var barsOwner: Any? = null
+/** Who wants the bars of the system light or dark, the last one counts. The 3D view goes when a page comes, and the page under it stays. */
+private val barsWanted = ArrayList<Pair<Any, Boolean>>()
 /** The clock and the battery of the system stay readable on a light look. */
 @Composable
 private fun SystemBars(dark: Boolean) {
     val view = androidx.compose.ui.platform.LocalView.current
-    DisposableEffect(dark) {
+    val turned = LocalConfiguration.current   // Android sets its own colors again when the device is turned or the window changes
+    DisposableEffect(dark, turned) {
         val bars = (view.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
         fun light(on: Boolean) { bars?.isAppearanceLightStatusBars = on; bars?.isAppearanceLightNavigationBars = on }
-        // a page slides in before the one under it is gone: only the last one that came gives the colors back
-        val me = Any(); barsOwner = me; light(!dark); onDispose { if (barsOwner === me) light(false) }
+        fun last() = light(barsWanted.lastOrNull()?.second?.not() ?: false)
+        val me = Any() to dark; barsWanted += me; last(); onDispose { barsWanted.removeAll { it.first === me.first }; last() }
     }
 }
 

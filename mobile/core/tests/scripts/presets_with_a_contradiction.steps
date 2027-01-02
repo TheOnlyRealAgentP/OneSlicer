@@ -9,6 +9,8 @@ project.new {"skip_confirm": true}
 printer {"name": "Dremel 3D45 0.4 nozzle"}
 project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
 slice
+print_file.check {}
+expect {"at": "/stop", "is": false}
 # ooze prevention with one nozzle and a prime tower: left out, and said
 project.new {"skip_confirm": true}
 printer {"name": "Lulzbot Taz Pro S 0.5 nozzle"}

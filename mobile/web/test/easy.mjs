@@ -1,7 +1,7 @@
 // The tests of what Easy has beside quality and strength: what the part is for, everything fits, the fold, ready by, back by name.
 // Run by page.mjs. The rules are tested in lookkit/src (purpose.rs, ready.rs, more.rs, by.rs) and core/tests/scripts/put_right.steps: here that each
 // button does on the page what it says.
-import { browser, open, has, idle, text, press, printer, give, o } from './drive.mjs';
+import { browser, open, has, idle, text, press, printer, give, o, soon } from './drive.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,11 +13,11 @@ const put = async (p, what) => { await p.waitForFunction(w => [...document.query
 const until = (p, re) => p.waitForFunction(re => new RegExp(re).test((document.querySelector('.ready-of')?.innerText ?? '').replace(/\s+/g, ' ')), { timeout: 60e3 }, re.source);
 const take = async (p, id) => { await press(p, '#use'); await has(p, 'dialog[open] .use-cards'); await press(p, `.card:has(#use-${id})`); await wait(80); };
 const quiet = p => assert.deepEqual(p.log.filter(l => /page error|panicked/.test(l)), []);
-const begin = async (b, s, f, id = ['k1c', 'Creality K1C']) => { const p = await open(b, s.url); await has(p, 'dialog[open] #query'); await printer(p, ...id); if (f) { await give(p, f); await idle(p); } return p; };
+const begin = async (b, s, f, id = ['k1c', 'Creality K1C']) => { const p = await open(b, s.url); await p.setViewport({ width: 1366, height: 900 });   /* in a lower window Easy says less, see easylow */ await has(p, 'dialog[open] #query'); await printer(p, ...id); if (f) { await give(p, f); await idle(p); } return p; };
 const parts = p => p.$$eval('.parts li', l => l.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
 const kept = (p, k) => p.evaluate(k => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(x => x.includes('choice'))) ?? '{}')[k], k);
 
-export default ({ slice }) => ({
+export default ({ slice, model }) => ({
   async easyfits(b, s) {   // an arm in the air: another way up, supports, and back by name; too tall: two halves with pins
     const p = await begin(b, s, file('hanger.stl')); await until(p, /Lay it on its side/); assert.match(await box(p), /Part of it hangs in the air From 75 mm up there is nothing under 17 cm² of it\./); assert.equal(await p.$('.note'), null, 'said once, not over the picture as well'); await p.screenshot({ path: `${o.shots}/easy-hangs.png` });
     await put(p, 'Lay it on its side'); await until(p, /Everything fits Flat on the plate, nothing hangs, closed model/); assert.match((await parts(p))[0], /80 × 65 × 30 mm/); assert.match(await text(p, '#easy-back'), /Back: Turn it/);
@@ -25,6 +25,17 @@ export default ({ slice }) => ({
     await put(p, 'Turn on supports'); assert.ok(await p.$eval('#supports', e => e.checked)); await until(p, /Nothing hangs in the air then, and it needs no supports/); await put(p, 'Leave it'); assert.match(await box(p), /Everything fits Flat on the plate, supports where it hangs/); await press(p, '#easy-back'); await settle(p); assert.ok(!await p.$eval('#supports', e => e.checked));
     await press(p, '#part-del-0'); await settle(p); await give(p, file('tall_bar.stl')); await until(p, /150 mm too tall for the Creality K1C It is 400 mm high, the printer prints up to 250 mm\./); await put(p, 'Cut it in two, with pins'); assert.equal((await parts(p)).length, 2); await until(p, /Everything fits/); await slice(p); await p.screenshot({ path: `${o.shots}/easy-halves.png` });
     await press(p, '#tab-prepare'); await press(p, '#easy-back'); await settle(p); assert.equal((await parts(p)).length, 1); await until(p, /too tall/); await put(p, 'Make it 62 %'); await until(p, /Everything fits/); quiet(p); return p;
+  },
+  async easylow(b, s) {   // a small Chromebook: quality is seen without scrolling; what is set at the printer stands in one line, can be opened, and stays open
+    const p = await begin(b, s, model('cube20.stl')), size = async (width, height) => { await p.setViewport({ width, height }); await wait(300); await settle(p); await p.$eval('#side', e => { e.scrollTop = 0; }); }, seen = q => p.$eval(q, e => e.getClientRects().length > 0), end = q => p.$eval(q, e => Math.ceil(e.getBoundingClientRect().bottom));
+    await until(p, /Everything fits/); for (const [w, h] of [[1024, 640], [1280, 720], [1366, 768]]) { await size(w, h); const at = await end('#side .cards'); assert.ok(at <= h, `${w}x${h}: quality ends at ${at}`); assert.match(await text(p, '#printer'), /Creality K1C\s+Nozzle 0\.4, .*Plate/); assert.equal(await seen('#nozzle'), false); } await size(1024, 640); await p.screenshot({ path: `${o.shots}/easy-low.png` });
+    // opened: nozzle, plate type and filament unit are there and do what they did; and it is still open on the next visit
+    await press(p, '#printer-fold'); await settle(p); assert.ok(await seen('#nozzle') && await seen('#bed') && await seen('#unit')); const other = await p.$eval('#bed', e => [...e.options].find(x => !x.selected).text); await p.select('#bed', await p.$eval('#bed', e => [...e.options].find(x => !x.selected).value)); await settle(p);
+    await p.goto(s.url, { waitUntil: 'load' }); await has(p, '#printer'); await settle(p); assert.ok(await seen('#nozzle')); await press(p, '#printer-fold'); await settle(p); assert.equal(await seen('#nozzle'), false); assert.ok((await text(p, '#printer')).includes(other), `it says ${other}`);
+    // the small buttons beside the headings
+    await press(p, '#slot-add'); await settle(p); assert.equal(await p.$$eval('#side .mat', l => l.length), 2); await press(p, '#slot-del-1, #mat-del-1'); await settle(p);
+    // in a high window all is there, folded or not
+    await size(1366, 900); assert.ok(await seen('#nozzle') && await seen('#unit') && !await seen('#printer-fold')); quiet(p); return p;
   },
   async easytall(b, s) {   // what keeps a part from being printed is read without scrolling, with its button, before and after Slice: on a small Chromebook and on a phone
     const p = await begin(b, s, file('tall_bar.stl'));
@@ -43,14 +54,14 @@ export default ({ slice }) => ({
     await put(p, 'Lay it on its side'); await until(p, /the pull runs along the layers/); assert.ok(!await p.$eval('#pull-z', e => e.checked), 'it turned with the part'); quiet(p); return p;
   },
   async easyfold(b, s) {   // the fold: copies, seam, hold; what is not as usual is said while it is closed
-    const p = await begin(b, s, file('hanger.stl')); await put(p, 'Lay it on its side'); await until(p, /Everything fits/); assert.equal(await p.$('#supports'), null); assert.match(await text(p, '#more-part'), /Copies, a time to be ready, seam, extras, supports, hold on the plate/);
+    const p = await begin(b, s, file('hanger.stl')); await put(p, 'Lay it on its side'); await until(p, /Everything fits/); assert.equal(await p.$('#supports'), null); assert.match(await text(p, '#more-part'), /(Colors, c|C)opies, a time to be ready, seam, extras, supports, hold on the plate/);
     await press(p, '#more-part'); await has(p, '#copies-more'); assert.match(await text(p, '#more-copies'), /About \d+ fit on the plate/); await press(p, '#copies-more'); await settle(p); assert.match(await text(p, '#more-copies .count b'), /^2$/); await press(p, '#copies-fill'); await settle(p); const n = +await text(p, '#more-copies .count b'); assert.ok(n >= 3, `${n} copies`); await p.screenshot({ path: `${o.shots}/easy-fold.png` });
-    await press(p, 'label:has(> #seam-aligned_back)'); await settle(p); await press(p, '.card:has(#hold-on)'); await settle(p); await press(p, '.card:has(#extra-fit)'); await settle(p); await press(p, '#more-part'); await wait(100); assert.match(await text(p, '#more-part'), new RegExp(`${n} copies, seam at the back`)); assert.ok(await p.$('#extra-fit') && await p.$('#hold-on') && !await p.$('#supports'), 'what is on stands outside');
-    for (const [name, gone] of [['Exact fit', '#extra-fit'], ['Hold on the plate', '#hold-on'], ['Seam', null], ['Fill the plate', null], ['Copies', null]]) { assert.match(await text(p, '#easy-back'), new RegExp(`Back: ${name}$`)); await press(p, '#easy-back'); await settle(p); if (gone) assert.equal(await p.$(gone), null, name); } assert.match(await text(p, '#more-part'), /^More for this part\s+Copies, a time/); // typed into the search of Pro: what Easy has comes too, at once, and leads there
-    await press(p, '.modes label:has(#mode-pro)'); await settle(p); for (const [w, id] of [['deadline', 'by'], ['brim stick', 'hold']]) { await p.$eval('#search', e => { e.focus(); e.select(); }); await p.keyboard.type(w); await wait(250); assert.ok(await p.$(`#easy-go-${id}`), w); } await p.$eval('#search', e => { e.focus(); e.select(); }); await p.keyboard.type('deadline'); await press(p, '#easy-go-by'); await has(p, 'dialog[data-box=by][open]'); await p.keyboard.press('Escape'); await wait(150); assert.ok(await p.$eval('#mode-easy', e => e.checked)); quiet(p); return p;
+    await press(p, 'label:has(> #seam-aligned_back)'); await settle(p); await press(p, '.card:has(#hold-on)'); await settle(p); await press(p, '.card:has(#extra-fit)'); await settle(p); await press(p, '#more-part'); await wait(100); await soon(async () => assert.match(await text(p, '#more-part'), new RegExp(`${n} copies, seam at the back`))); assert.ok(await p.$('#extra-fit') && await p.$('#hold-on') && !await p.$('#supports'), 'what is on stands outside');
+    for (const [name, gone] of [['Exact fit', '#extra-fit'], ['Hold on the plate', '#hold-on'], ['Seam', null], ['Fill the plate', null], ['Copies', null]]) { assert.match(await text(p, '#easy-back'), new RegExp(`Back: ${name}$`)); await press(p, '#easy-back'); await settle(p); if (gone) assert.equal(await p.$(gone), null, name); } assert.match(await text(p, '#more-part'), /^More for this part\s+(Colors, c|C)opies, a time/); // typed into the search of Pro: what Easy has comes too, at once, and leads there
+    await press(p, '.modes label:has(#mode-pro)'); await settle(p); for (const [w, id] of [['deadline', 'by'], ['brim stick', 'hold']]) { await p.$eval('#search', e => { e.focus(); e.select(); }); await p.keyboard.type(w); await wait(250); await soon(async () => assert.ok(await p.$(`#easy-go-${id}`), w)); } await p.$eval('#search', e => { e.focus(); e.select(); }); await p.keyboard.type('deadline'); await press(p, '#easy-go-by'); await has(p, 'dialog[data-box=by][open]'); await p.keyboard.press('Escape'); await wait(150); await soon(async () => assert.ok(await p.$eval('#mode-easy', e => e.checked))); quiet(p); return p;
   },
   async easyby(b, s) {   // a time to be ready: every quality is sliced until the finest that fits is known
-    const p = await begin(b, s, o.models + '/cube20.stl'); await press(p, '#by'); await has(p, '#by-go'); const at = await text(p, '.by .count b'); await press(p, '#by-more'); await wait(60); assert.notEqual(await text(p, '.by .count b'), at); await press(p, '#by-go'); await has(p, '#by-take', 240e3);
+    const p = await begin(b, s, o.models + '/cube20.stl'); await press(p, '#by'); await has(p, '#by-go'); const at = await text(p, '.by .count b'); await press(p, '#by-more'); await wait(60); await soon(async () => assert.notEqual(await text(p, '.by .count b'), at)); await press(p, '#by-go'); await has(p, '#by-take', 240e3);
     assert.match(await text(p, '.by .say'), /^Fine is the finest that is done by .+: at .+\.\s+If you start now\./); await p.screenshot({ path: `${o.shots}/easy-by.png` }); await press(p, '#by-take'); await settle(p); await idle(p); assert.ok(await p.$eval('#quality-fine', e => e.checked)); assert.match(await text(p, '#easy-back'), /Back: Ready by/); await press(p, '#easy-back'); await settle(p); assert.ok(await p.$eval('#quality-standard', e => e.checked)); quiet(p); return p;
   },
   async easyphone(b, s) {   // on a phone and a small tablet nothing of it is wider than its place

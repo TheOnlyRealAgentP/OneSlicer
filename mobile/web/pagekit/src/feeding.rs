@@ -156,7 +156,7 @@ pub fn feeds(p: &Printer, filaments: &[Filament], used: &[bool], grams: &[f64], 
     let words = wire::check(filaments, used, grams, p, slots);
     let need: Vec<usize> = (0..filaments.len()).filter(|i| used.get(*i) == Some(&true)).collect();
     let there = drawn(p, used, slots, touch);
-    let wants: Vec<Want> = need.iter().map(|&i| Want { n: i, color: filaments[i].color.clone(), title: filaments[i].material.clone(), note: grams.get(i).filter(|g| **g > 0.).map_or(String::new(), |g| format!("{} g", number(g.ceil(), 0))), wrong: open(&words, i, touch) }).collect();
+    let wants: Vec<Want> = need.iter().map(|&i| Want { n: i, color: filaments[i].color.clone(), title: Some(&filaments[i].material).filter(|m| !m.is_empty()).map_or("unknown".into(), Clone::clone), note: grams.get(i).filter(|g| **g > 0.).map_or(String::new(), |g| format!("{} g", number(g.ceil(), 0))), wrong: open(&words, i, touch) }).collect();
     let chosen: Vec<Option<usize>> = need.iter().map(|&i| slots.get(i).and_then(|id| id.as_ref()).and_then(|id| there.iter().position(|s| s.id == *id))).collect();
     let places: Vec<Place> = there.iter().map(|s| place(s)).collect();
     let mut o = picture(name, &wants, &places, &chosen, touch.filament, false, shot);
@@ -202,6 +202,10 @@ fn here<'a>(n: &'a Net, model: &str) -> Option<&'a Printer> {
     if n.link == Link::Open { &n.printers } else { &n.last }.iter().find(|p| p.online && !p.model.is_empty() && !p.units.is_empty() && units::is_model(model, &p.model))
 }
 /// What that printer says about its software; "" when none of this model is there.
+/// for `colors::not_loaded`: the slots of the printer as it tells them, null when it does not
+pub fn slots(s: &State) -> serde_json::Value {
+    here(&s.net, &s.choice.model).filter(|p| !p.slots.is_empty()).map_or(serde_json::Value::Null, |p| serde_json::json!({"slots": p.slots, "unit": p.slots.iter().map(|x| &x.unit).find(|u| !u.is_empty()), "filaments": s.slots().iter().map(|f| serde_json::json!({"type": f["type"], "color": f["color"]})).collect::<Vec<_>>()}))
+}
 pub fn firmware(s: &State) -> String { here(&s.net, &s.choice.model).map_or(String::new(), |p| p.firmware.clone()) }
 /// What it has told about its units, as something that can be chosen; and whether it left the number of tools open.
 fn told(p: &Printer) -> (Vec<Has>, bool) {
@@ -229,15 +233,17 @@ pub fn question(s: &State) -> Option<String> {
     (text != s.feeding.later).then_some(text)
 }
 
+fn fed(s: &State) -> bool { !s.choice.model.is_empty() && !units::offers(&s.choice.model).is_empty() }
+/// What the printer has told about its units, as a question. Not in `row`: that one is folded away in a low window.
+pub fn asks(s: &State) -> String {
+    question(s).filter(|_| fed(s)).map_or(String::new(), |q| format!(r#"<div class="say" role="status"><b>{}</b><p class="answers"><button id="unit-use" data-do="feed:use">{}</button><button id="unit-later" data-do="feed:later">Not now</button></p></div>"#, esc(&q), if q.ends_with("have?") { "Choose" } else { "Use them" }))
+}
 /// Under the printer: what feeds it.
 pub fn row(s: &State) -> String {
-    if s.choice.model.is_empty() || units::offers(&s.choice.model).is_empty() { return String::new() }
+    if !fed(s) { return String::new() }
     let now = has(s);
     let says = match &now { None => "Choose what feeds it".into(), Some(w) if w.is_empty() => "None, one spool on the holder".into(), Some(w) => units::say(w) };
     let mut o = String::new();
-    if let Some(q) = question(s) {
-        let _ = write!(o, r#"<div class="say" role="status"><b>{}</b><p class="answers"><button id="unit-use" data-do="feed:use">{}</button><button id="unit-later" data-do="feed:later">Not now</button></p></div>"#, esc(&q), if q.ends_with("have?") { "Choose" } else { "Use them" });
-    }
     let fixed = units::offers(&s.choice.model).iter().all(|o| o.built_in);
     let _ = write!(o, r#"<button class="row" id="unit" data-do="feed:open"{}>{}<span><small>Filament unit</small><b>{}</b></span>{}</button>"#, if fixed { " disabled" } else { "" }, icon("spool"), esc(&says), icon("right"));
     o
@@ -686,6 +692,12 @@ mod tests {
         assert_eq!(firmware(&s), "");
         s.choice.model = "Creality K2 Plus".into();
         sound(&row(&s));
+        sound(&asks(&s));
+        // also in a low window, where the row about the unit is folded away
+        assert!(asks(&s).contains("feed:use") && !row(&s).contains("feed:use"));
+        s.choice.mode = "easy".into();
+        let (folded, after) = { let h = crate::view::tests::panel_of(&s); let at = h.find("details folded").unwrap(); (h[at..].split_once("</button></div>").unwrap().0.to_string(), h) };
+        assert!(folded.contains(r#"id="unit""#) && !folded.contains("unit-use") && after.contains("unit-use"));
         assert!(below(&s).contains("Take over what is loaded"));
         // the page has let the connection go: what was told last still counts
         (s.net.link, s.net.last) = (Link::Off, std::mem::take(&mut s.net.printers));

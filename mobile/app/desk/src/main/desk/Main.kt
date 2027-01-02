@@ -104,8 +104,11 @@ fun main(args: Array<String>) {
             app.scope.launch {
                 val stay = app.ready && (if (org.orcaport.mobile.printers.StationService.busy && !sure(window(), "A web page is using the print station. Close anyway?")) true else if (SendService.holding != null && !sure(window(), "A print is running over the USB cable. It ends when this program is closed. Close anyway?")) true else if (SendService.waiting != null && !sure(window(), "A print starts by itself later. It will not when this program is closed. Close anyway?")) true else if (SendService.sending != null && !sure(window(), "A file is still being sent to the printer. Close anyway?")) true
                     else runCatching { app.engine.obj("project.new").optBoolean("canceled") }.getOrDefault(false))
+                // what was heated from here goes off with the program, because nobody would watch the time any more
+                val hot = if (stay || !app.ready) null else runCatching { app.engine.pure("printers.leave") as? org.json.JSONObject }.getOrNull()?.optJSONArray("hot")
+                val leave = hot == null || hot.length() == 0 || sure(window(), "A printer that was heated from here does not answer and may still be hot. Switch it off at the printer. Close anyway?")
                 asked = false
-                if (stay) return@launch
+                if (stay || !leave) return@launch
                 prefs.edit().putBoolean("full", state.placement == WindowPlacement.Maximized).apply()
                 if (state.placement == WindowPlacement.Floating) prefs.edit().putInt("w", state.size.width.value.toInt()).putInt("h", state.size.height.value.toInt()).apply()
                 exitApplication(); end()

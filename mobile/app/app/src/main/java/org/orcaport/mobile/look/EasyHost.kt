@@ -68,7 +68,7 @@ class EasyHost(private val app: AppState, private val st: LookState) {
     // ---- what the rules are asked ------------------------------------------------------------------------------------------
     private fun setting(key: String, what: String): String = when (val v = st.profileState.optJSONObject("print")?.optJSONObject(key)?.opt(what)) { is JSONArray -> v.optString(0); null, JSONObject.NULL -> ""; else -> v.toString() }
     private fun question(act: JSONObject? = null) = jobj("check" to st.check, "ways" to ways, "supports" to (setting("enable_support", "v") == "1"), "hold" to setting("brim_type", "v").let { it.isNotEmpty() && it !in listOf("auto_brim", "no_brim") }, "printer" to st.printerTitle,
-        "for" to (JSONObject(st.profileAnswer ?: "{}").optString("for")), "part" to st.profileState.optInt("part", 1), "filaments" to JSONArray(st.profileState.optJSONArray("filaments").objects().map { it.optString("type") }), "owned" to app.shelf.owned(), "pull" to (pull ?: JSONObject.NULL), "skip" to JSONArray(left.toList()),
+        "for" to (JSONObject(st.profileAnswer ?: "{}").optString("for")), "part" to st.profileState.optInt("part", 1), "filaments" to JSONArray(st.profileState.optJSONArray("filaments").objects().map { it.optString("type") }), "owned" to app.shelf.owned(), "pull" to (pull ?: JSONObject.NULL), "skip" to JSONArray(left.toList()), "found" to st.found,
         "unit" to if (Units.inches) "in" else "mm").apply { if (act != null) put("act", act) }
     private fun ready(act: JSONObject? = null) = JSONObject(Lookkit.ask("ready", question(act).toString()) ?: "{}")
 
@@ -138,7 +138,7 @@ class EasyHost(private val app: AppState, private val st: LookState) {
             "shrink" -> { val v = (w.getOrNull(2)?.toDoubleOrNull() ?: return false); st.select("$obj"); model("Make it smaller", "look.scale", jobj("obj" to obj, "percent" to v)) }
             "filament" -> { val slot = w[1].toInt(); if (slot == 0) { st.ask(Ask.PickMaterial("", 0)); return true }; model("Filament", "look.filament", jobj("plate" to st.plate, "slot" to slot)) { st.refreshValues() } }
             "spool" -> app.shelf.act("hang", w[1], "${st.profileState.optInt("part", 1)}")
-            "supports" -> { remember("Supports"); st.supports(w[1] == "on") }
+            "supports" -> st.supports(w[1] == "on")   // (remembers it itself)
             "hold" -> { remember("Hold on the plate"); st.setPrint("brim_type", "outer_only") }
             else -> return false
         }

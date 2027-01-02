@@ -11,7 +11,7 @@ mod field;
 mod hollow;
 mod remake;
 
-pub use blend::{Blend, blend, role_along, smooth_chain};
+pub use blend::{Blend, blend, blend_apart, role_along, smooth_chain};
 pub use hollow::{hollow, role_inside};
 
 use crate::body::{Origin, Patch, Raw, Solid};

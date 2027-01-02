@@ -66,18 +66,21 @@ bool is_utf8(const std::string &s)
     return true;
 }
 
-void collect(const TopLoc_Location &at, unsigned &id, const occ::handle<XCAFDoc_ShapeTool> &tool, const TDF_Label &label, std::vector<Part> &out)
+// `of`: the product it is in
+void collect(const TopLoc_Location &at, const std::string &of, unsigned &id, const occ::handle<XCAFDoc_ShapeTool> &tool, const TDF_Label &label, std::vector<Part> &out)
 {
     TDF_Label referred{label};
     if (tool->IsReference(label)) tool->GetReferredShape(label, referred);
     std::string                name;
     occ::handle<TDataStd_Name> said;
     if (referred.FindAttribute(TDataStd_Name::GetID(), said) || label.FindAttribute(TDataStd_Name::GetID(), said)) name = TCollection_AsciiString(said->Get()).ToCString();
+    // a body that only says what it is gets its product's name, as in the apps
+    if (!of.empty() && (name == "SOLID" || name == "SHELL" || name == "COMPOUND" || name == "COMPSOLID")) name = of;
     if (name.empty() || !is_utf8(name)) name = std::to_string(id++);
     const TopLoc_Location         here = at * tool->GetLocation(label);
     NCollection_Sequence<TDF_Label> components;
     if (tool->GetComponents(referred, components)) {
-        for (int i = 1; i <= components.Length(); ++i) collect(here, id, tool, components.Value(i), out);
+        for (int i = 1; i <= components.Length(); ++i) collect(here, name, id, tool, components.Value(i), out);
         return;
     }
     TopoDS_Shape shape;
@@ -153,7 +156,7 @@ EMSCRIPTEN_KEEPALIVE const char *step_mesh(const char *path, const char *to, dou
         tool->GetFreeShapes(top);
         std::vector<Part> parts;
         unsigned          id = 1;
-        for (int i = 1; i <= top.Length(); ++i) collect(TopLoc_Location{}, id, tool, top.Value(i), parts);
+        for (int i = 1; i <= top.Length(); ++i) collect(TopLoc_Location{}, {}, id, tool, top.Value(i), parts);
         if (parts.empty()) return (said = "empty").c_str();
         tell(60);
         std::vector<double> tries{linear};

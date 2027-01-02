@@ -33,8 +33,19 @@ pub struct Board {
     now: Option<String>,
     /// it has stopped for safety
     pub halted: bool,
+    /// and does that by itself after so many seconds without a move; 0: never
+    pub halts: u32,
+    /// where its head is, and whether numbers are steps from there
+    pub at: [f64; 3],
+    relative: bool,
     /// broken lines it asked for again
     pub again: u32,
+    /// something was started at its screen and is printed from the card; how far it has read, and a place that it names whatever it does
+    pub card: bool,
+    read: u64,
+    pub place: Option<(u64, u64)>,
+    /// it was built without a card and doesn't know the question for it
+    pub cardless: bool,
 }
 
 impl Board {
@@ -51,7 +62,7 @@ impl Board {
     pub fn start(&mut self) {
         let (done, all, again) = (std::mem::take(&mut self.done), std::mem::take(&mut self.all), self.again);
         *self =
-            Self { done, all, again, each: self.each, slow: self.slow, keepalive: self.keepalive, reports: self.reports, ..Self::new() };
+            Self { done, all, again, cardless: self.cardless, each: self.each, slow: self.slow, keepalive: self.keepalive, reports: self.reports, halts: self.halts, ..Self::new() };
         self.say("start");
         self.say("echo:Marlin 2.1.2.5");
     }
@@ -62,9 +73,14 @@ impl Board {
         (self.halted, self.nozzle.1, self.bed.1) = (true, 0.0, 0.0);
     }
 
-    /// Everything that arrived is one of the two questions, without a number: nothing was set, heated or moved.
+    /// It does something else for so long and carries out nothing meanwhile.
+    pub fn works(&mut self, ms: u64) {
+        self.busy = ms;
+    }
+
+    /// Everything that arrived is a question without a value or a number: nothing was set, heated or moved.
     pub fn only_asked(&self) -> bool {
-        String::from_utf8_lossy(&self.all).split('\n').all(|l| ["", "M105", "M115"].contains(&l))
+        String::from_utf8_lossy(&self.all).split('\n').all(|l| ["", "M27", "M105", "M115", "M85"].contains(&l))
     }
 
     pub fn hear(&mut self, bytes: &[u8]) {
@@ -142,6 +158,13 @@ impl Board {
     fn early(&mut self) {
         let bytes: Vec<u8> = self.memory.iter().copied().collect();
         let text = String::from_utf8_lossy(&bytes);
+        // built with EMERGENCY_PARSER, as most are
+        if text.lines().any(|l| l == "M112") {
+            self.memory.clear();
+            self.now = None;
+            self.busy = 0;
+            return self.halt("M112 Shutdown");
+        }
         if text.lines().any(|l| l == "M108" || l == "M410") {
             self.busy = 0;
             self.nozzle.1 = self.nozzle.0;
@@ -209,14 +232,50 @@ impl Board {
                 let text = format!("ok {}", self.temperatures());
                 return self.say(&text);
             }
-            "M104" | "M109" => self.nozzle.1 = value('S').unwrap_or(0.0),
-            "M140" | "M190" => self.bed.1 = value('S').unwrap_or(0.0),
+            // without a number it does nothing
+            "M104" | "M109" => self.nozzle.1 = value('S').unwrap_or(self.nozzle.1),
+            "M140" | "M190" => self.bed.1 = value('S').unwrap_or(self.bed.1),
             "M155" if self.reports => self.every = value('S').filter(|s| *s > 0.0).map(|s| (s * 1000.0) as u64),
             "M115" => {
                 self.say("FIRMWARE_NAME:Marlin 2.1.2.5 (Sep  1 2024 12:00:00) SOURCE_CODE_URL:github.com/MarlinFirmware/Marlin PROTOCOL_VERSION:1.0 MACHINE_TYPE:Ender-3 EXTRUDER_COUNT:1 UUID:cede2a2f-41a2-4748-9b12-c55c62f367ff");
                 self.say("Cap:EEPROM:1");
                 let reports = format!("Cap:AUTOREPORT_TEMP:{}", u8::from(self.reports));
                 self.say(&reports);
+                self.say("Cap:BABYSTEPPING:1");
+            }
+            "M85" => {
+                let text = format!("Inactivity timeout {} s.", self.halts);
+                self.say(&text);
+            }
+            "G90" => self.relative = false,
+            "G91" => self.relative = true,
+            "G28" => {
+                let named = ['X', 'Y', 'Z'].map(|a| line.contains(a));
+                for i in 0..3 {
+                    if named[i] || named == [false; 3] {
+                        self.at[i] = [0.0, 0.0, 10.0][i];
+                    }
+                }
+            }
+            "G0" | "G1" => {
+                for (i, axis) in ['X', 'Y', 'Z'].into_iter().enumerate() {
+                    if let Some(way) = value(axis) {
+                        self.at[i] = if self.relative { self.at[i] + way } else { way };
+                    }
+                }
+            }
+            "M114" => {
+                let [x, y, z] = self.at;
+                self.say(&format!("X:{x:.2} Y:{y:.2} Z:{z:.2} E:0.00 Count X:0 Y:0 Z:0"));
+            }
+            "M27" if self.cardless => {
+                self.done.pop();
+                self.say("echo:Unknown command: \"M27\"");
+            }
+            "M27" => {
+                self.read += 512;
+                let place = self.place.or(self.card.then_some((self.read, 815_234)));
+                self.say(&place.map_or("Not SD printing".into(), |(at, all)| format!("SD printing byte {at}/{all}")));
             }
             "M112" => return self.halt("emergency stop"),
             _ => {}

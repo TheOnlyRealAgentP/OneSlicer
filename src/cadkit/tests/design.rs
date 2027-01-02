@@ -320,3 +320,82 @@ fn the_quick_picture_is_the_same_part() {
     println!("in one go {together}, first looks {looks}, too large {too_large}");
     assert!(together > 20 && looks > 10, "hardly anything was done in one go: {together}, {looks}");
 }
+
+/// A plate with things on a grid of places: often apart, sometimes on each other; now and then something that misses or is swallowed.
+fn random_plate(r: &mut solidkit::rng::Rng, count: u32) -> Design {
+    let mut d = Design::default();
+    d.names.push(("thick".into(), "10 mm".into()));
+    let thick = |f: &str| Num::Formula { f: f.into() };
+    let base = d.add(shape(Kind::Box, &[("width", 90.0), ("depth", 70.0), ("height", 10.0)], Place::at(0.0, 0.0), How::New, 0));
+    d.change(base, |w| if let What::Shape { sizes, .. } = w { sizes[2].1 = thick("thick") });
+    let mut c = Computer::with_block(1);
+    for _ in 0..count {
+        let (x, y) = (-36.0 + 12.0 * f64::from(r.below(7)) + 0.5 * f64::from(r.below(6)), -26.0 + 13.0 * f64::from(r.below(5)));
+        let at = |lift: &str| Place { lift: thick(lift), ..Place::at(x, y) };
+        match r.below(7) {
+            0 | 1 => { d.add(shape(Kind::Hole, &[("diameter", 3.0 + f64::from(r.below(8)))], at("thick"), How::Cuts, base)); }
+            2 => { d.add(shape(Kind::Box, &[("width", 6.0), ("depth", 5.0), ("height", 4.0)], at("thick"), How::Cuts, base)); }
+            3 | 4 => { d.add(shape(Kind::Cylinder, &[("diameter", 5.0 + f64::from(r.below(5))), ("height", 9.0)], at("thick - 1"), How::Adds, base)); }
+            5 => { d.add(shape(Kind::Box, &[("width", 7.0), ("depth", 7.0), ("height", if r.chance(0.2) { 1.0 } else { 6.0 })], at("thick - 1"), How::Adds, base)); }
+            _ => {
+                let s = c.compute(&d, &Store::default(), &Job::new()).unwrap();
+                let s = &s.bodies[0].solid;
+                let all: Vec<u32> = (0..s.edges().len() as u32).filter(|e| !s.edges()[*e as usize].smooth).collect();
+                let edges = vec![EdgeRef::of(s, all[r.below(all.len() as u32) as usize]).unwrap()];
+                d.add(What::Blend { body: base, edges, bevel: r.chance(0.3), size: (0.5 + 0.5 * f64::from(r.below(3))).into(), other: 0.0.into() });
+            }
+        }
+    }
+    d
+}
+/// Everything that somebody can see of a result or refer to: words, sizes, and each face and edge by name and place.
+fn seen(s: &State) -> (Vec<String>, String, Vec<String>, usize) {
+    let b = &s.bodies[0].solid;
+    let p = |v: Vec3| format!("{:.4} {:.4} {:.4}", v.x + 0.0, v.y + 0.0, v.z + 0.0).replace("-0.0000", "0.0000");
+    let mut faces: Vec<String> = b.faces().iter().map(|f| format!("{}.{}.{} at {} area {:.3} {:?}", f.name.step, f.name.role, f.name.piece, p(f.center), f.area, f.surface.kind())).collect();
+    faces.sort();
+    (s.notes.iter().map(|n| format!("{}: {} {:?}", n.step, n.text, n.most.map(|m| (m * 20.0).round()))).collect(), format!("{:.4} {:.4}", b.volume(), b.area()), faces, b.edges().len())
+}
+
+/// The result that is kept is done in blocks of steps; it has to be the one of every step by itself: same words, same faces with the same names and places.
+#[test]
+fn a_block_of_steps_is_the_same_part() {
+    let mut r = solidkit::rng::Rng::new(77);
+    let store = Store::default();
+    let (mut same, mut whole, mut broken) = (0, 0, 0);
+    for round in 0..std::env::var("ROUNDS").map_or(30, |n| n.parse().unwrap()) {
+        let count = 6 + r.below(14);
+        let d = random_plate(&mut r, count);
+        let apart = Computer::with_block(1).compute(&d, &store, &Job::new()).unwrap();
+        for block in [4, 7] {
+            let mut c = Computer::with_block(block);
+            let s = c.compute(&d, &store, &Job::new()).unwrap();
+            assert_eq!(seen(&s), seen(&apart), "round {round}, blocks of {block}");
+            assert!(s.bodies[0].solid.check(&Job::new()).unwrap().is_clean(), "round {round}");
+            assert_eq!((s.shapes.len(), s.extras.len()), (apart.shapes.len(), apart.extras.len()), "round {round}");
+            same += usize::from(s.bodies[0].solid.fingerprint() == apart.bodies[0].solid.fingerprint());
+            whole += 1;
+            // whatever was there before, and step after step as somebody builds it: always the same triangles
+            let mut grown = Computer::with_block(block);
+            let mut part = d.clone();
+            part.steps.clear();
+            for step in &d.steps {
+                part.steps.push(step.clone());
+                // what happens in between: a size is pulled, somebody looks, and a computation is broken off at any place
+                let mut other = part.clone();
+                other.names[0].1 = ["11 mm", "8 mm"][r.below(2) as usize].into();
+                match r.below(5) {
+                    0 => { for t in ["9 mm", "9.5 mm"] { other.names[0].1 = t.into(); grown.compute_for(&other, &store, &Job::new(), true).unwrap(); } }
+                    1 => { grown.first_look(&part, &store, &Job::new()); }
+                    2 => { let stops = Job::new(); stops.cancel_after_checks(r.below(80) as usize); broken += usize::from(grown.compute(&part, &store, &stops).is_none()); }
+                    3 => { grown.compute(&other, &store, &Job::new()).unwrap(); }
+                    _ => {}
+                }
+                if r.chance(0.7) { grown.compute(&part, &store, &Job::new()).unwrap(); }
+            }
+            assert_eq!(grown.compute(&d, &store, &Job::new()).unwrap().bodies[0].solid.fingerprint(), s.bodies[0].solid.fingerprint(), "round {round}: it depends on how it came about");
+        }
+    }
+    println!("{same} of {whole} have the same triangles, too; {broken} were broken off");
+    assert!(same < whole / 2, "hardly anything was done in one go");
+}

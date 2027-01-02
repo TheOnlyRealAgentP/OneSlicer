@@ -111,6 +111,43 @@ impl Doing {
     }
 }
 
+/// What can be moved, blown and tuned by hand.
+#[derive(Clone, Debug)]
+pub struct Hands {
+    pub at: [f64; 3],
+    pub homed: [bool; 3],
+    /// how a move is meant, and how it was meant when that was saved
+    pub relative: bool,
+    pub saved: Option<bool>,
+    /// percent, by the name in the order
+    pub fans: BTreeMap<String, f64>,
+    pub flow: f64,
+    pub offset: f64,
+    pub advance: f64,
+    pub acceleration: f64,
+    pub velocity: f64,
+    /// Everything was stopped at once; only a restart helps.
+    pub dead: bool,
+}
+
+impl Default for Hands {
+    fn default() -> Self {
+        Self {
+            at: [0.0, 0.0, 10.0],
+            homed: [false; 3],
+            relative: false,
+            saved: None,
+            fans: BTreeMap::new(),
+            flow: 100.0,
+            offset: 0.0,
+            advance: 0.04,
+            acceleration: 10_000.0,
+            velocity: 500.0,
+            dead: false,
+        }
+    }
+}
+
 /// The printer behind the protocol. It prints every file in the same short time.
 #[derive(Clone, Debug)]
 pub struct Machine {
@@ -148,6 +185,23 @@ pub struct Machine {
     pub kept: Map<String, Value>,
     /// It has begun to find its start position, which takes a moment.
     pub homing: Option<Instant>,
+    pub hands: Hands,
+    /// The slot whose filament is in the nozzle, as the family calls it, and what is being fed right now: in or out, which, since when.
+    pub loaded: Option<String>,
+    pub feeding: Option<(bool, String, Instant)>,
+    /// Filament units that dry: number, minutes that are left.
+    pub drying: BTreeMap<i64, i64>,
+    /// Klipper: every script takes so many milliseconds, one after the other, while everything else is answered at once.
+    pub behind: u64,
+    /// Klipper: somebody else's program feeds it a print that is no file of its own.
+    pub foreign: bool,
+    /// Klipper: scripts get lost.
+    pub lose: bool,
+    pub lost: u32,
+    /// Klipper: what was ordered moves until then, and it says "Printing" meanwhile and for a moment longer.
+    pub moves: Option<Instant>,
+    /// Creality: somebody else brings plate and nozzle to this distance now.
+    pub shoved: Option<f64>,
 }
 
 impl Default for Machine {
@@ -178,6 +232,16 @@ impl Default for Machine {
             gates: vec![0, 1, 2, 3],
             kept: Map::new(),
             homing: None,
+            hands: Hands::default(),
+            loaded: None,
+            feeding: None,
+            drying: BTreeMap::new(),
+            behind: 0,
+            foreign: false,
+            lose: false,
+            lost: 0,
+            moves: None,
+            shoved: None,
         }
     }
 }
@@ -185,8 +249,25 @@ impl Default for Machine {
 pub const LAYERS: i64 = 100;
 
 impl Machine {
+    /// How long it has been doing what it does.
+    pub fn since_start(&self) -> Duration {
+        self.since.elapsed()
+    }
+
     /// Lets time pass.
+    /// Filament goes in or out. It stays hot afterwards, as some printers do.
+    pub fn feed(&mut self, load: bool, slot: &str) {
+        assert!(!self.doing.has_job() && self.feeding.is_none(), "it is free");
+        self.nozzle.1 = 220.0;
+        self.feeding = Some((load, slot.to_owned(), Instant::now()));
+    }
+
     pub fn tick(&mut self) {
+        if let Some((load, slot, since)) = &self.feeding
+            && since.elapsed() > Duration::from_millis(1500)
+        {
+            (self.loaded, self.feeding) = (load.then(|| slot.clone()), None);
+        }
         let passed = self.ticked.elapsed().as_secs_f64();
         self.ticked = Instant::now();
         for (now, target) in [&mut self.nozzle, &mut self.bed] {

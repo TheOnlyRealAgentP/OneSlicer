@@ -32,9 +32,12 @@ enum Sort {
 #[derive(Clone)]
 struct Hands {
     at: [f64; 3],
+    /// Where it was when the last step began, and when that was.
+    from: ([f64; 3], Option<Instant>),
     /// Part, case and side, in percent.
     fans: [i64; 3],
     elapse: bool,
+    homed: [bool; 3],
 }
 
 /// What the web server and the WebSocket of one printer share.
@@ -52,7 +55,7 @@ const TOKEN: &str = "video-token-1";
 
 impl Printer {
     fn new(sort: Sort) -> Self {
-        let hands = Hands { at: [225.0, 345.0, 173.0], fans: [0; 3], elapse: true };
+        let hands = Hands { at: [225.0, 345.0, 173.0], from: ([0.0; 3], None), fans: [0; 3], elapse: true, homed: [true; 3] };
         Self { sort, fresh: Arc::default(), colors: Arc::default(), hands: Arc::new(Mutex::new(hands)) }
     }
 
@@ -219,7 +222,7 @@ fn worded(number: f64) -> Value {
 impl Talk<'_> {
     fn state(&self) -> Map<String, Value> {
         let faults = self.bench.faults();
-        let machine = self.bench.machine();
+        let mut machine = self.bench.machine();
         let folder = self.printer.folder();
         let (state, test, device) = match machine.doing {
             Doing::Idle => (0, 0, 0),
@@ -257,6 +260,7 @@ impl Talk<'_> {
             "targetBoxTemp": 0,
             "curFeedratePct": machine.speed,
             "lightSw": i32::from(machine.light),
+            "feedState": machine.feeding.as_ref().map_or(0, |(load, ..)| if *load { 102 } else { 112 }),
             // stays at 1 for no reason on some K1C
             "materialStatus": 1,
             "materialDetector1": 0,
@@ -282,7 +286,7 @@ impl Talk<'_> {
                 }
                 out["features"] = json!(features);
                 if self.printer.sort == Sort::Real {
-                    self.hands(&mut out, machine.homing);
+                    self.hands(&mut out, machine.homing, machine.shoved.take());
                 }
             }
         }
@@ -293,16 +297,29 @@ impl Talk<'_> {
     }
 
     /// What only the recorded printer tells in this form.
-    fn hands(&self, out: &mut Value, homing: Option<Instant>) {
-        let hands = super::lock(&self.printer.hands);
-        let [x, y, z] = hands.at;
+    fn hands(&self, out: &mut Value, homing: Option<Instant>, shoved: Option<f64>) {
+        let mut hands = super::lock(&self.printer.hands);
+        if let Some(z) = shoved {
+            hands.from = (hands.at, Some(Instant::now()));
+            hands.at[2] = z;
+        }
+        // as a real K2 Plus tells it: a moment of zeros, then the places on the way, and after 0.7 s where it is
+        let [x, y, z] = match hands.from {
+            (from, Some(since)) => match since.elapsed().as_secs_f64() / 0.7 {
+                part if part < 0.3 => from,
+                part if part < 0.45 => [0.0; 3],
+                part => [0, 1, 2].map(|i| from[i] + (hands.at[i] - from[i]) * part.min(1.0)),
+            },
+            _ => hands.at,
+        };
         let [part, case, side] = hands.fans;
+        let homed = hands.homed;
         let more = json!({
             "hostname": "K2Plus-0000", "modelVersion": "printer hw ver:;printer sw ver:;DWIN hw ver:CR0CN240110C10;DWIN sw ver:1.1.8.2;",
             "maxBedTemp": 120, "maxBoxTemp": 60, "maxNozzleTemp": 350, "boxTemp": 22, "materialStatus": 0, "materialDetector1": 1,
             "accelerationLimits": 5000, "accelToDecelLimits": 5000, "velocityLimits": 800, "cornerVelocityLimits": 8, "curFlowratePct": 100,
-            "pressureAdvance": "0.040000", "smoothTime": "0.040000", "autohome": "X:1 Y:1 Z:1", "curPosition": format!("X:{x:.2} Y:{y:.2} Z:{z:.2}"),
-            "fan": i32::from(part > 0), "fanCase": i32::from(case > 0), "fanAuxiliary": i32::from(side > 0),
+            "pressureAdvance": "0.040000", "smoothTime": "0.040000", "autohome": format!("X:{} Y:{} Z:{}", i32::from(homed[0]), i32::from(homed[1]), i32::from(homed[2])), "curPosition": format!("X:{x:.2} Y:{y:.2} Z:{z:.2}"),
+            "curZOffset": "0.000", "fan": i32::from(part > 0), "fanCase": i32::from(case > 0), "fanAuxiliary": i32::from(side > 0),
             "modelFanPct": part, "caseFanPct": case, "auxiliaryFanPct": side,
             "videoElapse": i32::from(hands.elapse), "videoElapseFrame": 15, "videoElapseInterval": 4, "video1": 0,
             "aiSw": 1, "aiDetection": 1, "aiFirstFloor": 0, "aiPausePrint": 1, "speedMode": 0, "powerLoss": 1, "connectionCount": 1,
@@ -316,6 +333,9 @@ impl Talk<'_> {
     /// One order of the hands. True if it was one.
     fn by_hand(&self, machine: &mut Machine, key: &str, value: &Value) -> bool {
         let mut hands = super::lock(&self.printer.hands);
+        if let Some(z) = machine.shoved.take() {
+            hands.at[2] = z;
+        }
         match (key, value.as_str()) {
             ("videoElapse", _) => hands.elapse = value == 1,
             ("gcodeCmd", Some(line)) => {
@@ -325,12 +345,18 @@ impl Talk<'_> {
             ("autohome", Some(axes)) => {
                 assert!(matches!(axes, "X Y" | "Z"), "the maker's page asks for nothing else: {axes}");
                 machine.homing = Some(Instant::now());
-                if axes == "Z" { hands.at[2] = 5.0 } else { (hands.at[0], hands.at[1]) = (342.5, 3.8) }
+                if axes == "Z" {
+                    (hands.at[2], hands.homed[2]) = (5.0, true);
+                } else {
+                    (hands.at[0], hands.at[1]) = (342.5, 3.8);
+                    (hands.homed[0], hands.homed[1]) = (true, true);
+                }
             }
             ("setPosition", Some(line)) => {
                 let (way, pace) = line.split_once(" F").expect("a pace");
                 let axis = "XYZ".find(&way[..1]).expect("an axis");
                 assert_eq!(pace, if axis == 2 { "600" } else { "3000" });
+                hands.from = (hands.at, Some(Instant::now()));
                 hands.at[axis] += way[1..].parse::<f64>().expect("millimeters");
             }
             _ => return false,
@@ -342,17 +368,21 @@ impl Talk<'_> {
     fn boxes(&self) -> Value {
         let mut out = self.hung();
         let forgets = std::env::var("STANDIN_FORGETS").ok().and_then(|s| s.parse().ok()).map(Duration::from_secs);
-        let written = {
+        let (written, loaded) = {
             let mut machine = self.bench.machine();
             if forgets.zip(machine.wrote).is_some_and(|(after, at)| at.elapsed() > after) {
                 (machine.written, machine.wrote) = (BTreeMap::new(), None);
             }
-            machine.written.clone()
+            (machine.written.clone(), machine.loaded.clone())
         };
         let info = &mut out["boxsInfo"];
         for unit in info["materialBoxs"].as_array_mut().expect("boxes") {
             let number = unit["id"].as_i64().unwrap_or(-1);
             for place in unit["materials"].as_array_mut().expect("places") {
+                // the older ones always have their first slot loaded
+                if self.printer.sort == Sort::Real {
+                    place["selected"] = json!(i32::from(loaded.as_deref() == Some(&format!("{number}-{}", place["id"]))));
+                }
                 let Some(new) = written.get(&(number, place["id"].as_i64().unwrap_or(-1))) else { continue };
                 crate::json::merge(place, new.clone());
             }
@@ -468,6 +498,12 @@ impl Talk<'_> {
                     }
                     "reqMaterials" if self.printer.sort != Sort::K1c => out.push(materials()),
                     "reqGcodeFile" => out.push(self.files()),
+                    // the real one tells both; what older software does is not known
+                    "reqHistory" if self.printer.sort == Sort::Real => out.push(json!({"historyList": [
+                        {"ctime": 1_798_700_000, "dateTime": "2027-01-01 01:00:00", "filename": "/mnt/UDISK/printer_data/gcodes/first.gcode", "id": 1, "printfinish": 1, "size": 500, "starttime": 1_798_700_000, "startway": 5, "usagematerial": 9429.468, "usagetime": 5771},
+                        {"ctime": 1_798_800_000, "dateTime": "2027-01-02 04:46:40", "filename": "/mnt/UDISK/printer_data/gcodes/second.gcode", "id": 2, "printfinish": 0, "size": 600, "starttime": 1_798_800_000, "startway": 1, "usagematerial": 12.5, "usagetime": 61}]})),
+                    "reqElapseVideoList" if self.printer.sort == Sort::Real => out.push(json!({"elapseVideoList": [
+                        {"cover": "/mnt/UDISK/creality/userdata/delay_image/cover/1.jpg", "duration": 11, "id": 1, "name": "/mnt/UDISK/printer_data/gcodes/first.gcode", "printtime": 5771, "size": 14_260_868, "starttime": 1_798_700_000, "video": "/mnt/UDISK/creality/userdata/delay_image/video/1.mp4"}]})),
                     // the old software does not know this one, and the real one kept quiet, too
                     "spaceInfo" if !matches!(self.printer.sort, Sort::K1c | Sort::Real) => {
                         out.push(json!({"code": 0, "result": {"code": 0, "canUseSize": if self.bench.faults().full { 1 } else { 5000 }}}))
@@ -517,6 +553,11 @@ impl Talk<'_> {
                 "pause" if value == 1 => drop(machine.pause()),
                 "pause" => drop(machine.resume()),
                 "stop" => drop(machine.stop()),
+                "feedInOrOut" => machine.feed(value["isFeed"] == 1, &format!("{}-{}", value["boxId"], value["materialId"])),
+                "refreshBox" => {
+                    assert!(machine.loaded.is_none(), "the way is free");
+                    machine.feeding = Some((false, String::new(), Instant::now()));
+                }
                 "nozzleTempControl" => machine.nozzle.1 = number(value),
                 "bedTempControl" => machine.bed.1 = number(&value["val"]),
                 "lightSw" => machine.light = value == 1,

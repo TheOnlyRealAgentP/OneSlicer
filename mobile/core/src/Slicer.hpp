@@ -26,6 +26,8 @@ struct PlateSlice
     unsigned                        result_id{0};
     size_t                          settings{0};  // Core::settings_mark of what it was made with
     unsigned                        layers{0};    // the moves go to the preview, so their number is kept here
+    nlohmann::json                  check;        // what FileCheck found in it
+    bool                            allowed{false};   // the person wants it although something is wrong
 };
 
 class Slicer
@@ -42,6 +44,8 @@ public:
     // the plate's slice if it stands for the plate and the settings as they are now, otherwise nullptr. Everything that sends or
     // saves a print file asks here: a file made before the last change must not reach a printer.
     PlateSlice *current(int plate);
+    // another project begins: what was sliced for the one before stands for none of its plates
+    void forget();
     std::mutex result_mutex;   // guards PlateSlice::result against the preview
 
 private:

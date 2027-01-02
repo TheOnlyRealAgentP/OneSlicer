@@ -46,6 +46,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.orcaport.mobile.AppState
 import org.orcaport.mobile.engine.Native
+import org.orcaport.mobile.look.colorsUnder
 import org.orcaport.mobile.engine.jobj
 import org.orcaport.mobile.ui.*
 
@@ -110,6 +111,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
                 override fun mouse() = app.mouse
                 override fun onPick(hit: JSONObject, add: Boolean) {
                     if (previewNow) return
+                    if (app.look?.colors?.tap(hit.optDouble("x"), hit.optDouble("y")) == true) return
                     // a painting gizmo: a tap on the object paints (a dab of the brush, or a fill)
                     if (app.gizmo in PAINT_GIZMOS) {
                         if (Native.vpPaintTap(hit.optDouble("x"), hit.optDouble("y"))) { app.redraw(); return }
@@ -202,7 +204,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
             }).also { v -> glView = v; app.redraw = { v.requestRender() }; 
                 // not on the UI thread: the engine may be waiting for the answer to a question that only this thread can show
                 v.post { app.scope.launch(kotlinx.coroutines.Dispatchers.Default) { Native.vpZoomTo("plate"); v.requestRender() } } }
-        }, modifier = Modifier.fillMaxSize().onGloballyPositioned { app.glOrigin = it.positionInWindow(); app.glSize = it.size }
+        }, modifier = Modifier.fillMaxSize().colorsUnder(app).onGloballyPositioned { app.glOrigin = it.positionInWindow(); app.glSize = it.size }
             // the mouse wheel: Compose turns it into a Scroll pointer event that never reaches the embedded view
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -639,6 +641,11 @@ private fun SliceNotification(app: AppState, preview: Boolean, modifier: Modifie
             Text(tr("Slice again"), Modifier.clickable { app.slice() }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), style = deskText(14, color = OrcaColors.accent))
         }
         app.mixedBroken?.let { NotificationBox(OrcaColors.error) { Text(it, style = deskText(13)) } }
+        // what is wrong with the finished file, or with one that was opened
+        if (preview && !app.slicing) for (n in app.look?.fileNotices().orEmpty()) NotificationBox(when (n.tone) { bench.parts.Tone.Bad -> OrcaColors.error; bench.parts.Tone.Warn -> OrcaColors.warning; else -> OrcaColors.accent }) {
+            Column(Modifier.weight(1f, fill = false)) { Text(tr(n.title), style = deskText(14, FontWeight.Bold)); Text(n.text, style = deskText(13)) }
+            for (f in n.fixes) Text(tr(f.text), Modifier.clickable { app.look?.fix(f.id) }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), style = deskText(14, color = OrcaColors.accent))
+        }
         if (!app.slicing) for (w in app.sliceWarnings) NotificationBox(OrcaColors.warning) { Text(w, style = deskText(13)) }
     }
 }

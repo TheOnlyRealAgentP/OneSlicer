@@ -750,6 +750,7 @@ pub fn ask(what: &str, q: &Value) -> Value {
         "old_color_row" => crate::old_color::row(q),
         "old_color_ways" => crate::old_color::ways(&q["places"]).into(),
         "by" => crate::by::ask(q),
+        "colors" => crate::colors::ask(q),
         "ready" => crate::ready::ask(q),
         "more" => crate::more::ask(q),
         "easy_find" => crate::more::search(q),

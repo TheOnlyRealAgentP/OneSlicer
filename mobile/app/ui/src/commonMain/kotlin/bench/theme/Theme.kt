@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -193,13 +195,33 @@ fun isDark(look: Look): Boolean = when (look.light) {
     Light.Clock -> { var hour by remember { mutableStateOf(hourNow()) }; LaunchedEffect(Unit) { while (true) { delay(30_000); hour = hourNow() } }; if (look.dawn <= look.dusk) hour < look.dawn || hour >= look.dusk else hour >= look.dusk && hour < look.dawn }
 }
 
+/**
+ * The field one types in keeps some room to the screen keyboard: its frame is seen too. Only there: at the end of a list there is no more room to be had, and a list
+ * inside of a list then pushes the outer one along.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun keepRoom(): androidx.compose.foundation.gestures.BringIntoViewSpec {
+    val d = androidx.compose.ui.platform.LocalDensity.current; val keys = WindowInsets.ime
+    return remember(d, keys) {
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val room = with(d) { 14.dp.toPx() }
+                val end = offset + size + (if (keys.getBottom(d) > 0 && size + 2 * room <= containerSize) room else 0f) - containerSize
+                return when { offset >= 0f && end <= 0f -> 0f; offset < 0f && end > 0f -> 0f; kotlin.math.abs(offset) < kotlin.math.abs(end) -> offset; else -> end }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun BenchTheme(look: Look = Look(), content: @Composable () -> Unit) {
     val dark = isDark(look); val made = madeFor(look, dark)
     val motion = remember(look.still, LocalPlatform.current.still) { Motion(look.still) }
     val still = look.still || LocalPlatform.current.still
     CompositionLocalProvider(
-        LocalPalette provides made.palette, LocalForm provides made.form, LocalDark provides dark, LocalType provides rememberType(made.form),
+        androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides keepRoom(), LocalPalette provides made.palette, LocalForm provides made.form, LocalDark provides dark, LocalType provides rememberType(made.form),
         LocalMotion provides if (still) Motion(true) else motion, LocalLook provides look, content = content)
 }
 

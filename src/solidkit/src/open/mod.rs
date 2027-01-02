@@ -3,8 +3,10 @@
 mod arrange;
 mod find;
 mod fit;
+mod known;
 mod read;
 mod repair;
+pub mod step;
 pub(crate) mod shells;
 
 use crate::body::{Patch, Raw, Solid};

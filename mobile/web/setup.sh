@@ -8,7 +8,7 @@ em=7.0.5 bindgen=0.2.131
 [ -d "$E/emsdk" ] || git clone -q --depth 1 --branch "$em" https://github.com/emscripten-core/emsdk.git "$E/emsdk"
 [ -f "$E/emsdk/.emscripten" ] || { "$E/emsdk/emsdk" install "$em"; "$E/emsdk/emsdk" activate "$em"; }
 [ -x "$E/py/bin/python" ] || { python3 -m venv "$E/py"; "$E/py/bin/pip" install -q brotli==1.2.1 fonttools==4.69.1; }
-source "$W/rust_env.sh"
+GET_RUST=1 source "$W/rust_env.sh"
 [ -x "$E/rust/tools/bin/wasm-bindgen" ] || cargo install -q --locked --root "$E/rust/tools" "wasm-bindgen-cli@$bindgen"
 # the engine's Rust parts are built without a network: their crates, as the lock file names them
 source "$W/where.sh"; (cd "$ORCA/src/oneslicer-rs" && cargo fetch -q --locked)

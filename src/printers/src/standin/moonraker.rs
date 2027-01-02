@@ -90,6 +90,7 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, kit: Kit) -> io::Re
         if r.path == "/access/login" && r.method == "POST" {
             let who = r.value()?;
             if who["username"] == USER.0 && who["password"] == USER.1 && !faults.wrong_secret {
+                super::lock(&bench.faults).forget_session = false;
                 return Ok(Some(Reply::json(
                     200,
                     &json!({"result": {"username": USER.0, "token": PASS, "refresh_token": "r", "action": "user_logged_in"}}),
@@ -105,7 +106,8 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, kit: Kit) -> io::Re
             )));
         }
         let known = r.header("X-Api-Key") == Some(KEY) || r.header("Authorization") == Some(&format!("Bearer {PASS}"));
-        if locked && (!known || faults.wrong_secret) {
+        // the pass was good for an hour
+        if locked && (!known || faults.wrong_secret || faults.forget_session) {
             return Ok(refuse(401, "Unauthorized"));
         }
         match (r.method.as_str(), r.path.as_str()) {
@@ -158,6 +160,7 @@ fn serve(mut socket: TcpStream, bench: &Bench, locked: bool, kit: Kit) -> io::Re
                     ("POST", "/printer/print/pause" | "/printer/print/resume" | "/printer/print/cancel") => {
                         talk.call(&path[1..].replace('/', "."), &json!({}))
                     }
+                    ("POST", "/printer/emergency_stop") => talk.call("printer.emergency_stop", &json!({})),
                     ("POST", "/printer/gcode/script") => talk.call("printer.gcode.script", &r.value()?),
                     ("GET", "/server/spoolman/status") => talk.call("server.spoolman.status", &json!({})),
                     ("GET", "/server/spoolman/spool_id") => talk.call("server.spoolman.get_spool_id", &json!({})),
@@ -191,6 +194,10 @@ impl Talk<'_> {
     fn objects(&self) -> Map<String, Value> {
         let machine = self.bench.machine();
         let round = |t: f64| (t * 100.0).round() / 100.0;
+        // a print is planned two seconds ahead; after the last move the plan stays where it ended
+        let time = machine.since_start().as_secs_f64();
+        let left = machine.moves.map_or(0.0, |end| end.saturating_duration_since(Instant::now()).as_secs_f64());
+        let planned = time + if machine.foreign { 2.0 } else { left };
         let word = match machine.doing {
             Doing::Idle => "standby",
             Doing::Preparing | Doing::Printing => "printing",
@@ -199,14 +206,23 @@ impl Talk<'_> {
             Doing::Finished => "complete",
             Doing::Failed => "error",
         };
+        let homed: String = "xyz".chars().zip(machine.hands.homed).filter(|(_, h)| *h).map(|(a, _)| a).collect();
         let mut all = json!({
-            "webhooks": {"state": if self.bench.faults().locked { "shutdown" } else { "ready" }, "state_message": "Printer is ready"},
+            "webhooks": {"state": if self.bench.faults().locked || machine.hands.dead { "shutdown" } else { "ready" }, "state_message": if machine.hands.dead { "Shutdown due to M112 command" } else { "Printer is ready" }},
             "print_stats": {"state": word, "filename": machine.file, "print_duration": round(machine.spent()), "total_duration": round(machine.spent()), "message": "", "info": {"current_layer": machine.layer(), "total_layer": LAYERS}},
             "virtual_sdcard": {"progress": machine.percent / 100.0},
             "display_status": {"progress": machine.percent / 100.0, "message": null},
-            "idle_timeout": {"state": if machine.doing == Doing::Printing { "Printing" } else { "Idle" }},
-            "gcode_move": {"speed_factor": machine.speed as f64 / 100.0},
-            "extruder": {"temperature": round(machine.nozzle.0), "target": machine.nozzle.1},
+            "idle_timeout": {"state": if machine.doing == Doing::Printing || machine.foreign || machine.moves.is_some_and(|end| Instant::now() < end + Duration::from_millis(600)) { "Printing" } else { "Ready" }, "idle_timeout": 600.0},
+            "configfile": {"config": {}, "settings": {"idle_timeout": {"timeout": 600.0, "gcode": "\n{% if 'heaters' in printer %}\n   TURN_OFF_HEATERS\n{% endif %}\nM84\n"}}, "warnings": []},
+            "gcode_move": {"speed_factor": machine.speed as f64 / 100.0, "extrude_factor": machine.hands.flow / 100.0, "homing_origin": [0.0, 0.0, machine.hands.offset, 0.0],
+                "position": [machine.hands.at[0], machine.hands.at[1], machine.hands.at[2], 0.0],
+                "gcode_position": [machine.hands.at[0] + if machine.foreign { time * 10.0 } else { 0.0 }, machine.hands.at[1], machine.hands.at[2] - machine.hands.offset, 0.0]},
+            "extruder": {"temperature": round(machine.nozzle.0), "target": machine.nozzle.1, "pressure_advance": machine.hands.advance},
+            "fan": {"speed": machine.hands.fans.get("fan").copied().unwrap_or(0.0) / 100.0, "rpm": null},
+            "fan_generic Aux_fan": {"speed": machine.hands.fans.get("Aux_fan").copied().unwrap_or(0.0) / 100.0, "rpm": null},
+            "heater_fan hotend_fan": {"speed": 0.0},
+            "output_pin caselight": {"value": f64::from(u8::from(machine.light))},
+            "neopixel hotend_state": {"color_data": [[0.0, 0.5, 0.0, 0.0]]},
             "extruder1": {"temperature": 24.0, "target": 0.0},
             "heater_bed": {"temperature": round(machine.bed.0), "target": machine.bed.1},
             "heater_generic chamber": {"temperature": 30.0, "target": 0.0},
@@ -216,7 +232,9 @@ impl Talk<'_> {
                 "probed_matrix": [[-0.12, -0.05, 0.0, 0.03], [-0.06, 0.0, 0.02, 0.06], [-0.02, 0.01, 0.05, 0.11], [0.01, 0.04, 0.1, 0.19]],
                 "profiles": {"default": {}, "hot": {"points": [[0.0, 0.1], [0.05, 0.4]], "mesh_params": {"min_x": 20.0, "max_x": 330.0, "min_y": 20.0, "max_y": 320.0}}}},
             "exclude_object": {"objects": machine.parts(), "excluded_objects": machine.skipped, "current_object": machine.current()},
-            "toolhead": {"axis_minimum": [0.0, 0.0, -2.0, 0.0], "axis_maximum": [350.0, 350.0, 340.0, 0.0], "position": [round(machine.percent), 0.0, 0.0, 0.0]},
+            "toolhead": {"print_time": planned, "estimated_print_time": time, "axis_minimum": [0.0, 0.0, -2.0, 0.0], "axis_maximum": [350.0, 350.0, 340.0, 0.0], "position": [round(machine.percent), 0.0, 0.0, 0.0],
+                "homed_axes": homed,
+                "max_accel": machine.hands.acceleration, "max_velocity": machine.hands.velocity},
             "mmu": {"num_gates": 2, "gate": 0, "filament": "Loaded", "gate_status": [1, 0], "gate_material": ["PLA", ""], "gate_color": ["ff8800", ""], "gate_temperature": [210, 200], "ttg_map": machine.gates.iter().take(2).collect::<Vec<_>>()}
         });
         let list = all.as_object_mut().expect("an object");
@@ -245,6 +263,9 @@ impl Talk<'_> {
             }
         }
         if self.kit == Kit::K2 {
+            // as the maker ships it, and an older Klipper that does not tell what counts at the moment
+            all["configfile"]["settings"]["idle_timeout"]["timeout"] = json!(99_999_999.0);
+            all["idle_timeout"].as_object_mut().expect("an object").remove("idle_timeout");
             for (gone, new, value) in [
                 (
                     "mmu",
@@ -308,6 +329,14 @@ impl Talk<'_> {
                 "T3": {"lane": "3", "color": "#0000FF", "material": "PLA", "weight": 20}
             }})),
             "server.database.get_item" => Err((404, "Namespace 'lane_data' not found".into())),
+            "server.files.list" if params["root"] == "gcodes" => {
+                let machine = self.bench.machine();
+                Ok(machine.files.iter().map(|(name, file)| json!({"path": name, "modified": 1_798_700_000.5, "size": file.len(), "permissions": "rw"})).collect())
+            }
+            // the plug-in is not there
+            "server.files.list" => Err((404, "Invalid root".into())),
+            "server.history.list" => Ok(json!({"count": 1, "jobs": [{"job_id": "1", "exists": true, "filename": "old/part.gcode", "status": "cancelled", "start_time": 1_798_700_000.1, "end_time": 1_798_700_100.1,
+                "print_duration": 95.4, "total_duration": 100.0, "filament_used": 1234.56, "metadata": {"size": 777}}]})),
             "server.files.metadata" => Ok(json!({"estimated_time": self.bench.machine().print_time.as_secs_f64(), "layer_count": LAYERS})),
             "printer.objects.list" => Ok(json!({"objects": self.objects().keys().collect::<Vec<_>>()})),
             "printer.objects.subscribe" => {
@@ -375,13 +404,98 @@ impl Talk<'_> {
                     }
                 } else if line.starts_with("M220") {
                     machine.speed = number("S").unwrap_or(100.0) as i64;
+                } else {
+                    let before = machine.hands.at;
+                    by_hand(&mut machine, line).map_err(|words| (400, words.to_owned()))?;
+                    if line.lines().any(|l| l.starts_with("G1 ") || l.starts_with("G28")) {
+                        // it is "Printing" while it moves and for half a second after that; from a standstill it begins a quarter of a second later
+                        let now = Instant::now();
+                        let begin = machine.moves.filter(|end| *end > now).unwrap_or(now + Duration::from_millis(250));
+                        let way: [f64; 3] = std::array::from_fn(|i| (machine.hands.at[i] - before[i]).abs());
+                        // as in many printer.cfg: Z goes no faster than 5 mm/s, whatever it is told. The answer to G28 comes when that is done
+                        let time = if line.contains("G28") { 0.0 } else { way[0].max(way[1]) / 100.0 + way[2] / 5.0 };
+                        machine.moves = Some(begin + Duration::from_secs_f64(time));
+                    }
                 }
                 Ok(json!("ok"))
             }
-            "printer.firmware_restart" => Ok(json!("ok")),
+            "printer.emergency_stop" => {
+                let mut machine = self.bench.machine();
+                machine.hands.dead = true;
+                machine.hands.homed = [false; 3];
+                (machine.nozzle.1, machine.bed.1) = (0.0, 0.0);
+                Ok(json!("ok"))
+            }
+            "printer.firmware_restart" => {
+                self.bench.machine().hands.dead = false;
+                Ok(json!("ok"))
+            }
             _ => Err((-32601, "Method not found".into())),
         }
     }
+}
+
+/// As much of Klipper as it takes to move by hand, with the words it refuses with.
+fn by_hand(machine: &mut super::Machine, script: &str) -> Result<(), &'static str> {
+    let hands = &mut machine.hands;
+    if hands.dead {
+        return Err("Shutdown due to M112 command");
+    }
+    for line in script.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let of = |key: &str| words.iter().skip(1).find_map(|w| w.strip_prefix(key)?.trim_start_matches('=').parse::<f64>().ok());
+        match words.first().copied().unwrap_or_default() {
+            "G28" => {
+                for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
+                    if words.len() == 1 || words.contains(&axis) {
+                        hands.homed[i] = true;
+                        hands.at[i] = [175.0, 175.0, 10.0][i];
+                    }
+                }
+            }
+            "G1" => {
+                for (i, (axis, most)) in [("X", 350.0), ("Y", 350.0), ("Z", 340.0)].into_iter().enumerate() {
+                    let Some(way) = of(axis) else { continue };
+                    if !hands.homed[i] {
+                        return Err("Must home axis first: 175.000 175.000 10.000 [0.000]");
+                    }
+                    let new = if hands.relative { hands.at[i] + way } else { way + if i == 2 { hands.offset } else { 0.0 } };
+                    if !(if i == 2 { -2.0 } else { 0.0 }..=most).contains(&new) {
+                        return Err("Move out of range: 999.000 0.000 0.000 [0.000]");
+                    }
+                    hands.at[i] = new;
+                }
+            }
+            "M106" => {
+                hands.fans.insert("fan".into(), of("S").expect("a power") / 2.55);
+            }
+            "SET_FAN_SPEED" => {
+                assert_eq!(words[1], "FAN=Aux_fan");
+                hands.fans.insert("Aux_fan".into(), of("SPEED").expect("a speed") * 100.0);
+            }
+            "SET_PIN" => {
+                assert_eq!(words[1], "PIN=caselight");
+                machine.light = of("VALUE") == Some(1.0);
+            }
+            "M221" => hands.flow = of("S").expect("percent"),
+            "SET_GCODE_OFFSET" => hands.offset += of("Z_ADJUST").expect("millimeters"),
+            "SET_PRESSURE_ADVANCE" => hands.advance = of("ADVANCE").expect("a number"),
+            "SET_VELOCITY_LIMIT" => {
+                hands.acceleration = of("ACCEL").unwrap_or(hands.acceleration);
+                hands.velocity = of("VELOCITY").unwrap_or(hands.velocity);
+            }
+            "M104" => machine.nozzle.1 = of("S").unwrap_or(0.0),
+            "G90" => hands.relative = false,
+            "G91" => hands.relative = true,
+            "SAVE_GCODE_STATE" => hands.saved = Some(hands.relative),
+            "RESTORE_GCODE_STATE" => hands.relative = hands.saved.ok_or("Unknown g-code state: by_hand")?,
+            "M83" | "STATUS" | "M141" | "SET_HEATER_TEMPERATURE" => {}
+            "M117" => {}
+            "M25" => machine.doing = Doing::Paused,
+            other => panic!("Klipper does not know {other}"),
+        }
+    }
+    Ok(())
 }
 
 impl Talk<'_> {
@@ -435,13 +549,39 @@ fn talk(socket: TcpStream, bench: &Bench, known: bool, kit: Kit) -> io::Result<(
     let mut told = Instant::now();
     let mut ready = !bench.faults().locked;
     let mut spool = bench.machine().spool;
+    // a real Klipper carries out one script after the other
+    let mut later: Vec<(Instant, Value)> = Vec::new();
     loop {
+        if later.first().is_some_and(|(due, _)| *due <= Instant::now()) {
+            let (_, value) = later.remove(0);
+            let mut answer = json!({"jsonrpc": "2.0", "id": value["id"]});
+            match talk.call(value["method"].as_str().unwrap_or_default(), &value["params"]) {
+                Ok(result) => answer["result"] = result,
+                Err((code, words)) => answer["error"] = json!({"code": code, "message": words}),
+            }
+            say(&mut ws, answer.to_string())?;
+        }
         if let Some(message) = next(&mut ws)?
             && let Ok(text) = message.to_text()
             && let Ok(value) = serde_json::from_str::<Value>(text)
         {
             if let Some(slow) = bench.faults().slow {
                 std::thread::sleep(slow);
+            }
+            if value["method"] == "printer.gcode.script" {
+                let (behind, lose) = {
+                    let machine = bench.machine();
+                    (machine.behind, machine.lose)
+                };
+                if lose {
+                    bench.machine().lost += 1;
+                    continue;
+                }
+                if behind > 0 {
+                    let from = later.last().map_or(Instant::now(), |l| l.0);
+                    later.push((from + Duration::from_millis(behind), value));
+                    continue;
+                }
             }
             assert_eq!(value["jsonrpc"], "2.0");
             let mut answer = json!({"jsonrpc": "2.0", "id": value["id"]});

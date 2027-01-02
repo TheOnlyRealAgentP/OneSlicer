@@ -35,8 +35,8 @@ class SendService : Service() {
         if (!wanted) stopSelf()
         else {
             if (awake == null) awake = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "printers:send").apply { setReferenceCounted(false) }
-            // an hour for a file; for a print at a set time until a quarter of an hour after it; a print on the cable may take days
-            awake?.acquire(maxOf(if (holding != null) 7 * 86_400_000L else 60 * 60_000L, waitUntil + 15 * 60_000L - System.currentTimeMillis()))
+            // an hour for a file; half a day for a hot printer, whose time begins again with each touch; for a print at a set time until a quarter of an hour after it; a print on the cable may take days
+            awake?.acquire(maxOf(if (holding != null) 7 * 86_400_000L else if (hot != null) 12 * 3_600_000L else 60 * 60_000L, waitUntil + 15 * 60_000L - System.currentTimeMillis()))
         }
         return START_NOT_STICKY
     }
@@ -51,9 +51,11 @@ class SendService : Service() {
         private const val ID = 71
         private const val CHANNEL = "printers"
         private var running: SendService? = null
-        private val wanted get() = sending || waiting != null || holding != null
+        private val wanted get() = sending || waiting != null || holding != null || hot != null
         /** a print that comes out of this device, over a cable: what and which */
         private var holding: Pair<String, String>? = null
+        /** a printer that is hot because of this app */
+        private var hot: Pair<String, String>? = null
         private var sending = false
         /** what starts by itself, and when */
         private var waiting: Pair<String, String>? = null
@@ -65,7 +67,7 @@ class SendService : Service() {
         private fun notification(c: Context): Notification {
             c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, org.orcaport.mobile.ui.tr("Sending to the printer"), NotificationManager.IMPORTANCE_LOW))
             val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            return Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle(if (sending) title else (holding ?: waiting)?.first ?: title).setContentText(if (sending) name else (holding ?: waiting)?.second ?: name)
+            return Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle(if (sending) title else (holding ?: hot ?: waiting)?.first ?: title).setContentText(if (sending) name else (holding ?: hot ?: waiting)?.second ?: name)
                 .apply { if (sending) setProgress(100, percent.coerceAtLeast(0), percent < 0) }.setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).build()
         }
     }
@@ -94,6 +96,12 @@ class SendService : Service() {
             val next = title?.let { it to name }
             if (next == holding) return@post
             holding = next
+            if (next != null && running == null) runCatching { ctx.startForegroundService(Intent(ctx, SendService::class.java)) } else settle()
+        } }
+        override fun hot(title: String?, name: String) { main.post {
+            val next = title?.let { it to name }
+            if (next == hot) return@post
+            hot = next
             if (next != null && running == null) runCatching { ctx.startForegroundService(Intent(ctx, SendService::class.java)) } else settle()
         } }
         private fun settle() { running?.takeIf { it.shown }?.let { s -> if (!wanted) s.stopSelf() else runCatching { ctx.getSystemService(NotificationManager::class.java).notify(ID, notification(ctx)); s.onStartCommand(null, 0, 0) } } }

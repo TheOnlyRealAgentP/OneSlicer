@@ -1,0 +1,39 @@
+# printer creality-k2
+# A print file that names neither its printer nor its filament, and a printer with a filament box: both are said, and the slot that is chosen by hand counts
+ready 120
+until Creality K1C 0.4 nozzle
+press Device
+until Add your printer to print from here.
+press Add printer
+until Search in the Wi-Fi
+click Address
+type 127.0.0.1#ws=47000,http=47001,https=47001,mjpeg=47002
+press Continue
+until Name (as you like)
+press Add
+until Ready
+press Prepare
+files /w/tmp/desk/cura_cube.gcode
+key CONTROL+I
+sleep 3500
+# the button in the bar leads to its card
+press Print
+until This print file doesn't say for which printer it was made. Print it only on the one it was made for.
+until The print file doesn't say which filament it was made for. Choose its slot.
+shot /w/tmp/desk/opened-slots-1.png
+click 1A
+until The print file doesn't say which filament it was made for. Slot 1A has PLA.
+gone The print file doesn't say which filament it was made for. Choose its slot.
+gone Print it like this all the same
+shot /w/tmp/desk/opened-slots-2.png
+wheel 1000 700 30
+sleep 600
+click Print #1
+until Is the plate empty?
+press Yes, print
+until The print has started.
+shot /w/tmp/desk/opened-slots-3.png
+close
+sleep 1200
+maybe No
+sleep 1200

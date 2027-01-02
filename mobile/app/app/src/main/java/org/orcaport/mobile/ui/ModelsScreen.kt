@@ -1,5 +1,6 @@
 package org.orcaport.mobile.ui
 
+import bench.parts.overKeys
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.CookieManager
@@ -175,7 +176,7 @@ fun ModelsScreen(app: AppState) {
             }
         })
         // the shelf lies over the sites, which stay as they were
-        if (!app.examples.folded) Box(Modifier.fillMaxSize().background(org.orcaport.mobile.ui.desk().panel).verticalScroll(rememberScrollState())) { org.orcaport.mobile.examples.ExamplesContent(app) }
+        if (!app.examples.folded) Box(Modifier.fillMaxSize().background(org.orcaport.mobile.ui.desk().panel).overKeys().verticalScroll(rememberScrollState())) { org.orcaport.mobile.examples.ExamplesContent(app) }
         popup?.let { p -> androidx.compose.runtime.key(p) {
             Column(Modifier.fillMaxSize().background(Color(0x99000000)).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().background(FrameColors.topbar).height(48.dp), verticalAlignment = Alignment.CenterVertically) {

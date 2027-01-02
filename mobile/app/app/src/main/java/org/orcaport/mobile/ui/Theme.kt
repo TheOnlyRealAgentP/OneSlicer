@@ -39,6 +39,7 @@ val LocalOrcaColors = staticCompositionLocalOf {
     OrcaExtraColors(Color(0xFF363636), OrcaColors.modified, Color.White, Color(0xFFF1F1F1), Color(0xFFDBDBDB), Color(0xFFEDEDED))
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun OrcaTheme(content: @Composable () -> Unit) {
     val dark = darkNow()
@@ -81,7 +82,7 @@ fun OrcaTheme(content: @Composable () -> Unit) {
         bodySmall = base.bodySmall.copy(fontSize = 12.sp),
         labelMedium = base.labelMedium.copy(fontSize = 13.sp),
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalOrcaColors provides extra, LocalDeskFont provides font) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOrcaColors provides extra, LocalDeskFont provides font, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bench.theme.keepRoom()) {
         MaterialTheme(colorScheme = scheme, typography = typo, shapes = shapes, content = content)
     }
 }

@@ -80,6 +80,63 @@ Is the picture black? Most of these cameras see nothing without the printer's li
 
 > The camera of a real K2 Plus was seen with the same method, in a browser on a computer. All others were only tried with simulated printers.
 
+## Control it by hand {#control}
+
+Below the slots on the page **Device** stands **Control**. What you find there depends on the mode and on what your printer takes:
+
+| Part | From | What you can do |
+| --- | --- | --- |
+| **Everything off** | Easy | switch off every heater. It is there while one is on and nothing is printed |
+| **Load and unload** | Intermediate | feed a slot of the filament unit into the nozzle, take it out again, read the tag of a spool once more, and dry |
+| **Move** | Intermediate | 0.1, 1 or 10 mm with one touch, and the homes |
+| **Heat** | Intermediate | nozzle, plate and chamber |
+| **Fans** | Intermediate | each fan that the printer lets others set |
+| **Tune** | Pro | speed, flow and the height of the nozzle while it prints |
+| **Console** | Pro | type a line of G-code, for Klipper and for printers on a USB cable |
+
+OneSlicer takes care of these things:
+
+- While something is printed, nothing moves and the heat stays as it was sliced. Fans, light, speed and the values under **Tune** can be changed.
+- It also looks for prints that were started somewhere else: from the printer's own card, or by a program such as OctoPrint. If the printer can't tell, OneSlicer asks you whether nothing prints there. Look at the printer before you answer.
+- Before the first move it asks whether the plate is empty. It asks again after every print, and when nothing was moved from here for five minutes.
+- An order that had to wait for more than two seconds is left out, so that nothing moves when you don't expect it any more. Touch it again.
+- Nozzle and plate only come closer when the printer knows its height. Before that, press **Home Z**. On some printers this warms the nozzle.
+- Heat that you switch on here goes off again when nobody touches anything for 30 minutes. In Pro you can change that time. When you close the program on a computer, or remove the printer, the heat goes off right away. OneSlicer repeats the order until the printer says that it is off, and tells you when that doesn't help.
+- Heat that somebody switched on at the printer, or with another program, is not switched off after that time. Under **Heat** it says so. **Everything off** switches it off.
+- A filament is only loaded when the printer knows what it is, because it heats by that. Before you load another slot of a CFS, unload the one that is in. An AMS does that by itself.
+- A filament unit warms all its spools at once. So the one that stands the least decides how warm it gets.
+- A typed line that moves, heats or changes something is explained before it is sent.
+
+> [!WARNING]
+> OneSlicer can only switch the heat off while it is connected to the printer. The real safety is a limit in the printer itself. Klipper switches off after 10 minutes without work, unless somebody has changed that. Creality's K1, K2 and Hi have no such limit, as far as we know. Under **Heat** you read what OneSlicer knows about your printer. Don't leave a hot printer alone.
+
+**Emergency stop** stands beside the title *Control* and stays in sight while you scroll there. It stops everything at once and needs two touches. It doesn't wait for anything the printer is doing. You read there whether the printer has confirmed it. If it says *No answer*, switch the printer off. Afterwards the printer has to be restarted. To end a print, take **Stop**.
+
+Klipper and printers on a USB cable can be stopped like this. Creality, Bambu Lab and Prusa printers can't be stopped at once from here: switch them off at the printer. The same place says so.
+
+| Printer | What it takes |
+| --- | --- |
+| Klipper | all but loading and unloading |
+| Creality K1, K2, Hi, Ender-3 V3 | move, heat and fans, the speed of a print, and loading from a CFS |
+| Bambu Lab in Developer Mode | move, heat and fans, the speed of a print, loading from an AMS, and drying in an AMS 2 Pro or AMS HT |
+| on a USB cable | all but loading and unloading, where the board knows the order |
+| Prusa with PrusaLink | nothing. Use its own screen |
+
+> Moving by hand, the fans and the light were tried on a real K2 Plus. Everything else was only tried with simulated printers, the emergency stop, too.
+
+## Files and prints {#files}
+
+**Files and prints** shows what lies on the printer: its files, the prints it remembers, and the films of them, each with day, duration and size. It only looks. Starting or deleting something is done at the printer.
+
+| Printer | Files | Prints | Films |
+| --- | --- | --- | --- |
+| Creality K2 series | yes | yes | yes |
+| older Creality | names only | depends on the software | depends on the software |
+| Klipper | yes | with the part `[history]` of Moonraker | with the plug-in moonraker-timelapse |
+| others | not yet | not yet | not yet |
+
+OneSlicer's own list of your prints is somewhere else: **Prints** in the menu.
+
 ## Print {#print}
 
 1. Slice the plate.

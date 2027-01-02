@@ -7,11 +7,13 @@
 #include <boost/filesystem.hpp>
 
 #include "Core.hpp"
+#include "FileCheck.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
 #include "Strength.hpp"
 #include "Slicer.hpp"
 #include "Thumbnails.hpp"
+#include "libslic3r/format.hpp"
 #include "libslic3r/CSGMesh/CSGMeshCopy.hpp"
 #include "libslic3r/CSGMesh/ModelToCSGMesh.hpp"
 #include "libslic3r/CSGMesh/PerformCSGMeshBooleans.hpp"
@@ -32,6 +34,15 @@ namespace fs = boost::filesystem;
 namespace orca {
 
 void add_to_recent_projects(const std::string &filename);   // Home.cpp
+
+// Packed for a Bambu Lab printer (.gcode.3mf) a print file also says for which printer and of what it is. Of an opened one that has to stand in it already.
+void refuse_to_pack_unknown()
+{
+    const auto *file = Plater::get().opened_file();
+    if (!file || file->for_this_printer()) return;
+    throw CommandError(file->printer().empty() ? _u8L("This print file doesn't say for which printer it was made, so it can't be packed for one. Save it as it is.") :
+                                                 Slic3r::format(_u8L("This print file was made for the %1%, so it can't be packed for another printer. Save it as it is."), file->printer()));
+}
 
 namespace {
 
@@ -218,6 +229,7 @@ void export_3mf(const std::string &path, SaveStrategy strategy, int export_plate
 // Plater::save_project
 json save_project(const json &a)
 {
+    if (Plater::get().opened_file()) throw CommandError(_u8L("An opened print file is no project, so there is nothing to save."));
     Core &core = Core::get();
     Plater &p = Plater::get();
     std::string path = str_arg(a, "path");
@@ -236,11 +248,15 @@ json save_project(const json &a)
 // Plater::export_gcode_3mf: the sliced plate(s) with their G-code
 json export_sliced(const json &a)
 {
+    refuse_to_pack_unknown();
     Core &core = Core::get();
     Plater &p = Plater::get();
     std::string path = str_arg(a, "path");
     int plate = a.value("plate", p.current_plate);
     if (a.value("all", false)) plate = PLATE_ALL_IDX;
+    for (int i = 0; i < int(p.plates.size()); ++i)
+        if (i == plate || plate == PLATE_ALL_IDX)
+            if (PlateSlice *ps = Slicer::get().current(i); ps && !a.value("asked", false)) before_it_leaves(*ps);
     SaveStrategy strategy = SaveStrategy::Silence | SaveStrategy::SplitModel | SaveStrategy::WithGcode | SaveStrategy::SkipModel;
     if (core.app_config->get_bool("export_statistics")) strategy = strategy | SaveStrategy::WithStatistics;
     if (!a.value("pictures", true)) strategy = strategy | SaveStrategy::SkipAuxiliary;   // for the printer alone, as when it is sent

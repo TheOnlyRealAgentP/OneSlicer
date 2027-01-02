@@ -1,5 +1,6 @@
 package bench.screens
 
+import bench.parts.overKeys
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,7 +135,7 @@ private fun SpoolList(l: Spools, a: Actions, wide: Boolean, modifier: Modifier) 
         }
         val none = l.filters.none { it.count > 0 }
         if (l.rows.isEmpty()) bench.parts.Empty(Icons.Spool, if (none) "What filament is at home?" else "Nothing found", l.none, Modifier.weight(1f)) { if (none && !l.newer) { val here = l.chosen.firstOrNull(); Btn(if (here != null) "Add the loaded filament" else "Add a spool", { a.shelf("new", here?.slot?.toString().orEmpty(), "here") }, icon = Icons.Plus); if (here != null) Txt(here.name, Modifier.padding(top = Gap.xs), Bench.type.note, c.ink3, 1) } }
-        else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        else LazyColumn(Modifier.weight(1f).overKeys().fillMaxWidth()) {
             items(l.rows, { it.id }) { SpoolLine(it, it.id == l.open?.row?.id, wide) { a.shelf("open", it.id) } }
             if (l.total > l.rows.size) item { Btn("Show more (${l.total - l.rows.size})", { a.shelf("more") }, Modifier.padding(Gap.l), kind = BtnKind.Quiet) }
         }
@@ -190,7 +191,7 @@ private fun LeftBar(x: SpoolRow, modifier: Modifier, height: Dp) { val c = Bench
 @Composable
 private fun SpoolDetail(l: Spools, x: SpoolOpen, a: Actions, alone: Boolean) {
     val c = Bench.colors; val r = x.row; val id = r.id
-    Column(Modifier.fillMaxSize().background(c.panel).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(c.panel).overKeys().verticalScroll(rememberScrollState())) {
         Column(Modifier.fillMaxWidth().background(c.ground).line(c.line, Side.Bottom).padding(Gap.l), Arrangement.spacedBy(Gap.m)) {
             if (alone) l.say?.let { Notice(Tone.Info, it, onClose = { a.shelf("heard") }) }
             Row(verticalAlignment = Alignment.CenterVertically) {

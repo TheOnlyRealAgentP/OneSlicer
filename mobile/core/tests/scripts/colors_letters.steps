@@ -1,0 +1,58 @@
+# Colors: a word laid into the surface that was touched, in a filament of its own: flat on top, on an upright side, around a tube; one step each
+printer {"name": "Creality K2 Plus 0.4 nozzle", "filaments": ["CR-PLA @K2 Plus-all", "CR-PLA @K2 Plus-all"]}
+presets.filament_color {"slot": 0, "color": "#3B4147"}
+presets.filament_color {"slot": 1, "color": "#F4C20D"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+! colors.letters {"text": "OK", "x": 800, "y": 450, "size": 8, "slot": 2}
+colors.sections {"obj": 0, "angle": 30}
+wait {"event": "sections", "with": {"obj": 0}}
+picture {"file": "plain.png", "view": "top", "zoom_to": "all"}
+colors.now
+expect {"at": "/words", "is": 0}
+# on top
+colors.at {"x": 838, "y": 540, "slot": 2, "light": false}
+write {"file": "top.json", "at": ""}
+colors.letters {"text": "OK", "x": 838, "y": 540, "size": 8, "slot": 2}
+expect {"at": "/words", "is": 1}
+expect {"at": "/count", "is": 6}
+picture {"file": "letters-top.png", "view": "top", "zoom_to": "all"}
+colors.costs
+expect {"at": "/changes", "min": 3}
+expect {"at": "/changes", "max": 12}
+slice
+colors.purge
+expect {"at": "/changes", "min": 3}
+expect {"at": "/changes", "max": 12}
+# one step back takes the word away as a whole, and the sections are still there
+colors.again
+expect {"at": "/words", "is": 0}
+expect {"at": "/count", "is": 6}
+colors.costs
+expect {"at": "/changes", "is": 0}
+# on two sides in the view from a corner, then everything off at once, and that is one step too
+picture {"file": "corner.png", "view": "iso", "zoom_to": "all"}
+colors.letters {"text": "Ab", "x": 838, "y": 540, "size": 6, "slot": 2}
+colors.take {"sections": [0], "slot": 2}
+picture {"file": "letters-corner.png", "view": "iso", "zoom_to": "all"}
+colors.again {"clear": true}
+expect {"at": "/words", "is": 0}
+expect {"at": "/list/0/slot", "is": 0}
+colors.again
+expect {"at": "/words", "is": 1}
+expect {"at": "/list/0/slot", "is": 2}
+# nothing is under the finger, and nothing was typed
+colors.letters {"text": "OK", "x": 2, "y": 2, "size": 8, "slot": 2}
+expect {"at": "", "is": null}
+! colors.letters {"text": "  ", "x": 838, "y": 540, "size": 8, "slot": 2}
+! colors.letters {"text": "OK", "x": 838, "y": 540, "size": 8, "slot": 0}
+colors.now
+expect {"at": "/words", "is": 1}
+colors.done
+project.save {"path": "${out}/letters.3mf"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/letters.3mf"], "ask_multi": false}
+colors.sections {"obj": 0, "angle": 30}
+wait {"event": "sections", "with": {"obj": 0}}
+colors.now
+expect {"at": "/words", "is": 1}
+colors.done

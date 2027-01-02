@@ -47,7 +47,7 @@ pub fn ask(q: &Value) -> Value {
     let by = text(&q["seam"]["by"]);
     if !seam.is_empty() && seam != seam_usual && by.is_empty() { said.push(format!("seam {}", seam_said(&seam))); }
     let marked = !said.is_empty();
-    let rest: Vec<&str> = [("copies", "copies"), ("ready", "a time to be ready"), ("seam", "seam"), ("extras", "extras"), ("supports", "supports"), ("hold", "hold on the plate")].into_iter().filter(|x| !out.contains(&x.0)).map(|x| x.1).collect();
+    let rest: Vec<&str> = [("colors", if crate::colors::SHOWN { "colors" } else { "" }), ("copies", "copies"), ("ready", "a time to be ready"), ("seam", "seam"), ("extras", "extras"), ("supports", "supports"), ("hold", "hold on the plate")].into_iter().filter(|x| !x.1.is_empty() && !out.contains(&x.0)).map(|x| x.1).collect();
     let mut line = if marked { said.join(", ") } else { rest.join(", ") };
     if let Some(c) = line.get(..1).map(str::to_uppercase) { line.replace_range(..1, &c); }
 
@@ -98,10 +98,11 @@ mod tests {
         let mut p = json!({"obj": 0, "foot": 2400., "hangs": 0., "height": 20., "size": [50., 30., 20.]}); for (k, v) in part.as_object().unwrap() { p[k] = v.clone(); }
         json!({"check": {"parts": [p], "bed": [0., 0., 220., 220.]}, "supports": {"on": false, "usual": false}, "hold": {"now": "auto_brim", "usual": "auto_brim"}, "seam": {"now": "aligned", "usual": "aligned", "by": ""}, "extras": 0, "copies": 1, "parts": 1})
     }
+    const COPIES: &str = if crate::colors::SHOWN { "Colors, copies" } else { "Copies" };
     #[test]
     fn nothing_special() {
         let a = ask(&q(json!({})));
-        assert_eq!((a["line"].as_str(), a["marked"].as_bool(), a["out"].clone()), (Some("Copies, a time to be ready, seam, extras, supports, hold on the plate"), Some(false), json!([])));
+        assert_eq!((a["line"].as_str(), a["marked"].as_bool(), a["out"].clone()), (Some(format!("{COPIES}, a time to be ready, seam, extras, supports, hold on the plate").as_str()), Some(false), json!([])));
         assert_eq!((a["copies"]["note"].as_str(), a["supports"].as_str(), a["hold"].as_str()), (Some("About 24 fit on the plate"), Some("Nothing hangs here, so none are added"), Some("Stands on 24 cm\u{b2}")));
         assert_eq!(a["seam"]["options"][1], json!({"id": "aligned", "name": "Corner", "on": true}));
         for bad in [json!({}), json!({"check": {"parts": [{}], "bed": [1]}})] { assert!(ask(&bad)["line"].is_string()); }
@@ -110,7 +111,7 @@ mod tests {
     fn what_is_needed_or_on_comes_out() {
         let mut x = q(json!({"hangs": 1200.})); assert_eq!(ask(&x)["out"], json!(["supports"])); assert_eq!(ask(&x)["supports"], "12 cm\u{b2} hang in the air");
         x = q(json!({})); x["supports"]["on"] = json!(true); x["extras"] = json!(2); x["hold"]["now"] = json!("outer_only"); let a = ask(&x);
-        assert_eq!((a["out"].clone(), a["line"].as_str()), (json!(["supports", "hold", "extras"]), Some("Copies, a time to be ready, seam")));
+        assert_eq!((a["out"].clone(), a["line"].as_str()), (json!(["supports", "hold", "extras"]), Some(format!("{COPIES}, a time to be ready, seam").as_str())));
         x = q(json!({"foot": 9., "height": 80.})); assert_eq!(ask(&x)["out"], json!(["hold"])); assert_eq!(ask(&q(json!({"foot": 9., "height": 4.})))["out"], json!([]));
         // a preset that always has supports is as usual, but they are on: one sees them
         x = q(json!({})); x["supports"] = json!({"on": true, "usual": true}); assert_eq!(ask(&x)["out"], json!(["supports"]));

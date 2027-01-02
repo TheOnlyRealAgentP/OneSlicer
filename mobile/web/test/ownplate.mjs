@@ -1,5 +1,5 @@
 // The tests of a printer that is in no list, and of the plate of any printer: size, shape, a picture on it. Run by page.mjs.
-import { open, has, idle, text, press, printer, give, o } from './drive.mjs';
+import { open, has, idle, text, press, printer, give, o, arrived } from './drive.mjs';
 import { mode } from './settings.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ export default ({ take, slice, conf, notes, ready, gcodeOf, model }) => {
   const tap = async (p, id) => { await press(p, id); await wait(150); await idle(p); }, area = g => conf(g, 'printable_area').split(',').map(q => q.split('x').map(Number));
   /// the page asks for a file with a field of its own
   const choose = async (p, id, f) => { const [c] = await Promise.all([p.waitForFileChooser(), press(p, id)]); await c.accept([f]); await wait(300); await idle(p); };
-  const picture = async p => { await wait(900); return p.evaluate(() => { const c = document.querySelector('#view'), d = document.createElement('canvas'); d.width = 160; d.height = 100; const g = d.getContext('2d'); g.drawImage(c, 0, 0, 160, 100); const a = g.getImageData(0, 0, 160, 100).data; let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] > 120 && a[i + 1] < 90 && a[i + 2] < 90) n++; return n; }); };
+  const picture = async p => { await wait(150); await arrived(p); await wait(300); return p.evaluate(() => { const c = document.querySelector('#view'), d = document.createElement('canvas'); d.width = 160; d.height = 100; const g = d.getContext('2d'); g.drawImage(c, 0, 0, 160, 100); const a = g.getImageData(0, 0, 160, 100).data; let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] > 120 && a[i + 1] < 90 && a[i + 2] < 90) n++; return n; }); };
   const far = g => { const l = g.split('\n'), end = l.findIndex(x => /^; ?(LAYER_CHANGE|CHANGE_LAYER)/.test(x)); return Math.max(...l.slice(0, end < 0 ? 200 : end).filter(x => /^G[01] /.test(x)).flatMap(x => [...x.matchAll(/ [XY](-?[\d.]+)/g)].map(m => Number(m[1])))); };
   const red = () => { const f = path.join(o.tmp, 'red plate.svg'); fs.writeFileSync(f, '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180"><rect width="180" height="180" fill="#d01818"/></svg>'); return f; };
   return {

@@ -17,6 +17,8 @@ OneSlicer has the same few areas everywhere. On a wide screen you see them all a
 | Row over the plate | the tools for your parts |
 | At the lower left of the plate | cut the view open, what is shown, show everything |
 
+In a low window, as on a small laptop or a Chromebook, the printer is one line in Easy and Intermediate, so that the quality is seen without scrolling. Press the line for the nozzle and the plate. It stays open until you press it again.
+
 The pages follow the way of a print:
 
 1. **Prepare**: put parts on the plate and choose the settings.

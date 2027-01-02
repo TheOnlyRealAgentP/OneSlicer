@@ -1,0 +1,421 @@
+# A print file that was opened (.gcode) is a state of its own (Plater::OpenedFile). What it was made for, of what and under which name it goes out stands in the
+# file, never in the plates or the presets. It lasts as long as there is one plate without a part and the settings are those it was opened with; Core::call looks
+# at that after every order. Every line of this table has its steps below.
+#
+#   order                                                         what has to happen
+#   --------------------------------------------------------------------------------------------------------------------------------------------------
+#   Print, Only send, Add to queue (print_info, print_file)       stays; name, printer, filament, grams and time from the file, "" where it is silent
+#   export, name of the file, save to card                        stays; exactly this file under its own name
+#   packed for a Bambu Lab printer (export_sliced, print_file)    only when the file says for which printer it is, else refused
+#   cost, My prints                                               from the file; no parts and no picture
+#   color changes, old color inside                               nothing of a plate
+#   save the project, back it up, restore it after a crash        refused; nothing; never
+#   look at it, lines, select, units, mode, dark                  stays
+#   slice the empty plate, cancel                                 stays, nothing is sliced
+#   the same printer or value once more                           stays
+#   another plate's number                                        refused
+#   undo with nothing to undo                                     stays
+#   a file that can't be read                                     stays
+#   a part, in whatever way                                       ends
+#   new project, open a project                                   ends
+#   open another print file                                       ends, and a new one begins
+#   add or change a plate                                         ends
+#   another printer, print setting, filament, color, plate type   ends, whatever the order is called
+#
+# "ends": nothing of the file goes out any more, and no slice from before it either.
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a file of this program for the K1C, and a project with a second plate that was sliced just before
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+slice
+slice.export_gcode {"path": "${out}/for_k1c.gcode"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.save {"path": "${out}/a_project.3mf"}
+plate.add {}
+plate.select {"plate": 1}
+object.add_shape {"shape": "Cube"}
+slice {"plate": 1}
+slice.export_gcode {"plate": 1, "path": "${out}/second_plate.gcode"}
+
+# ---- as long as it lasts: a file that says what it is
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+project.state {}
+expect {"at": "/only_gcode", "is": true}
+expect {"at": "/project", "is": "for_k1c"}
+printers.print_info {}
+expect {"at": "/name", "is": "for_k1c.gcode"}
+expect {"at": "/model", "is": "Creality K1C"}
+expect {"at": "/opened", "is": true}
+expect {"at": "/parts", "is": 0}
+expect {"at": "/seconds", "min": 60}
+expect {"at": "/filaments/0/material", "is": "PLA"}
+expect {"at": "/filaments/0/used", "is": true}
+expect {"at": "/filaments/0/grams", "min": 1}
+printers.print_file {}
+slice.export_gcode {"path": "${out}/again.gcode"}
+slice.gcode_name {}
+expect {"at": "", "is": "for_k1c.gcode"}
+slice.card_file {}
+expect {"at": "/name", "is": "for_k1c.gcode"}
+expect {"at": "/cmd", "is": "slice.export_gcode"}
+cost.facts {}
+expect {"at": "/printer/model", "is": "Creality K1C"}
+expect {"at": "/filaments/0/type", "is": "PLA"}
+expect {"at": "/filaments/0/grams", "min": 1}
+print.facts {}
+expect {"at": "/parts", "is": 0}
+expect {"at": "/movable", "is": false}
+colors.purge {}
+expect {"at": "/sliced", "is": false}
+colors.inside {}
+expect {"at": "/sliced", "is": false}
+! project.save {"path": "${out}/no_project.3mf"}
+project.backup_now {}
+project.restore_check {"this_session": true}
+expect {"at": "/available", "is": false}
+# looking at it, and what changes nothing
+preview {"plate": 0}
+plate.select {"plate": 0}
+selection.all {}
+app.appearance {"dark": true}
+app.appearance {"dark": false}
+app.set {"key": "use_inches", "value": "1"}
+app.set {"key": "use_inches", "value": "0"}
+config.set_mode {"mode": "develop"}
+config.set_mode {"mode": "simple"}
+presets.list {"type": "printer"}
+presets.select {"type": "printer", "name": "Creality K1C 0.4 nozzle"}
+slice.start {"plate": 0}
+slice.cancel {}
+project.undo {}
+! project.load {"paths": ["${models}/hostile/empty.stl"]}
+! project.load {"paths": ["${here}/../files/endless_filaments.gcode"], "new_project": true}
+expect {"at": "/error", "is": "This file is damaged: its setting \"filament_type\" has 10100 values."}
+! project.load {"paths": ["${out}/there_is_no_such.gcode"], "new_project": true}
+project.state {}
+expect {"at": "/only_gcode", "is": true}
+printers.print_info {}
+expect {"at": "/model", "is": "Creality K1C"}
+# there is no other plate, least of all the second one of the project before
+! slice.export_gcode {"plate": 1, "path": "${out}/not_this_plate.gcode"}
+! printers.print_info {"plate": 1}
+
+# ---- one that says nothing, as Cura writes it: nothing is made up
+project.new {"skip_confirm": true}
+project.load {"paths": ["${here}/../files/cura_cube.gcode"], "new_project": true}
+printers.print_info {}
+expect {"at": "/name", "is": "cura_cube.gcode"}
+expect {"at": "/model", "is": ""}
+expect {"at": "/filaments/0/material", "is": ""}
+expect {"at": "/filaments/0/color", "is": ""}
+expect {"at": "/filaments/0/used", "is": true}
+cost.facts {}
+expect {"at": "/printer/model", "is": ""}
+expect {"at": "/filaments/0/type", "is": ""}
+slice.export_gcode {"path": "${out}/cura_again.gcode"}
+! project.export_sliced {"path": "${out}/packed.gcode.3mf"}
+! printers.print_file {"project": true}
+
+# ---- other programs that do write down for what: what they say, and nothing that is chosen here
+project.new {"skip_confirm": true}
+project.load {"paths": ["${here}/../files/prusa_cube.gcode"], "new_project": true}
+printers.print_info {}
+expect {"at": "/model", "is": "CR20"}
+expect {"at": "/filaments/0/material", "is": "PLA"}
+expect {"at": "/filaments/0/color", "is": ""}
+! printers.print_file {"project": true}
+slice.card_file {}
+expect {"at": "/cmd", "is": "slice.export_gcode"}
+
+# ---- what ends it: each time neither the file nor the plate from before it goes out
+# a part: from a file
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# several at once
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+project.load {"paths": ["${models}/good/cube.stl", "${models}/good/small.stl"], "ask_multi": false}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a shape
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+object.add_shape {"shape": "Cube"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# one from the clipboard (copied before)
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+selection.all
+clipboard.copy
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+clipboard.paste
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a calibration
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+calib.run {"kind": "retraction", "values": {"start": "0", "end": "1", "step": "0.2"}}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# one from the design tool
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+cad.view {"on": true}
+cad.call {"do": "new"}
+cad.call {"do": "arm", "kind": "box"}
+cad.call {"do": "touch", "phase": 4, "ray": [0, 0, 300, 0, 0, -1, 0.2, 290]}
+cad.call {"do": "settle", "seconds": 90}
+cad.print
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a new project
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+project.new {"skip_confirm": true}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a project
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+project.load {"paths": ["${out}/a_project.3mf"], "new_project": true}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a plate more
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+plate.add {}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# the same plate twice
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+plate.duplicate {"plate": 0}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# the name of the plate
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+plate.set {"plate": 0, "name": "First"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# another printer
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+presets.select {"type": "printer", "name": "Creality Ender-3 V2 0.4 nozzle"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# another print setting
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+presets.select {"type": "print", "name": "0.12mm Fine @Creality K1C"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# another filament
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+presets.select {"type": "filament", "slot": 0, "name": "Generic PETG @System"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a value
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+config.set {"type": "print", "key": "wall_loops", "value": "5"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# another printer by way of the setup
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+printer.take {"maker": "Creality", "model": "Creality Ender-3 V2", "nozzle": "0.4"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a strength
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+strength.set {"print": {"wall_loops": ["6"]}, "choice": "extra"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# a value by way of Compare
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+compare.use {"values": {"wall_loops": "4"}}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+presets.discard {"type": "print"}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# one filament more
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+presets.filament_count {"delta": 1}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# another color
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+presets.filament_color {"slot": 0, "color": "#123456"}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# another plate type
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+presets.bed_type {"value": 3}
+project.state {}
+expect {"at": "/only_gcode", "is": false}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+! slice.export_gcode {"plate": 1, "path": "${out}/never.gcode"}
+project.new {"skip_confirm": true}
+printer {"name": "Creality K1C 0.4 nozzle"}
+# another print file takes its place, with its own facts
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/for_k1c.gcode"], "new_project": true}
+project.load {"paths": ["${here}/../files/cura_cube.gcode"], "new_project": true}
+printers.print_info {}
+expect {"at": "/model", "is": ""}
+expect {"at": "/name", "is": "cura_cube.gcode"}
+# and what was not saved is asked about before a print file takes its place, also when it was only meant to be looked at
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+answer {"if": "unsaved changes", "button": "Cancel"}
+project.load {"paths": ["${here}/../files/cura_cube.gcode"]}
+expect {"at": "/canceled", "is": true}
+expect {"at": "/objects", "count": 1}
+
+# with "No" it takes the place, and after a crash neither the plate from before nor the file is offered
+object.transform {"obj": 0, "inst": 0, "scale": [2, 2, 2]}
+project.backup_now {}
+project.restore_check {"this_session": true}
+expect {"at": "/available", "is": true}
+answer "forget"
+answer {"if": "unsaved changes", "button": "No"}
+project.load {"paths": ["${here}/../files/cura_cube.gcode"]}
+expect {"at": "/only_gcode", "is": true}
+answer "forget"
+project.backup_now {}
+project.restore_check {"this_session": true}
+expect {"at": "/available", "is": false}
+
+# ---- a part that was added is sliced, changed, and not sliced again: the slice from before the change does not go out
+project.new {"skip_confirm": true}
+project.load {"paths": ["${here}/../files/cura_cube.gcode"], "new_project": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+slice
+slice.export_gcode {"path": "${out}/sliced.gcode"}
+object.transform {"obj": 0, "inst": 0, "scale": [2, 2, 2]}
+! slice.export_gcode {"path": "${out}/never.gcode"}
+! printers.print_info {}
+# ---- a print file that is damaged or not there takes nothing away from a project either
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/a_project.3mf"], "new_project": true}
+! project.load {"paths": ["${here}/../files/endless_filaments.gcode"], "new_project": true}
+! project.load {"paths": ["${out}/there_is_no_such.gcode"], "new_project": true}
+project.state {}
+expect {"at": "/project", "is": "a_project"}
+expect {"at": "/only_gcode", "is": false}
+expect {"at": "/objects/0/name", "is": "cube.stl"}

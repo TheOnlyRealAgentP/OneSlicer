@@ -1,5 +1,6 @@
 package org.orcaport.mobile.ui
 
+import bench.parts.overKeys
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -62,7 +63,7 @@ fun ProjectInfoEditor(app: AppState, onClose: () -> Unit) {
             }
         }
         HorizontalDivider(color = c.border)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 50.dp, vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).overKeys().verticalScroll(rememberScrollState()).padding(horizontal = 50.dp, vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (tab == 0) {
                 @Composable fun row(label: String, content: @Composable () -> Unit) = Row(verticalAlignment = Alignment.Top) {
                     Text(label, Modifier.width(180.dp).padding(top = 8.dp), style = deskText(14)); content()

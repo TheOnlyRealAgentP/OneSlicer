@@ -2,6 +2,7 @@
 mod bridge;
 pub mod by;
 pub mod color;
+pub mod colors;
 pub mod compare;
 pub mod cost;
 pub mod csv;

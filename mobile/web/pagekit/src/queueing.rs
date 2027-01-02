@@ -104,8 +104,12 @@ pub fn shown(n: &Net) -> String {
         if w.going { o += r#"<small role="status">On its way to the printer</small>"#; }
         if let Some(at) = w.at { let _ = write!(o, "<small><b>Starts by itself: {}</b></small>", moment(at, n.here)); }
         if let Some(t) = &w.trouble { let _ = write!(o, r#"<div class="say warn"><b>{}</b><p>{}</p></div>"#, esc(&t.text), esc(&t.hint)); }
-        if w.mine && !w.going {
-            let b = |id: &str, does: &str, name: &str, off: bool| format!(r#"<button class="quiet" id="queue-{id}-{i}" data-do="queue:{does}:{i}" aria-label="{name}: {}"{}>"#, esc(&w.name), if off { " disabled" } else { "" });
+        // every button carries the mark of its print and not its place: the list may have changed since it was drawn
+        let b = |id: &str, does: &str, name: &str, off: bool| format!(r#"<button class="quiet" id="queue-{id}-{i}" data-do="queue:{does}:{}" aria-label="{name}: {}"{}>"#, esc(&w.id), esc(&w.name), if off { " disabled" } else { "" });
+        if w.mine && !w.going && n.removing.as_deref() == Some(&w.id) {
+            // what is harmless stands where "Remove" was, so a double tap takes nothing away
+            o += &(r#"<p>Remove it from the queue? Your project is not changed.</p><div class="acts">"#.to_string() + &b("remove-yes", "remove-yes", "Yes, remove", false) + "Yes, remove</button>" + &b("remove", "keep", "Keep it", false) + "Keep it</button></div>");
+        } else if w.mine && !w.going {
             o += r#"<div class="acts">"#;
             o += &if w.at.is_some() { b("untime", "untime", "Don't start by itself", false) + "Don't start by itself</button>" } else { b("start", "start", "Start", false) + "Start…</button>" };
             if last > 0 { o += &(b("up", "up", "Earlier", i == 0) + "↑</button>" + &b("down", "down", "Later", i == last) + "↓</button>"); }
@@ -158,6 +162,7 @@ mod on_page {
     use station::wire::{Filament, Queue, Start};
     use wasm_bindgen_futures::spawn_local;
 
+    thread_local! { static MOVED: std::cell::Cell<f64> = const { std::cell::Cell::new(0.) }; }
     fn here() -> Here {
         let d = js_sys::Date::new_0();
         Here { now: (d.get_time() / 1000.) as i64, zone: -(d.get_timezone_offset() as i64) }
@@ -202,13 +207,16 @@ mod on_page {
 
     pub fn act(what: &str) {
         let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
-        let id = with(|a| a.s.net.queue.as_ref().and_then(|q| q.waiting.get(rest.parse::<usize>().ok()?)).map(|w| w.id.clone()));
-        let place = rest.parse::<usize>().unwrap_or(0);
+        let (id, place) = with(|a| a.s.net.queue.as_ref().and_then(|q| q.waiting.iter().position(|w| w.id == rest))).map_or((None, 0), |i| (Some(rest.to_string()), i));
+        // the second tap of two quick ones would take the print that has just come to this place back again
+        if matches!(verb, "up" | "down") { let now = js_sys::Date::now(); if now - MOVED.replace(now) < 400. { return } }
         match (verb, id) {
             ("start", Some(id)) => with(|a| { a.s.net.trouble = None; a.s.net.begin(&id); }),
             ("up", Some(id)) => order(move |s| async move { s.move_to(&id, place.saturating_sub(1)).await }),
             ("down", Some(id)) => order(move |s| async move { s.move_to(&id, place + 1).await }),
-            ("remove", Some(id)) => order(move |s| async move { s.remove(&id).await }),
+            ("remove", Some(id)) => with(|a| a.s.net.removing = Some(id)),
+            ("keep", _) => with(|a| a.s.net.removing = None),
+            ("remove-yes", Some(id)) => { with(|a| a.s.net.removing = None); order(move |s| async move { s.remove(&id).await }) }
             ("untime", Some(id)) => order(move |s| async move { s.set_time(&id, None, None).await }),
             ("leave", _) => with(|a| match &mut a.s.net.starting { Some(s) if s.asking || s.timing => (s.asking, s.timing) = (false, false), s => *s = None }),
             ("ask", _) => with(|a| if let Some(s) = &mut a.s.net.starting { (s.asking, s.trouble) = (true, None); }),
@@ -267,8 +275,13 @@ mod tests {
         n.queue.as_mut().unwrap().waiting[0].trouble = Some(Trouble::new("busy", "The printer <is> not free.", "Wait"));
         let h = shown(&n);
         sound(&h);
-        assert!(h.contains("queue:start:0") && h.contains("queue:untime:1") && !h.contains("queue:start:1") && !h.contains(":2\"") && h.contains("not from this browser"), "{h}");
+        assert!(h.contains("queue:start:w1") && h.contains("queue:untime:w2") && !h.contains("queue:start:w2") && !h.contains(":w3\"") && h.contains("not from this browser"), "{h}");
         assert!(h.contains("for Shed p1") && h.contains("for any printer") && h.contains("The printer &lt;is&gt; not free.") && h.contains("16 min, 6 g"), "{h}");
+        // removing is asked first, and only for that one
+        n.removing = Some("w1".into());
+        let h = shown(&n);
+        sound(&h);
+        assert!(h.contains("queue:remove-yes:w1") && h.contains(r#"id="queue-remove-0" data-do="queue:keep:w1""#) && !h.contains("queue:start:w1") && h.contains("queue:remove:w2"), "{h}");
         n.begin("w3");
         assert!(n.starting.is_none(), "somebody else's");
         n.queue = None;

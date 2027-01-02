@@ -2,8 +2,10 @@
 #pragma once
 #include <array>
 #include <atomic>
+#include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -72,7 +74,25 @@ public:
     std::string               project_name;
     std::string               project_path;        // the 3MF this project was opened from / saved to
     bool                      dirty{false};
-    bool                      only_gcode{false};
+
+    // A print file that was opened is a state of its own. What it was made for, of what and under which name it goes out stands in the file and never in the
+    // plates or the presets. It lasts as long as there is one plate without a part and the settings are those it was opened with. Core::call looks at that after
+    // every order, whoever gave it: then it is over, nothing of the file is left, and no earlier slice counts.
+    struct OpenedFile
+    {
+        std::string                name;      // as it goes out, with its ending
+        Slic3r::DynamicPrintConfig config;    // only what stands in the file, of whatever program; nothing is added
+        size_t                     settings{0};
+        std::string                printer() const;
+        std::string                of_filament(const char *key, size_t i) const;   // "" when the file does not say it
+        void                       read(const std::string &path);                  // the lines "; key = value" at its beginning and its end
+        bool                       for_this_printer() const;                       // it says that it was made for the printer that is chosen
+    };
+    const OpenedFile *opened_file();          // nullptr: none, or it is over, and then it is closed here (takes Slicer::result_mutex)
+    const OpenedFile *seen_file() const { return m_opened ? &*m_opened : nullptr; }   // only a look, for who holds that lock already; under the core lock
+    void              open_file(OpenedFile file);
+    void              close_file();
+    bool              file_was_closed() { return std::exchange(m_file_closed, false); }   // since it was asked last, and no other one was opened
     // the Assembly view (AssembleView canvas): instances at their assemble transformations, the parts exploded by the ratio
     std::atomic<bool>         assemble_view{false};
     std::atomic<bool>         assemble_part_mode{false};   // Selection::Volume in the assembly control's selection mode
@@ -93,6 +113,8 @@ public:
     // with another answer (the web page without threads). What was opened as a project in between cannot be taken back.
     size_t taken() const { return m_taken; }
     void   take_back(size_t then);
+    // the same when nothing has changed since: only the steps go
+    void   forget_steps(size_t then);
     // all snapshots taken since then become the first of them: what several commands did together is one step
     void   one_step(size_t then);
 
@@ -119,6 +141,8 @@ private:
     void     restore(Snapshot &&s);
     std::vector<Snapshot> m_undo, m_redo;
     size_t                m_taken{0}, m_ids{0};
+    std::optional<OpenedFile> m_opened;
+    bool                  m_file_closed{false};
 };
 
 } // namespace orca

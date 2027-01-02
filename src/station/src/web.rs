@@ -775,6 +775,11 @@ impl Station {
     pub async fn set_time(&self, id: &str, at: Option<i64>, with: Option<Start>) -> Result<(), Trouble> {
         self.0.0.ask(Request::Time { id: id.into(), at, with }).await.map(drop)
     }
+    /// What lies on the printer; comes as [`News::Records`]. Only for one with [`Printer::hands`]: an older station ends the connection when it is
+    /// asked something it does not know.
+    pub async fn records(&self, printer: &str) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Records { printer: printer.into() }).await.map(drop)
+    }
     /// How high the plate is; comes as [`News::Mesh`].
     pub async fn mesh(&self, printer: &str, name: Option<String>) -> Result<(), Trouble> {
         self.0.0.ask(Request::Mesh { printer: printer.into(), name }).await.map(drop)
@@ -786,6 +791,11 @@ impl Station {
     }
     pub async fn light(&self, printer: &str, on: bool) -> Result<(), Trouble> {
         self.0.0.ask(Request::Light { printer: printer.into(), on }).await.map(drop)
+    }
+    /// Something a person does to the printer by hand; the answer comes as [`News::Hand`]. Only for a printer that tells [`Printer::hands`].
+    /// `at`: the two clocks of the page, see [`Request::Hand`].
+    pub async fn hand(&self, printer: &str, order: serde_json::Value, at: [f64; 2]) -> Result<(), Trouble> {
+        self.0.0.ask(Request::Hand { printer: printer.into(), order, at: Some(at) }).await.map(drop)
     }
     /// Which spool hangs in a slot; the answer comes as [`News::Filled`]. Only for a printer that can `fill`.
     pub async fn fill(&self, printer: &str, slot: &str, what: Fill) -> Result<(), Trouble> {

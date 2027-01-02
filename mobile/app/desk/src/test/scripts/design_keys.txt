@@ -8,7 +8,7 @@ sleep 3000
 maybe Put on the plate
 sleep 2000
 # it is selected there; the design tool opens it, then a part of its own is begun
-clickat 505 115
+press Edit the shape
 until Opened model
 press New part
 until Start with a shape

@@ -1,0 +1,42 @@
+# A large STEP file is read in pieces: everything is there under its name, it can be stopped at any moment, and when memory would not do a sentence says so
+printer {"name": "Creality K1C 0.4 nozzle"}
+app.set {"key": "enable_step_mesh_setting", "value": "false"}
+project.load {"paths": ["${models}/large/crates.step"], "ask_multi": false}
+expect {"at": "/objects", "count": 1}
+expect {"at": "/objects/0/facets", "is": 15840}
+expect {"at": "/objects/0/volume", "min": 10547, "max": 10549}
+expect {"at": "/objects/0/open_edges", "is": 0}
+expect {"at": "/objects/0/volumes", "count": 22}
+expect {"at": "/objects/0/volumes/0/name", "is": "Block 1"}
+expect {"at": "/objects/0/volumes/20/name", "is": "Floor"}
+expect {"at": "/objects/0/volumes/20/facets", "is": 7800}
+# stopped at different moments: nothing is left behind, and nothing is said
+project.new {"skip_confirm": true}
+cancel {"do": "project.load", "with": {"paths": ["${models}/large/crates.step"]}, "after_ms": 0}
+cancel {"do": "project.load", "with": {"paths": ["${models}/large/crates.step"]}, "after_ms": 60}
+project.state
+expect {"at": "/objects", "count": 0}
+expect {"at": "/project", "is": ""}
+expect {"at": "/can_undo", "is": false}
+# Cancel at the question about its mesh, for a file that is read in pieces and for a small one: the same
+app.set {"key": "enable_step_mesh_setting", "value": "true"}
+answer {"if": "step_mesh", "reply": {"ok": false}, "times": 2}
+project.load {"paths": ["${models}/large/crates.step"], "ask_multi": false}
+project.load {"paths": ["${models}/orca/utf8_part_names.step"], "ask_multi": false}
+project.state
+expect {"at": "/objects", "count": 0}
+expect {"at": "/project", "is": ""}
+expect {"at": "/can_undo", "is": false}
+app.set {"key": "enable_step_mesh_setting", "value": "false"}
+# 3 MB would not do: it says so before it is too late
+app.set {"key": "mobile_step_memory", "value": "3"}
+answer {"if": "GB of memory", "button": "OK"}
+project.load {"paths": ["${models}/large/crates.step"], "ask_multi": false}
+project.state
+expect {"at": "/objects", "count": 0}
+# a small assembly in pieces says the same as a whole
+app.set {"key": "mobile_step_memory", "value": ""}
+app.set {"key": "mobile_step_large", "value": "12000"}
+project.load {"paths": ["${models}/orca/utf8_part_names.step"], "ask_multi": false}
+expect {"at": "/objects/0/volumes", "count": 3}
+expect {"at": "/objects/0/facets", "is": 36}

@@ -1,0 +1,89 @@
+# printer creality-k1c
+# What was found is on the card before Print, Only send and Add to queue; "stop" is asked about before anything is made, and a good file is not
+ready 120
+until Creality K1C 0.4 nozzle
+press Device
+until Add your printer to print from here.
+press Add printer
+until Search in the Wi-Fi
+click Address
+type 127.0.0.1#ws=47000,http=47001,https=47001,mjpeg=47002
+press Continue
+until Name (as you like)
+press Add
+until Ready
+shot /w/tmp/desk/card-0.png
+press Prepare
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press Slice plate
+until Total estimation
+sleep 1500
+press Print
+until Only send
+until Add to queue
+gone Don't print this yet
+texts
+shot /w/tmp/desk/card-good.png
+press Prepare
+sleep 800
+engine config.set {"type": "printer", "key": "layer_change_gcode", "value": "{if layer_num == 9}M104 S0{endif}"}
+press Slice plate
+until Don't print this yet
+sleep 1000
+press Print
+until Only send
+until The nozzle is off while it prints
+shot /w/tmp/desk/card-stop.png
+# each of the three ways asks, and Back sends nothing
+press Only send
+until Save or send it anyway?
+shot /w/tmp/desk/card-asked.png
+press Back
+sleep 1200
+gone Save or send it anyway?
+press Add to queue
+until Save or send it anyway?
+press Back
+sleep 1200
+until Only send
+click Print#1
+until Is the plate empty?
+press Yes, print
+until Save or send it anyway?
+press Back
+sleep 1500
+until Only send
+shot /w/tmp/desk/card-back.png
+# a yes counts for this slice, whatever is pressed then
+press Only send
+until Save or send it anyway?
+press Anyway
+until The file is on the printer.
+press OK
+shot /w/tmp/desk/card-sent.png
+# worth a look: it is said, and nothing stands in the way
+engine presets.discard {"type": "printer"}
+engine project.new {"skip_confirm": true}
+engine project.load {"paths": ["/w/build/models/good/cube.stl"], "ask_multi": false}
+engine object.transform {"obj": 0, "inst": 0, "scale": [10.9, 10.9, 0.05]}
+engine config.set {"type": "print", "key": "skirt_loops", "value": "2"}
+engine config.set {"type": "print", "key": "skirt_distance", "value": "4"}
+sleep 1000
+press Prepare
+sleep 800
+press Slice plate
+until Worth a look before you print
+sleep 1000
+press Print
+until The skirt lies up to
+shot /w/tmp/desk/card-look.png
+press Only send
+until The file is on the printer.
+noquestion
+press OK
+close
+sleep 1200
+maybe No
+sleep 1200

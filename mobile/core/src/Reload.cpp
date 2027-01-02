@@ -6,6 +6,7 @@
 
 #include "Core.hpp"
 #include "Plater.hpp"
+#include "StepPieces.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/Format/STEP.hpp"
@@ -59,8 +60,7 @@ Model read_model(const std::string &path)
     if (boost::iends_with(path, ".stp") || boost::iends_with(path, ".step")) {
         const double linear = std::max(0.003, string_to_double_decimal_point(config.get("linear_deflection")));
         const double angle = std::max(0.5, string_to_double_decimal_point(config.get("angle_deflection")));
-        return Model::read_from_step(path, LoadStrategy::AddDefaultInstances | LoadStrategy::LoadModel, nullptr, nullptr, nullptr, linear, angle,
-                                     config.get_bool("is_split_compound"));
+        return read_step(path, LoadStrategy::AddDefaultInstances | LoadStrategy::LoadModel, linear, angle, config.get_bool("is_split_compound"));
     }
     PlateDataPtrs plate_data;
     std::vector<Preset *> project_presets;
@@ -372,9 +372,11 @@ json load_part(const json &a)
                 if (linear <= 0) linear = 0.003;
                 double angle = string_to_double_decimal_point(config.get("angle_deflection"));
                 if (angle <= 0) angle = 0.5;
-                m = Model::read_from_step(input_file, LoadStrategy::LoadModel, nullptr, nullptr, nullptr, linear, angle, config.get_bool("is_split_compound"));
+                m = read_step(input_file, LoadStrategy::LoadModel, linear, angle, config.get_bool("is_split_compound"));
             } else
                 m = Model::read_from_file(input_file, nullptr, nullptr, LoadStrategy::LoadModel);
+        } catch (const CommandError &) {
+            throw;   // says already what it is
         } catch (std::exception &) {
             throw CommandError(_u8L("Error!") + " " + _u8L("Failed to get the model data in the current file."));
         }

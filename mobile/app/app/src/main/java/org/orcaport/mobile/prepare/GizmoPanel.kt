@@ -1,5 +1,6 @@
 package org.orcaport.mobile.prepare
 
+import bench.parts.downToKeys
 import androidx.compose.foundation.isSystemInDarkTheme
 
 import androidx.compose.foundation.background
@@ -43,7 +44,7 @@ fun CollapsibleGizmoPanel(app: AppState, gizmo: String, modifier: Modifier = Mod
     if (gizmo !in PANEL_GIZMOS) return
     var folded by remember(gizmo) { mutableStateOf(false) }
     val c = desk()
-    Column(modifier) {
+    Column(modifier.downToKeys()) {
         Box(if (folded) Modifier.height(0.dp).clipToBounds() else Modifier.weight(1f, fill = false)) { GizmoPanel(app, gizmo) }
         Row(Modifier.padding(top = if (folded) 0.dp else 4.dp).shadow(4.dp, RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(16.dp))).clip(RoundedCornerShape(org.orcaport.mobile.ui.Skin.corner(16.dp))).background(c.panel)
             .clickable { folded = !folded }.heightIn(min = 32.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -131,7 +131,9 @@ private fun MessageAsk(ask: Ask) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {   // four answers don't fit beside each other on a phone
                 for (i in 0 until buttons.length()) {
                     val b = buttons.getJSONObject(i)
-                    TextButton(onClick = { answer(b.getInt("id")) }) { Text(b.optString("label")) }
+                    // "main": the answer that stands out, where one of them is the safe one
+                    if (b.getInt("id") == r.optInt("main", Int.MIN_VALUE)) Button(onClick = { answer(b.getInt("id")) }) { Text(b.optString("label")) }
+                    else TextButton(onClick = { answer(b.getInt("id")) }) { Text(b.optString("label")) }
                 }
             }
         },

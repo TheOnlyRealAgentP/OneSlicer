@@ -91,7 +91,14 @@ struct Shared {
 }
 
 #[derive(Clone, Debug)]
-pub struct Job(Arc<Shared>, bool);
+pub struct Job(Arc<Shared>, Way);
+
+/// How the work is done, see [`Job::quickly`] and [`Job::first_leads`].
+#[derive(Clone, Copy, Debug, Default)]
+struct Way {
+    quick: bool,
+    first_leads: bool,
+}
 
 impl Default for Job {
     fn default() -> Self {
@@ -112,16 +119,25 @@ impl Job {
             clock: Clock::now(),
             asked: AtomicUsize::new(0),
             trip: AtomicUsize::new(usize::MAX),
-        }), false)
+        }), Way::default())
     }
     /// The same job for something that is only looked at for a moment, until the real result is there: second opinions are left out (do rays find material where
     /// it has to be, does a new face lie on another one), which takes more than half of the time. What comes out is nearly always the same, but nobody has
     /// made sure of it: never keep it.
     pub fn quickly(&self) -> Job {
-        Job(self.0.clone(), true)
+        Job(self.0.clone(), Way { quick: true, ..self.1 })
     }
     pub(crate) fn is_quick(&self) -> bool {
-        self.1
+        self.1.quick
+    }
+    /// The same job for two solids of which the first counts as the larger one, however many triangles they have. Where faces of both lie on each other,
+    /// the larger one decides whose face stays. Several tools put together can have more triangles than the part, though each of them has fewer: with
+    /// this the result has the same faces as with one tool after the other.
+    pub fn first_leads(&self) -> Job {
+        Job(self.0.clone(), Way { first_leads: true, ..self.1 })
+    }
+    pub(crate) fn first_is_larger(&self) -> bool {
+        self.1.first_leads
     }
     pub fn cancel(&self) {
         self.0.canceled.store(true, Relaxed);

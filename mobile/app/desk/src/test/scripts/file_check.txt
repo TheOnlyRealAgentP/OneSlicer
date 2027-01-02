@@ -1,0 +1,76 @@
+# What is wrong with a finished print file is said before it can leave, and a good file is not talked about
+ready 120
+until Creality K1C 0.4 nozzle
+sleep 2000
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+sleep 3000
+press Slice plate
+until Total estimation
+sleep 1500
+gone Don't print this yet
+gone Worth a look before you print
+gone Not everything could be checked
+shot /w/tmp/desk/check-good.png
+files /w/tmp/desk/check.gcode
+press Export G-code file
+until Exported successfully
+noquestion
+# the nozzle goes off in the middle, by a G-code of one's own
+press Prepare
+sleep 800
+engine config.set {"type": "printer", "key": "layer_change_gcode", "value": "{if layer_num == 9}M104 S0{endif}"}
+press Slice plate
+until Don't print this yet
+until The nozzle is off while it prints
+shot /w/tmp/desk/check-stop.png
+press Export G-code file
+until Anyway
+sleep 600
+shot /w/tmp/desk/check-asked.png
+press Back
+sleep 800
+noquestion
+press Export G-code file
+until Anyway
+files /w/tmp/desk/check-anyway.gcode
+press Anyway
+until Exported successfully
+# asked once for each slice
+files /w/tmp/desk/check-again.gcode
+press Export G-code file
+sleep 2500
+noquestion
+# the skirt beside a full plate: worth a look, with the way out, and nobody is asked
+engine presets.discard {"type": "printer"}
+engine project.new {"skip_confirm": true}
+engine project.load {"paths": ["/w/build/models/good/cube.stl"], "ask_multi": false}
+engine object.transform {"obj": 0, "inst": 0, "scale": [10.9, 10.9, 0.05]}
+engine config.set {"type": "print", "key": "skirt_loops", "value": "2"}
+engine config.set {"type": "print", "key": "skirt_distance", "value": "4"}
+sleep 1500
+press Slice plate
+until Worth a look before you print
+until The skirt lies up to
+shot /w/tmp/desk/check-look.png
+press No skirt
+sleep 6000
+gone Worth a look before you print
+# a print file of another program: what it doesn't tell is said, not praised
+engine project.new {"skip_confirm": true}
+files /w/tmp/desk/cura_cube.gcode
+key CONTROL+I
+sleep 3500
+until Not everything could be checked
+gone Don't print this yet
+shot /w/tmp/desk/check-foreign.png
+engine project.new {"skip_confirm": true}
+files /w/tmp/desk/cura_cold.gcode
+key CONTROL+I
+sleep 3500
+until Don't print this yet
+shot /w/tmp/desk/check-foreign-cold.png
+close
+sleep 1200
+maybe No
+sleep 1200

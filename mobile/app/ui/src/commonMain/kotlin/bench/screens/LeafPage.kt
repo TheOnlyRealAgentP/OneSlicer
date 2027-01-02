@@ -1,5 +1,6 @@
 package bench.screens
 
+import bench.parts.overKeys
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -199,7 +200,7 @@ private fun ColumnScope.LeafPanel(s: UiState, d: CadState, l: CadLeaf, a: Action
     fun set(key: String, value: String) = a.design("paper_set", "$key=$value")
     fun set(key: String, on: Boolean) = set(key, if (on) "on" else "off")
     PanelHead("Drawing on paper", Modifier.line(c.line, Side.Bottom)) { Btn("Done", { a.design("paper_close") }, Modifier.lessonTarget("done"), icon = Icons.Check, kind = BtnKind.Quiet) }
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+    Column(Modifier.weight(1f).overKeys().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(start = Gap.l, end = Gap.l, top = Gap.m), Arrangement.spacedBy(Gap.s), Alignment.CenterVertically) {
             Txt("Save as", Modifier.weight(1f), Bench.type.strong)
             Btn("PDF", { a.design("paper_save", "pdf") }, enabled = l.ready); Btn("DXF", { a.design("paper_save", "dxf") }, enabled = l.ready)

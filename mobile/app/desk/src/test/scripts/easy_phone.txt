@@ -25,12 +25,12 @@ click Up
 sleep 1500
 until It pulls the layers apart
 shot /w/tmp/desk/easy-phone-4.png
-wheel 180 520 4
+reach 180 520 Lay it on its side
 sleep 700
 click Lay it on its side
 sleep 2500
 until Flat on the plate, nothing hangs, the pull runs along the layers, closed model
-wheel 180 520 40
+reach 180 520 More for this part
 sleep 700
 click More for this part
 sleep 700

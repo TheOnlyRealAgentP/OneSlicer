@@ -1,0 +1,8 @@
+# The first plate after the start is so full that the prime tower of a second color finds no free place. That is said, and not that somebody had "placed" it.
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+object.transform {"obj": 0, "inst": 0, "scale": [10.5, 10.5, 0.05]}
+filaments.add
+object.extruder {"obj": 1, "extruder": 2}
+picture {"file": "tower.png"}
+wait {"event": "toast", "with": {"text": "There is no free space left on plate 1 for the prime tower, so it stands on an object."}, "limit": 5}

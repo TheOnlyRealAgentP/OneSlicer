@@ -133,6 +133,11 @@ bool StepPreProcessor::isUtf8File(const char* path)
     return true;
 }
 
+bool StepPreProcessor::isKind(const std::string &name)
+{
+    return name == "SOLID" || name == "SHELL" || name == "COMPOUND" || name == "COMPSOLID";
+}
+
 bool StepPreProcessor::isUtf8(const std::string str)
 {
     size_t num = 0;
@@ -218,6 +223,9 @@ static void getNamedSolids(const TopLoc_Location& location,
         label.FindAttribute(TDataStd_Name::GetID(), shapeName))
         name = TCollection_AsciiString(shapeName->Get()).ToCString();
 
+    // Open CASCADE calls a shape without a name after its kind: then the product it belongs to says more.
+    if (!prefix.empty() && StepPreProcessor::isKind(name))
+        name = prefix;
     if (name == "" || !StepPreProcessor::isUtf8(name))
         name = std::to_string(id++);
     std::string fullName{name};

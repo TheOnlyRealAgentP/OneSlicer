@@ -121,7 +121,7 @@ fn attempt(a: &Solid, b: &Solid, op: Op, swap: bool, wider: f64, look: bool, job
     let (x, y) = (a.body(), b.body());
     let tol = tolerance(x, y) * wider;
     // The smaller one is grown or shrunk; for a cut that means: shrink the part or grow the cutter.
-    let moved = ((x.tri.len() > y.tri.len()) != swap) as usize;
+    let moved = ((job.first_is_larger() || x.tri.len() > y.tri.len()) != swap) as usize;
     let grow = match op {
         Op::Join => 1.0,
         Op::Cut => [-1.0, 1.0][moved],

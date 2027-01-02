@@ -6,6 +6,7 @@
 #include <regex>
 
 #include "Core.hpp"
+#include "FileCheck.hpp"
 #include "FitPrinter.hpp"
 #include "Drawings.hpp"
 #include "Edit.hpp"
@@ -17,6 +18,7 @@
 #include "Strength.hpp"
 #include "Settings.hpp"
 #include "Slicer.hpp"
+#include "StepPieces.hpp"
 #include "Preview.hpp"
 #include "ProjectInfo.hpp"
 #include "Published.hpp"
@@ -166,8 +168,11 @@ static json load_gcode(const std::string &path, const std::string &name)
     } catch (const std::exception &ex) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": no settings to load from " << path << ": " << ex.what();
     }
+    // what stands in the file, before the presets take it over and add what it does not say
+    Plater::OpenedFile file;
+    file.read(path);
+    refuse_endless_lists(file.config);
     p.reset_project();   // new_project
-    p.only_gcode = true;
     if (file_config) {
         try {
             refuse_endless_lists(*file_config);
@@ -186,7 +191,6 @@ static json load_gcode(const std::string &path, const std::string &name)
         GCodeProcessor::s_IsBBLPrinter = preset_bundle.is_bbl_vendor();
         processor.process_file(path);
     } catch (const std::exception &ex) {
-        p.only_gcode = false;
         MessageDialog(nullptr, ex.what(), _u8L("Error"), wxICON_ERROR | wxOK).ShowModal();
         return p.state();
     }
@@ -212,20 +216,24 @@ static json load_gcode(const std::string &path, const std::string &name)
         print.print_statistics().total_cost = total_cost;
         print.set_gcode_file_ready();
         ps->gcode_path = path;
+        ps->check = file_check(path);   // a file of somewhere else: most of all that one
+        ps->allowed = false;
         ps->valid = true;
         ps->result_id++;
     }
     p.plates[0].slice_valid = true;
     core.invalidate_full_config();
+    p.project_name = fs::path(name).stem().string();
+    file.name      = p.project_name + ".gcode";
+    p.open_file(std::move(file));
     Preview::get().result_changed(0);
     json st;
     if (ps->preview->vertices.empty()) {
         MessageDialog(nullptr, GUI::format(_L("The selected file:\n%1%\ndoes not contain valid G-code."), name),
                       std::string("G-code viewer") + " - " + _u8L("An Error has occurred while loading the G-code file."), wxICON_WARNING | wxOK).ShowModal();
-        p.only_gcode = false;
+        p.close_file();
         p.project_name = _u8L("Untitled");
-    } else
-        p.project_name = fs::path(name).stem().string();
+    }
     p.dirty = false;
     st = p.state();
     st["show_preview"] = true;
@@ -292,15 +300,21 @@ static json load_files(const json &a)
         } else if (!p.model().objects.empty())
             with_settings = false;   // several files at once are added; none of them takes the place of the open project
     }
+    // Plater::load_files: a G-code goes to the preview (load_gcode)
+    if (input_files.size() == 1 && boost::iends_with(a.contains("names") && !a["names"].empty() ? a["names"][0].get<std::string>() : input_files[0], ".gcode")) {
+        // it takes the place of what is open, also when it was only meant to be looked at: what is not saved is asked about first. load_gcode starts the new
+        // project, and not before it has read the file: with one that is damaged everything stays as it is
+        if ((new_project || !p.model().objects.empty()) && close_with_confirm() == wxID_CANCEL) return canceled();
+        json st = load_gcode(input_files[0], a.contains("names") && !a["names"].empty() ? a["names"][0].get<std::string>() : fs::path(input_files[0]).filename().string());
+        if (new_project) reset_calib_params();
+        return st;
+    }
     // Plater::load_project (Open Project, a recent project): a new project first, saving the open one when wanted
     if (new_project) {
         if (close_with_confirm() == wxID_CANCEL) return canceled();
         p.reset_project();
         reset_calib_params();
     }
-    // Plater::load_files: a G-code goes to the preview (load_gcode)
-    if (input_files.size() == 1 && boost::iends_with(a.contains("names") && !a["names"].empty() ? a["names"][0].get<std::string>() : input_files[0], ".gcode"))
-        return load_gcode(input_files[0], a.contains("names") && !a["names"].empty() ? a["names"][0].get<std::string>() : fs::path(input_files[0]).filename().string());
     LoadStrategy strategy = LoadStrategy::LoadModel;
     if (with_settings) strategy = strategy | LoadStrategy::LoadConfig;
     // Plater::load_project(last_backup, originfile): the backup of an unsaved project
@@ -318,7 +332,17 @@ static json load_files(const json &a)
     bool one_by_one = input_files.size() == 1;
     std::unique_ptr<Model> new_model = (!load_model || one_by_one) ? nullptr : std::make_unique<Model>();
     std::vector<size_t> obj_idxs;
-    p.take_snapshot("Load file");
+    const size_t before = p.taken();
+    size_t       left = 0;   // files that were stopped, or that could not be read: nothing of them is there
+    if (!p.opened_file()) p.take_snapshot("Load file");
+
+    // a print file that was only looked at makes room, but not before there is something to put in its place: else its G-code would count as the
+    // slice of what is added now, and go out for it
+    const auto make_room = [&p](const Model &model) {
+        if (!p.opened_file() || model.objects.empty()) return;
+        p.reset_project();
+        p.take_snapshot("Load file");
+    };
 
     for (size_t i = 0; i < input_files.size(); ++i) {
         const fs::path path(input_files[i]);
@@ -343,6 +367,7 @@ static json load_files(const json &a)
                 else if (nothing_open && one_by_one) s = s | LoadStrategy::LoadAuxiliary;   // its models only, but its guide and pictures are about them
                 model = Model::read_from_archive(path.string(), &config_loaded, &config_substitutions, en_3mf_file_type, s, &plate_data, &project_presets, &file_version,
                     [&](int, int, int, bool &cancel) { cancel = false; });
+                if (one_by_one) make_room(model);
                 // a "published" 3MF: the user's presets stay, only the author-selected keys are overlaid; its values travel
                 // in the metadata payload, which fills config_loaded before the version / fallback chain below
                 PublishedConfig published_config = read_published(model, config_loaded, config_substitutions);
@@ -480,8 +505,39 @@ static json load_files(const json &a)
                     double angle = string_to_double_decimal_point(core.app_config->get("angle_deflection"));
                     if (angle <= 0) angle = 0.5;
                     bool split_compound = core.app_config->get_bool("is_split_compound");
+                    const auto mesh_settings = [&](double &linear_value, double &angle_value, bool &is_split) -> int {
+                        if (core.app_config->get_bool("enable_step_mesh_setting")) {
+                            // StepMeshDialog (Dialogs.kt StepMeshAsk)
+                            json ans = Host::ask({{"kind", "step_mesh"}, {"linear", linear}, {"angle", angle}, {"split", split_compound}});
+                            if (!ans.value("ok", false)) return -1;
+                            linear_value = ans.value("linear", linear); angle_value = ans.value("angle", angle); is_split = ans.value("split", split_compound);
+                            if (ans.value("dsa", false)) core.app_config->set_bool("enable_step_mesh_setting", false);
+                            if (ans.value("save_default", false)) {
+                                core.app_config->set_bool("is_split_compound", is_split);
+                                core.app_config->set("linear_deflection", float_to_string_decimal_point(linear_value, 3));
+                                core.app_config->set("angle_deflection", float_to_string_decimal_point(angle_value, 2));
+                            }
+                            return 1;
+                        }
+                        linear_value = linear; angle_value = angle; is_split = split_compound;
+                        return 1;
+                    };
+                    // a large file in pieces, several at the same time; the question about its mesh comes first then
+                    std::optional<Model> pieces;
+                    const bool           asked = step_is_large(path.string());
+                    const bool           unwanted = asked && mesh_settings(linear, angle, split_compound) == -1;
+                    const StepWork       work(filename);
+                    if (unwanted) pieces = Model{};
+                    else if (asked) pieces = read_step_in_pieces(path.string(), linear, angle, split_compound, [&](int done, int of) { return work.go_on(99 * done / of); });
+                    work.stop_if_asked();
+                    if (!pieces) step_as_a_whole_has_room(path.string());
+                    if (pieces) {
+                        model = std::move(*pieces);
+                        if (!model.objects.empty() && (strategy & LoadStrategy::AddDefaultInstances)) model.add_default_instances();
+                    } else
+                    try {
                     model = Model::read_from_step(path.string(), strategy,
-                        [&](int, int, int, bool &cancel) { cancel = false; },
+                        [&](int, int, int, bool &cancel) { cancel = !work.go_on(-1); },
                         [&](int is_utf8) {
                             if (!is_utf8 && !core.app_config->get_bool("step_not_utf8_no_warn")) {
                                 MessageDialog dlg(nullptr, _u8L("Component name(s) inside STEP file not in UTF-8 format!") + "\n\n" +
@@ -493,28 +549,20 @@ static json load_files(const json &a)
                             }
                         },
                         [&](Step &, double &linear_value, double &angle_value, bool &is_split) -> int {
-                            if (core.app_config->get_bool("enable_step_mesh_setting")) {
-                                // StepMeshDialog (Dialogs.kt StepMeshAsk)
-                                json ans = Host::ask({{"kind", "step_mesh"}, {"linear", linear}, {"angle", angle}, {"split", split_compound}});
-                                if (!ans.value("ok", false)) return -1;
-                                linear_value = ans.value("linear", linear); angle_value = ans.value("angle", angle); is_split = ans.value("split", split_compound);
-                                if (ans.value("dsa", false)) core.app_config->set_bool("enable_step_mesh_setting", false);
-                                if (ans.value("save_default", false)) {
-                                    core.app_config->set_bool("is_split_compound", is_split);
-                                    core.app_config->set("linear_deflection", float_to_string_decimal_point(linear_value, 3));
-                                    core.app_config->set("angle_deflection", float_to_string_decimal_point(angle_value, 2));
-                                }
-                                return 1;
-                            }
+                            if (!asked) return mesh_settings(linear_value, angle_value, is_split);
                             linear_value = linear; angle_value = angle; is_split = split_compound;
                             return 1;
                         },
                         linear, angle, split_compound);
+                    } catch (...) { work.stop_if_asked(); throw; }   // (stopped is no error)
+                    work.is_read();
+                    if (model.objects.empty()) throw StepStopped{};   // Cancel at the question about its mesh
                 } else {
                     std::optional<DrawingWork> work;
                     if (boost::iends_with(path.string(), ".svg")) work.emplace();
                     model = Model::read_from_file(path.string(), nullptr, nullptr, strategy, &plate_data, &project_presets, &is_xxx, &file_version);
                 }
+                if (one_by_one) make_room(model);
                 if (type_any_amf && is_xxx) imperial_units = true;
                 const double preferred_orientation = core.full_config().opt_float("preferred_orientation");
                 for (auto *obj : model.objects) {
@@ -533,9 +581,14 @@ static json load_files(const json &a)
                           _u8L("Error"), wxICON_ERROR | wxOK).ShowModal();
             continue;
         } catch (const LargeDrawing::Stopped &) {
+            ++left;
+            continue;
+        } catch (const StepStopped &) {
+            ++left;
             continue;
         } catch (const std::exception &e) {
             MessageDialog(nullptr, e.what(), _u8L("Error"), wxICON_ERROR | wxOK).ShowModal();
+            if (!type_3mf) ++left;
             continue;
         }
 
@@ -611,6 +664,7 @@ static json load_files(const json &a)
         } else
             for (const ModelObject *mo : model.objects) new_model->add_object(*mo);
     }
+    if (new_model) make_room(*new_model);
     if (new_model && new_model->objects.size() > 1) {
         bool auto_drop = true;
         if (ask_multi) {
@@ -630,6 +684,11 @@ static json load_files(const json &a)
         obj_idxs.insert(obj_idxs.end(), loaded.begin(), loaded.end());
     }
     progress("", 100);
+    if (left == input_files.size() && left > 0 && !restore) {   // the project is as it was: no name from a file that is not there, and no step to undo
+        p.forget_steps(before);
+        return p.state();
+    }
+    if (obj_idxs.empty() && p.opened_file()) return p.state();   // nothing could be read, so nothing took its place
     if (p.project_name.empty() && !input_files.empty())
         p.project_name = fs::path(a.contains("names") && !a["names"].empty() ? a["names"][0].get<std::string>() : input_files[0]).stem().string();
     p.selection.clear();

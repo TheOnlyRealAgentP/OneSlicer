@@ -51,7 +51,7 @@ fun TextPanel(app: AppState, modifier: Modifier) {
     var advanced by remember { mutableStateOf(false) }
     val units = st.optString("units", "mm")
     val digits = if (units == "in") 3 else 2
-    fun fmt(v: Double, d: Int = 2) = String.format(java.util.Locale.ROOT, "%.${d}f", v)
+    fun fmt(v: Double, d: Int = 2) = String.format(java.util.Locale.ROOT, "%.${d}f", v).let { if (it.startsWith("-") && it.toDouble() == 0.0) it.drop(1) else it }   // no "-0.0"
 
     @Composable fun labelled(label: String, content: @Composable RowScope.() -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(labelW), style = deskText(13))

@@ -130,6 +130,14 @@ void Preview::load()
             d.total_used_filament = st.total_used_filament;
             d.total_cost = st.total_cost;
         }
+        if (Plater::get().seen_file()) {   // the print knows nothing of it and still has the numbers of the plate before
+            d.total_weight = d.total_used_filament = 0.;   // (its cost was worked out when it was opened)
+            for (const auto &[filament, volume] : d.stats.total_volumes_per_extruder) {
+                const double across = filament < d.diameters.size() && d.diameters[filament] > 0.f ? d.diameters[filament] : 1.75;
+                d.total_used_filament += volume / (across * across * PI / 4.);
+                d.total_weight += volume * (filament < d.densities.size() ? d.densities[filament] : 1.24) / 1000.;
+            }
+        }
     }
     if (tool_colors.empty()) tool_colors.push_back("#FFFFFF");
     libvgcode::GCodeInputData data;
@@ -386,6 +394,8 @@ json Preview::info()
             {"tool_colors", tools},
             {"used_extruders", used},
             {"time", m_viewer->get_estimated_time()},
+            {"filament_m", m_legend.total_used_filament / 1000.},
+            {"weight", m_legend.total_weight},
             {"travel_time", m_viewer->get_travels_estimated_time()},
             {"layer_times", m_viewer->get_layers_estimated_times()},
             {"top_layer_only", m_viewer->is_top_layer_only_view_range()},

@@ -13,12 +13,16 @@
 
 pub mod cable;
 pub mod camera;
+pub mod desk;
 pub mod error;
 pub mod facts;
 pub mod family;
+mod dry;
+mod feed;
 pub mod ffi;
 pub mod fill;
 pub mod find;
+pub mod hands;
 pub mod hub;
 pub mod joining;
 pub mod journal;
@@ -29,9 +33,11 @@ pub mod mesh;
 pub mod model;
 pub mod net;
 pub mod objects;
+mod own_off;
 pub mod parts;
 pub mod pick;
 pub mod queue;
+mod records;
 pub mod secret;
 pub mod send;
 pub mod session;
@@ -43,6 +49,7 @@ pub mod spoolman;
 pub mod standin;
 pub mod tag;
 pub mod units;
+pub mod warm;
 pub mod zip;
 
 pub use error::{Error, Kind, Result};

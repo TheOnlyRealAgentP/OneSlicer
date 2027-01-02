@@ -1,5 +1,6 @@
 package bench.screens
 
+import bench.parts.overKeys
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -112,7 +113,7 @@ private fun Main(l: Prints, a: Actions, wide: Boolean, modifier: Modifier) {
         }
         when (l.part) {
             PrintsPart.List -> if (l.rows.isEmpty()) bench.parts.Empty(Icons.History, if (l.filters.none { it.count > 0 }) "What was printed" else "Nothing found", l.none, Modifier.weight(1f))
-                else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                else LazyColumn(Modifier.weight(1f).overKeys().fillMaxWidth()) {
                     items(l.rows, { it.id }) { r -> val i = l.rows.indexOf(r); if (i == 0 || l.rows[i - 1].day != r.day) Section(r.day.replaceFirstChar { it.uppercase() }, Modifier.fillMaxWidth().padding(start = Gap.l, top = if (i == 0) Gap.m else Gap.l, bottom = Gap.xs)); Line(r, r.id == l.open?.row?.id, wide, a) }
                     if (l.total > l.rows.size) item { Btn("Show more (${l.total - l.rows.size})", { a.shelf("more") }, Modifier.padding(Gap.l), kind = BtnKind.Quiet) }
                 }
@@ -155,7 +156,7 @@ private fun Line(r: PrintRow, on: Boolean, wide: Boolean, a: Actions) {
 @Composable
 private fun Detail(x: PrintOpen, a: Actions) {
     val c = Bench.colors; val r = x.row; val id = r.id
-    Column(Modifier.fillMaxSize().background(c.panel).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(c.panel).overKeys().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().background(c.ground).line(c.line, Side.Bottom).padding(Gap.l), verticalAlignment = Alignment.CenterVertically) {
             PrintPicture(r, 104.dp); Spacer(Modifier.width(Gap.l))
             Column(Modifier.weight(1f)) { Txt(r.title, style = Bench.type.title, lines = 3); if (r.pieces.isNotEmpty()) Txt(r.pieces, Modifier.padding(top = 2.dp), color = c.ink2); Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Ico(icon(r.tone), size = 18.dp, color = ink(r.tone)); Txt(listOfNotNull(r.word, r.reason).joinToString(": "), Modifier.padding(start = 6.dp), Bench.type.strong, ink(r.tone), 2) } }

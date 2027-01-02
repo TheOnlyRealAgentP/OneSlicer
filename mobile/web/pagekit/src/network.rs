@@ -73,8 +73,12 @@ pub struct Net {
     pub printers: Vec<Printer>,
     /// temperatures of a printer on the cable; and whether the browser can use one
     pub heats: Option<Vec<(String, f64, f64)>>,
+    /// what became of the last move by hand on the cable, when it was not simply done
+    pub hand: Option<crate::cable::Told>,
     pub wired: bool,
     pub largest: u64,
+    /// OneSlicer's version at the station; empty: it is 0.16 or older
+    pub version: String,
     /// the chosen printer, and for each filament its slot
     pub printer: String,
     pub slots: Vec<Option<String>>,
@@ -90,6 +94,8 @@ pub struct Net {
     pub timelapse: Option<bool>,
     /// it was sliced for another model, and that is fine
     pub other: bool,
+    /// the check found what would spoil the print, and it is to be printed all the same
+    pub spoilt: bool,
     pub made: Option<Made>,
     /// "Is the plate empty?" is asked, "Stop the print?", "Forget this station?"
     pub asking: bool,
@@ -101,6 +107,8 @@ pub struct Net {
     /// what waits on the station, when it keeps a queue; one of them is about to start; the time here
     pub queue: Option<station::wire::Queue>,
     pub starting: Option<crate::queueing::Starting>,
+    /// the waiting print that is asked about before it is removed
+    pub removing: Option<String>,
     pub here: crate::queueing::Here,
     /// what the printers told last, when the connection is gone: for the question about their filament units
     pub last: Vec<Printer>,
@@ -108,6 +116,8 @@ pub struct Net {
     pub bed: Option<crate::mesh_box::Bed>,
     /// the camera of this printer is open
     pub camera: Option<crate::camera_box::Watch>,
+    /// the printer is moved, heated or tuned by hand
+    pub desk: Option<crate::desk_box::Desk>,
     /// a spool is put into a slot
     pub fill: Option<crate::fill_box::Filling>,
     /// "Skip a part" is open
@@ -153,7 +163,7 @@ impl Net {
     pub fn takes(&mut self, new: Made) {
         let of: Vec<(Filament, bool)> = new.filaments.iter().cloned().zip(new.used.iter().copied()).collect();
         // a yes was said to what was in front of us then: to an empty plate, to a slot, to another printer
-        if self.nr != new.mark { self.touch.yes.clear(); (self.nr, self.asking, self.other) = (new.mark, false, false); }
+        if self.nr != new.mark { self.touch.yes.clear(); (self.nr, self.asking, self.other, self.spoilt) = (new.mark, false, false, false); }
         if self.of != of { self.touch = Default::default(); }
         for (i, slot) in self.slots.iter_mut().enumerate() { if self.of.get(i) != of.get(i) { *slot = None; } }
         (self.made, self.of) = (Some(new), of);
@@ -259,6 +269,7 @@ pub fn dialog(s: &State) -> (&'static str, String) {
     match n.link {
         Link::Pairing | Link::Opening => ("Print", format!(r#"<div class="for" role="status"><p>{}</p><progress aria-label="Connecting"></progress><p class="q">If the browser asks whether this page may use devices in your network, allow it. It is needed for this.</p>{}</div>"#, if n.link == Link::Pairing { "Connecting".to_string() } else { format!("Connecting to {}", n.name()) }, button("wide", "cancel", "cancel", "Cancel"))),
         Link::Open if n.camera.is_some() => ("Camera", crate::camera_box::shown(n.camera.as_ref().unwrap(), n.printers.iter().find(|p| n.camera.as_ref().is_some_and(|w| w.printer == p.id)))),
+        Link::Open if n.desk.is_some() => crate::desk_box::shown(s, n.desk.as_ref().unwrap()),
         Link::Open if n.fill.is_some() => crate::fill_box::shown(s, n.fill.as_ref().unwrap()),
         Link::Open if n.bed.is_some() => ("Bed level", crate::mesh_box::shown(n.bed.as_ref().unwrap())),
         Link::Open if n.skip.is_some() => ("Skip a part", crate::skipping::shown(n)),
@@ -322,7 +333,7 @@ fn choose(s: &State) -> String {
         None if s.sliced() => {}
         _ => o += r#"<p class="q">Slice a plate, then print it from here.</p>"#,
     }
-    if let Some(p) = n.chosen() { o += &crate::fill_box::button(p); o += &crate::camera_box::button(p); }
+    if let Some(p) = n.chosen() { o += &crate::desk_box::button(s, p); o += &crate::fill_box::button(p); o += &crate::camera_box::button(p); }
     if n.chosen().is_some_and(|p| p.online && can(p, "mesh")) { o += &button("wide", "bed", "bed", "Bed level"); }
     o += &crate::queueing::shown(n);
     if n.way == Way::Cable {
@@ -331,7 +342,7 @@ fn choose(s: &State) -> String {
     }
     let name = n.name();
     o + &if n.forgetting { format!(r#"<p>Forget {name}? This browser cannot print there until it is connected again.</p><div class="two">{}{}</div></div>"#, button("wide", "forget-yes", "forget-yes", "Forget it"), button("wide", "forget-no", "forget-no", "Keep it")) }
-        else { format!(r#"<p class="via"><small>{} {name}</small>{}</p></div>"#, if n.way == Way::Station { "Through" } else { "Connected to" }, button("quiet", "forget", "forget", "Forget")) }
+        else { format!(r#"<p class="via"><small>{} {name}{}</small>{}</p></div>"#, if n.way == Way::Station { "Through" } else { "Connected to" }, if n.version.is_empty() { String::new() } else { format!(", OneSlicer {}", esc(&n.version)) }, button("quiet", "forget", "forget", "Forget")) }
 }
 fn left(s: Option<u64>) -> String {
     s.filter(|l| *l > 0).map_or(String::new(), |l| format!(", {} left", clock(l as f64)))
@@ -347,13 +358,17 @@ fn order(s: &State, p: &Printer) -> String {
     if other {
         let _ = write!(o, r#"<div class="say warn"><b>Sliced for another printer</b><p>This plate is for {}, the printer is a {}. The size of the plate and the way it starts can be wrong.</p></div>{}"#, esc(&s.choice.model), esc(&p.model), tick("other", "Print it all the same", n.other));
     } else if p.model.is_empty() { let _ = write!(o, r#"<p class="q">This printer does not say what it is. The plate was sliced for {}.</p>"#, esc(&s.choice.model)); }
+    // what the look through the finished file found: nothing is said about a good one
+    let stop = s.result["check"]["stop"] == true;
+    for x in crate::words::check_notices(&s.result["check"]) { let _ = write!(o, r#"<div class="say {}"><b>{}</b><p>{}</p></div>"#, if x.tone == crate::words::Tone::Bad { "bad" } else { "warn" }, esc(&x.title), esc(&crate::words::measured(&x.text, s.unit()))); }
+    if stop { o += &tick("spoilt", "Print it all the same", n.spoilt); }
     if can(p, "slots") { o += &crate::feeding::feeds(p, &m.filaments, &m.used, &m.grams, &n.slots, &n.touch, "net-slot", m.shot.as_deref()); }
     if can(p, "level_bed") { o += &tick("level", "Level the plate first", !n.unlevel); if !n.unlevel { o += r#"<p class="q">Suggested by OneSlicer. The printer measures its plate, which takes a few minutes.</p>"#; } }
     if can(p, "timelapse") { o += &tick("timelapse", "Record a time-lapse video", n.timelapse.or(p.timelapse).unwrap_or(false)); if n.timelapse.is_none() && p.timelapse.is_some() { o += r#"<p class="q">As it is set on the printer.</p>"#; } }
     let f = |k: &str| s.result[k].as_f64().unwrap_or(0.);
-    let fine = !other || n.other;
+    let fine = (!other || n.other) && (!stop || n.spoilt);
     let ready = p.is_free() && n.complete() && fine && can(p, "start");
-    if p.online && !p.is_free() { o += r#"<p class="q">The printer is busy with another print. This file can go there now and be started later.</p>"#; }
+    if p.online && !p.is_free() { o += if n.way == Way::Cable { r#"<p class="q">The printer is busy. Print when it is done.</p>"# } else { r#"<p class="q">The printer is busy with another print. This file can go there now and be started later.</p>"# }; }
     let off = |yes: bool| if yes { "" } else { " disabled" };
     o + &format!(r#"<p class="q">{}, {}, {} g</p><button class="main" id="net-print" data-do="net:ask"{}>{}<span>Print</span></button>"#, esc(&m.name), clock(f("time")), number(f("weight"), 1), off(ready), icon("printer")) + &if n.way == Way::Cable { String::new() } else { format!(r#"<button class="wide" id="net-send" data-do="net:send"{}>Only send the file</button>"#, off(p.online && fine)) } + &if n.queue.is_some() { format!(r#"<button class="wide" id="net-wait" data-do="net:wait"{}>Add to queue</button>"#, off(fine)) } else { String::new() }
 }
@@ -553,6 +568,20 @@ mod tests {
         assert!(off(&s) && dialog(&s).1.contains("Sliced for another printer"));
         s.net.other = true;
         assert!(!off(&s));
+        // what would spoil the print: said, and sent only after a word of the person, which counts for this file alone
+        s = open(vec![printer(json!({}))]);
+        assert!(!off(&s) && !dialog(&s).1.contains("print this yet"));
+        s.result["check"] = json!({"stop": false, "troubles": [{"stop": false, "text": "The skirt lies up to 3.5 mm beside the plate.", "set": null, "do": ""}]});
+        assert!(!off(&s) && dialog(&s).1.contains("Worth a look before you print") && dialog(&s).1.contains("3.5 mm beside"));
+        s.result["check"] = json!({"stop": true, "troubles": [{"stop": true, "text": "The nozzle is off while it prints, 2 mm above the plate.", "set": null, "do": ""}]});
+        let h = dialog(&s).1;
+        sound(&h);
+        assert!(off(&s) && h.contains("print this yet") && h.contains("net-spoilt") && h.contains(r#"data-do="net:send" disabled"#), "{h}");
+        s.net.spoilt = true;
+        assert!(!off(&s) && !dialog(&s).1.contains(r#"data-do="net:send" disabled"#));
+        let again = Made { mark: 9, ..s.net.made.clone().unwrap() };
+        s.net.takes(again);
+        assert!(off(&s), "sliced again: asked again");
         s = open(vec![printer(json!({})), printer(json!({"id": "p2", "name": "Two"}))]);
         assert_eq!(s.net.printer, "p1", "the first of the sliced model");
         s.net.printer.clear();

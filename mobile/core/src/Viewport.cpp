@@ -131,6 +131,22 @@ GLuint g_lines_vao = 0, g_lines_vbo = 0;
 std::map<const TriangleMesh *, GpuMesh> g_meshes;
 std::map<std::string, GLuint> g_icon_textures;
 
+// The painted areas of a part, one mesh for each filament (from 1). They are worked out again only when the painting or the part has changed.
+const std::vector<std::pair<size_t, std::shared_ptr<const TriangleMesh>>> &painted_meshes(const ModelVolume &v)
+{
+    struct Kept { uint64_t painting; std::weak_ptr<const TriangleMesh> part; std::vector<std::pair<size_t, std::shared_ptr<const TriangleMesh>>> meshes; };
+    static std::map<size_t, Kept> kept;   // by the part's number
+    for (auto it = kept.begin(); it != kept.end();) if (it->second.part.expired()) it = kept.erase(it); else ++it;
+    const uint64_t now = v.mmu_segmentation_facets.timestamp();
+    const auto     it  = kept.find(v.id().id);
+    if (it != kept.end() && it->second.painting == now && it->second.part.lock() == v.mesh_ptr()) return it->second.meshes;
+    Kept k{now, v.mesh_ptr(), {}};
+    std::vector<indexed_triangle_set> all;
+    v.mmu_segmentation_facets.get_facets(v, all);
+    for (size_t slot = 1; slot < all.size(); ++slot) if (!all[slot].indices.empty()) k.meshes.push_back({slot, std::make_shared<const TriangleMesh>(std::move(all[slot]))});
+    return (kept[v.id().id] = std::move(k)).meshes;
+}
+
 void upload_mesh(const std::shared_ptr<const TriangleMesh> &mesh)
 {
     auto it = g_meshes.find(mesh.get());
@@ -317,7 +333,20 @@ void Viewport::snapshot()
                     int e = mv->extruder_id() - 1;
                     c = colors[(e < 0 || e >= int(colors.size())) ? 0 : e];
                 }
+                // letters laid into a surface (Sections.cpp) are seen as what they are: their filament
+                if (mv->is_modifier() && mv->is_text())
+                    if (const int e = mv->config.has("extruder") ? mv->config.opt_int("extruder") : 0; e > 0) c = colors[size_t(e) > colors.size() ? 0 : e - 1];
                 r.color[0] = c.r(); r.color[1] = c.g(); r.color[2] = c.b(); r.color[3] = c.a();
+                if (mv->is_model_part() && !assemble)   // (the heights count from the plate)
+                    for (const auto &[range, config] : mo->layer_config_ranges) {
+                        const int e = config.has("extruder") ? config.opt_int("extruder") : 0;
+                        if (e < 1) continue;
+                        const ColorRGBA b = colors[size_t(e) > colors.size() ? 0 : e - 1];
+                        r.bands.push_back({float(range.first), float(range.second), {b.r(), b.g(), b.b(), b.a()}});
+                    }
+                // GLVolume::render, mmuseg_models: the painted colors are seen without the painter too
+                if (mv->is_model_part() && !assemble && !mv->mmu_segmentation_facets.empty())
+                    for (const auto &[slot, mesh] : painted_meshes(*mv)) r.painted.push_back({mesh, colors[slot > colors.size() ? 0 : slot - 1]});
                 // GLCanvas3D::_render_objects: the build volume, grown by SceneEpsilon, for the partly outside ones
                 BoundingBoxf3 pb = p.plate_box(plate >= 0 ? plate : p.current_plate);
                 r.print_volume[0] = float(pb.min.x() - BuildVolume::SceneEpsilon); r.print_volume[1] = float(pb.min.y() - BuildVolume::SceneEpsilon);
@@ -1309,6 +1338,37 @@ void Viewport::draw_volumes(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
                 glDisable(GL_STENCIL_TEST);
             } else
                 glDrawArrays(GL_TRIANGLES, 0, it->second.count);
+            // another filament from a height up: the same triangles again, only between these heights
+            if (!r.bands.empty() && !clip) {
+                glDepthFunc(GL_LEQUAL);
+                RenderVolume other = r;
+                for (const HeightBand &b : r.bands) {
+                    std::copy_n(b.color, 4, other.color);
+                    const ColorRGBA o = render_color(other);
+                    glUniform2f(U("z_range"), b.from, b.to);
+                    glUniform4f(u_c, o.r(), o.g(), o.b(), o.a());
+                    glDrawArrays(GL_TRIANGLES, 0, it->second.count);
+                }
+                glUniform2f(U("z_range"), -FLT_MAX, FLT_MAX);
+                glDepthFunc(GL_LESS);
+            }
+            // painted: over its own triangles, which the painter may have divided
+            if (!r.painted.empty() && !clip) {
+                glEnable(GL_POLYGON_OFFSET_FILL);
+                glPolygonOffset(-1.f, -1.f);
+                RenderVolume other = r;
+                for (const auto &[mesh, color] : r.painted) {
+                    upload_mesh(mesh);
+                    const auto g = g_meshes.find(mesh.get());
+                    if (g == g_meshes.end()) continue;
+                    other.color[0] = color.r(); other.color[1] = color.g(); other.color[2] = color.b(); other.color[3] = color.a();
+                    const ColorRGBA o = render_color(other);
+                    glUniform4f(u_c, o.r(), o.g(), o.b(), o.a());
+                    glBindVertexArray(g->second.vao);
+                    glDrawArrays(GL_TRIANGLES, 0, g->second.count);
+                }
+                glDisable(GL_POLYGON_OFFSET_FILL);
+            }
         }
     }
     glUniform1i(u_see_through, 0);

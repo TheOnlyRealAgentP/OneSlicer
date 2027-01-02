@@ -2,14 +2,17 @@
 //! conversation with the board is the engine's src/printers/src/marlin.rs, the same as in the app. The print comes out of this page line by line,
 //! so the page has to stay open until it is done.
 use crate::{network::Net, words::escape as esc};
-use station::marlin::{Heat, Marlin, State};
+use station::marlin::{Card, Hand, Heat, LATE, Marlin, PRINTS, State};
 use station::wire::{Printer, Running, Takes, tidy};
 
 /// The printer on the cable as the box "Print" shows every other one. `share`: how much of the file has gone out.
 pub fn printer(m: &Marlin, file: &str, share: f64, layers: Option<u32>) -> Printer {
     let cold = |h: &Heat| h.target > 0.0 && h.now < h.target - 8.0;
     let warms = m.state == State::Printing && m.layer == 0 && (m.bed.iter().any(cold) || m.nozzles.iter().any(cold));
+    // somebody has started something at its screen: nothing here may touch it
+    let card = m.card == Card::Prints && !m.state.has_job();
     let state = match m.state {
+        _ if card => "busy",
         State::Idle if !m.is_open() => "busy",
         State::Greeting => "busy",
         State::Idle => "idle",
@@ -23,7 +26,7 @@ pub fn printer(m: &Marlin, file: &str, share: f64, layers: Option<u32>) -> Print
         State::Stopped => "stopped",
         State::Failed => "failed",
     };
-    let stage = if !m.waits.is_empty() { m.waits.clone() } else if warms { "heating".into() } else { String::new() };
+    let stage = if !m.waits.is_empty() { m.waits.clone() } else if card { "Printing from its card".into() } else if warms { "heating".into() } else { String::new() };
     let runs = m.state.has_job();
     let name = tidy(&m.board.machine, 40);
     Printer {
@@ -52,6 +55,7 @@ pub fn printer(m: &Marlin, file: &str, share: f64, layers: Option<u32>) -> Print
         firmware: String::new(),
         camera: None,
         light: None,
+        hands: None,
         mine: runs,
         parts: None,
         reports: None,
@@ -70,13 +74,41 @@ pub fn first(able: bool) -> String {
 pub const STAY: &str = "Leave this page open and the cable in until it is done. The computer must not fall asleep.";
 
 const PAD: [(&str, &str, &str); 9] = [("home", "Home", "Home"), ("x-", "← X", "10 mm to the left"), ("x+", "X →", "10 mm to the right"), ("y-", "↓ Y", "10 mm to the front"), ("y+", "↑ Y", "10 mm to the back"), ("z+", "Z up", "10 mm up"), ("z-", "Z down", "1 mm down"), ("warm", "Warm up", "Nozzle 200, plate 60 degrees"), ("cool", "Cool down", "Heaters off")];
+/// What a person hears about a button that was not simply done. `what`: the button, when the same is done after a yes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Told { pub what: Option<String>, pub text: String, pub hint: String }
+/// `None`: it was done, or the board is still being asked.
+pub fn told(hand: Hand, what: &str) -> Option<Told> {
+    let no = |(text, hint): (&str, &str)| Some(Told { what: None, text: text.into(), hint: hint.into() });
+    match hand {
+        Hand::None | Hand::Waits | Hand::Sent => None,
+        Hand::Prints => no(PRINTS),
+        Hand::Late => no(LATE),
+        Hand::Ask(doubt) => { let (text, hint) = doubt.text().split_once("? ")?; Some(Told { what: Some(what.into()), text: format!("{text}?"), hint: hint.into() }) }
+    }
+}
+/// Until when somebody was there last, for heat from here: after the board has answered to "warm". `before`: how it was when that was pressed.
+pub fn after(hand: Hand, now: Option<u64>, before: Option<u64>) -> Option<u64> {
+    match hand {
+        // it did not go out. But what was hot from before still is, and somebody has just been here
+        Hand::Late | Hand::Ask(_) => before.and(now),
+        // that print has its own heat now
+        Hand::Prints => None,
+        _ => now,
+    }
+}
 /// Temperatures, and moves while nothing is printed.
 pub fn by_hand(n: &Net) -> String {
     let Some(h) = &n.heats else { return String::new() };
     let one = |(name, now, target): &(String, f64, f64)| format!("{}: {now:.0} °C{}", esc(name), if *target > 0.0 { format!(" of {target:.0}") } else { String::new() });
     let mut o = format!(r#"<div class="hand"><p class="q">{}</p>"#, h.iter().map(one).collect::<Vec<_>>().join(", "));
+    if let Some(t) = &n.hand {
+        o += &format!(r#"<div class="say warn" role="alert"><b>{}</b><p>{}</p></div>"#, esc(&t.text), esc(&t.hint));
+        // as long as the question is open there are no other buttons
+        if t.what.is_some() { return o + r#"<div class="two"><button class="main" id="cable-sure" data-do="cable:sure">Nothing prints</button><button class="wide" id="cable-no" data-do="cable:no">Cancel</button></div></div>"# }
+    }
     if n.printers.iter().any(Printer::is_free) {
-        o += r#"<p class="q">Keep your hands away from the printer. After switching it on, press Home first.</p><div class="pad">"#;
+        o += r#"<p class="q">Keep your hands away from the printer. After switching it on, press Home first. Warm up goes off again after 30 minutes when you press nothing here, as long as this page stays open.</p><div class="pad">"#;
         for (id, name, says) in PAD { o += &format!(r#"<button class="wide" id="cable-{id}" data-do="cable:{id}" aria-label="{says}">{name}</button>"#); }
         o += "</div>";
     }
@@ -96,6 +128,10 @@ pub fn orders(what: &str) -> &'static [&'static str] {
         "cool" => &["M104 S0", "M140 S0", "M107"],
         _ => &[],
     }
+}
+/// It was warmed up from here, nobody has pressed anything for half an hour, and nothing is printed.
+pub fn forgotten(m: &Marlin, touched: u64, now: u64) -> bool {
+    !m.state.has_job() && heats(m).iter().any(|h| h.2 > 0.0) && now.saturating_sub(touched) >= 30 * 60_000
 }
 /// Name, now, target: of the nozzles, the plate and the chamber.
 pub fn heats(m: &Marlin) -> Vec<(String, f64, f64)> {
@@ -129,7 +165,7 @@ mod on_page {
     const PIECE: f64 = 65_536.0;
 
     struct Print { blob: web_sys::Blob, at: f64, rest: Vec<u8>, file: String, layers: Option<u32> }
-    struct Line { port: JsValue, writer: JsValue, reader: JsValue, talk: Marlin, print: Option<Print>, awake: JsValue, over: bool, /** somebody is writing right now */ speaks: bool }
+    struct Line { port: JsValue, writer: JsValue, reader: JsValue, talk: Marlin, print: Option<Print>, awake: JsValue, over: bool, /** somebody is writing right now */ speaks: bool, /** warmed up from here: when something was pressed last */ touched: Option<u64>, /** so often it was told to cool since then, and when last */ cooled: (u32, u64), /** the button that was pressed last */ what: String, /** heat from before "warm" was pressed: if that is refused it is still there */ before: Option<u64> }
     thread_local! { static LINE: RefCell<Option<Rc<RefCell<Line>>>> = const { RefCell::new(None) }; }
 
     fn get(o: &JsValue, k: &str) -> JsValue { Reflect::get(o, &k.into()).unwrap_or(JsValue::UNDEFINED) }
@@ -139,8 +175,8 @@ mod on_page {
     fn with_key(k: &str, v: JsValue) -> Object { let o = Object::new(); let _ = Reflect::set(&o, &k.into(), &v); o }
     pub fn able() -> bool { serial().is_some() }
     fn line() -> Option<Rc<RefCell<Line>>> { LINE.with_borrow(Clone::clone) }
-    /// A print comes out of this page: nothing may be let go.
-    pub fn busy() -> bool { line().is_some_and(|l| l.borrow().talk.state.has_job()) }
+    /// A print comes out of this page, or the printer is hot because of it: nothing may be let go.
+    pub fn busy() -> bool { line().is_some_and(|l| { let l = l.borrow(); l.touched.is_some() || l.talk.state.has_job() }) }
 
     /// The person chooses the cable in the browser's own list; then the board is greeted, at one speed after the other.
     pub async fn open() -> Result<(), Trouble> {
@@ -153,7 +189,7 @@ mod on_page {
             if later(&port, "open", &Array::of1(&how)).await.is_none() { return Err(Trouble::new("busy", "The cable cannot be opened.", "Close other programs that use it, unplug it, plug it in again and try once more.")) }
             // many boards say nothing before somebody is "ready"
             let _ = later(&port, "setSignals", &Array::of1(&with_key("dataTerminalReady", true.into()))).await;
-            let l = Rc::new(RefCell::new(Line { writer: call(&get(&port, "writable"), "getWriter"), reader: call(&get(&port, "readable"), "getReader"), port: port.clone(), talk: Marlin::new(now()), print: None, awake: JsValue::UNDEFINED, over: false, speaks: false }));
+            let l = Rc::new(RefCell::new(Line { writer: call(&get(&port, "writable"), "getWriter"), reader: call(&get(&port, "readable"), "getReader"), port: port.clone(), talk: Marlin::new(now()), print: None, awake: JsValue::UNDEFINED, over: false, speaks: false, touched: None, cooled: (0, 0), what: String::new(), before: None }));
             LINE.replace(Some(l.clone()));
             spawn_local(listen(l.clone()));
             spawn_local(tick(l.clone()));
@@ -185,7 +221,8 @@ mod on_page {
             sleep(100).await;
             speak(&l).await;
             turn += 1;
-            if turn.is_multiple_of(10) { show(&l); }
+            hear_hand(&l);
+            if turn.is_multiple_of(10) { watch(&l); show(&l); }
         }
     }
     /// Everything that can go out now. One at a time, or lines could overtake each other.
@@ -230,6 +267,27 @@ mod on_page {
         }
     }
 
+    /// The board has said whether what was pressed may go out.
+    fn hear_hand(l: &Rc<RefCell<Line>>) {
+        let (hand, what) = { let mut x = l.borrow_mut(); (x.talk.take_hand(), x.what.clone()) };
+        if what == "warm" { let mut x = l.borrow_mut(); x.touched = after(hand, x.touched, x.before); }
+        if let Some(t) = told(hand, &what) { with(|a| a.s.net.hand = Some(t)); show(l); render() }
+    }
+    /// Heat from here goes off after a while without a touch. It is told so again and again until the printer says that it is off, and if that doesn't help
+    /// a person has to know.
+    fn watch(l: &Rc<RefCell<Line>>) {
+        let mut x = l.borrow_mut();
+        // a print has its own heat and ends with its own orders
+        if x.talk.state.has_job() || x.talk.card == Card::Prints || x.cooled.0 > 0 && heats(&x.talk).iter().all(|h| h.2 <= 0.0) { x.touched = None; x.cooled = (0, 0); }
+        let over = x.touched.is_some_and(|t| forgotten(&x.talk, t, now()));
+        if !over || now().saturating_sub(x.cooled.1) < 10_000 { return }
+        x.cooled = (x.cooled.0 + 1, now());
+        x.what = "cool".into();
+        for o in orders("cool") { x.talk.order(o); }
+        let often = x.cooled.0 == 4;
+        drop(x);
+        if often { with(|a| a.s.net.hand = Some(Told { what: None, text: "The printer doesn't say that its heat is off.".into(), hint: "Go there and switch it off.".into() })); render() }
+    }
     fn show(l: &Rc<RefCell<Line>>) {
         let (p, h) = {
             let x = l.borrow();
@@ -250,6 +308,11 @@ mod on_page {
     /// Lets go of the cable.
     pub async fn close() {
         let Some(l) = LINE.replace(None) else { return };
+        // what was warmed up from here goes off first: nobody will watch over it any more
+        if l.borrow_mut().touched.take().is_some() && !l.borrow().over {
+            for o in orders("cool") { l.borrow_mut().talk.order(o); }
+            for _ in 0..8 { speak(&l).await; sleep(100).await; }
+        }
         let (port, reader, writer, lock) = { let mut x = l.borrow_mut(); x.over = true; (x.port.clone(), x.reader.clone(), x.writer.clone(), x.awake.clone()) };
         let _ = later(&reader, "cancel", &Array::new()).await;
         call(&reader, "releaseLock");
@@ -265,8 +328,18 @@ mod on_page {
         let (head, end) = (text(0.0, PIECE).await.unwrap_or_default(), text((blob.size() - PIECE).max(0.0), blob.size()).await.unwrap_or_default());
         {
             let mut x = l.borrow_mut();
+            if x.talk.card == Card::Prints { return Err(Trouble::new("busy", PRINTS.0, PRINTS.1)) }
             if !x.talk.begin() { return Err(Trouble::new("busy", "The printer is not free right now.", "Wait until it is done.")) }
             x.print = Some(Print { blob: blob.clone(), at: 0.0, rest: Vec::new(), file: name.into(), layers: layers(&head).or_else(|| layers(&end)) });
+        }
+        // the board is asked once more whether its card prints, before the first line
+        speak(&l).await;
+        while l.borrow().talk.unchecked() && !l.borrow().over { sleep(100).await; }
+        let busy = l.borrow().talk.trouble.clone().filter(|t| t.kind == "busy");
+        if let Some(t) = busy {
+            { let mut x = l.borrow_mut(); x.talk.forgive(); x.print = None; }
+            show(&l);
+            return Err(Trouble::new("busy", t.text, t.hint))
         }
         // the screen stays on, so that the computer does not fall asleep; the browser may refuse
         let lock = later(&get(&window().navigator(), "wakeLock"), "request", &Array::of1(&"screen".into())).await;
@@ -282,8 +355,22 @@ mod on_page {
     }
     pub fn act(what: &str) {
         let Some(l) = line() else { return };
+        with(|a| a.s.net.hand = None);
         if l.borrow().talk.state.has_job() { return }
-        for o in orders(what) { l.borrow_mut().talk.order(o); }
+        // the person has looked at the printer: the same once more
+        let again = what == "sure";
+        {
+            let mut x = l.borrow_mut();
+            if again { x.talk.assure(now()); }
+            let what = if again { x.what.clone() } else { what.to_owned() };
+            x.before = x.touched;
+            x.touched = match what.as_str() { "warm" => Some(now()), "cool" => None, _ => x.touched.map(|_| now()) };
+            x.cooled = (0, 0);
+            for o in orders(&what) { x.talk.order(o); }
+            x.what = what;
+        }
+        render();
+        spawn_local(async move { speak(&l).await });
     }
 }
 
@@ -291,6 +378,7 @@ mod on_page {
 mod tests {
     use super::*;
     use crate::view::tests::sound;
+    use station::marlin::Doubt;
 
     /// A board that answers everything with ok.
     fn board() -> Marlin {
@@ -313,11 +401,25 @@ mod tests {
         assert_eq!((p.name.as_str(), p.state.as_str(), p.is_free(), p.job.clone()), ("Ender-3 <b>", "idle", true, None));
         assert_eq!(heats(&m), [("Nozzle".to_string(), 21.5, 0.0), ("Plate".to_string(), 22.0, 60.0)]);
         assert!(m.begin());
+        let mut t = 3_000;
+        while m.unchecked() { t += 10; if m.say(t).is_some() { m.hear(b"Not SD printing\nok\n", t); } assert!(t < 30_000); }
         let p = printer(&m, "box.gcode", 0.256, Some(12));
         assert_eq!((p.state.as_str(), p.mine, p.is_free(), p.job.unwrap().percent), ("preparing", true, false, Some(25.6)), "the plate is cold");
         m.gone();
         let p = printer(&m, "box.gcode", 0.3, None);
         assert_eq!((p.state.as_str(), p.online, p.trouble.len()), ("failed", false, 1));
+    }
+
+    #[test]
+    fn warm_for_half_an_hour() {
+        let mut m = board();
+        let (begun, half) = (1_000_000, 30 * 60_000);
+        assert!(!forgotten(&m, begun, begun + half - 1) && forgotten(&m, begun, begun + half));
+        // a clock that was set back
+        assert!(!forgotten(&m, begun, 5));
+        assert!(m.begin() && !forgotten(&m, begun, begun + 2 * half), "a print needs its heat");
+        m.gone();
+        assert!(!forgotten(&Marlin::new(0), begun, begun + 2 * half), "it is cold");
     }
 
     #[test]
@@ -334,6 +436,26 @@ mod tests {
         assert!(!by_hand(&n).contains("cable:home"));
         for (b, ..) in PAD { assert!(!orders(b).is_empty() && orders(b).iter().all(|o| station::marlin::clean(o).is_some()), "{b}"); }
         assert!(orders("else").is_empty());
+        // heat from before outlives a second "warm" that is refused (kernel)
+        for no in [Hand::Late, Hand::Ask(Doubt::Card), Hand::Ask(Doubt::Heat)] { assert_eq!((after(no, Some(9), Some(4)), after(no, Some(9), None)), (Some(9), None)); }
+        assert_eq!((after(Hand::Sent, Some(9), None), after(Hand::Waits, Some(9), None), after(Hand::Prints, Some(9), Some(4))), (Some(9), Some(9), None));
+        // beside a print from the card, and with a board that can't say
+        for hand in [Hand::None, Hand::Waits, Hand::Sent] { assert_eq!(told(hand, "home"), None); }
+        n.printers[0].state = "idle".into();
+        n.hand = told(Hand::Prints, "home");
+        let h = by_hand(&n);
+        sound(&h);
+        assert!(h.contains("<b>The printer is printing from its own card.</b>") && h.contains("cable:home"), "{h}");
+        for doubt in [Doubt::Card, Doubt::Stands, Doubt::Heat] {
+            n.hand = told(Hand::Ask(doubt), "home");
+            let h = by_hand(&n);
+            sound(&h);
+            assert!(h.contains("<b>Is nothing printing right now?</b><p>") && h.contains("cable:sure") && !h.contains("cable:home"), "{h}");
+        }
+        let mut m = board();
+        m.card = Card::Prints;
+        let p = printer(&m, "", 0.0, None);
+        assert_eq!((p.state.as_str(), p.stage.as_str(), p.is_free(), p.mine), ("busy", "Printing from its card", false, false));
         assert_eq!((layers("a\n; total layers count = 120\nb"), layers("; total layer number: 7\n"), layers("G1")), (Some(120), Some(7), None));
     }
 }

@@ -13,6 +13,19 @@ The preview shows the print as the printer will do it, line by line. It is the b
 4. *Supports.* Are they where they can be taken off?
 5. *Time and filament.* Is it about what you expected?
 
+### What the program checks itself {#file}
+
+After every slicing the program reads the finished print file, as the printer would. Two kinds of notes can appear over the preview:
+
+- **Don't print this yet:** something can hurt the printer. The head would go farther than it can, the nozzle is cold while plastic is pushed through it, it gets far too hot, lines lie below the plate or above the height of the printer, or the file ends in the middle. Before you save, send or queue such a file you are asked once more. **Back** is the safe answer. In the browser you tick **Print it all the same** before it can go to a printer.
+- **Worth a look before you print:** the print may still go well. For example the skirt lies beside the plate, or the material has to melt faster than it can.
+
+A print file you open is read, too, also one of another program. What the file doesn't tell is named under **Not everything could be checked**, for example the size of the plate. The browser version doesn't open print files.
+
+An opened print file stands for itself. What you see, print, send, save or put in the queue is exactly this file, with its own time and filament. If it doesn't say for which printer or filament it was made, the card under **Device** tells you so, and you choose the slot yourself. Changing the mode, the units or the look leaves it open. A model, another preset or a changed setting closes it: **The print file was closed.** It isn't a project, so it can't be saved as one, and it isn't there any more after the program was ended.
+
+It can't see everything: not whether the plate is clean, whether the right filament is loaded, or whether supports are missing. It doesn't know either how far the head of your printer can really go. It takes the plate, the places the printer's own G-code uses, and a bit more.
+
 ## The ruler of the layers {#layers}
 
 ![The ruler of the layers at the right edge with the number of the layer and its height](pictures/ruler.webp "The upper mark shows the highest layer you see, the lower mark the lowest one.")

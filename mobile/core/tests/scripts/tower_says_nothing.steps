@@ -1,0 +1,67 @@
+# A prime tower that no longer fits where somebody has put it is moved, and that is said. Where only the program had put it, nobody has to hear of it: on the
+# first plate after the start it stands at a raw starting value, and with the second color every new project said that it "no longer fits where it was placed".
+# the first plate after the start
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+filaments.add
+filaments.add
+object.extruder {"obj": 1, "extruder": 2}
+picture {"file": "tower.png"}
+never {"event": "toast"}
+# moved far off the plate by a person: it comes back, and that is said
+wipe_tower.move {"plate": 0, "delta": [400, 0]}
+picture {"file": "tower.png"}
+wait {"event": "toast", "with": {"text": "The prime tower on plate 1 no longer fits where it was placed, so it was moved to free space on the plate."}, "limit": 5}
+# and once it stands where the program has put it, it is silent again
+picture {"file": "tower.png"}
+never {"event": "toast"}
+# Bambu Lab A1 0.4 nozzle
+printer {"name": "Bambu Lab A1 0.4 nozzle"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+filaments.add
+filaments.add
+object.extruder {"obj": 1, "extruder": 2}
+picture {"file": "tower.png"}
+never {"event": "toast"}
+# Creality K2 Plus 0.4 nozzle
+printer {"name": "Creality K2 Plus 0.4 nozzle"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+filaments.add
+filaments.add
+object.extruder {"obj": 1, "extruder": 2}
+picture {"file": "tower.png"}
+never {"event": "toast"}
+# Creality K1C 0.4 nozzle
+printer {"name": "Creality K1C 0.4 nozzle"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+filaments.add
+filaments.add
+object.extruder {"obj": 1, "extruder": 2}
+picture {"file": "tower.png"}
+never {"event": "toast"}
+# Bambu Lab A1 mini 0.4 nozzle
+printer {"name": "Bambu Lab A1 mini 0.4 nozzle"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+filaments.add
+filaments.add
+object.extruder {"obj": 1, "extruder": 2}
+picture {"file": "tower.png"}
+never {"event": "toast"}
+# MyMarlin 0.4 nozzle
+printer {"name": "MyMarlin 0.4 nozzle"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/ball_300k.stl"], "ask_multi": false}
+project.load {"paths": ["${models}/good/ball_300k.stl"], "ask_multi": false}
+filaments.add
+filaments.add
+object.extruder {"obj": 1, "extruder": 2}
+picture {"file": "tower.png"}
+never {"event": "toast"}

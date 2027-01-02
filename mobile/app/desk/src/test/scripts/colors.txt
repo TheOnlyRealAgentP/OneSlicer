@@ -1,0 +1,47 @@
+# Colors: a touch on a section, more of the same, the list, from a height up, and one step back for each
+ready 120
+until Creality K1C 0.4 nozzle
+size 1480 900
+sleep 1500
+files /w/tmp/desk/hanger.stl
+key CONTROL+I
+sleep 3000
+wheel 190 700 60
+sleep 600
+maybe More for this part
+sleep 700
+wheel 190 700 5
+sleep 700
+click Color it
+sleep 3000
+until Touch the part. What lights up takes the color with the frame.
+until One color
+shot /w/tmp/desk/colors-1.png
+clickat 900 330
+sleep 2500
+until changes
+shot /w/tmp/desk/colors-2.png
+press One step back
+sleep 2000
+until Nothing is thrown away
+click Show all sections
+sleep 900
+until 8 sections
+shot /w/tmp/desk/colors-list.png
+click Back
+sleep 700
+click Height
+sleep 700
+click Color from here up
+sleep 2000
+until 1 change
+shot /w/tmp/desk/colors-height.png
+press One step back
+until Nothing is thrown away
+click Done
+sleep 1500
+until What is it for?
+close
+sleep 1200
+maybe No
+sleep 1200

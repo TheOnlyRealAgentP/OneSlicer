@@ -455,11 +455,46 @@ enum For {
     FirstLook,
 }
 
+/// So many steps are done in one go for the result that is kept, too, where their order makes no difference, and proved at the end. They are counted from the
+/// beginning of the design, and only full blocks are done that way: what comes out depends on the design, not on how it came about.
+const BLOCK: usize = 24;
+/// So many blocks are one large one as soon as all of them are full: the longer the quicker.
+const LARGE_BLOCK: usize = 4;
+
+/// A result that is kept: when it was used last, and up to where its block is done step by step because together did not work.
+struct Kept {
+    used: u64,
+    state: State,
+    apart: usize,
+}
+/// A step with its values, the key of all up to it, and where its block ends, if that is full (else 0).
+struct Planned<'a> {
+    step: &'a Arc<Step>,
+    fixed: Result<Step, Text>,
+    key: u64,
+    full: usize,
+}
+/// On the way through the steps.
+#[derive(Default)]
+struct Walk {
+    state: State,
+    /// steps before this one are done one by one: together did not work for them
+    apart: usize,
+    /// from here on the results are not kept: they rest on some that were made in one go
+    loose: bool,
+    one_by_one: usize,
+}
+
 /// Computes designs and keeps the results of their steps.
 #[derive(Default)]
 pub struct Computer {
-    states: HashMap<u64, (u64, State)>,
+    /// (for tests) another length of a block; 1: every step by itself
+    block: Option<usize>,
+    states: HashMap<u64, Kept>,
     shapes: HashMap<u64, (u64, Solid)>,
+    /// the keys of the design that was shown last while a finger dragged, and what there is before the step it drags
+    pulled: Vec<u64>,
+    before: Option<(u64, State)>,
     clock: u64,
     /// a finger drags: a size that is too large is cut down to what fits
     live: bool,
@@ -611,6 +646,10 @@ fn hash(parts: impl Hash) -> u64 {
 }
 
 impl Computer {
+    /// (for tests) with blocks of another length; 1: every step by itself
+    pub fn with_block(block: usize) -> Computer {
+        Computer { block: Some(block), ..Computer::default() }
+    }
     /// None when the job was canceled.
     pub fn compute(&mut self, design: &Design, store: &Store, job: &Job) -> Option<State> {
         self.compute_for(design, store, job, false)
@@ -629,26 +668,17 @@ impl Computer {
         rayon::scope(|_| self.compute_inside(design, store, job, For::FirstLook))
     }
     fn compute_inside(&mut self, design: &Design, store: &Store, job: &Job, what: For) -> Option<State> {
-        let (live, first) = (what == For::Dragging, what == For::FirstLook);
         self.clock += 1;
-        self.live = live;
+        self.live = what == For::Dragging;
         let names = design.values();
         let values = Values { names: &names, unit: design.unit() };
-        // what was made without letters is another thing
+        let all: Vec<&Arc<Step>> = design.steps.iter().filter(|s| !s.off).take(MOST_STEPS).collect();
+        let block = self.block.unwrap_or(BLOCK).max(1);
+        // Each step gets a key of all that comes before it and itself: the same key, the same result.
+        let mut steps = Vec::with_capacity(all.len());
+        // (what was made without letters is another thing)
         let mut key = u64::from(store.font.is_some());
-        let mut state = State::default();
-        let steps: Vec<&Arc<Step>> = design.steps.iter().filter(|s| !s.off).take(MOST_STEPS).collect();
-        // from here on the results are not kept: they rest on some that were made in one go
-        let mut loose = false;
-        let mut skip = 0;
-        // steps before this one are done one by one: together did not work for them
-        let mut apart = 0;
-        let mut one_by_one = 0;
-        for (n, step) in steps.iter().enumerate() {
-            if skip > 0 {
-                skip -= 1;
-                continue;
-            }
+        for (n, step) in all.iter().enumerate() {
             let fixed = values.fixed(step);
             key = match &fixed {
                 Ok(s) => hash((key, serde_json::to_string(s).unwrap_or_default())),
@@ -657,59 +687,104 @@ impl Computer {
             if let What::Open { model, .. } = &step.what {
                 key = hash((key, store.models.get(model).map(|m| m.print)));
             }
-            if !loose && let Some((used, kept)) = self.states.get_mut(&key) {
-                *used = self.clock;
-                state = kept.clone();
-                continue;
+            // as long as a block is not full its steps are done one by one, and those results are no part of the full one
+            let end = |length: usize| Some((n / length + 1) * length).filter(|e| *e <= all.len());
+            let full = if block > 2 { end(LARGE_BLOCK * block).or(end(block)) } else { None };
+            if full.is_some() { key = hash((key, full == end(LARGE_BLOCK * block), "block")) }
+            steps.push(Planned { step, fixed, key, full: full.unwrap_or(0) });
+        }
+        // the last result that is known
+        let (mut at, mut w) = (0, Walk::default());
+        for (n, s) in steps.iter().enumerate() {
+            if let Some(k) = self.states.get_mut(&s.key) {
+                k.used = self.clock;
+                (at, w.state, w.apart) = (n + 1, k.state.clone(), k.apart);
             }
-            if first && !loose && steps.len() - n < FEW { return None }
-            if (live || first) && n >= apart {
-                match survive(steps.len(), || self.together(&state, &steps[n..], &values, store, job)) {
+        }
+        if what == For::FirstLook && steps.len() - at < FEW && at < steps.len() { return None }
+        if what == For::Dragging {
+            // One step is pulled again and again: what comes before it is done once.
+            let same = steps.iter().zip(&self.pulled).take_while(|(s, k)| s.key == **k).count();
+            self.pulled = steps.iter().map(|s| s.key).collect();
+            if same > at && same < steps.len() {
+                match &self.before {
+                    Some((k, state)) if *k == steps[same - 1].key => (w.state, w.loose) = (state.clone(), true),
+                    _ => {
+                        self.walk(&mut w, &steps, at..same, &values, store, job, what)?;
+                        self.before = Some((steps[same - 1].key, w.state.clone()));
+                    }
+                }
+                (at, w.apart) = (same, 0);
+            }
+        }
+        self.walk(&mut w, &steps, at..steps.len(), &values, store, job, what)?;
+        self.tidy();
+        Some(w.state)
+    }
+
+    /// Goes on from the state before the first of these steps to the one after the last. None: canceled, or not worth it for a first look.
+    #[allow(clippy::too_many_arguments)]
+    fn walk(&mut self, w: &mut Walk, steps: &[Planned<'_>], range: std::ops::Range<usize>, values: &Values<'_>, store: &Store, job: &Job, what: For) -> Option<()> {
+        let (good, first) = (what == For::Good, what == For::FirstLook);
+        let mut n = range.start;
+        while n < range.end {
+            let Planned { step, fixed, key, full } = &steps[n];
+            if n >= w.apart && (!good || *full > 0) {
+                let end = if good { *full } else { range.end };
+                let (run, quick) = (steps[n..end].iter().map(|s| s.step).collect::<Vec<_>>(), job.quickly());
+                match survive(run.len(), || self.together(&w.state, &run, values, store, if good { job } else { &quick }, !good)) {
                     Ok((next, count)) => {
-                        state = next;
-                        skip = count - 1;
-                        loose = true;
+                        w.state = next;
+                        w.loose |= !good;
+                        n += count;
+                        if good { self.states.insert(steps[n - 1].key, Kept { used: self.clock, state: w.state.clone(), apart: w.apart }); }
                         continue;
                     }
+                    // broken off on the way: that does not mean that it can't be done
+                    Err(_) if job.is_canceled() => return None,
                     Err(count) if first && count >= FEW => return None,
-                    Err(count) => apart = n + count.max(1),
+                    Err(count) => w.apart = n + count.max(1),
                 }
             }
-            one_by_one += usize::from(loose);
-            if first && (one_by_one > FEW || job.is_canceled()) { return None }
+            w.one_by_one += usize::from(w.loose);
+            if first && (w.one_by_one > FEW || job.is_canceled()) { return None }
             // (what rests on something that was made in one go is only looked at)
-            let job = &if loose { job.quickly() } else { job.clone() };
-            let mut next = state.clone();
+            let job = &if w.loose { job.quickly() } else { job.clone() };
+            let mut next = w.state.clone();
             self.now.store(step.id, std::sync::atomic::Ordering::Relaxed);
-            match fixed.map_err(Stop::No).and_then(|s| survive(Stop::No(gone("This does not work with this part.")), || self.apply(&mut next, &s, &values, store, job))) {
-                Ok(()) => state = next,
+            match fixed.clone().map_err(Stop::No).and_then(|s| survive(Stop::No(gone("This does not work with this part.")), || self.apply(&mut next, &s, values, store, job))) {
+                Ok(()) => w.state = next,
                 Err(Stop::Canceled) => return None,
                 Err(stop) => {
                     let (text, most) = match stop { Stop::Fits(t, n) => (t, Some(n)), Stop::No(t) => (t, None), Stop::Canceled => return None };
                     // what it was about can still be shown
-                    state.extras = next.extras;
-                    state.of = next.of;
-                    state.notes.push(Note { step: step.id, text, left_out: true, most });
+                    w.state.extras = next.extras;
+                    w.state.of = next.of;
+                    w.state.notes.push(Note { step: step.id, text, left_out: true, most });
                 }
             }
             // the finger pulled further than there is room: what fits is shown, and not kept under the wrong number
-            loose |= std::mem::take(&mut self.shortened);
-            if !loose {
-                self.states.insert(key, (self.clock, state.clone()));
+            w.loose |= std::mem::take(&mut self.shortened);
+            // whatever a canceled step left behind is no result
+            if job.is_canceled() { return None }
+            // (in a full block only the way of the kept result counts: who only looks goes together over other steps)
+            if !w.loose && (good || *full == 0) {
+                self.states.insert(*key, Kept { used: self.clock, state: w.state.clone(), apart: if good { w.apart } else { 0 } });
             }
+            n += 1;
         }
-        self.tidy();
-        Some(state)
+        Some(())
     }
 
+    /// `shown`: it is only looked at, so shapes may touch each other, though a face that they share can then have the name of the other one.
     /// Does the steps at the beginning of `steps` in one go, as long as their order makes no difference: all that is added, then all that is cut away, then the
     /// round edges and bevels. Gives the state after them and how many they were. An error, with the number of steps that have to be done one by one, when
     /// they are only a few or when anything about them is not plain: only step by step there is a word for everything.
-    fn together(&mut self, state: &State, steps: &[&Arc<Step>], values: &Values<'_>, store: &Store, job: &Job) -> Result<(State, usize), usize> {
+    fn together(&mut self, state: &State, steps: &[&Arc<Step>], values: &Values<'_>, store: &Store, job: &Job, shown: bool) -> Result<(State, usize), usize> {
         struct Tool { step: usize, solid: Solid, cuts: bool, around: Box3 }
         // (a rounding that is being pulled has to know how large it can get)
         let What::Shape { how: How::Cuts | How::Adds, body, .. } = steps[0].what else { return Err(1) };
-        let (part, job) = (&state.body(body).ok_or(1usize)?.solid, &job.quickly());
+        let part = &state.body(body).ok_or(1usize)?.solid;
         let near = 8.0 * part.tolerance();
         let mut next = state.clone();
         let (mut tools, mut blends): (Vec<Tool>, Vec<usize>) = (Vec::new(), Vec::new());
@@ -728,6 +803,9 @@ impl Computer {
                     let (cuts, around) = (*how == How::Cuts, solid.bounds().grown(near));
                     // what is added where something was cut away before stays
                     if !cuts && tools.iter().any(|t| t.cuts && t.around.touches(&around)) { break }
+                    // a face that two of them share belongs to one or the other, and who it is depends on their order
+                    // (the one with more triangles of two solids decides, and that shall be the part)
+                    if !shown && (tools.iter().any(|t| t.around.touches(&around)) || solid.triangles().len() >= part.triangles().len()) { break }
                     if !cuts { reach = reach.union(solid.bounds()) }
                     next.shapes.insert(s.id, (frame, solid.clone()));
                     next.planes.extend(alone.planes.remove(&s.id).map(|p| (s.id, p)));
@@ -747,63 +825,73 @@ impl Computer {
         let changed = |o: solidkit::Result<Outcome>| o.ok().filter(|o| o.effect == Effect::Changed).map(|o| o.solid).ok_or(run);
         let (adds, cutters) = (of(false), of(true));
         let mut done = part.clone();
-        if !adds.is_empty() { done = changed(combine::join_all(&adds, job).and_then(|all| combine::join(&done, &all.solid, job)))? }
+        if !adds.is_empty() { done = changed(combine::join_all(&adds, job).and_then(|all| combine::join(&done, &all.solid, &job.first_leads())))? }
         let before = done.clone();
-        if !cutters.is_empty() { done = changed(combine::cut_all(&done, &cutters, job))? }
+        if !cutters.is_empty() { done = changed(combine::join_all(&cutters, job).and_then(|all| combine::cut(&done, &all.solid, &job.first_leads())))? }
         // one without a trace was swallowed by a larger one, or it missed; that needs a word, which only the way step by step finds
         let traces: std::collections::HashSet<u32> = done.faces().iter().map(|f| f.name.step).collect();
         let missed = |t: &Tool| !t.cuts || tools.iter().any(|o| o.cuts && o.step < t.step && o.around.touches(&t.around)) || combine::common(&before, &t.solid, job).map_or(true, |o| o.effect == Effect::Empty);
         if tools.iter().any(|t| !traces.contains(&steps[t.step].id) && missed(t)) {
             return Err(run);
         }
-        // Edges of the same kind are done together when nobody asks later which step made which of these faces, and when they are apart.
-        let last = run == steps.len();
-        let mut group: Option<(Blend, Vec<EdgeId>, u32, Vec<Box3>)> = None;
+        // Edges that are apart don't know of each other: those of one kind are done together, whatever lies between them in the list.
+        struct Group { how: Blend, inner: Option<bool>, edges: Vec<Vec<EdgeRef>>, places: Vec<(u32, Box3)> }
+        let mut open: Vec<Group> = Vec::new();
+        let flush = |open: &mut Vec<Group>, done: &mut Solid| -> Result<(), usize> {
+            for g in open.drain(..) {
+                let ids: Vec<EdgeId> = g.edges.iter().flatten().filter_map(|e| e.find(done)).collect();
+                if ids.len() < g.edges.iter().map(Vec::len).sum() { return Err(run) }
+                *done = edit::blend_apart(done, &ids, &g.how, Detail::NORMAL, &g.places, job).map_err(|_| run)?;
+            }
+            Ok(())
+        };
         for &n in &blends {
             let Ok(Step { what: What::Blend { edges, bevel, size, other, .. }, id, .. }) = values.fixed(steps[n]) else { return Err(run) };
             let (size, other) = (values.length(&size).map_err(|_| run)?, values.length(&other).map_err(|_| run)?);
             if other > 0.0 && (other - size).abs() >= 1e-9 { return Err(run) }
             let how = if bevel { Blend::Bevel { distance: size } } else { Blend::Round { radius: size } };
-            let find = |solid: &Solid| -> Result<(Vec<EdgeId>, Box3), usize> {
+            let find = |solid: &Solid| -> Result<(Vec<EdgeId>, Vec<EdgeId>, Box3), usize> {
                 let ids: Vec<EdgeId> = edges.iter().filter_map(|e| e.find(solid)).collect();
                 if ids.len() < edges.len() || ids.is_empty() { return Err(run) }
                 let chain = edit::smooth_chain(solid, &ids);
                 let around = chain.iter().flat_map(|e| &solid.edges()[*e as usize].corners).fold(Box3::EMPTY, |b, c| b.with(solid.positions()[*c as usize]));
-                Ok((ids, around.grown(size + near)))
+                Ok((ids, chain, around.grown(size + near)))
             };
-            let (mut ids, around) = find(&done)?;
-            // a later step would change this edge
-            if tools.iter().any(|t| t.step > n && t.around.touches(&around)) { return Err(run) }
-            next.of.insert(id, body);
-            next.extras.insert(id, Arc::new(edge_extra(&done, &ids, &edit::smooth_chain(&done, &ids))));
-            if let Some(g) = &mut group {
-                if last && g.0 == how && !g.3.iter().any(|b| b.touches(&around)) {
-                    g.1.append(&mut ids);
-                    g.3.push(around);
-                    continue;
-                }
-                done = edit::blend(&done, &g.1, &g.0, Detail::NORMAL, g.2, job).map_err(|_| run)?;
-                ids = find(&done)?.0;
+            let (mut ids, mut chain, mut around) = find(&done)?;
+            // a later step would change this edge: what comes before that one can still be done in one go
+            if let Some(t) = tools.iter().filter(|t| t.step > n && t.around.touches(&around)).map(|t| t.step).min() {
+                return if t < 3 { Err(t) } else { self.together(state, &steps[..t], values, store, job, shown) };
             }
-            group = Some((how, ids, id, vec![around]));
+            if open.iter().flat_map(|g| &g.places).any(|p| p.1.touches(&around)) {
+                flush(&mut open, &mut done)?;
+                (ids, chain, around) = find(&done)?;
+            }
+            next.of.insert(id, body);
+            next.extras.insert(id, Arc::new(edge_extra(&done, &ids, &chain)));
+            let all = |inner: bool| chain.iter().all(|e| done.edges()[*e as usize].inner == inner);
+            let inner = if all(false) { Some(false) } else if all(true) { Some(true) } else { None };
+            match open.iter_mut().find(|g| g.how == how && g.inner == inner) {
+                Some(g) => { g.edges.push(edges); g.places.push((id, around)) }
+                None => open.push(Group { how, inner, edges: vec![edges], places: vec![(id, around)] }),
+            }
         }
-        if let Some((how, ids, id, _)) = group { done = edit::blend(&done, &ids, &how, Detail::NORMAL, id, job).map_err(|_| run)? }
+        flush(&mut open, &mut done)?;
         next.bodies.iter_mut().find(|b| b.id == body).ok_or(run)?.solid = done;
         Ok((next, run))
     }
 
     /// Lets go of what was not used for the longest time.
     fn tidy(&mut self) {
-        fn keep<T>(map: &mut HashMap<u64, (u64, T)>) {
+        fn keep<T>(map: &mut HashMap<u64, T>, used: impl Fn(&T) -> u64) {
             if map.len() > MOST_KEPT {
-                let mut used: Vec<u64> = map.values().map(|v| v.0).collect();
-                used.sort_unstable();
-                let old = used[used.len() - MOST_KEPT / 2];
-                map.retain(|_, v| v.0 >= old);
+                let mut all: Vec<u64> = map.values().map(&used).collect();
+                all.sort_unstable();
+                let old = all[all.len() - MOST_KEPT / 2];
+                map.retain(|_, v| used(v) >= old);
             }
         }
-        keep(&mut self.states);
-        keep(&mut self.shapes);
+        keep(&mut self.states, |k| k.used);
+        keep(&mut self.shapes, |k| k.0);
     }
 
     /// The plane something stands on, and whether its face is gone.

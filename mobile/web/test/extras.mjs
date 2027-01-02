@@ -1,6 +1,6 @@
 // The tests of the object tools of the app: text and drawings on a part, measuring, joining parts, fewer triangles, the dovetail cut, the menu
 // of a part, the settings of a plate, arranging with choices, the files that go out, and the print code. Run by page.mjs.
-import { has, idle, text, press, give, saved, o, drag } from './drive.mjs';
+import { has, idle, text, press, give, saved, o, drag, middle, viewBox, soon } from './drive.mjs';
 import { mode } from './settings.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,7 +16,6 @@ const menu = async (p, ...path) => { await press(p, '#part-menu-0'); await idle(
   await idle(p); };
 const pick = async (p, ...files) => { await has(p, 'body'); const e = await p.waitForSelector('#extra-file'); await e.uploadFile(...files); await new Promise(r => setTimeout(r, 300)); await idle(p); };
 const fill = async (p, sel, t) => { await has(p, sel); await p.$eval(sel, e => { e.focus(); e.select(); }); await p.keyboard.type(t); await p.keyboard.press('Tab'); await new Promise(r => setTimeout(r, 200)); await idle(p); };
-const middle = async p => { const r = await (await p.$('#view')).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
 
 /// Is anything wider than the screen, or too low for a finger?
 const fits = p => p.evaluate(() => [...document.querySelectorAll('#tool button, #tool input:not([type=checkbox]):not([type=radio]), #tool select, #tool textarea, dialog[open] button, dialog[open] input:not([type=checkbox]), dialog[open] select')].flatMap(e => { const r = e.getBoundingClientRect(); return !r.width ? [] : r.left < -1 || r.right > innerWidth + 1 ? [`${e.id} sticks out: ${r.left | 0}..${r.right | 0}`] : r.height < 34 ? [`${e.id} low: ${r.height}`] : []; }));
@@ -66,7 +65,7 @@ return {
       await press(p, '#part-0'); await idle(p); await tool(p, 'combine'); await press(p, `label:has(#combine-mode-${kind})`); await idle(p);
       if (kind !== 'union') { await press(p, 'label:has(#combine-delete)'); await idle(p); }
       // the first cube where only it is, then the other one where only that is: found by pressing until the box names both
-      const box = await (await p.$('#view')).boundingBox();
+      const box = await viewBox(p);
       const places = []; for (let y = 0.3; y < 0.8; y += 0.07) for (let x = 0.3; x < 0.75; x += 0.07) places.push([box.x + box.width * x, box.y + box.height * y]);
       const named = async () => ({ src: (await read()).includes('cube20'), both: /cube20.*corner/.test(await read()) });
       for (const [x, y] of places) { await p.mouse.click(x, y); await wait(150); await idle(p); const n = await named(); if (n.both) break; if (!n.src && await p.$('#combine-reset_src')) { await press(p, '#combine-reset_src'); await idle(p); await press(p, '#combine-source'); await idle(p); } else if (n.src && await p.$('#combine-reset_tool') && !n.both) { await press(p, '#combine-reset_tool'); await idle(p); await press(p, '#combine-tool'); await idle(p); } }
@@ -100,7 +99,7 @@ return {
       if (how) await how(); await press(p, '#cut-go'); await idle(p); const l = (await sizes(p)).map(v => v.join('x')).sort(); await press(p, '#tool-undo'); await idle(p); return l; };
     const plain = await cut(); assert.deepEqual(plain, ['40x10x5', '40x10x5'], `${plain}`);
     // the piece on the right of the upper half: found by where a right click changes what the cut makes
-    const box = await (await p.$('#view')).boundingBox(), places = []; for (let x = 0.55; x < 0.8; x += 0.05) for (let y = 0.35; y < 0.65; y += 0.06) places.push([box.x + box.width * x, box.y + box.height * y]);
+    const box = await viewBox(p), places = []; for (let x = 0.55; x < 0.8; x += 0.05) for (let y = 0.35; y < 0.65; y += 0.06) places.push([box.x + box.width * x, box.y + box.height * y]);
     let at;
     for (const q of places) { const l = await cut(async () => { await p.mouse.click(...q, { button: 'right' }); await wait(200); await idle(p); }); if (l.join() !== plain.join()) { at = q; console.log(`  after a right click: ${l}`); break; } }
     assert.ok(at, 'a right click moves a piece');
@@ -114,7 +113,7 @@ return {
       if (what === 'text') { await choose(p); await wait(500); await tool(p, 'text'); await has(p, '#text-now'); await fill(p, '#text-now', 'MMM'); await wait(800); await idle(p); await p.screenshot({ path: `${o.shots}/x-drag-text0.png` }); }
       else { await press(p, '#tool-undo'); await idle(p); await choose(p); await give(p, star); await has(p, '#tool .shape'); }
       await wait(800); assert.equal((await sizes(p)).length, 1, `${what}: it is on the part, not beside it`); const before = extent(await stl(b, p));
-      const box = await (await p.$('#view')).boundingBox();
+      const box = await viewBox(p);
       let moved = false;
       for (let y = 0.35; y < 0.75 && !moved; y += 0.05) for (let x = 0.3; x < 0.7 && !moved; x += 0.05) {
         const q = [box.x + box.width * x, box.y + box.height * y];
@@ -211,16 +210,16 @@ return {
   },
   async assemble(b, s) {   // a face of one part against a face of another
     const p = await ready(b, s); await give(p, model('cube_a.stl'), model('cube_b.stl')); await mode(p, 'pro'); await wait(800); await tool(p, 'assemble'); await has(p, '#measure-mode');
-    const box = await (await p.$('#view')).boundingBox(), read = () => text(p, '#tool');
+    const box = await viewBox(p), read = () => text(p, '#tool');
     for (let y = 0.35; y < 0.75 && !await p.$('#measure-center'); y += 0.08) for (let x = 0.25; x < 0.8 && !await p.$('#measure-center'); x += 0.08) { await tapped(p, box.x + box.width * x, box.y + box.height * y); }
     assert.ok(await p.$('#measure-center'), `two faces are chosen: ${await read()}`); await p.screenshot({ path: `${o.shots}/x-assemble.png` }); await done(p); return p;
   },
   async distances(b, s) {   // the distance stands in the picture too, and every value can be copied
     const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'pro'); await wait(800); await p.evaluate(() => { navigator.clipboard.writeText = async t => { window.copied = t; }; }); await tool(p, 'measure');
-    const box = await (await p.$('#view')).boundingBox();
+    const box = await viewBox(p);
     for (let y = 0.35; y < 0.75 && !await p.$('#measure-copy0'); y += 0.08) for (let x = 0.3; x < 0.75 && !await p.$('#measure-copy0'); x += 0.08) { await tapped(p, box.x + box.width * x, box.y + box.height * y); }
     await has(p, '#measure-copy0'); await press(p, '#measure-copy0'); assert.match(await p.evaluate('window.copied'), /: .*(mm|\u00b0|\u00b2)/);
-    await p.waitForFunction(() => document.querySelector('#distances span'), { timeout: 30e3 }); await p.screenshot({ path: `${o.shots}/x-labels.png` }); await done(p); await wait(600); assert.equal(await p.$('#distances span'), null); return p;
+    await p.waitForFunction(() => document.querySelector('#distances span'), { timeout: 30e3 }); await p.screenshot({ path: `${o.shots}/x-labels.png` }); await done(p); await wait(600); await soon(async () => assert.equal(await p.$('#distances span'), null)); return p;
   },
   async handy(b, s) {   // a ready model and a shape, as the app's menu of the plate has them (the engine has to read Draco)
     const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'pro'); await list(p);
@@ -247,7 +246,7 @@ return {
     const p = await ready(b, s); await give(p, model('cube20.stl')); await mode(p, 'pro'); await slice(p);
     await press(p, '#code-show'); await idle(p); await has(p, '.code li');
     for (const x of fs.readdirSync(b.down)) fs.rmSync(path.join(b.down, x)); await press(p, '#export-obj'); const f = await saved(b); await idle(p); assert.match(f, /toolpaths\.zip$/); assert.ok(names(f).includes('toolpaths.obj'));
-    await press(p, '#code-show'); await wait(300); assert.equal(await p.$('.code'), null); return p;
+    await press(p, '#code-show'); await wait(300); await soon(async () => assert.equal(await p.$('.code'), null)); return p;
   },
   toolwide: Object.assign((b, s) => small(b, s, '1920'), { browser: { width: 1920, height: 1080 } }),
   toolphone: Object.assign((b, s) => small(b, s, '390'), { browser: { width: 390, height: 844, touch: true } }),

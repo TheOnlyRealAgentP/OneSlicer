@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -105,14 +106,14 @@ fun toolsFor(s: UiState): List<List<Tool>> {
     val arrange = t("arrange", "Arrange", Icons.Arrange, false)
     val text = t("text", "Text", Icons.Text)
     val change = listOf(t("cut", "Cut", Icons.Cut), t("paintsupports", "Supports", Icons.Supports), t("paintseam", "Seam", Icons.Seam))
-    val tip = t("tip", "Tip over", Icons.Steps)
+    val tip = t("tip", "Tip over", Icons.Steps); val colors = if (Has.Colors in s.has) listOf(t("colors", "Colors", Icons.Brush, false)) else emptyList()
     val mirror = t("mirror", "Mirror", Icons.Mirror)
     val split = t("split", "Split", Icons.Split)
     return when (s.mode) {
-        Mode.Easy -> listOf(add, listOf(place[0], tip) + place.drop(1), listOf(arrange))
-        Mode.Intermediate -> listOf(add, listOf(move) + place + mirror, change + text + split, listOf(arrange))
+        Mode.Easy -> listOf(add, listOf(place[0], tip) + place.drop(1), colors + arrange)
+        Mode.Intermediate -> listOf(add, listOf(move) + place + mirror, change + colors + text + split, listOf(arrange))
         Mode.Pro -> listOf(
-            add, listOf(move) + place + mirror, change + listOf(t("paintcolor", "Color", Icons.Brush), t("heights", "Layers", Icons.Layers), t("measure", "Measure", Icons.Measure)),
+            add, listOf(move) + place + mirror, change + colors + listOf(t("paintcolor", "Color", Icons.Brush), t("heights", "Layers", Icons.Layers), t("measure", "Measure", Icons.Measure)),
             listOf(t("modifier", "Modifier", Icons.Modifier), t("combine", "Combine", Icons.Combine), t("split", "Split", Icons.Split), text, t("fuzzy", "Fuzzy", Icons.Fuzzy), t("paintironing", "Ironing", Icons.Surface), t("assemble", "Assemble", Icons.Package), arrange))
     }
 }
@@ -132,9 +133,10 @@ fun classicFoot(s: UiState) = if (Has.Classic in s.has) listOf(Tool("classic", "
 /** The one main action of the path, whatever step one is on. */
 @Composable
 fun MainFor(s: UiState, a: Actions, modifier: Modifier) {
-    val bad = s.notices.any { it.tone == Tone.Bad } || s.easy.items.any { it.tone == Tone.Bad }
+    // what the finished file says keeps nobody from looking at it or from slicing again
+    val bad = s.notices.any { it.tone == Tone.Bad && !it.ofFile } || s.easy.items.any { it.tone == Tone.Bad && !it.id.startsWith("file:") }
     val m = modifier.lessonTarget("main")
-    val ready = s.sliced != null && !s.stale
+    val ready = s.sliced != null && !s.stale && !s.opened
     when {
         s.slicing != null -> MainBusy("Slicing", s.slicing, a::stop, m)
         s.step == Step.Print && s.running != null -> MainAction(if (s.running.paused) "Continue" else "Pause", a::main, m, if (s.running.paused) Icons.Play else Icons.Pause)
@@ -350,8 +352,8 @@ private fun BeginCard(s: UiState, a: Actions) {
         if (!low) { Title("What do you want to print?", style = Bench.type.read); Spacer(Modifier.height(Gap.l)) }
         class Way(val icon: ImageVector, val name: String, val note: String, val act: () -> Unit)
         val ways = listOfNotNull(Way(Icons.Folder, "Open a file", "STL, 3MF, STEP, OBJ", a::open), s.shelf?.let { (objects, guides) -> Way(Icons.Learn, "Useful objects and examples", "$objects to print or change, $guides guides", { a.fix("examples-objects") }) }, Way(Icons.Globe, "Find a model", "Five model sites", { a.page(Page.Sites) }), Way(Icons.Sketch, "Design a part", "Shapes, sketches, drawings", { a.page(Page.Design) })).filter { (it.name != "Design a part" || Has.Design in s.has) && (it.name != "Find a model" || Has.Sites in s.has) }
-        if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap.m)) {
-            for (w in ways) Column(Modifier.weight(1f).press(w.act, fill = c.panel, edge = c.edge).heightIn(min = if (low) 112.dp else 136.dp).padding(Gap.l), Arrangement.SpaceBetween) {
+        if (wide) Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), Arrangement.spacedBy(Gap.m)) {
+            for (w in ways) Column(Modifier.weight(1f).fillMaxHeight().press(w.act, fill = c.panel, edge = c.edge).heightIn(min = if (low) 112.dp else 136.dp).padding(Gap.l), Arrangement.SpaceBetween) {
                 Ico(w.icon, size = 28.dp); Column(Modifier.padding(top = Gap.l)) { Txt(w.name, style = Bench.type.title); Txt(w.note, Modifier.padding(top = 2.dp), Bench.type.note, c.ink2) }
             }
         } else Column(verticalArrangement = Arrangement.spacedBy(Gap.s)) {

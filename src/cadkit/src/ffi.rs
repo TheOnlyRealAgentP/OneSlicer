@@ -312,6 +312,52 @@ fn few_threads() {
     }
 }
 
+/// A large STEP file in pieces, see cadkit.h.
+pub struct StepPieces(solidkit::open::step::Pieces);
+
+/// # Safety
+/// `path` is a text that ends with 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn step_pieces(path: *const c_char, most: u64) -> *mut StepPieces {
+    let path = unsafe { text(path) };
+    guarded(None, || solidkit::open::step::Pieces::of(std::fs::read(path).ok()?, usize::try_from(most).ok()?)).map_or(std::ptr::null_mut(), |p| Box::into_raw(Box::new(StepPieces(p))))
+}
+/// # Safety
+/// `p` comes from `step_pieces`; the same holds for the functions below.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn step_pieces_count(p: *const StepPieces) -> u32 {
+    unsafe { &*p }.0.len() as u32
+}
+/// # Safety
+/// see `step_pieces_count`
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn step_piece_bodies(p: *const StepPieces, index: u32) -> u32 {
+    unsafe { &*p }.0.bodies(index as usize) as u32
+}
+/// # Safety
+/// see `step_pieces_count`
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn step_piece_goes_on(p: *const StepPieces, index: u32) -> i32 {
+    unsafe { &*p }.0.goes_on(index as usize) as i32
+}
+/// # Safety
+/// see `step_pieces_count`; `size` can be written
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn step_piece(p: *const StepPieces, index: u32, size: *mut u64) -> *mut u8 {
+    let p = unsafe { &*p };
+    let b = guarded(Vec::new(), || p.0.piece(index as usize)).into_boxed_slice();
+    unsafe { size.write(b.len() as u64) };
+    Box::into_raw(b).cast()
+}
+/// # Safety
+/// `p` comes from `step_pieces` and is not used again.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn step_pieces_free(p: *mut StepPieces) {
+    if !p.is_null() {
+        drop(unsafe { Box::from_raw(p) });
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn cad_start(news: extern "C" fn()) {
     few_threads();

@@ -19,9 +19,9 @@
 //! "Efficient RANSAC for Point-Cloud Shape Detection", 2007.
 
 use super::fit::{guesses, plane, refine};
+use super::known::{Known, tables};
 use super::{Reason, Report};
 use crate::body::{Body, Patch, Raw, Solid, next, prev};
-use crate::combine::weave::Quick;
 use crate::error::Result;
 use crate::geom::{Vec3, vec3};
 use crate::job::{Job, Stage};
@@ -54,8 +54,12 @@ const FIGURE: usize = 300_000;
 const EVEN: f64 = 0.965_925_8;
 /// A kink: the cosines of 25 and 1.5 degrees.
 const KINK: (f64, f64) = (0.906_307_8, 0.999_657_3);
+/// So many places are looked at ahead for flat faces.
+const AHEAD: usize = 4096;
 /// Surface, its triangles, largest distance of a corner.
 type Found = (Surface, Vec<u32>, f64);
+/// What a place gave before its turn came, and which triangles had a part in it for a while.
+type Early = (Option<Found>, Vec<u32>);
 /// How much it explains, how far the middles of its sides lie beside it, and the face.
 type Best = (f64, f64, Surface, Vec<u32>, f64);
 
@@ -73,6 +77,8 @@ struct Finder<'a> {
     b: &'a Body,
     normal: Vec<Vec3>,
     area: Vec<f64>,
+    /// The longest side of each triangle.
+    long: Vec<f64>,
     total: f64,
     /// Which found face each triangle belongs to.
     of: Vec<u32>,
@@ -392,8 +398,12 @@ impl Finder<'_> {
     /// Triangles that hang together with t and pass `ok`.
     /// Stops when there are `most`.
     fn grow(&self, start: &[u32], most: usize, ok: impl Fn(u32) -> bool) -> Vec<u32> {
-        let mut seen: HashSet<u32, Quick> = start.iter().copied().collect();
+        tables(|seen, _| self.grow_in(seen, start, most, ok))
+    }
+
+    fn grow_in(&self, seen: &mut Known, start: &[u32], most: usize, mut ok: impl FnMut(u32) -> bool) -> Vec<u32> {
         let mut list = start.to_vec();
+        list.iter().for_each(|&t| _ = seen.insert(t));
         let mut i = 0;
         while i < list.len() && list.len() < most {
             for u in self.neighbors(list[i]) {
@@ -407,43 +417,66 @@ impl Finder<'_> {
         list
     }
 
-    fn flat_from(&self, t: u32) -> Option<(Surface, Vec<u32>, f64)> {
+    /// Triangles around t that are `near` the surface. Each corner belongs to about six triangles and is measured once.
+    fn grow_on(&self, s: &Surface, sign: f64, t: u32, most: usize, noise: f64) -> Vec<u32> {
+        tables(|seen, lie| {
+            self.grow_in(seen, &[t], most, |u| {
+                let mut on = |v: u32| lie.ask(v, || s.distance(self.b.pos[v as usize]) <= noise);
+                self.b.tri[u as usize].iter().all(|&v| on(v)) && self.looks_like(s, sign, u)
+            })
+        })
+    }
+
+    fn flat_from(&self, t: u32) -> Option<Found> {
+        self.flat_up_to(t, usize::MAX, &mut Vec::new()).unwrap_or(None)
+    }
+
+    /// A flat face with fewer than `most` triangles; an error when there are more. `also`: what was part of it for a while. As
+    /// long as none of these belongs to another face, the answer stays the same.
+    fn flat_up_to(&self, t: u32, most: usize, also: &mut Vec<u32>) -> std::result::Result<Option<Found>, ()> {
         let (mut o, mut n) = (self.b.corners(t)[0], self.normal[t as usize]);
         if n == Vec3::ZERO {
-            return None;
+            return Ok(None);
         }
         let mut list = vec![t];
         // The plane of a small triangle is inexact; it is fitted again as the face grows.
         for round in 0..6 {
             let wide = self.noise * if round == 0 { 1.5 } else { 1.0 };
-            let more = self.grow(&[t], usize::MAX, |u| {
+            let more = self.grow(&[t], most, |u| {
                 let m = self.normal[u as usize];
                 // Thin triangles have wild normals, rounding can even turn them over: their corners decide.
                 let thin = self.area[u as usize] < 40.0 * self.noise * self.longest(u);
                 (m.dot(n) > 0.9 || thin) && self.b.corners(u).iter().all(|&p| (p - o).dot(n).abs() <= wide)
             });
+            if more.len() >= most {
+                return Err(());
+            }
             let done = more.len() == list.len() && round > 0;
+            if round > 0 {
+                also.append(&mut list);
+            }
             list = more;
             if done || list.len() < 2 {
                 break;
             }
             let c = self.corners(&list);
             let points: Vec<Vec3> = c.iter().map(|&v| self.b.pos[v as usize]).collect();
-            (o, n) = plane(&points, n)?;
+            let Some(new) = plane(&points, n) else { return Ok(None) };
+            (o, n) = new;
         }
         let far = self.corners(&list).iter().map(|&v| (self.b.pos[v as usize] - o).dot(n).abs()).fold(0.0, f64::max);
-        Some((Surface::Plane { origin: o, normal: n }, list, far))
+        Ok(Some((Surface::Plane { origin: o, normal: n }, list, far)))
     }
 
     fn longest(&self, t: u32) -> f64 {
-        let [p, q, r] = self.b.corners(t);
-        p.distance(q).max(q.distance(r)).max(r.distance(p))
+        self.long[t as usize]
     }
 
     fn corners(&self, list: &[u32]) -> Vec<u32> {
-        let mut c: Vec<u32> = list.iter().flat_map(|&t| self.b.tri[t as usize]).collect();
+        let all = list.iter().flat_map(|&t| self.b.tri[t as usize]);
+        // Each corner comes about six times: sorting the rest takes longer than asking for each whether it was there.
+        let mut c: Vec<u32> = tables(|seen, _| all.filter(|&v| seen.insert(v)).collect());
         c.sort_unstable();
-        c.dedup();
         c
     }
 
@@ -482,9 +515,11 @@ impl Finder<'_> {
     }
     fn near(&self, s: &Surface, sign: f64, t: u32, noise: f64) -> bool {
         let c = self.b.corners(t);
-        if !c.iter().all(|&p| s.distance(p) <= noise) {
-            return false;
-        }
+        c.iter().all(|&p| s.distance(p) <= noise) && self.looks_like(s, sign, t)
+    }
+    /// A triangle whose corners lie on the surface: does it look the same way, too?
+    fn looks_like(&self, s: &Surface, sign: f64, t: u32) -> bool {
+        let c = self.b.corners(t);
         if self.turns_far(s, t) || self.is_level(s, t) {
             return false;
         }
@@ -747,11 +782,13 @@ impl Finder<'_> {
             refine(s, &points, self.noise)
         };
         let mut list: Vec<u32> = Vec::new();
+        // What lies on the surface as it is now, if that was found already.
+        let mut last = None;
         for round in 0..ROUNDS {
             if !self.on(&s, sign, t) {
                 return None;
             }
-            let more = self.grow(&[t], most, |u| self.on(&s, sign, u));
+            let more = self.grow_on(&s, sign, t, most, self.noise);
             if more.len() > list.len() || round == 0 {
                 list = more;
                 s = fitted(&s, &list)?;
@@ -759,23 +796,25 @@ impl Finder<'_> {
             }
             // A short arc of a fine circle tells its radius only roughly, and then rounded corners a bit farther on seem to lie
             // beside it. With them the fit is better, and either they lie on the surface now, or they do not belong to it.
+            last = Some(more);
             if list.len() >= most {
                 break;
             }
-            let wide = self.grow(&[t], most, |u| self.near(&s, sign, u, 2.0 * self.noise));
+            let wide = self.grow_on(&s, sign, t, most, 2.0 * self.noise);
             if wide.len() <= list.len() {
                 break;
             }
             let Some(other) = fitted(&s, &wide).filter(|o| self.on(o, sign, t)) else { break };
-            let more = self.grow(&[t], most, |u| self.on(&other, sign, u));
+            let more = self.grow_on(&other, sign, t, most, self.noise);
             if more.len() * 20 <= list.len() * 21 {
                 break;
             }
             list = more;
+            last = None;
             s = fitted(&other, &list)?;
         }
         // The last fit has the last word.
-        list = self.grow(&[t], most, |u| self.on(&s, sign, u));
+        list = last.unwrap_or_else(|| self.grow_on(&s, sign, t, most, self.noise));
         if !self.on(&s, sign, t) || !self.is_round(&s, &list) {
             return None;
         }
@@ -789,27 +828,31 @@ impl Finder<'_> {
             return false;
         }
         // Steps between facets: angles between the normals of neighbors.
-        let own: HashSet<u32> = list.iter().copied().collect();
         let mut steps: Vec<f64> = Vec::new();
         let mut kinks = 0;
-        for &t in list {
-            for h in 3 * t..3 * t + 3 {
-                let u = self.b.twin[h as usize] / 3;
-                if u > t && own.contains(&u) {
-                    // The surface knows the normals better than thin triangles do.
-                    let at = |t: u32| {
-                        let c = self.b.corners(t);
-                        s.normal_at((c[0] + c[1] + c[2]) / 3.0)
-                    };
-                    let (Some(m), Some(n)) = (at(t), at(u)) else { continue };
-                    let w = libm::atan2(m.cross(n).length(), m.dot(n));
-                    if w > 1e-3 {
-                        steps.push(w);
-                        kinks += 1;
+        tables(|own, _| {
+            list.iter().for_each(|&t| _ = own.insert(t));
+            // The surface knows the normals better than thin triangles do.
+            let at = |t: u32| {
+                let c = self.b.corners(t);
+                s.normal_at((c[0] + c[1] + c[2]) / 3.0)
+            };
+            for &t in list {
+                let Some(m) = at(t) else { continue };
+                for u in self.neighbors(t) {
+                    if u > t
+                        && own.has(u)
+                        && let Some(n) = at(u)
+                    {
+                        let w = libm::atan2(m.cross(n).length(), m.dot(n));
+                        if w > 1e-3 {
+                            steps.push(w);
+                            kinks += 1;
+                        }
                     }
                 }
             }
-        }
+        });
         if kinks < 2 {
             return false;
         }
@@ -853,8 +896,12 @@ impl Finder<'_> {
         // So is a ball: two rings of corners alone could be a piece of a cylinder as well. It takes a corner in the middle.
         if let Surface::Sphere { .. } = s {
             let first = self.b.first_sides();
-            let inside = |&v: &u32| self.b.fan(first[v as usize]).all(|h| own.contains(&(h / 3)));
-            if !self.corners(list).iter().any(inside) {
+            let corners = self.corners(list);
+            let inside = tables(|own, _| {
+                list.iter().for_each(|&t| _ = own.insert(t));
+                corners.iter().any(|&v| self.b.fan(first[v as usize]).all(|h| own.has(h / 3)))
+            });
+            if !inside {
                 return false;
             }
         }
@@ -928,6 +975,15 @@ fn nice(x: f64, by: f64) -> f64 {
     x
 }
 
+/// The longest side of each triangle.
+fn longest(b: &Body) -> Vec<f64> {
+    let one = |t: u32| {
+        let [p, q, r] = b.corners(t);
+        p.distance(q).max(q.distance(r)).max(r.distance(p))
+    };
+    (0..b.tri.len() as u32).into_par_iter().with_min_len(4096).map(one).collect()
+}
+
 /// Directions that are nearly along an axis of the world are meant to be.
 fn straight(a: Vec3, by: f64) -> Vec3 {
     for e in [Vec3::X, Vec3::Y, Vec3::Z] {
@@ -952,6 +1008,7 @@ pub(super) fn find(solid: &Solid, tolerance: Option<f64>, step: u32, report: &mu
         b,
         area: cross.iter().map(|c| c.length() * 0.5).collect(),
         normal: cross.iter().map(|c| c.unit()).collect(),
+        long: longest(b),
         total: 0.0,
         of: vec![NONE; n],
         found: Vec::new(),
@@ -1052,7 +1109,11 @@ pub(super) fn find(solid: &Solid, tolerance: Option<f64>, step: u32, report: &mu
             match hit {
                 Some((s, list, far)) => {
                     // Specks are found everywhere on a smooth figure. In a large model only a real face says that it is worth going on.
-                    if list.len() >= SOME || seeds.len() <= FIGURE { misses = 0 } else { misses += 1 }
+                    if list.len() >= SOME || seeds.len() <= FIGURE {
+                        misses = 0
+                    } else {
+                        misses += 1
+                    }
                     let full = if list.len() >= ENOUGH { f.spread(s.clone(), t, usize::MAX) } else { None };
                     let (s, list, far) = full.unwrap_or((s, list, far));
                     crate::watch::lap("main: full");
@@ -1082,8 +1143,20 @@ pub(super) fn find(solid: &Solid, tolerance: Option<f64>, step: u32, report: &mu
     f.sculpted.iter().filter(|&&t| f.level[t as usize] == NONE).for_each(|&t| open[t as usize] = false);
     let mut order: Vec<u32> = (0..n as u32).filter(|&t| open[t as usize]).collect();
     order.sort_by(|&x, &y| f.area[y as usize].total_cmp(&f.area[x as usize]).then(x.cmp(&y)));
-    let mut single: Vec<(Surface, Vec<u32>, f64)> = Vec::new();
+    let mut single: Vec<Found> = Vec::new();
+    // The small ones are looked for ahead, many at the same time. Then they are taken one after the other, and whatever has changed
+    // since then is looked for again: so the answer is that of one after the other.
+    let mut early: Vec<Option<Early>> = Vec::new();
     for (k, &t) in order.iter().enumerate() {
+        if k % AHEAD == 0 {
+            let this = &f;
+            let look = |&t: &u32| {
+                let mut also = Vec::new();
+                let free = this.of[t as usize] == NONE;
+                free.then(|| this.flat_up_to(t, 64, &mut also).ok()).flatten().map(|x| (x, also))
+            };
+            early = order[k..order.len().min(k + AHEAD)].par_iter().with_min_len(64).map(look).collect();
+        }
         if k % 256 == 0 {
             job.check()?;
             job.stage(Stage::LookingForFlatFaces, k as f32 / order.len() as f32);
@@ -1091,7 +1164,9 @@ pub(super) fn find(solid: &Solid, tolerance: Option<f64>, step: u32, report: &mu
         if f.of[t as usize] != NONE {
             continue;
         }
-        let Some((s, list, far)) = f.flat_from(t) else { continue };
+        let free = |l: &[u32]| l.iter().all(|&u| f.of[u as usize] == NONE);
+        let known = early[k % AHEAD].take().filter(|(x, also)| free(also) && x.as_ref().is_none_or(|x| free(&x.1)));
+        let Some((s, list, far)) = known.map_or_else(|| f.flat_from(t), |x| x.0) else { continue };
         let area: f64 = list.iter().map(|&t| f.area[t as usize]).sum();
         if list.len() > 1 && area > 1e-5 * f.total {
             let k = f.found.len() as u32;
@@ -1344,7 +1419,16 @@ fn build(f: &Finder, step: u32, keep: HashSet<u32>, tries: u32) -> Result<Option
         .map(|(i, x)| Patch::new(step, i as u32, if x.0 == NONE { Surface::Free } else { f.found[x.0 as usize].0.clone() }))
         .collect();
     let patch = f.of.iter().map(|&x| number[&if x == NONE { NONE } else { group.leader(x) }]).collect();
-    let raw = Raw { pos, tri: b.tri.clone(), twin: b.twin.clone(), patch, patches, grain: b.grain, proven: b.pos.len() as u32, fresh: None };
+    let raw = Raw {
+        pos,
+        tri: b.tri.clone(),
+        twin: b.twin.clone(),
+        patch,
+        patches,
+        grain: b.grain,
+        proven: b.pos.len() as u32,
+        fresh: None,
+    };
     let s = Solid::from_raw(raw)?;
     let moved: Vec<u32> =
         (0..b.tri.len() as u32).filter(|&t| b.tri[t as usize].iter().any(|&v| worst[v as usize] > 0.2 * tol)).collect();

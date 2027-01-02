@@ -157,7 +157,8 @@ enum class Reach(val title: String, val note: String, val strong: Boolean) {
 @Immutable data class Lesson(val id: String, val name: String, val about: String, val minutes: Int, val steps: List<LessonStep>, val done: Int = 0, val group: String, val icon: ImageVector)
 @Immutable data class Recent(val name: String, val whenText: String, val detail: String, val shape: String)
 
-@Immutable data class NoticeInfo(val tone: bench.parts.Tone, val title: String, val text: String, val fixes: List<FixInfo>, val show: String? = null)
+/** [ofFile]: it is about the finished print file, not about what is on the plate */
+@Immutable data class NoticeInfo(val tone: bench.parts.Tone, val title: String, val text: String, val fixes: List<FixInfo>, val show: String? = null, val ofFile: Boolean = false)
 @Immutable data class FixInfo(val id: String, val text: String, val main: Boolean = false, val icon: ImageVector? = null)
 
 /** A question over the page: a sheet on phones, a dialog elsewhere. */
@@ -201,7 +202,7 @@ data class DesignState(
 @Immutable data class Needle(val at: P3, val name: String, val values: List<Pair<String, String>>)
 
 /** Parts of the app that need something behind them. What is missing is not offered. */
-enum class Has { Calibration, Learn, Plugins, Search, Design, Sites, Fleet, Classic, Handles, Station, Spools }
+enum class Has { Calibration, Learn, Plugins, Search, Design, Sites, Fleet, Classic, Handles, Station, Spools, Colors }
 
 /** Everything a screen can show. It is made by the engine's side and only shown here. */
 @Immutable
@@ -232,6 +233,8 @@ data class UiState(
     /** what Easy has beside quality and strength */
     val easy: Easy = Easy(),
     val readyBy: ReadyBy? = null,
+    /** the part is colored right now */
+    val colors: Colors? = null,
     /** what of Easy the search found: where it leads, its name and what it is */
     val easyHits: List<Triple<String, String, String>> = emptyList(),
     val supportsAuto: Boolean = true,
@@ -259,6 +262,8 @@ data class UiState(
     val calibrations: List<Calibration> = emptyList(),
     /** what [sliced] shows was made with other settings */
     val stale: Boolean = false,
+    /** it is a print file that was opened: there is nothing to slice, only to look at */
+    val opened: Boolean = false,
     val sliced: Sliced? = null,
     val slicing: Int? = null,
     val slicingText: String = "",
@@ -353,6 +358,8 @@ interface Actions {
     fun way(id: String) {}
     /** "for" a use, "pull", "more", "back", "copies", "fill", "seam", "by" and what belongs to it, "wrong" */
     fun easy(what: String, about: String = "") {}
+    /** "Colors": "open", "done", "slot", "tool", "angle", "from", "list", "pick", "alike", "go", "height", "part", "undo", "clear", "hint", "old", "brush" */
+    fun colors(what: String, about: String = "") {}
     /** [to]: "on", "off" (as the preset has it) or a number. Says what is wrong with it. */
     fun profileLine(key: String, of: String, to: String): String? = null
     fun profileOpen(open: Boolean) {}

@@ -110,7 +110,11 @@ fun Scale(
             val t = (if (long) 11.dp else 6.dp).toPx()
             drawRect(if (long) c.ink3 else c.edge, Offset(x(v).roundToInt().toFloat(), size.height - t - h), Size(h, t))
             // the needle never strikes a number out
-            if (long && kotlin.math.abs(x(v) - x(value)) > m.measure(marks.text(v), style).size.width / 2f + 2.dp.toPx()) label(m, marks.text(v), Offset(x(v), size.height - 21.dp.toPx()), style, c.ink3)
+            if (long && kotlin.math.abs(x(v) - x(value)) > m.measure(marks.text(v), style).size.width / 2f + 2.dp.toPx()) {
+                // words at the ends stay inside of the frame
+                val half = m.measure(marks.text(v), style).size.width / 2f; val side = 8.dp.toPx() + half
+                label(m, marks.text(v), Offset(if (side * 2 > size.width) x(v) else x(v).coerceIn(side, size.width - side), size.height - 21.dp.toPx()), style, c.ink3)
+            }
         }
         drawRect(c.signal, Offset(p, size.height - 2.dp.toPx() - h), Size((x(value) - p).coerceAtLeast(0f), 2.dp.toPx()))
         if (suggested != null) {

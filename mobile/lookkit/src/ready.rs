@@ -2,7 +2,8 @@
 //! can tell at once (`look.check`, `look.ways`). Every platform shows the same words: they are made here.
 //!
 //! Question: {"check": `look.check`, "ways": `look.ways` or nothing, "supports": on, "hold": the edge around is on, "printer": its name, "for": a use of
-//! `purpose.rs`, "part": the slot of the parts, "filaments": [kinds], "owned": [{"id", "number", "kind"}] (`stock.rs`), "pull": what an earlier answer said, "skip": [ids that were left], "unit"}.
+//! `purpose.rs`, "part": the slot of the parts, "filaments": [kinds], "owned": [{"id", "number", "kind"}] (`stock.rs`), "pull": what an earlier answer said, "skip": [ids that were left], "unit",
+//! "found": what the look through the finished print file found (`print_file.found`), while the plate is as it was sliced; its texts in the person's unit}.
 //! With "act": {"pull": "x" | "y" | "z" | "", "obj"} the answer has the new "pull" to keep.
 //!
 //! Answer: {"good", "title", "line", "items": [{"id", "tone", "title", "text", "fixes": [{"do", "text", "main"}]}], "need": [parts to ask `look.ways`
@@ -149,6 +150,12 @@ pub fn ask(q: &Value) -> Value {
         let t = |k: &str| w[k].as_str().unwrap_or("").to_string();
         add(2, "filament".into(), "warn", t("title"), t("text"), vec![fix(t("do"), if t("better").is_empty() { "Choose a filament".into() } else { format!("Take {}", t("better")) }, false), fix("leave:filament".into(), "Leave it".into(), false)]);
     }
+    // a finished file that should not be printed comes before all, and beside "Everything fits" nothing of it may stand
+    for (i, t) in q["found"]["troubles"].as_array().into_iter().flatten().enumerate() {
+        let s = |k: &str| t[k].as_str().unwrap_or("").to_string();
+        let ways = t["set"].as_object().into_iter().flatten().filter_map(|(k, v)| Some(fix(format!("check-set:{k}:{}", v.as_str()?), s("do"), true))).collect();
+        if t["stop"] == true { add(0, format!("file:{i}"), "bad", "Don't print this yet".into(), s("text"), ways); } else { add(1, format!("file:{i}"), "warn", "Worth a look before you print".into(), s("text"), ways); }
+    }
     items.sort_by_key(|i| i.0);
     items.truncate(5);
     let items: Vec<Value> = items.into_iter().map(|i| i.1).collect();
@@ -166,6 +173,17 @@ pub fn ask(q: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_finished_file_that_is_not_good() {
+        let mut a = q(json!({}));
+        a["found"] = json!({"stop": false, "troubles": []});
+        assert_eq!(ask(&a)["good"], true);
+        a["found"]["troubles"] = json!([{"stop": false, "text": "The skirt lies up to 3.5 mm beside the plate.", "set": {"skirt_loops": "0"}, "do": "No skirt"}]);
+        let r = ask(&a);
+        assert_eq!((&r["good"], r["title"].as_str(), ids(&r), does(&r, 0)), (&json!(false), Some(""), vec!["file:0"], vec!["check-set:skirt_loops:0"]));
+        a["found"]["troubles"] = json!([{"stop": true, "text": "The nozzle is off while it prints.", "set": null, "do": ""}]);
+        assert_eq!((ask(&a)["items"][0]["tone"].as_str(), ask(&a)["items"][0]["title"].as_str()), (Some("bad"), Some("Don't print this yet")));
+    }
     const SAME: [f64; 9] = [1., 0., 0., 0., 1., 0., 0., 0., 1.];
     fn q(part: Value) -> Value {
         let mut p = json!({"obj": 0, "inst": 0, "name": "Bracket", "foot": 400., "hangs": 0., "from": 0., "height": 40., "size": [60., 30., 40.], "outside": false, "open": 0, "turn": SAME});

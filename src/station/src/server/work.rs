@@ -560,6 +560,26 @@ impl Inner {
         self.ask_for(who, printer, "printers.mesh", &json!({"id": printer, "name": name}))
     }
 
+    pub fn records(&self, who: Id, printer: &str) -> Result<(), Trouble> {
+        self.controls(who, printer)?;
+        self.ask_for(who, printer, "printers.records", &json!({"id": printer}))
+    }
+
+    /// The printer, if web pages may do something with it by hand.
+    fn controls(&self, who: Id, printer: &str) -> Result<crate::wire::Printer, Trouble> {
+        let Some(known) = self.list(who).into_iter().find(|p| p.id == printer) else {
+            return Err(Trouble::new("not_found", "The station does not know this printer.", ""));
+        };
+        if !lock(&self.state).hands {
+            return Err(Trouble::new(
+                "hands_off",
+                "The print station does not let web pages control the printer.",
+                "Switch on \"Control the printer\" there, under \"Print from the web page\".",
+            ));
+        }
+        Ok(known)
+    }
+
     /// The camera of a printer stands in somebody's home: it is only shown when that was switched on here.
     fn shows(&self, who: Id, printer: &str) -> Result<(), Trouble> {
         if !self.list(who).iter().any(|p| p.id == printer) {
@@ -587,6 +607,35 @@ impl Inner {
     pub fn light(&self, who: Id, printer: &str, on: bool) -> Result<(), Trouble> {
         self.shows(who, printer)?;
         self.printers.call("printers.act", &json!({"id": printer, "action": "light", "on": on})).map(drop).map_err(|e| trouble(&e))
+    }
+
+    /// Something a person does to a printer by hand, from the web page; whether it came in time was looked at before (`Mail::on_time`). Only what is on this list, and only when that was allowed here. While it prints
+    /// only the browser that started the print may do it; stopping everything at once is for everybody who sees it.
+    pub fn hand(&self, who: Id, printer: &str, order: Value) -> Result<(), Trouble> {
+        const ORDERS: [&str; 18] = [
+            "nozzle", "bed", "chamber", "fan", "light", "move", "home", "speed", "flow", "offset", "advance", "limits", "emergency", "clear_problem",
+            "load", "unload", "reread", "dry",
+        ];
+        let known = self.controls(who, printer)?;
+        let action = order["action"].as_str().unwrap_or_default().to_owned();
+        let (command, mut args) = match action.as_str() {
+            "cool" => ("printers.cool", json!({"nothing_prints": order["nothing_prints"] == true})),
+            // only tells how late it is there
+            "clock" => return Ok(()),
+            "touch" => ("printers.touch", json!({})),
+            one if ORDERS.contains(&one) => ("printers.act", order),
+            _ => return Err(wrong("order")),
+        };
+        let prints = matches!(known.state.as_str(), "preparing" | "printing" | "pausing" | "paused" | "resuming" | "stopping");
+        if prints && !known.mine && !matches!(action.as_str(), "emergency" | "touch" | "light") {
+            return Err(Trouble::new("refused", "This web page did not start that print.", "Use the station or the printer's screen."));
+        }
+        // whatever the page calls the printer, here it is this one
+        args["id"] = json!(printer);
+        if action == "touch" {
+            return self.printers.call(command, &args).map(drop).map_err(|e| trouble(&e));
+        }
+        self.ask_for(who, printer, command, &args)
     }
 
     /// Tells a printer which spool hangs in one of its slots. The printer's part refuses it while something is printed.
@@ -642,4 +691,32 @@ fn ready(p: &Printer, start: bool) -> Result<(), Trouble> {
         ));
     }
     Ok(())
+}
+
+/// Milliseconds that only go on.
+pub fn clock() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0
+}
+
+/// So much later than usual an order may come. Whoever has pressed it is still looking at the printer then.
+const LATE: f64 = 3_000.0;
+
+impl super::Mail {
+    /// Refuses what moves, heats or feeds when it was on its way for too long: a Wi-Fi that stands still for a while delivers everything afterwards.
+    /// The page has two clocks, because one of them stands still while the device sleeps, and the other one can be set.
+    pub fn on_time(&self, order: &Value, at: Option<[f64; 2]>, now: f64) -> Result<(), Trouble> {
+        let action = order["action"].as_str().unwrap_or_default();
+        let behind = at.filter(|at| at.iter().all(|t| t.is_finite())).map(|at| at.map(|t| now - t));
+        let mut least = lock(&self.clock);
+        let late = behind.zip(*least).map(|(new, old)| (new[0] - old[0]).min(new[1] - old[1]));
+        if let Some(new) = behind {
+            *least = Some(least.map_or(new, |old| [new[0].min(old[0]), new[1].min(old[1])]));
+        }
+        drop(least);
+        if matches!(action, "clock" | "emergency" | "cool" | "touch" | "light" | "fan") || late.is_some_and(|late| late < LATE) {
+            return Ok(());
+        }
+        Err(Trouble::new("late", "This order was on its way for too long, so it was left out.", "Look at the printer, then touch it again."))
+    }
 }

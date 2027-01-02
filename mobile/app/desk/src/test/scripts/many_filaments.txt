@@ -12,7 +12,7 @@ sleep 700
 shot /w/tmp/desk/many-2.png
 gone Variant
 until Strong
-wheel 200 400 -40
+reach 200 400 Variant
 sleep 700
 until Variant
 engine presets.filament_count {"delta":4}

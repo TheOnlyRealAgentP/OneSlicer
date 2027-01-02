@@ -4,7 +4,7 @@ until Creality K1C 0.4 nozzle
 sleep 3000
 click Prepare
 sleep 1500
-clickat 505 115
+press Design a part
 until Start with a shape
 files /w/tmp/desk/vase.stl
 tool Open

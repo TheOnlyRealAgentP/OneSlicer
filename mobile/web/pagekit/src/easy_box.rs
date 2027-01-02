@@ -43,7 +43,14 @@ impl State {
         json!({"check": self.check, "ways": self.easy.ways, "supports": self.supports(), "hold": !hold.is_empty() && !["auto_brim", "no_brim"].contains(&hold.as_str()),
             "printer": crate::own_plate::name(self).map_or_else(|| crate::words::printer_name(self.presets["printer"]["name"].as_str().unwrap_or("")).0, str::to_string),
             "for": self.told()["for"], "part": self.strengths.values["part"], "filaments": list(&self.strengths.values["filaments"]).iter().map(|f| f["type"].clone()).collect::<Vec<_>>(), "owned": crate::stock_box::owned(self),
-            "pull": self.easy.pull, "skip": self.easy.left, "unit": if self.unit() == Unit::Inch { "in" } else { "mm" }, "act": act})
+            "pull": self.easy.pull, "skip": self.easy.left, "found": self.found(), "unit": if self.unit() == Unit::Inch { "in" } else { "mm" }, "act": act})
+    }
+    /// What is wrong with the finished file, while the plate is as it was sliced; in the person's unit.
+    fn found(&self) -> Value {
+        if !self.sliced() { return Value::Null }
+        let mut f = self.result["check"].clone();
+        for t in f["troubles"].as_array_mut().into_iter().flatten() { t["text"] = crate::words::measured(t["text"].as_str().unwrap_or(""), self.unit()).into(); }
+        f
     }
     pub fn ready(&self, act: Value) -> Value { crate::ready::ask(&self.about_plate(act)) }
     pub fn more(&self) -> Value {
@@ -128,6 +135,7 @@ pub fn more(s: &State) -> String {
     let _ = write!(o, r#"<section><button class="row fold more-of{}" id="more-part" data-do="easy-more" aria-expanded="{open}">{}<span><b>More for this part</b><small>{}</small></span>{}</button></section>"#, if m["marked"] == true && !open { " marked" } else { "" }, icon("plus"), esc(t(&m, "line")), icon(if open { "up" } else { "down" }));
     if !open { return o }
     if !s.parts().is_empty() {
+        o += &crate::colors_box::row(s);
         let (n, fits) = (s.copies(), m["copies"]["fit"].as_u64().unwrap_or(0) as usize);
         let end = format!(r#"{}<span class="count"><button id="copies-less" data-do="easy-copies:-1" aria-label="One copy less"{}>{}</button><b>{n}</b><button id="copies-more" data-do="easy-copies:1" aria-label="One copy more">{}</button></span>"#, if fits > n { r#"<button class="quiet" id="copies-fill" data-do="easy-fill">Fill it</button>"# } else { "" }, if n > 1 { "" } else { " disabled" }, icon("minus"), icon("plus"));
         o += &line("copies", "copies", "Copies", t(&m["copies"], "note"), &end);
@@ -295,7 +303,7 @@ mod tests {
     }
     #[test]
     fn the_fold() {
-        let mut s = with("", json!({})); let h = more(&s); sound(&h); assert!(h.contains(r#"id="more-part" data-do="easy-more" aria-expanded="false""#) && h.contains("Copies, a time to be ready, seam") && !h.contains("id=\"supports\""));
+        let mut s = with("", json!({})); let h = more(&s); sound(&h); assert!(h.contains(r#"id="more-part" data-do="easy-more" aria-expanded="false""#) && h.contains("opies, a time to be ready, seam") && !h.contains("id=\"supports\""));
         s.turn_fold(); let h = more(&s); sound(&h); for t in ["id=\"supports\"", "id=\"hold-auto\" data-do=\"easy-hold:auto\" checked", "extra:smooth", "easy-seam:aligned_back", "What went wrong?", "easy-by"] { assert!(h.contains(t), "{t}"); }
         // turned on in there it stays in there, until the fold is closed
         s.strengths.values["choice"] = json!("standard+fit"); let h = more(&s); assert!(h.find("extra:fit").unwrap() > h.find("more-part").unwrap()); s.turn_fold(); let h = more(&s); assert!(h.find("extra:fit").unwrap() < h.find("more-part").unwrap() && !h.contains("id=\"supports\""));

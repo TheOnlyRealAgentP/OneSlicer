@@ -547,6 +547,30 @@ pub unsafe extern "C" fn change_by_file(printer: *const std::ffi::c_char, first:
     if printer.is_null() || unsafe { std::ffi::CStr::from_ptr(printer) }.to_bytes() != crate::change::PRINTER.as_bytes() { return std::ptr::null() }
     TEXTS[usize::from(first)].as_ptr()
 }
+
+/// See toolpaths.h, print_file_check.
+///
+/// # Safety
+/// `path` is a text that ends with a zero; `go_on` is null or may be called with `user` from this thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn print_file_check(path: *const std::ffi::c_char, go_on: Option<unsafe extern "C" fn(*mut std::ffi::c_void) -> bool>, user: *mut std::ffi::c_void) -> *mut std::ffi::c_char {
+    if path.is_null() { return std::ptr::null_mut() }
+    // SAFETY: the caller promises a whole text
+    let path = unsafe { std::ffi::CStr::from_ptr(path) }.to_string_lossy().into_owned();
+    let mut out = None;
+    // SAFETY: the caller promises that it may be called
+    guarded(|| out = std::fs::File::open(path).ok().and_then(|f| crate::check::check(f, || go_on.is_none_or(|g| unsafe { g(user) })).ok().flatten()).map(|r| r.json()));
+    out.and_then(|t| std::ffi::CString::new(t).ok()).map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
+}
+
+/// # Safety
+/// `text` is null or comes from `print_file_check` and is not used again.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn print_file_check_free(text: *mut std::ffi::c_char) {
+    // SAFETY: made by into_raw above, freed once as the caller promises
+    if !text.is_null() { drop(unsafe { std::ffi::CString::from_raw(text) }) }
+}
+
 /// See toolpaths.h, gcode_nested_too_deeply.
 ///
 /// # Safety
@@ -555,4 +579,18 @@ pub unsafe extern "C" fn change_by_file(printer: *const std::ffi::c_char, first:
 pub unsafe extern "C" fn gcode_nested_too_deeply(text: *const std::ffi::c_char, whole: bool) -> bool {
     // SAFETY: the caller promises a whole text
     !text.is_null() && crate::nesting::deepest(&unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy(), whole) > crate::nesting::MOST
+}
+
+/// See toolpaths.h, model_nested_too_deeply.
+///
+/// # Safety
+/// `path` is a text that ends with a zero.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn model_nested_too_deeply(path: *const std::ffi::c_char) -> bool {
+    if path.is_null() { return false }
+    // SAFETY: the caller promises a whole text
+    let path = unsafe { std::ffi::CStr::from_ptr(path) }.to_string_lossy().into_owned();
+    let mut deep = false;
+    guarded(|| deep = std::fs::read(path).is_ok_and(|d| crate::nesting::deepest_model(&d) > crate::nesting::MOST_PARTS));
+    deep
 }

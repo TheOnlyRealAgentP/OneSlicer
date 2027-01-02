@@ -3,6 +3,7 @@
 //! Every command returns at once. What takes time gets a number (`job`) and reports with events.
 
 mod fill;
+mod heat;
 mod spools;
 mod units;
 
@@ -24,7 +25,8 @@ use crate::queue::Queue;
 use crate::secret::Scrubber;
 use crate::secret::Secret;
 use crate::send::{self, Step, Wish};
-use crate::session::{LinkState, News, Session};
+use crate::session::{Halt, LinkState, News, Session};
+use crate::warm::Moment;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
@@ -97,6 +99,7 @@ struct Inner {
     queue: Mutex<Queue>,
     spools: Mutex<spools::Spools>,
     filled: Mutex<crate::fill::Filled>,
+    warm: Mutex<crate::warm::Warm>,
     changed: AtomicBool,
     listeners: RwLock<Vec<Listener>>,
 }
@@ -325,6 +328,7 @@ impl Inner {
                         inner.changed.store(true, Ordering::Relaxed);
                     }
                 }
+                inner.cool_down();
                 if inner.changed.swap(false, Ordering::Relaxed) || late {
                     inner.tell_queue();
                 }
@@ -454,6 +458,7 @@ impl Hub {
             queue: Mutex::new(Queue::load(config.folder.as_ref().map(|f| f.join("queue")))),
             spools: Mutex::new(spools::Spools::load(config.folder.as_ref().map(|f| f.join("spoolman.json")))),
             filled: Mutex::new(crate::fill::Filled::load(config.folder.as_ref().map(|f| f.join("slots.json")))),
+            warm: Mutex::default(),
             changed: AtomicBool::new(false),
             listeners: RwLock::default(),
         });
@@ -486,6 +491,8 @@ impl Hub {
             "printers.connect" => self.connect(args),
             "printers.disconnect" => {
                 let id = args.raw("id").ok_or_else(|| wrong("id missing"))?;
+                // whoever is hot because of us is told to cool before nobody here can reach it any more
+                inner.let_go(id);
                 self.camera_stop(id);
                 for job in lock(&inner.jobs).values().filter(|j| j.printer == id) {
                     job.stop.stop();
@@ -547,6 +554,13 @@ impl Hub {
                 let tag = bytes("message").and_then(|b| crate::tag::message(&b)).or_else(|| crate::tag::memory(&bytes("memory")?));
                 Ok(tag.map_or(Value::Null, |t| t.json()))
             }
+            // what the page "Device" shows of this printer, in words: `mode` is `easy`, `intermediate` or `pro`
+            "printers.desk" => {
+                let about = self.describe(&*inner.printer(args)?);
+                let mode = crate::desk::Mode::from_name(args.raw("mode").unwrap_or_default());
+                Ok(crate::desk::page(&about["status"], mode, about["family"].as_str().unwrap_or_default()))
+            }
+            "printers.touch" | "printers.cool" | "printers.heat_off" | "printers.leave" => self.heat(command, args),
             _ if command.starts_with("printers.fill") => self.fill(command, args),
             _ if command.starts_with("printers.unit") => self.units(command, args),
             _ if command.starts_with("printers.queue_") => self.queue(command, args),
@@ -562,6 +576,7 @@ impl Hub {
             "printers.camera_greet" => self.camera_greet(args),
             "printers.parts" => self.parts(args),
             "printers.mesh" => self.mesh(args),
+            "printers.records" => self.records(args),
             "printers.mesh_view" => {
                 let mesh = Mesh::read(args.at("mesh")).ok_or_else(|| wrong("no mesh"))?;
                 let area: Option<Vec<f64>> = args.list("area").iter().map(|n| n.as_f64()).collect();
@@ -593,10 +608,11 @@ impl Hub {
                 let busy: Vec<String> = lock(&inner.jobs).values().filter(|j| j.upload).map(|j| j.printer.clone()).collect();
                 let one = args.raw("id");
                 for (id, session) in lock(&inner.printers).iter().filter(|(id, _)| one.is_none_or(|one| one == id.as_str())) {
-                    // a file on its way keeps its printer awake
+                    // a file on its way keeps its printer awake, and so does heat from here: without a connection nobody would switch it off
+                    let warm = !lock(&inner.warm).hot(id).is_empty();
                     match command {
                         "printers.wake" => session.wake(),
-                        _ if busy.contains(id) => {}
+                        _ if warm || busy.contains(id) => {}
                         _ => session.sleep(),
                     }
                 }
@@ -654,6 +670,10 @@ impl Hub {
                 }
                 return Ok(json!({"id": id}));
             }
+            // the old one may be another printer: it must not stay hot
+            drop(printers);
+            inner.let_go(&id);
+            printers = lock(&inner.printers);
             printers.remove(&id);
         }
         let out = Arc::downgrade(inner);
@@ -667,6 +687,7 @@ impl Hub {
                         lock(&inner.plans).remove(&name);
                     }
                     inner.count_parts(&name, &mut status);
+                    inner.follow_heat(&name, &status, Moment::now());
                     let end = lock(&inner.journal).follow(&name, &status);
                     if let Some(end) = end {
                         inner.tell("print", end);
@@ -691,6 +712,36 @@ impl Hub {
             *all = inner.plan(&session).map(|plan| plan.ids()).unwrap_or_default();
         }
         let (job, id, name) = (inner.number(), session.target.id.clone(), action.name());
+        let typed = match &action {
+            Action::Line { text } => crate::hands::is_emergency(text),
+            other => matches!(other, Action::Emergency),
+        };
+        if typed {
+            let told = inner.clone();
+            let (to, mark) = (id.clone(), name);
+            let answered = AtomicBool::new(false);
+            session.emergency(move |halt| {
+                told.tell("printer_stop", json!({"id": to, "job": job, "state": halt.name()}));
+                // whoever waits for the answer of an order hears it, too, and once
+                if halt != Halt::Sent && !answered.swap(true, Ordering::SeqCst) {
+                    let error = (halt == Halt::Silent).then(|| {
+                        Error::new(Kind::Timeout).say("The printer has not answered the emergency stop.").hint("Switch it off at the printer.").json()
+                    });
+                    told.tell("printer_reply", json!({"id": to, "job": job, "action": mark, "ok": error.is_none(), "error": error}));
+                }
+            })?;
+            return Ok(json!({"job": job}));
+        }
+        // watched from before it goes out: its answer may never come, and it gets hot all the same
+        let heats = crate::warm::orders_heat(&action);
+        if heats {
+            lock(&inner.warm).heated(&id, &action, &session.snapshot().status, Moment::now());
+        }
+        let order = action.clone();
+        // the answer to `"ask": "nothing_prints"`
+        if args.flag("nothing_prints") == Some(true) {
+            session.assured();
+        }
         let skipped = if let Action::Skip { parts, .. } = &action { parts.clone() } else { Vec::new() };
         session.act(action, move |result| {
             let mut out = json!({"id": id, "job": job, "action": name, "ok": result.is_ok()});
@@ -702,6 +753,11 @@ impl Hub {
                     inner.tell("print", told);
                 }
             }
+            if heats {
+                let no = result.as_ref().is_err_and(|e| matches!(e.kind, Kind::Refused | Kind::Busy | Kind::Unsupported | Kind::Argument | Kind::Canceled | Kind::NotFound));
+                lock(&inner.warm).answered(&id, &order, no, result.is_ok(), Moment::now());
+            }
+            inner.someone_is_there(&id);
             if let Err(error) = result {
                 out["error"] = error.json();
             }
@@ -811,6 +867,19 @@ impl Hub {
     }
 
     /// How high the plate is; comes as `printer_mesh`.
+    /// What lies on the printer: an answer `printer_records` with `files`, `prints` and `films`.
+    fn records(&self, args: &Value) -> Result<Value> {
+        let session = self.0.printer(args)?;
+        self.0.job("", false, move |inner, job, _| {
+            let mut out = json!({"id": session.target.id, "job": job});
+            match session.records() {
+                Ok(records) => json::merge(&mut out, records.json()),
+                Err(error) => out["error"] = error.json(),
+            }
+            inner.tell("printer_records", out);
+        })
+    }
+
     fn mesh(&self, args: &Value) -> Result<Value> {
         let session = self.0.printer(args)?;
         let name = args.raw("name").map(str::to_owned);

@@ -7,7 +7,7 @@ clickat 465 115
 sleep 3000
 shot /w/tmp/desk/site0.png
 # the design tool opens what is on the plate
-clickat 505 115
+press Edit the shape
 until All 2 parts
 until By Kim Example
 until License: BY-NC-SA

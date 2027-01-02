@@ -5,7 +5,7 @@ sleep 2000
 files /w/tmp/desk/painted_tee.3mf
 clickat 465 115
 sleep 3000
-clickat 505 115
+press Edit the shape
 until From the plate
 until Painted supports, seams, colors and fuzzy skin stay where the surface stays
 sleep 700
@@ -19,7 +19,7 @@ press Print this
 until Slice plate
 sleep 1200
 gone Painting went with the faces
-clickat 505 115
+press Edit the shape
 until From the plate
 sleep 700
 # the painted top is pulled up: its color goes

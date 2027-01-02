@@ -8,7 +8,7 @@
 mod common;
 use common::*;
 use printers::standin::{Doing, NAMES};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -229,6 +229,8 @@ fn a_broken_upload_is_told_and_the_next_one_works() {
             assert!(["lost", "timeout"].contains(&end["error"]["kind"].as_str().unwrap()), "{name}: {end}");
             stage.printer.faults(|f| (f.cut_file, f.stall_file) = (None, None));
             stage.printer.cut();
+            // "online" of a moment ago is no news: it needs some time to notice
+            thread::sleep(Duration::from_millis(500));
             stage.link("online");
             let end = stage.end_of(&send_job(&stage, 5000, false, json!({})));
             assert_eq!(end["state"], "done", "{name}: {end}");
@@ -309,8 +311,13 @@ fn endless_messages_are_cut_off() {
     everyone(&["mks"], |name| {
         let stage = Stage::with(name, |f| f.huge = true);
         stage.connect();
-        stage.until("an error", 20, || matches!(stage.now()["state"].as_str(), Some("waiting" | "refused")));
-        let now = stage.now();
+        // one and the same answer: a moment later it may try again already
+        let seen = std::cell::RefCell::new(Value::Null);
+        stage.until("an error", 20, || {
+            *seen.borrow_mut() = stage.now();
+            matches!(seen.borrow()["state"].as_str(), Some("waiting" | "refused"))
+        });
+        let now = seen.into_inner();
         assert!(now["error"]["detail"].as_str().unwrap().len() < 400, "{name}: {now}");
         stage.printer.faults(|f| f.huge = false);
         stage.connect();

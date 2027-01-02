@@ -3,7 +3,7 @@
 ready 120
 until Creality K1C 0.4 nozzle
 sleep 2000
-clickat 505 115
+press Design a part
 until Start with a shape
 files /w/tmp/desk/bracket.stl
 tool Open
@@ -26,7 +26,7 @@ sleep 500
 click Cut open
 sleep 1500
 shot /w/tmp/desk/paper2.png
-wheel 1160 500 30
+reach 1160 500 Drawn by
 sleep 600
 fill Drawn by = Kim Example
 sleep 1200

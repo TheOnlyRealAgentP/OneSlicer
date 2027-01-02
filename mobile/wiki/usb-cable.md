@@ -20,7 +20,7 @@ On a tablet or phone you need an adapter to USB (OTG), and Android asks whether 
 
 Most printers restart when a program connects. That is normal, but don't connect while the printer works on a print from its card: it would be lost. So OneSlicer never connects a cable by itself. After a restart of the program press **Connect**.
 
-Connecting only asks the printer for its name and its temperatures. Nothing heats or moves before you press something.
+Connecting only asks the printer for its name, its temperatures and whether it prints from its card. Nothing heats or moves before you press something.
 
 ## In the browser {#browser}
 
@@ -43,7 +43,11 @@ The device doesn't fall asleep during the print, but it needs power. Plug in a l
 
 ## Move by hand {#move}
 
-While nothing is printed, you can move the head. In the program it is under **Move by hand**, in the browser below the temperatures. Keep your hands away from the printer. After switching it on, press **Home** first, or the head can run into the end.
+While nothing is printed, you can move the head. In the program it is under **Control**, part [**Move**](add-a-printer.md#control), in the browser below the temperatures. Keep your hands away from the printer. After switching it on, let it find its start first: **Home X and Y**, then **Home Z**, in the browser just **Home**. Else the head can run into the end.
+
+The browser's **Warm up** goes off again after 30 minutes when you press nothing, as long as the page stays open. It also goes off when you disconnect.
+
+Before every move the printer is asked whether it prints from its own card. If it does, nothing is moved or heated, and OneSlicer says so. Some printers can't answer that, or only say that a file is open. Others have a heater on that was not switched on from here, which can be a paused print or a second screen with a card of its own. Then OneSlicer asks you: *Is nothing printing right now?* Look at the printer first. Your answer holds for two minutes after the last move, as long as no other heater goes on.
 
 ## If it doesn't work {#problems}
 

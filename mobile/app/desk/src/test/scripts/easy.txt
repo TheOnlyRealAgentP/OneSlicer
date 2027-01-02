@@ -10,6 +10,14 @@ sleep 3000
 until Part of it hangs in the air
 until Lay it on its side
 shot /w/tmp/desk/easy-hangs.png
+# one press is one step: after it was taken back nothing is left to take back
+click Turn on supports
+sleep 2500
+until Back: Supports
+click Back: Supports
+sleep 2500
+until Part of it hangs in the air
+gone Back: Supports
 click Lay it on its side
 sleep 2500
 until Everything fits
@@ -56,11 +64,11 @@ click Lay it on its side
 sleep 2500
 until Flat on the plate, nothing hangs, the pull runs along the layers, closed model
 # the fold: what most prints do not need
-wheel 190 700 60
+reach 190 700 More for this part
 sleep 600
 click More for this part
 sleep 700
-wheel 190 700 5
+reach 190 700 Ready by
 sleep 600
 until Ready by
 until About

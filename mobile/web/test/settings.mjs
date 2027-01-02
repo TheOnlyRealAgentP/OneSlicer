@@ -1,5 +1,5 @@
 // The tests of Intermediate and Pro, run by page.mjs.
-import { open, has, idle, text, press, printer, give, saved, o } from './drive.mjs';
+import { open, has, idle, text, press, printer, give, saved, o, soon } from './drive.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -79,7 +79,7 @@ export default ({ take, slice, conf, notes, parts, ready, gcodeOf, model, wait, 
     for (const bad of ['abc', '180', '']) { await type(p, '#now-sparse_infill_density', bad); assert.equal(Number(await value(p, 'sparse_infill_density')), held + 10, 'what stood there stays'); assert.match(await notes(p), /Amount of infill: not taken over/); assert.match(await notes(p), /from 0 to 100 %/); }
     await type(p, '#now-sparse_infill_density', '22,5'.replace(',5', '')); assert.equal(await value(p, 'sparse_infill_density'), '22'); await press(p, '#back-sparse_infill_density'); await idle(p); assert.equal(await value(p, 'sparse_infill_density'), '15'); assert.equal(await p.$('#only-changed'), null);
     // the search, typed letter by letter, keeps the field and finds with a slip
-    await p.focus('#search'); await p.keyboard.type('seam'); await wait(100); assert.equal(await p.$$eval('.set', l => l[0].id), 'set-seam_position'); assert.equal(await p.evaluate('document.activeElement.id'), 'search'); await p.$eval('#search', e => e.select()); await p.keyboard.type('zzzz'); await wait(100); assert.match(await text(p, '#settings'), /Pro has all of them/);
+    await p.focus('#search'); await p.keyboard.type('seam'); await wait(100); await soon(async () => assert.equal(await p.$$eval('.set', l => l[0].id), 'set-seam_position')); assert.equal(await p.evaluate('document.activeElement.id'), 'search'); await p.$eval('#search', e => e.select()); await p.keyboard.type('zzzz'); await wait(100); await soon(async () => assert.match(await text(p, '#settings'), /Pro has all of them/));
     await press(p, '#group-supports'); assert.equal(await p.$eval('#search', e => e.value), ''); await openSet(p, 'support_type'); assert.match(await text(p, '#set-support_type .why'), /\w{4}/); assert.equal(await p.$('#set-support_type [type=radio]'), null, 'what is off cannot be pressed'); return p;
   },
   async quick(b, s) {   // a value typed and at once another control: both arrive, and "Slice" pressed in the same moment waits for them

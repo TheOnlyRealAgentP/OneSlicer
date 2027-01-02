@@ -193,8 +193,52 @@ impl Model {
 }
 
 impl Ready {
+    /// How far all the points are off, as a sum of squares.
+    fn cost(&self, points: &[Vec3]) -> f64 {
+        // One loop for each shape, so that none of them asks for the shape at every point.
+        let sum = |shape| points.iter().map(|&p| Ready { shape, ..*self }.off(p).powi(2)).sum::<f64>();
+        match self.shape {
+            Shape::Cylinder => sum(Shape::Cylinder),
+            Shape::Cone => sum(Shape::Cone),
+            Shape::Sphere => sum(Shape::Sphere),
+            Shape::Torus => sum(Shape::Torus),
+        }
+    }
+
+    /// `cost`, and the equations for the next step: what the slopes of all points add up to (the upper half), and beside it how far they are off.
+    fn equations(&self, points: &[Vec3], m: &Moves) -> (f64, [[f64; 8]; 7]) {
+        match self.shape {
+            Shape::Cylinder => self.add::<5>(Shape::Cylinder, points, m),
+            Shape::Cone => self.add::<6>(Shape::Cone, points, m),
+            Shape::Sphere => self.add::<4>(Shape::Sphere, points, m),
+            Shape::Torus => self.add::<7>(Shape::Torus, points, m),
+        }
+    }
+
+    #[inline(always)]
+    fn add<const N: usize>(&self, shape: Shape, points: &[Vec3], m: &Moves) -> (f64, [[f64; 8]; 7]) {
+        let (mut sum, mut a, mut b) = (0.0, [[0.0; N]; N], [0.0; N]);
+        let here = Ready { shape, ..*self };
+        for &p in points {
+            let (f, g) = here.slopes(p, m);
+            sum += f * f;
+            for i in 0..N {
+                for j in i..N {
+                    a[i][j] += g[i] * g[j];
+                }
+                b[i] -= g[i] * f;
+            }
+        }
+        let mut out = [[0.0; 8]; 7];
+        for i in 0..N {
+            out[i][..N].copy_from_slice(&a[i]);
+            out[i][N] = b[i];
+        }
+        (sum, out)
+    }
+
     /// `off`, and how it changes with each number of the model.
-    #[inline]
+    #[inline(always)]
     fn slopes(&self, p: Vec3, m: &Moves) -> (f64, [f64; 7]) {
         let (d, n) = (p - self.o, &self.n);
         let mut g = [0.0; 7];
@@ -249,7 +293,7 @@ impl Ready {
         (off, g)
     }
 
-    #[inline]
+    #[inline(always)]
     fn off(&self, p: Vec3) -> f64 {
         let (d, n) = (p - self.o, &self.n);
         if self.shape == Shape::Sphere {
@@ -306,30 +350,18 @@ pub(super) fn refine(guess: &Surface, points: &[Vec3], noise: f64) -> Option<Sur
     if points.len() < n || !(size > 0.0) {
         return None;
     }
-    let cost = |x: &[f64]| {
-        let r = m.ready(x);
-        points.iter().map(|&p| r.off(p).powi(2)).sum::<f64>()
-    };
-    let mut now = cost(&x);
+    let mut now = m.ready(&x).cost(points);
     let count = points.len() as f64;
     // A guess that is off by a good part of the size leads nowhere.
     if !((now / count).sqrt() < 0.2 * size) {
         return None;
     }
+    let equations = |x: &[f64]| m.ready(x).equations(points, &m.moves(x));
+    let mut here = equations(&x).1;
     let mut damp = 1e-6;
     for round in 0..30 {
         let before = now;
-        let mut a = [[0.0; 8]; 7];
-        let (here, moves) = (m.ready(&x), m.moves(&x));
-        for &p in points {
-            let (f, g) = here.slopes(p, &moves);
-            for i in 0..n {
-                for j in i..n {
-                    a[i][j] += g[i] * g[j];
-                }
-                a[i][n] -= g[i] * f;
-            }
-        }
+        let mut a = here;
         for i in 1..n {
             for j in 0..i {
                 a[i][j] = a[j][i];
@@ -339,10 +371,11 @@ pub(super) fn refine(guess: &Surface, points: &[Vec3], noise: f64) -> Option<Sur
         (0..n).for_each(|i| a[i][i] += damp * trace);
         let d = solve_in_place(&mut a, n)?;
         let y: Vec<f64> = x.iter().zip(&d).map(|(x, d)| x + d).collect();
-        let new = cost(&y);
+        // What is needed to judge the new place is most of what the next step from there needs.
+        let (new, next) = equations(&y);
         if new.is_finite() && new <= now {
             let small = d[..n].iter().all(|d| d.abs() < 1e-11 * size);
-            (x, now) = (y, new);
+            (x, now, here) = (y, new, next);
             damp = (damp * 0.1).max(1e-12);
             if small || (now / count).sqrt() < 1e-3 * noise {
                 break;

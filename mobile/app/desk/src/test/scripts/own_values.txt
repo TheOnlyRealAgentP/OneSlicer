@@ -6,7 +6,7 @@ size 1440 900
 sleep 1500
 object shelf_bracket
 sleep 4000
-wheel 200 600 8
+reach 200 600 Shelf bracket has its own
 sleep 700
 until Shelf bracket has its own
 shot /w/tmp/desk/own-1.png

@@ -2,6 +2,7 @@
 // through, and makes the file that is sent.
 #include "AppName.h"
 #include "Core.hpp"
+#include "FileCheck.hpp"
 #include "Host.hpp"
 #include "Plater.hpp"
 #include "PluginMaker.hpp"
@@ -111,6 +112,8 @@ static json pass(const char *cmd, const json &a)
     return {{"failed", out.is_object() ? out.value("error", json::object()) : json::object()}};
 }
 
+void refuse_to_pack_unknown();   // ProjectIO.cpp
+
 static PlateSlice &sliced_plate(int plate)
 {
     PlateSlice *ps = Slicer::get().current(plate);
@@ -124,18 +127,31 @@ static json print_info(const json &a)
     Plater     &p     = Plater::get();
     const int   plate = a.value("plate", p.current_plate);
     PlateSlice &ps    = sliced_plate(plate);
-    std::string name;
-    try {
-        name = fs::path(ps.print->output_filepath("", p.project_name.empty() ? std::string("Untitled") : p.project_name)).filename().string();
-    } catch (const std::exception &ex) {
-        throw CommandError(ex.what());
+    // an opened print file is for the printer and of the filaments that stand in it
+    const auto *file = p.opened_file();
+    std::string name, model;
+    std::vector<std::string> types, colors;
+    if (file) {
+        name  = file->name;
+        model = file->printer();
+        size_t n = 0;
+        if (const auto *o = file->config.option<ConfigOptionStrings>("filament_type")) n = o->values.size();
+        for (const auto &[filament, volume] : ps.result.print_statistics.total_volumes_per_extruder) n = std::max(n, filament + 1);
+        for (size_t i = 0; i < n; ++i) { types.push_back(file->of_filament("filament_type", i)); colors.push_back(file->of_filament("filament_colour", i)); }
+    } else {
+        try {
+            name = fs::path(ps.print->output_filepath("", p.project_name.empty() ? std::string("Untitled") : p.project_name)).filename().string();
+        } catch (const std::exception &ex) {
+            throw CommandError(ex.what());
+        }
+        DynamicPrintConfig cfg = Core::get().preset_bundle->full_config();
+        model = cfg.opt_string("printer_model");
+        if (const auto *o = cfg.option<ConfigOptionStrings>("filament_type")) types = o->values;
+        if (const auto *o = cfg.option<ConfigOptionStrings>("filament_colour")) colors = o->values;
     }
-    DynamicPrintConfig cfg = Core::get().preset_bundle->full_config();
-    const auto *colors = cfg.option<ConfigOptionStrings>("filament_colour");
-    const auto *types  = cfg.option<ConfigOptionStrings>("filament_type");
     json filaments = json::array();
-    for (size_t i = 0; types != nullptr && i < types->values.size(); ++i)
-        filaments.push_back({{"material", types->values[i]}, {"color", colors != nullptr && i < colors->values.size() ? colors->values[i] : std::string()}, {"used", false}});
+    for (size_t i = 0; i < types.size(); ++i)
+        filaments.push_back({{"material", types[i]}, {"color", i < colors.size() ? colors[i] : std::string()}, {"used", false}});
     PlateData d;
     d.parse_filament_info(&ps.result);
     for (const FilamentInfo &f : d.slice_filaments_info)
@@ -143,9 +159,11 @@ static json print_info(const json &a)
             filaments[f.id]["used"]  = true;
             filaments[f.id]["grams"] = f.used_g;
         }
-    return {{"plate", plate}, {"name", fold_utf8_to_ascii(name)}, {"model", cfg.opt_string("printer_model")}, {"seconds", ps.result.print_statistics.modes[0].time}, {"filaments", filaments},
+    return {{"plate", plate}, {"name", fold_utf8_to_ascii(name)}, {"model", model}, {"opened", file != nullptr}, {"seconds", ps.result.print_statistics.modes[0].time}, {"filaments", filaments},
             // how many things lie on the plate, and whether the print code names them, so that one can be left out later
-            {"parts", ps.print->num_object_instances()}, {"names", ps.result.label_object_enabled}};
+            {"parts", ps.print->num_object_instances()}, {"names", ps.result.label_object_enabled},
+            // what the look through the file found, for the card that asks whether to print (FileCheck.cpp)
+            {"check", ps.check}};
 }
 
 // a copy of the plate's G-code, or the plate as a .gcode.3mf ("project": Bambu Lab printers want that)
@@ -153,8 +171,10 @@ static json print_file(const json &a)
 {
     const int   plate = a.value("plate", Plater::get().current_plate);
     PlateSlice &ps    = sliced_plate(plate);
+    before_it_leaves(ps);
     fs::path    file  = fs::path(temporary_dir()) / fs::unique_path(COPY_PREFIX + "%%%%-%%%%-%%%%");
     if (a.value("project", false)) {
+        refuse_to_pack_unknown();
         file += ".gcode.3mf";
         export_3mf_file(file.string(), SaveStrategy::Silence | SaveStrategy::SkipModel | SaveStrategy::WithGcode | SaveStrategy::SkipAuxiliary, plate);
     } else {
@@ -194,16 +214,17 @@ static json station_pass(const char *cmd, const json &a)
 
 #define STATION(name) {"station." name, [](const json &a) { return station_pass("station." name, a); }}
 static PureCommands station_pure({
-    STATION("state"), STATION("start"), STATION("stop"), STATION("code"), STATION("no_code"), STATION("remove"), STATION("ask"), STATION("camera"), STATION("answer"), STATION("names"),
+    STATION("state"), STATION("start"), STATION("stop"), STATION("code"), STATION("no_code"), STATION("remove"), STATION("ask"), STATION("camera"), STATION("hands"), STATION("answer"), STATION("names"),
 });
 #undef STATION
 
 #define PASS(name) {"printers." name, [](const json &a) { return pass("printers." name, a); }}
 static PureCommands pure({
     PASS("families"), PASS("ports"), PASS("scan"), PASS("probe"), PASS("connect"), PASS("disconnect"), PASS("list"), PASS("status"), PASS("act"), PASS("send"), PASS("cancel"),
-    PASS("match"), PASS("presets"), PASS("camera"), PASS("camera_stop"), PASS("camera_greet"), PASS("parts"), PASS("mesh"), PASS("mesh_view"), PASS("settings"), PASS("trust"), PASS("queue"), PASS("queue_add"), PASS("queue_move"), PASS("queue_remove"), PASS("queue_change"), PASS("queue_times"), PASS("queue_time"), PASS("queue_start"),
+    PASS("match"), PASS("presets"), PASS("camera"), PASS("camera_stop"), PASS("camera_greet"), PASS("parts"), PASS("mesh"), PASS("mesh_view"), PASS("records"), PASS("settings"), PASS("trust"), PASS("queue"), PASS("queue_add"), PASS("queue_move"), PASS("queue_remove"), PASS("queue_change"), PASS("queue_times"), PASS("queue_time"), PASS("queue_start"),
     PASS("journal"), PASS("journal_told"), PASS("spoolman"), PASS("spoolman_set"), PASS("spoolman_sync"), PASS("spoolman_heard"), PASS("forget"), PASS("certificates"), PASS("wake"), PASS("sleep"),
     PASS("fill"), PASS("fill_back"), PASS("fill_again"), PASS("fill_forget"), PASS("tag"),
+    PASS("desk"), PASS("touch"), PASS("cool"), PASS("leave"), PASS("heat_off"),
     PASS("units"), PASS("unit_plan"), PASS("unit_check"), PASS("unit_changed"),
 });
 #undef PASS

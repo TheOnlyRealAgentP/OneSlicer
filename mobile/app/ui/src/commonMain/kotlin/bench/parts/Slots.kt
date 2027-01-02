@@ -91,10 +91,10 @@ private fun DrawScope.spool(colors: List<Color>, share: Float, hang: Hang, o: Of
     drawCircle(panel, hub, o); drawCircle(edge, hub, o, style = Stroke(thin))
 }
 
-/** A filament of the project: its color with its number. */
+/** A filament of the project: its color with its number (0: none). */
 @Composable
 fun FilamentSquare(color: Color, number: Int, size: Dp = 32.dp, modifier: Modifier = Modifier) = Box(modifier.size(size).background(color, Corner.mark).border(1.dp, Bench.colors.edge, Corner.mark), Alignment.Center) {
-    Txt("$number", style = Bench.type.strong, color = if (color.luminance() > 0.35f) Color.Black else Color.White, lines = 1)
+    if (number > 0) Txt("$number", style = if (size < 30.dp) Bench.type.small else Bench.type.strong, color = if (color.luminance() > 0.35f) Color.Black else Color.White, lines = 1)
 }
 
 /** How a filament unit looks. */

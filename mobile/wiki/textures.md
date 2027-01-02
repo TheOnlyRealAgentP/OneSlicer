@@ -7,13 +7,15 @@ The tool **Texture displacement** presses a picture into a surface: bright place
 
 ## How it goes {#steps}
 
-1. Choose a part and open **Texture displacement**. The browser doesn't have this tool yet.
+1. Choose a part and open **Texture displacement**. In the browser the button is called **Texture**.
 2. Press the picture of the layer and choose a texture. There are 43 in the program.
 3. Paint where it shall be: with **Brush**, one triangle at a time with **Face**, or a whole side with **Connected area**. **Select whole model** paints everything.
 4. Set **Depth** and **Tile size**. The view shows the relief as it will be.
 5. Press **Bake**. Now the relief is part of the model. Undo takes it back.
 
 Until you press **Bake** nothing is changed: slicing prints the smooth part.
+
+![A cube with a brick texture and the box of the tool with depth, tile size and rotation](pictures/texture.webp "The view shows the relief before it is baked.")
 
 ## How deep, how large {#size}
 
@@ -32,7 +34,7 @@ Details smaller than the line width don't print. On the top of a part the relief
 
 ## A picture of your own {#own}
 
-In the list of textures press the plus sign. PNG, JPG and BMP work. The picture stays on your device. The gear beside a layer opens **Adjust image** with brightness, contrast, sharpness and blur.
+In the list of textures press the plus sign, or "Add a picture" in the browser. PNG, JPG and BMP work. The picture stays on your device, also in the browser. The gear beside a layer opens **Adjust image** with brightness, contrast, sharpness and blur.
 
 A picture in color can bring its colors along. Turn on **Colors**. The program picks the nearest filaments from your list, and with **Mix filaments** it also mixes two of them.
 
@@ -71,6 +73,6 @@ The switch **Pro** in the tool shows how the mesh is prepared. Most parts don't 
 
 ## When the memory is short {#memory}
 
-The relief is worked out with up to several million small triangles. That can take more memory than a phone has. Then the program makes it with longer edges and says so in the tool. On a large part, paint only what you see later, or make the picture larger.
+The relief is worked out with up to several million small triangles. That can take more memory than a phone or a browser has. Then the program makes it with longer edges and says so in the tool. On a large part, paint only what you see later, or make the picture larger.
 
-Pictures from [plugins](plugins.md) are there, too.
+Pictures from [plugins](plugins.md) are there on Android and Linux. The browser has no plugins.

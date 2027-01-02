@@ -7,7 +7,7 @@ use std::{collections::HashMap, fmt::Write};
 
 pub const TOOL: &str = "Texture displacement";
 /// The one switch: false takes the tool away from the bar, the keys and the lists.
-pub const ON: bool = false;
+pub const ON: bool = true;
 /// where the engine keeps the pictures of the person
 pub const MINE: &str = "/data/textures/displacement";
 
@@ -325,9 +325,10 @@ pub fn adjusting(s: &State) -> (String, String) {
 }
 
 /// What the memory of the page allows: (triangles while the relief is worked out, thousands of triangles of the result).
-/// A triangle takes about 1.1 KB while it is worked out, and what lies in the engine anyway has its place, too.
+/// A triangle takes about 1.1 KB while it is worked out, and what lies in the engine anyway has its place, too. What is free again afterwards lies in
+/// pieces, and the slicing that follows cannot use all of them: 100 MB are left for that (measured with a Benchy and the limit of a device with 2 GB).
 pub fn relief_that_fits(limit: f64) -> (f64, f64) {
-    (((limit - 380.) * 1e6 / 1100.).max(1e5).floor(), (crate::words::triangles_that_fit(limit).0 / 1000.).max(50.).floor())
+    (((limit - 480.) * 1e6 / 1100.).max(1e5).floor(), (crate::words::triangles_that_fit(limit).0 / 1000.).max(50.).floor())
 }
 
 #[cfg(target_arch = "wasm32")]

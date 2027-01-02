@@ -1,0 +1,49 @@
+# Colors on real parts: a boat, a gear, a box with a lid, and a scanned figure: how many sections, other angles, and one touch on each
+printer {"name": "Creality K2 Plus 0.4 nozzle", "filaments": ["CR-PLA @K2 Plus-all", "CR-PLA @K2 Plus-all"]}
+project.load {"paths": ["${models}/../resources-linux/handy_models/3DBenchy.drc"], "ask_multi": false}
+colors.sections {"obj": 0, "angle": 30}
+wait {"event": "sections", "with": {"obj": 0}}
+show {"at": "/count"}
+picture {"file": "boat-plain.png", "view": "iso", "zoom_to": "all"}
+colors.at {"x": 640, "y": 400, "slot": 2}
+show {"at": "/area"}
+picture {"file": "boat-lit.png", "view": "iso", "zoom_to": "all"}
+# the slider: the section of the finger stays lit and changes
+colors.sections {"obj": 0, "angle": 10}
+wait {"event": "sections", "with": {"obj": 0}}
+show {"at": "/count"}
+expect {"at": "/here", "min": 0}
+colors.sections {"obj": 0, "angle": 60}
+wait {"event": "sections", "with": {"obj": 0}}
+show {"at": "/count"}
+expect {"at": "/here", "min": 0}
+picture {"file": "boat-60.png", "view": "iso", "zoom_to": "all"}
+colors.done
+# a scanned figure
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/../resources-linux/handy_models/Stanford_Bunny.drc"], "ask_multi": false}
+colors.sections {"obj": 0, "angle": 30}
+show {"at": "/triangles"}
+wait {"event": "sections", "with": {"obj": 0}}
+show {"at": "/count"}
+picture {"file": "bunny.png", "view": "iso", "zoom_to": "all"}
+colors.at {"x": 640, "y": 400, "slot": 2}
+show {"at": "/area"}
+colors.done
+# two gears: every tooth looks like the others
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/../resources-linux/objects/gear_pair/model.stl"], "ask_multi": false}
+colors.sections {"obj": 0, "angle": 20}
+wait {"event": "sections", "with": {"obj": 0}}
+show {"at": "/count"}
+write {"file": "gear.json", "at": ""}
+picture {"file": "gear.png", "view": "top", "zoom_to": "all"}
+colors.done
+# a box and its lid
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/../resources-linux/objects/box_with_lid/model.stl"], "ask_multi": false}
+colors.sections {"obj": 0, "angle": 30}
+wait {"event": "sections", "with": {"obj": 0}}
+show {"at": "/count"}
+picture {"file": "box.png", "view": "iso", "zoom_to": "all"}
+colors.done

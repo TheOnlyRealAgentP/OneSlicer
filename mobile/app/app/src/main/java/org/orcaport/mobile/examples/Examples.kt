@@ -297,7 +297,7 @@ class Examples(private val app: AppState) {
         val plate = app.project.optInt("current_plate")
         val here = app.project.optJSONArray("objects").all().filter { o -> o.optJSONArray("instances").all().any { it.optInt("plate", -1) == plate } }
         val changes = (app.engine.call("examples.marks") as JSONObject).optInt("changes")
-        return jobj("sliced" to app.canExport, "slices" to app.slices, "saves" to app.saves, "height" to height, "settings" to settings(), "changes" to changes,
+        return jobj("sliced" to (app.canExport && !app.project.optBoolean("only_gcode")), "slices" to app.slices, "saves" to app.saves, "height" to height, "settings" to settings(), "changes" to changes,
             "varied" to here.any { it.optBoolean("variable_layer_height") }, "parts" to here.sumOf { o -> o.optJSONArray("instances").all().count { it.optInt("plate", -1) == plate } },
             "outside" to (check?.optJSONArray("parts").all().any { it.optBoolean("outside") }),
             "designing" to (app.look?.designing == true))

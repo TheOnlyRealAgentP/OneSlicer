@@ -1053,3 +1053,16 @@ fn a_model_is_seen_while_it_is_opened() {
     assert!(s.scene().1.layers.is_empty(), "nothing is left of it");
     assert!(s.settle(WAIT) && s.shown().empty && s.scene().1.layers.is_empty());
 }
+
+/// A touch beside the part while a tool waits for one says again what it waits for. Who leaves the tool is not told that any more.
+#[test]
+fn what_a_tool_said_goes_with_it() {
+    let h = Hand::new();
+    h.0.arm(Kind::Box);
+    h.wait();
+    h.0.arm(Kind::Hole);
+    let s = h.tap(300.0, 300.0, 0.0);
+    assert!(s.message.is_some_and(|m| m.to_string().contains("hole goes into")));
+    h.0.disarm();
+    assert!(h.wait().message.is_none());
+}

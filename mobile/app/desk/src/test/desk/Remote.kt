@@ -75,15 +75,30 @@ object Remote {
         out
     }
     private fun find(what: String, nth: Int = 0): Rect? { val l = nodes(); return (l.filter { it.first == what }.ifEmpty { l.filter { what in it.first } }).getOrNull(nth)?.second }
+    /** all of it is to be seen, and not only its edge at the end of a list */
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
+    private fun inSight(what: String, share: Float = 1f): Boolean = ui {
+        val end = window().contentPane.height * window().graphicsConfiguration.defaultTransform.scaleY * share
+        fun walk(n: SemanticsNode): Boolean {
+            val said = listOfNotNull(n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }, n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "))
+            val r = n.boundsInWindow
+            if (said.any { what in it } && r.width > 0 && r.height > 0 && r.height >= n.size.height - 1 && r.top > 40 && r.bottom < end - 6) return true
+            return n.children.any(::walk)
+        }
+        window().semanticsOwners.any { walk(it.rootSemanticsNode) }
+    }
     /** something that can be pressed, by what is written on it or what it is called */
     @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
     private fun pressable(name: String): Rect? = ui {
-        fun walk(n: SemanticsNode): Rect? {
+        // the smallest of that name: what lies behind a sheet and closes it can be called like the button on the sheet
+        val all = ArrayList<Rect>()
+        fun walk(n: SemanticsNode) {
             val said = listOf(n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }, n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "))
-            if (n.config.getOrNull(SemanticsActions.OnClick) != null && n.boundsInWindow.width > 0 && name in said) return n.boundsInWindow
-            return n.children.firstNotNullOfOrNull(::walk)
+            if (n.config.getOrNull(SemanticsActions.OnClick) != null && n.boundsInWindow.width > 0 && name in said) all += n.boundsInWindow
+            n.children.forEach(::walk)
         }
-        window().semanticsOwners.firstNotNullOfOrNull { walk(it.rootSemanticsNode) }
+        window().semanticsOwners.forEach { walk(it.rootSemanticsNode) }
+        all.minByOrNull { it.width * it.height }
     }
     /** a field one can type in, by its name ("Width" is also "Width, mm") */
     @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
@@ -162,6 +177,8 @@ object Remote {
                 (listening ?: return "not there: nobody waits for a tag")(org.orcaport.mobile.printers.TagSeen(w[0], bytes("message"), bytes("memory"))) }
             "texts" -> return nodes().joinToString(" | ") { it.first.replace("\n", " ") }
             "where" -> return find(rest)?.toString() ?: "not there"
+            // "what 505 115": what lies there by its name, the smallest first. For writing a script: a name stays right when the place changes
+            "what" -> { val p = androidx.compose.ui.geometry.Offset(w[0].toFloat(), w[1].toFloat()); return nodes().filter { it.second.contains(p) }.sortedBy { it.second.width * it.second.height }.take(4).joinToString(" | ") { it.first }.ifEmpty { "nothing with a name" } }
             "click" -> { val n = Regex("#(\\d+)$").find(rest); val r = find(rest.removeSuffix(n?.value ?: "").trim(), n?.groupValues?.get(1)?.toInt() ?: 0) ?: return "not there: $rest"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
             // a real button of that name, where the same words are a heading too
             "press" -> { val r = pressable(rest) ?: return "not there: $rest"; at(r.center.x, r.center.y); robot.mousePress(button("")); robot.mouseRelease(button("")) }
@@ -171,6 +188,14 @@ object Remote {
             "double" -> { at(w[0].toFloat(), w[1].toFloat()); repeat(2) { robot.mousePress(button("")); robot.mouseRelease(button("")); robot.delay(60) } }
             "drag" -> { val (a, b, c, d) = w.take(4).map { it.toFloat() }; val m = button(w.getOrElse(4) { "left" }); at(a, b); robot.mousePress(m); for (i in 1..12) { at(a + (c - a) * i / 12, b + (d - b) * i / 12); robot.delay(16) }; robot.mouseRelease(m) }
             "wheel" -> { at(w[0].toFloat(), w[1].toFloat()); robot.mouseWheel(w[2].toInt()) }
+            // "reach 190 700 More for this part": turns the wheel over that place until the words (or the button of that name) are in sight, however much stands
+            // above them by now: first down to the end, then up
+            "reach" -> { val t = rest.split(' ').drop(2).joinToString(" "); val (x, y) = w.take(2).map { it.toFloat() }
+                // not only in sight but away from the lower edge, where a guide or a sheet may lie over it, as far as the list goes
+                fun there(low: Boolean) = inSight(t, if (low) 1f else 0.68f)
+                for (turn in listOf(3, -3)) { var was = ""; for (i in 0..60) { if (there(false)) { Thread.sleep(350); if (there(false)) return "ok" }; at(x, y); robot.mouseWheel(turn); robot.waitForIdle(); Thread.sleep(160); val now = nodes().joinToString { "${it.first}${it.second.top}" }; if (now == was) break; was = now }
+                    if (there(true)) return "ok" }
+                return "not there: $t" }
             "key" -> { val k = rest.split('+').map { val f = java.awt.event.KeyEvent::class.java.getField("VK_" + it.uppercase()); f.getInt(null) }; k.forEach(robot::keyPress); k.reversed().forEach(robot::keyRelease) }
             "type" -> ProcessBuilder("xdotool", "type", "--delay", "25", rest).inheritIO().start().waitFor()
             "shot" -> { javax.imageio.ImageIO.write(screen(), if (rest.endsWith(".jpg")) "jpg" else "png", File(rest)) }
@@ -237,7 +262,11 @@ object Remote {
             "object" -> ui { app.examples.print(rest) }
             "page" -> { val p = bench.model.Page.entries.firstOrNull { it.name == rest } ?: return "unknown: $rest"; ui { app.look?.page(p) } }
             "gone" -> { val end = System.currentTimeMillis() + 10_000; while (find(rest) != null && System.currentTimeMillis() < end) Thread.sleep(200); return if (find(rest) == null) "ok" else "not seen: that it is gone: $rest" }
-            "until" -> { val end = System.currentTimeMillis() + 90_000; while (find(rest) == null) { if (System.currentTimeMillis() > end) return "never came: $rest"; Thread.sleep(200) }; return "ok" }   // (one look decides: a list that closes between two looks was a failure)
+            "until" -> { // 90 seconds without any change on the screen, and never longer than five minutes: a busy computer takes its time as long as something goes on
+                val last = System.currentTimeMillis() + 300_000; var end = System.currentTimeMillis() + 90_000; var was = ""
+                while (find(rest) == null) { if (System.currentTimeMillis() > minOf(end, last)) return "never came: $rest"; Thread.sleep(200)
+                    val now = nodes().joinToString("|") { it.first }; if (now != was) { was = now; end = System.currentTimeMillis() + 90_000 } }
+                return "ok" }   // (one look decides: a list that closes between two looks was a failure)
             "engine" -> { val c = w[0]; // on the engine's own thread, as the program does it
                 val r = kotlinx.coroutines.runBlocking { runCatching { app.engine.call(c, JSONObject(rest.substringAfter(' ', "{}"))) } }; heard += JSONObject().put(if (r.isSuccess) "ok" else "error", r.getOrElse { it.message } ?: JSONObject.NULL).toString().take(9000); return heard.last() }
             // the engine's last answer is another one than the answer before / the same

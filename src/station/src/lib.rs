@@ -9,7 +9,12 @@
 //! Nothing here knows a printer's access code or address by heart, and nothing of the kind is ever sent to the page.
 
 pub mod crypt;
+/// The groups of the page "Device" in words, also from the same file.
+#[path = "../../printers/src/desk.rs"]
+pub mod desk;
 pub mod direct;
+#[path = "../../printers/src/dry.rs"]
+mod dry;
 #[cfg(feature = "server")]
 mod ffi;
 /// What is said about a filament and its slot, also from the same file.

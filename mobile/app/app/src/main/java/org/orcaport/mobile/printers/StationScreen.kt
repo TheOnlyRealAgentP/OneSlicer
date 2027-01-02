@@ -1,5 +1,6 @@
 package org.orcaport.mobile.printers
 
+import bench.parts.overKeys
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,7 +34,7 @@ fun StationScreen(s: Station, titled: Boolean, printers: () -> Unit, back: () ->
     androidx.activity.compose.BackHandler(onBack = back)
     var removing by remember { mutableStateOf<JSONObject?>(null) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().overKeys().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
                 if (titled) Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(back, Modifier.heightIn(min = 48.dp)) { Text("‹  " + tr("Back")) }
@@ -87,6 +88,17 @@ fun StationScreen(s: Station, titled: Boolean, printers: () -> Unit, back: () ->
                             Text(tr("The connected web pages can then see what the cameras of your printers see, and switch their light. The picture goes straight from the printer to the other device and stays in this network; that device then knows the printer's address."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
                         Switch(s.camera, { s.camera(it) }, Modifier.semantics { contentDescription = "Show the camera" })
+                    }
+                }
+                Panel(null) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { s.hands(!s.hands) }, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Control the printer"), style = MaterialTheme.typography.titleMedium)
+                            Text(tr("The connected web pages can then move your printers, heat them, load filament, set their fans and tune a print that runs. They also see the names of the files and prints on the printer. Only switch this on when everybody with a connected page may do that."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            // whom one lets in, by name
+                            s.state.optString("let_in").takeIf { it.isNotEmpty() }?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium) }
+                        }
+                        Switch(s.hands, { s.hands(it) }, Modifier.semantics { contentDescription = "Control the printer" })
                     }
                 }
                 Panel(tr("What it needs")) {

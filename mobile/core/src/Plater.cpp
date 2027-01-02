@@ -5,11 +5,14 @@
 
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <cmath>
 #include <optional>
+#include <sstream>
 
 #include "Core.hpp"
 #include "Host.hpp"
+#include "Preview.hpp"
 #include "PrimeTower.hpp"
 #include "Slicer.hpp"
 #include "I18n.hpp"
@@ -180,6 +183,11 @@ void Plater::take_back(size_t then)
     }
 }
 
+void Plater::forget_steps(size_t then)
+{
+    for (; m_taken > then && !m_undo.empty(); --m_taken) m_undo.pop_back();
+}
+
 bool Plater::undo()
 {
     if (m_undo.empty()) return false;
@@ -227,6 +235,7 @@ void Plater::resize_plates(size_t n)
 void Plater::reset_project()
 {
     Slicer::get().cancel();   // Plater::priv::reset: a slice of the old project must not end up in the new one
+    Slicer::get().forget();
     model().clear_objects();
     model().clear_materials();
     model().cad_recipe.clear();
@@ -235,7 +244,7 @@ void Plater::reset_project()
     project_info_clear(model());
     plates.assign(1, Plate());
     current_plate = 0;
-    only_gcode = false;
+    if (m_opened) { m_opened.reset(); m_file_closed = true; }
     selection.clear();
     set_default_wipe_tower_pos(0, true);   // PartPlateList::reinit
     m_undo.clear();
@@ -252,8 +261,77 @@ void Plater::reset_project()
 
 bool ensure_belt_purge_tower();   // BeltPurge.cpp
 
+std::string Plater::OpenedFile::printer() const
+{
+    const auto *o = config.option<ConfigOptionString>("printer_model");
+    return o ? o->value : std::string();
+}
+
+std::string Plater::OpenedFile::of_filament(const char *key, size_t i) const
+{
+    const auto *o = config.option<ConfigOptionStrings>(key);
+    return o && i < o->values.size() ? o->values[i] : std::string();
+}
+
+// Orca and PrusaSlicer write their settings at the end, Bambu Studio at the beginning, others none. The engine's own reader fills up with defaults and with what
+// is chosen now, so it can't be asked what really stands there.
+void Plater::OpenedFile::read(const std::string &path)
+{
+    constexpr std::streamoff part = 512 << 10;
+    boost::nowide::ifstream  in(path, std::ios::binary);
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    ConfigSubstitutionContext silent(ForwardCompatibilitySubstitutionRule::EnableSilent);
+    for (const std::streamoff from : {std::streamoff(0), std::max<std::streamoff>(part, size - part)}) {
+        if (from >= size) break;
+        in.clear();
+        in.seekg(from);
+        std::string text(size_t(std::min(part, size - from)), 0);
+        in.read(text.data(), std::streamsize(text.size()));
+        std::istringstream lines(text);
+        for (std::string line; std::getline(lines, line);) {
+            const size_t is = line.find(" = ");
+            if (line.rfind("; ", 0) != 0 || is == std::string::npos || is > 80) continue;
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            const std::string key = line.substr(2, is - 2);
+            if (print_config_def.get(key) == nullptr) continue;
+            try { config.set_deserialize(key, line.size() > is + 3 ? line.substr(is + 3) : std::string(), silent); } catch (const std::exception &) {}
+        }
+    }
+}
+
+bool Plater::OpenedFile::for_this_printer() const
+{
+    return !printer().empty() && printer() == Core::get().preset_bundle->full_config().opt_string("printer_model");
+}
+
+void Plater::open_file(OpenedFile file)
+{
+    file.settings = Core::settings_mark(Core::get().preset_bundle->full_config());
+    m_opened      = std::move(file);
+    m_file_closed = false;
+}
+
+const Plater::OpenedFile *Plater::opened_file()
+{
+    if (m_opened && (plates.size() != 1 || !model().objects.empty() || m_opened->settings != Core::settings_mark(Core::get().preset_bundle->full_config()))) close_file();
+    return m_opened ? &*m_opened : nullptr;
+}
+
+void Plater::close_file()
+{
+    if (!m_opened) return;
+    m_opened.reset();
+    m_file_closed = true;
+    Slicer::get().forget();
+    for (auto &p : plates) p.slice_valid = false;
+    if (project_path.empty()) project_name.clear();   // it was the name of the file
+    Preview::get().result_changed(0);
+}
+
 void Plater::changed(bool)
 {
+    close_file();   // whatever it is: the plate is no longer only there to look at a file
     // drop selection entries that no longer exist
     Model &m = model();
     for (auto it = selection.begin(); it != selection.end();) {
@@ -435,7 +513,9 @@ json Plater::state()
             {"redo_name", m_redo.empty() ? "" : m_redo.back().name},
             {"project", project_name},
             {"inches", Core::get().app_config && Core::get().app_config->get_bool("use_inches")},
-            {"dirty", dirty}, {"only_gcode", only_gcode}};
+            {"dirty", dirty}, {"only_gcode", opened_file() != nullptr},
+            // an opened print file is not sliced, so what the look through it found is told here (FileCheck.cpp)
+            {"opened_check", opened_file() && Slicer::get().slice(0) ? Slicer::get().slice(0)->check : json()}};
 }
 
 } // namespace orca

@@ -16,6 +16,7 @@ const board = () => {
     b.done.push(l); const s = Number(/ S(\d+)/.exec(l)?.[1] ?? 0);
     if (/^M10[49]\b/.test(l)) b.nozzle = s; if (/^M1[49]0\b/.test(l)) b.bed = s;
     if (/^M105/.test(l)) return say('ok ' + heat());
+    if (/^M27/.test(l)) say(b.cardless ? 'echo:Unknown command: "M27"' : b.card ? `SD printing byte ${b.read = (b.read ?? 0) + 512}/815234` : 'Not SD printing');
     if (/^M115/.test(l)) say('FIRMWARE_NAME:Marlin 2.1.2.5 (Sep  1 2024) PROTOCOL_VERSION:1.0 MACHINE_TYPE:Ender-3 EXTRUDER_COUNT:1\nCap:AUTOREPORT_TEMP:0');
     say('ok');
   };
@@ -53,12 +54,16 @@ export default ({ take, gcodeOf, model }) => {
   const cable = async p => { await press(p, '#print'); await press(p, 'label:has(#net-way-cable)'); await said(p, /list of the browser/); }, connect = async p => { await press(p, '#net-pair'); await said(p, /Ender-3.*Print/); };
   const begin = async p => { await press(p, '#net-print'); await said(p, /Is the plate empty\?/); assert.equal(await look(p, () => board.done.filter(l => /^(G28|M109|M190)/.test(l)).length), 0, 'nothing moves before the yes'); await press(p, '#net-yes'); await said(p, /It prints/); await press(p, '#net-done'); await said(p, /Pause/); };
   /// what the file wants, as the board gets it
-  const wanted = g => g.split('\n').map(l => l.split(';')[0].trim()).filter(l => /^[GMT]\d/.test(l)), moved = p => look(p, () => board.done.filter(l => !/^M(105|110|115|155|400)\b/.test(l)));
+  const wanted = g => g.split('\n').map(l => l.split(';')[0].trim()).filter(l => /^[GMT]\d/.test(l)), moved = p => look(p, () => board.done.filter(l => !/^M(27|105|110|115|155|400)\b/.test(l)));
   return {
     async cable(b, s) {   // another speed, moves by hand, a print over a bad cable: every line once and in order; the page asks before it is left
       const p = await sliced(b, s), g = gcodeOf(await take(b, p)); await cable(p); await p.screenshot({ path: `${o.shots}/cable-first.png` });
       await look(p, () => { board.no = true; }); await press(p, '#net-pair'); await said(p, /No printer was chosen/); await look(p, () => { board.no = false; }); await connect(p); assert.deepEqual(await look(p, () => board.opened), [115200, 250000], 'asked at one speed after the other'); assert.match(await box(p), /Nozzle: 22 °C/);
       await press(p, '#cable-home'); await until(p, 'home', () => board.done.includes('G28')); await press(p, '#cable-x-'); await until(p, 'the move', () => board.done.join().includes('G91,G1 X-10 F3000,G90')); await p.screenshot({ path: `${o.shots}/cable-hand.png` });
+      // somebody starts a print at the printer's own screen: nothing goes out beside it, and the page says why
+      const touched = () => look(p, () => board.done.filter(l => /^(G|M104|M140)/.test(l)).length), n = await touched(); await look(p, () => { board.card = true; }); await press(p, '#cable-home'); await said(p, /printing from its own card/, 20e3); await said(p, /Busy/, 20e3); assert.equal(await touched(), n); assert.equal(await p.$('#cable-home'), null); await p.screenshot({ path: `${o.shots}/cable-card.png` });
+      // a board that can't say it: the person is asked, and a yes does what was pressed
+      await look(p, () => { board.card = false; board.cardless = true; }); await until(p, 'the buttons', () => document.querySelector('#cable-home'), 90e3); await press(p, '#cable-home'); await said(p, /Is nothing printing right now\?/, 20e3); assert.equal(await touched(), n); await p.screenshot({ path: `${o.shots}/cable-asks.png` }); await press(p, '#cable-no'); await wait(300); assert.equal(await touched(), n); await press(p, '#cable-home'); await said(p, /Is nothing printing right now\?/, 20e3); await press(p, '#cable-sure'); await until(p, 'home after the yes', () => board.done.filter(l => l === 'G28').length === 2); await look(p, () => { board.cardless = false; });
       for (const [w, h] of [[360, 640], [844, 390]]) { await p.setViewport({ width: w, height: h }); await wait(400); const bad = await p.$$eval('#dialog button', (l, w) => l.filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < 0 || r.height < 38); }).map(e => e.id || e.innerText), w); assert.deepEqual(bad, [], `${w}x${h}`); } await p.setViewport({ width: 1366, height: 768 }); await wait(300);
       await look(p, () => { board.done.length = 0; board.fault = 17; board.each = 20; }); await begin(p); assert.equal(await p.$('#cable-home'), null, 'no moves by hand while it prints'); assert.match(await box(p), /Leave this page open/); await p.screenshot({ path: `${o.shots}/cable-prints.png` });
       // the browser asks before the page is left

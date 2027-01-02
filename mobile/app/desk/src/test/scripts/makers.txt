@@ -12,7 +12,7 @@ sleep 500
 click Search
 type lithophane
 sleep 700
-wheel 670 900 12
+reach 670 900 Lithophane
 until Lithophane
 sleep 1200
 shot /w/tmp/desk/makers.png
@@ -33,7 +33,7 @@ click Backlight
 sleep 700
 shot /w/tmp/desk/maker-dark.png
 # what comes out stands at the end of the panel
-wheel 1165 900 40
+reach 1165 900 What you get
 sleep 500
 until What you get
 until 59.7 × 15.2 × 46.5

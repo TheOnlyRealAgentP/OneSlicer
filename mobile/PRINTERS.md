@@ -76,6 +76,8 @@ Documentation of Moonraker, all certain. Doors 7125, 4408 (Creality's Fluidd) an
 
 K2 on stock firmware: Moonraker and Fluidd are built in, certain [Creality FAQ]. The CFS is in the object `box` (`T1` to `T4`, each with `color_value`, `material_type`, `vender`, `remain_len`), the spool holder in `filament_rack`, reported by two projects [HX, BS] `[ ]`. The chamber is heated with `M141` [HX]; `heater_generic chamber_heater` is certain [K2 config]. **Skip a part**: Klipper's `exclude_object` with `objects`, `excluded_objects`, `current_object`, order `EXCLUDE_OBJECT NAME=...`, certain [Klipper, `docs/Exclude_Object.md`]; needs the section `[exclude_object]` in printer.cfg.
 
+**Prints of other programs** (0.17): Klipper only calls its own files prints. What OctoPrint or another program sends it line by line shows as `idle_timeout.state` "Printing" while `print_stats.state` is "standby", "complete", "cancelled" or "error" [Klipper, `idle_timeout.py`]. That is `busy` here: no move, no new print. Our own moves say the same for their time and half a second more. They are told apart by `gcode_move.gcode_position`: after each order from here Klipper names the place where it ends, and as long as nobody else orders a move it stays that, also on an axis that is slower than it was told to. `toolhead.print_time` minus `estimated_print_time` says how long it still moves. While it only heats, Klipper says nothing: then a target that is not from here leads to the question `{"ask": "nothing_prints"}`. `tests/alone.rs`.
+
 Slots of other systems are read, too: `lane_data` (AFC), `mmu` (Happy Hare), QIDI Box, Snapmaker U1, all as OrcaSlicer reads them.
 
 ## Bambu Lab (`bambu`)
@@ -133,6 +135,63 @@ For the page "Device". Only what works inside the home network: no maker's cloud
 Elegoo Centauri Carbon 1 (SDCP **D**, elegoo-link **O**): camera and timelapse, files, history D; move, home, heat, chamber, three fans, speed O; light ?. Centauri Carbon 2 (elegoo-link, LAN Only Mode): move, home, heat, fans, speed, refill, Canvas O. Flashforge: upload and start O, the rest as our crate has it, `[ ]`. Duet: everything by G, its own description was not read again. MKS and ESP3D: the same lines as Marlin.
 
 A K2's Moonraker answers without a key; what the maker's own interface only tells (flow, Z offset, pressure advance, limits) may be set there. Not tried.
+
+## By hand {#hands}
+
+`hands.rs` has the rules, the same for every printer, and `session.rs` applies them before any order goes out. The families only know the words.
+
+- **One switch:** `BY_HAND` in `hands.rs`. `false` takes moving, heating, feeding, tuning, typing and the emergency stop out of the app and the web page; fans, light, files and "Move by hand" as it was in 0.16 stay. `status.by_hand` says it.
+- **Emergency stop:** past the queue and the connection that is busy, `Session::emergency`. The button is part of the title line of "Control" (`Title` in `Hands.kt`, `.desk > .stop` on the page), which stays at the top of the screen while there is something of "Control" to see; nothing that has scrolled under that line can be pressed through it. Klipper: `POST /printer/emergency_stop` on a connection of its own. Cable: `M112` before the next word, at most 20 ms later. It is sent again every 0.2 s until the printer has confirmed it, for a minute at most. `printer_stop {id, job, state}`: `sent`, `stopped` (the printer has said so), `silent` (5 s without an answer). Whatever was ordered before it and still waits is thrown away. A typed `M112` takes the same way. No order for it is known for Creality, Bambu Lab and PrusaLink: `printers.desk` has `no_stop`, a sentence that stands there from the beginning.
+- What moves, heats or feeds and had to wait for more than 2 s behind another order is refused (`STALE`). From a web page: what comes more than 3 s later than usual (`Mail::on_time`); the page tells its two clocks with each order, and one of them may stand still or be set.
+- Nothing goes out while somebody else uses the printer, also when it can't be told for sure: see "Moonraker" and "Marlin on a USB cable". The answer to `{"ask": "nothing_prints"}` is the same order with `"nothing_prints": true`.
+- A heater gets no more than the printer says it stands, else 400, 150 and 100 °C for nozzle, bed and chamber.
+- Nothing moves while the printer works, pauses, homes or is not known to be free. A print keeps the heat it was sliced with, also while it is paused.
+- Nozzle and plate come closer only when the printer has found its height (Z is homed), and never below 0. A printer that does not tell its height is only trusted when it stops at its own ends (Bambu Lab, with `M211` in the order).
+- Away from each other is always allowed, at most 50 mm at once: after a print that went wrong that comes first.
+- The smaller room counts: what the printer tells, and what the slicer knows of it (`own`).
+- The height of a running print changes by 0.1 mm at most, by 0.5 mm in all towards the plate and by 2 mm away from it. Without a print it is not changed.
+- Klipper gets the place where a step ends, not the step: two devices that touch at the same moment want the same place. Creality only knows steps (`setPosition`); there two touches on two devices within the same moment would add up.
+- Heat that was switched on from here goes off again after 30 minutes without a touch (`warm.rs`, `printers.heat_off {minutes}`, 0: never). Each heater is watched by itself, from before the order goes out, so an answer that comes late or never doesn't matter (a clear no ends it, without an answer it is waited for 3 minutes). It is ours as long as its target is the one that was ordered here. Heat that somebody set at the printer or from another device, and that of a print, is left alone. When the time is over the order to cool is repeated every 6 s until the printer says that it is off, but never while it works: then it waits. After three tries, or when the printer can't be reached for a minute, a person is told. The time goes on while the device sleeps. It only works while the connection is there, so `printers.sleep` leaves such a printer connected until it is off; `status.warm` has the seconds that are left, `status.heat_off` the minutes. The time runs in the hub, so for a web page it runs at the station: a closed page leaves nothing hot.
+- `printers.leave` when the program is closed, and the same before a printer is removed or gets another address: every heater that was switched on from here goes off, in 5 seconds at most. `{hot: [id]}` names the printers that did not answer.
+- The real safety is what the printer does by itself, `status.own_off` (`own_off.rs`): seconds, 0: it does not, `null`: it does not say. Klipper: `idle_timeout`, 600 s unless changed, and only when its G-code really switches the heaters off. Marlin: `M85`; `M86` does not count, because a hot plate alone stays on with it. **Creality K1, K2 and Hi: never.** Their published `printer.cfg` has 99999999 seconds, and so had a real K2 Plus. Bambu Lab: not known.
+- A typed line is looked at first (`effects`): whatever moves, heats, changes how the printer counts its place (`G92`, `G20`, `SET_GCODE_OFFSET`), saves, prints, stops or is not known is named, and goes out only with `yes: true`. Without it the error has `extra: {"ask": true}` and the sentence for the question. While something is printed only a short list of harmless words goes out, and those that pause or end the print. `M104 S0` is not harmless then.
+- The app and the web page ask whether the plate is empty, and again after every print (`printers.desk`: `in_use`, also for one from the card or of another program) and five minutes after the last move from here, by two clocks: a print may have come and gone while the device slept. They ask once before heating without a print.
+- A light on a Klipper printer is known by whole words (`lamp`): `caselight`, `led_strip`, not `psu_enabled` or `flight_mode`.
+- A web page may do all this only when "Control the printer" is switched on at the print station (`station.hands`). The pages hear of that at once. `station.state` has `let_in`, a sentence that names the connected web pages. Typed lines never come from a web page.
+
+### Filament by hand
+
+`feed.rs` has the rules. Nothing is fed while the printer works. What is loaded has to be known, because the printer heats by it: an unknown filament and one without temperatures are refused. Two filaments never meet: a CFS has to be unloaded first, an AMS changes by itself. The spool holder is loaded at the printer. Each of the orders is asked about every time. They heat, so the 30 minutes count for them, too.
+
+| | Creality, own (CFS) | Bambu Lab (AMS) |
+|---|---|---|
+| Load, unload | `feedInOrOut {boxId, materialId, isFeed}`; `feedState` 1, 2, 4, 101–107 loads, 11–13, 111–113 unloads: **O** | `ams_change_filament`, unloading with `slot_id` and `target` 255: **O** |
+| Read the tag | `refreshBox {boxId, materialId}`: **O** | `ams_get_rfid {ams_id, slot_id}`: **O** |
+| Dry | – (a CFS 2 can, `dryBox`; how its two halves are meant is not clear) | `ams_filament_drying`, AMS 2 Pro and AMS HT: **O** |
+
+**None of these was ever sent to a real printer.** `dry.rs` has the temperatures, taken from OrcaSlicer's filament profiles. The most sensitive spool in a unit decides, and an unknown one counts as PLA. Printers with two nozzles get no loading, because nobody has looked at which unit feeds which nozzle. Klipper with Happy Hare or AFC, and Marlin: not yet.
+
+| | Creality, own | Klipper | Bambu Lab | Marlin on a cable |
+|---|---|---|---|---|
+| Move, home | `setPosition`, `autohome`: **S** | `G1` between `SAVE_GCODE_STATE` and `RESTORE`, `G28`: **D** | `gcode_line` with its ends on, or `xyz_ctrl` and `back_to_center` where bits 38 and 32 of `fun` say so: **O** | `G1`, `G28`, then `M114` |
+| Fans | `M106 P0` to `P2`: **S** | `M106`, `SET_FAN_SPEED`; Creality's pins `M106 P0` to `P2` | `M106 P1` to `P3`, or `set_fan`: **O** | `M106` |
+| Light | have | an `output_pin` or `led` that is called like one | have | – |
+| Flow, height, pressure advance, limits | told, no order known | `M221`, `SET_GCODE_OFFSET Z_ADJUST`, `SET_PRESSURE_ADVANCE`, `SET_VELOCITY_LIMIT`: **D** | – | `M221`, `M290` where the board says so |
+| Emergency stop | no order found | `/printer/emergency_stop`, never as a line: it would wait its turn | no order found | `M112` without a number |
+| Console | not tried | have | – | have |
+
+Only Creality's own way was tried on a real printer. `desk.rs` has the groups of the page "Device" and their words, for the app and the web page.
+
+| Command | Arguments | Answer |
+|---|---|---|
+| `printers.desk` | `id`, `mode`: `easy`, `intermediate`, `pro` | `{groups: [{id, title, line, open, off, note}], missing, no_stop, in_use, cool, ask_heat, ask_feed: {load, unload, reread}, dry: [{unit, on, line, ask, off}]}` |
+| `printers.cool` | `id` | `{job}`, then `printer_heat {id, job, off, error}`: every heater off. `later: true, text`: it works right now, and goes off as soon as it stands still. With `due: true` from the clock: `off: true` when the printer says that it is off (`wanted`: a person had asked for it), `off: false` with an `error` when it doesn't. With `removed: true`: a printer that was removed may still be hot |
+| `printers.touch` | `id` | somebody is there: the time begins anew |
+| `printers.heat_off` | `minutes`? | `{minutes}` |
+| `printers.leave` | | `{hot: [id]}`; waits up to 5 s |
+| `printers.records` | `id` | `{job}`, then `printer_records {files, prints, films, more, error}`: each a list, the newest first, at most 300, or `null` when the printer keeps none. An entry has `name`, `path`, `when`, `bytes`, `seconds`, `millimeters`, `grams`, `finished`. Only read |
+
+New actions: `fan {fan, percent}`, `flow {percent}`, `offset {mm}`, `advance {value}`, `limits {acceleration?, velocity?}`, `emergency`, `line {text, yes?}`, `load {slot}`, `unload`, `reread {slot}`, `dry {unit, on}`; `move` takes `own: [[low, high], …]` for the three axes. New in the status: `axes {at, homed, range, home_heats}`, `fans`, `tune`, `warm`, `heat_off`, `own_off`.
 
 ## Safety rules of the crate
 
@@ -283,7 +342,7 @@ Happy Hare and QIDI keep the choice for the next print, as they do when it is ma
 
 **Refilling** is a setting of the printer: `print_option` with `auto_switch_filament` (bit 18 of `cfg`, bit 10 of the older `home_flag`), and `boxConfig.autoRefill`. A CFS takes all of its settings at once, so the others go back as they were read. Only the person switches it.
 
-**Drying** is only shown. The orders for it are known, but they heat, and nobody has tried them.
+**Drying** is shown, and can be started and stopped in an AMS 2 Pro and an AMS HT ("Filament by hand"). Nobody has tried that on a real one.
 
 **The order of the filaments** (`filaments.order` in `core/src/Filaments.cpp`): a copy at the end and "Merge with" move the paint. All other numbers are written down before and set again, because that command leaves some of them wrong: settings of parts, a second change to the same filament at a height, the order on the first layer.
 
@@ -296,7 +355,8 @@ Family `usb`. `src/marlin.rs` (the conversation, without cable and clock; the pa
 - `printers.ports` (Linux): `[{address, name}]`, out of the system's lists; nothing is opened. `printers.connect {"family": "usb", "address": "/dev/serial/by-id/…"}`. On Android the address is `usb:1a86:7523` (`/2` for a second one of the same sort); before each connection the app hands over the open device with `printers.give_cable {address, fd}`; Rust uses a copy of the descriptor.
 - Speed: found by asking, 115200 first, then 250000 and others; the one that worked comes first the next time. Opening the port restarts most boards, as on every computer.
 - **Certain, from Marlin's source** (2.1.2.5, `queue.cpp`): `N5 G1 X1*83`; the checksum is XOR over everything before the last `*`; a wrong one gets `Error:…, Last Line: 4`, `Resend: 5`, `ok`, and what is on its way is thrown away. The last line or the one before it once more is dropped **without any answer**. So a line whose `ok` never came is not sent again: `M105` goes out with the next number, and the board's answer tells what is missing.
-- **Connecting only asks**: `M105` and `M115`, without numbers, because somebody else's print may run from the card. `M110`, `M155` and everything that sets, heats or moves begins with the first press of a person (`printers.act`, `printers.send`); the test `connecting_only_asks` looks at every byte. An error before that switches no heater off either, because it is not ours. After `M110 N0` the first numbered line is `M105` once more: if the `M110` got lost and the board stands at 1 or 2, it would drop our first lines without a word.
+- **Nothing beside a print from the card** (0.17): the board is asked with `M27` every 5 s, before every order that moves, heats or cools, and before the first line of a print; before an order with number and checksum. "SD printing byte 2134/815234" with a place that moves, and "SD print paused": `busy`, orders are refused. **Marlin 1.0 says "SD printing byte" as long as a card is in, whether or not it prints** [`getStatus()` in `cardreader.cpp`, branch 1.0.x, found by the second reading]: 0/0 is free; the same place for 4 s is free when it is the end and everything is cold, else a question. "Not SD printing": they go out, except when a heater has a target that is not from here. No word for it ("Unknown command", or only `ok`, three times): refused with `extra: {"ask": "nothing_prints"}`. The person says yes: the same order with `"nothing_prints": true`; good for two minutes after the last order, until the board restarts or a heater gets a target that was not there when the person looked, and never against a clear "it prints". The temperatures are asked for (`M105`) right before each such order. A print from here that fails is always switched off; else only what was heated from here. An order that can't go out for 5 s is dropped (a print: 30 s). `M27` in older versions says "Not SD printing" of a **paused** card print; its heaters are on then, so the person is asked. `tests/marlin.rs`, `tests/cable.rs::by_hand_beside_a_print_from_the_card`.
+- **Connecting only asks**: `M105`, `M115` and `M27`, without numbers, because somebody else's print may run from the card. `M110`, `M155` and everything that sets, heats or moves begins with the first press of a person (`printers.act`, `printers.send`); the test `connecting_only_asks` looks at every byte. An error before that switches no heater off either, because it is not ours. After `M110 N0` the first numbered line is `M105` once more: if the `M110` got lost and the board stands at 1 or 2, it would drop our first lines without a word.
 - **Opened only by a person**: opening the port restarts most boards. So a cable is not connected at the start of the program, not when it is plugged in, and not again after an error (`refused` instead of `waiting`).
 - One line at a time: the next one goes out after the `ok`. At 115200 that should be enough for about 200 short moves a second (reckoned, not measured); very fine curves at high speed can make the head wait.
 - `tests/marlin.rs`: a simulated board and a cable that loses and breaks bytes in both directions. With at most one fault in a line every line is carried out exactly once, in order and unchanged (thousands of random cases). Two faults in one line can cancel each other out in Marlin's checksum; no host can notice that.

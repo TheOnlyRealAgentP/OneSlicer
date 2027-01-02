@@ -129,7 +129,10 @@ fn connecting_only_asks() {
     assert!(board.only_asked() && board.done.len() > 4, "{}", String::from_utf8_lossy(&board.all));
     drop(board);
     let other = fast.plug.board().done.clone();
-    assert!(other.len() > 4 && other.iter().all(|l| l == "M105" || l == "M115"), "{other:?}");
+    assert!(other.len() > 4 && other.iter().all(|l| ["M27", "M105", "M115", "M85"].contains(&l.as_str())), "{other:?}");
+    // what it does when nobody uses it was asked once, and comes before anybody heats
+    assert_eq!(other.iter().filter(|l| *l == "M85").count(), 1);
+    assert_eq!(desk.now()["status"]["own_off"], 0);
     // the first press
     assert_eq!(desk.act(json!({"action": "nozzle", "degrees": 40}))["ok"], true);
     desk.until("the heater", 5, || desk.plug.board().nozzle.1 == 40.0);
@@ -211,6 +214,8 @@ fn stopped() {
     let board = desk.plug.board();
     assert_eq!((board.nozzle.1, board.bed.1), (0.0, 0.0));
     drop(board);
+    // the journal is told right after the state
+    desk.until("the word about it", 10, || desk.event("print", |v| v["state"] != "printing").is_some());
     assert_eq!(desk.event("print", |v| v["state"] != "printing").unwrap()["state"], "stopped");
 }
 
@@ -254,4 +259,94 @@ fn nobody_answers() {
     assert!(hub.call("printers.ports", &json!({})).unwrap().is_array());
     assert_eq!(hub.call("printers.connect", &json!({"id": "y", "family": "usb", "address": ""})).unwrap_err().kind.name(), "argument");
     plug.pull();
+}
+
+/// What a person does with a printer on the cable, before and after a print.
+#[test]
+fn by_hand_over_the_cable() {
+    let desk = Desk::online(115_200);
+    desk.until("temperatures", 5, || desk.now()["status"]["bed"]["now"].is_number());
+    let axes = || desk.now()["status"]["axes"].clone();
+    // nobody knows where it is: to the side and up, but not down
+    assert_eq!(axes()["homed"], Value::Null);
+    assert_eq!(desk.act(json!({"action": "move", "axis": "z", "mm": 5}))["ok"], true);
+    assert_eq!(desk.act(json!({"action": "move", "axis": "z", "mm": -1}))["error"]["hint"], "Press Home first.");
+    assert_eq!(desk.act(json!({"action": "home"}))["ok"], true);
+    desk.until("its place", 10, || axes()["at"] == json!([0.0, 0.0, 10.0]));
+    assert_eq!(desk.act(json!({"action": "move", "axis": "z", "mm": -20}))["ok"], true);
+    desk.until("the plate", 10, || axes()["at"][2] == 0.0);
+    assert!(desk.plug.board().done.contains(&"G1 Z-10.00 F600".to_owned()), "no further than the plate");
+
+    assert_eq!(desk.act(json!({"action": "fan", "fan": "part", "percent": 40}))["ok"], true);
+    assert_eq!(desk.act(json!({"action": "flow", "percent": 95}))["ok"], true);
+    assert_eq!(desk.act(json!({"action": "offset", "mm": -0.02}))["ok"], false, "only while it prints");
+    let status = desk.now()["status"].clone();
+    assert_eq!((&status["fans"][0]["percent"], &status["tune"]["flow"]), (&json!(40), &json!(95)));
+    desk.until("the orders", 5, || desk.plug.board().done.iter().any(|l| l == "M221 S95"));
+    for line in ["M106 S102", "M221 S95"] {
+        assert!(desk.plug.board().done.contains(&line.to_owned()), "{line}");
+    }
+    // after a print nobody knows where it is
+    let (file, _) = desk.file(2000);
+    desk.print(&file);
+    desk.until("the print", 20, || desk.state() == "printing");
+    assert_eq!(desk.act(json!({"action": "offset", "mm": -0.02}))["ok"], true);
+    desk.until("the height", 5, || desk.plug.board().done.iter().any(|l| l == "M290 Z-0.020") && desk.now()["status"]["tune"]["offset"] == -0.02);
+    desk.until("the end", 60, || desk.state() == "finished");
+    assert_eq!((&axes()["homed"], &axes()["at"]), (&Value::Null, &Value::Null));
+    // and everything at once, in the middle of the way home
+    desk.plug.board().slow = 8_000;
+    assert_eq!(desk.act(json!({"action": "home"}))["ok"], true);
+    desk.until("the way home", 5, || String::from_utf8_lossy(&desk.plug.board().all).rsplit('\n').take(6).any(|l| l.contains("G28")));
+    let begun = Instant::now();
+    desk.call("printers.act", json!({"id": "ender", "action": "emergency"}));
+    desk.until("the stop", 10, || desk.plug.board().halted);
+    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    desk.until("its word", 5, || desk.event("printer_stop", |v| v["state"] == "stopped").is_some());
+    desk.until("the state", 5, || desk.state() == "failed");
+}
+
+/// "Move by hand" while something prints from the card, and with a board that can't say so.
+#[test]
+fn by_hand_beside_a_print_from_the_card() {
+    let desk = Desk::online(115_200);
+    let moves = |desk: &Desk| desk.plug.board().done.iter().filter(|l| l.starts_with("G1") || l.starts_with("G28") || l.starts_with("M104")).count();
+    let (home, nozzle) = (json!({"action": "home"}), json!({"action": "nozzle", "degrees": 200}));
+    assert_eq!(desk.act(home.clone())["ok"], true);
+    desk.until("the way home", 5, || moves(&desk) == 1);
+    desk.plug.board().card = true;
+    // at once, before anything on the screen has changed
+    for order in [&home, &json!({"action": "move", "axis": "z", "mm": -1}), &nozzle] {
+        let said = desk.act(order.clone());
+        assert_eq!((&said["ok"], &said["error"]["kind"]), (&json!(false), &json!("busy")), "{said}");
+        // the first one is told by the board itself, the next ones by the state that follows from it
+        let text = said["error"]["text"].as_str().unwrap();
+        assert!(text == "The printer is printing from its own card." || order != &home && text == "The printer is busy with something right now.", "{text}");
+    }
+    desk.until("the state", 10, || desk.state() == "busy");
+    assert_eq!(desk.now()["status"]["stage"], "Printing from its card");
+    let (file, _) = desk.file(100);
+    assert_eq!(desk.print(&file)["state"], "error");
+    desk.plug.board().card = false;
+    desk.until("the end of it", 10, || desk.state() == "idle");
+    // it has begun just before the last tap on "Print"
+    desk.plug.board().card = true;
+    let sent = desk.print(&file);
+    assert_eq!((&sent["state"], &sent["error"]["text"]), (&json!("error"), &json!("The printer is printing from its own card.")));
+    assert_eq!(moves(&desk), 1, "{:?}", desk.plug.board().done);
+
+    let desk = {
+        let desk = Desk::online(115_200);
+        desk.plug.board().cardless = true;
+        desk
+    };
+    let said = desk.act(home.clone());
+    assert_eq!(said["error"]["extra"], json!({"ask": "nothing_prints"}), "{said}");
+    assert!(said["error"]["text"].as_str().unwrap().starts_with("Is nothing printing right now? This printer can't say"));
+    assert_eq!(moves(&desk), 0);
+    let mut sure = home.clone();
+    sure["nothing_prints"] = json!(true);
+    assert_eq!(desk.act(sure)["ok"], true);
+    assert_eq!(desk.act(json!({"action": "move", "axis": "x", "mm": 1}))["ok"], true, "the word holds for a while");
+    desk.until("the moves", 5, || moves(&desk) == 2);
 }

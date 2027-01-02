@@ -1,5 +1,5 @@
 // The page as a person uses it: clicks, keys, files, a second visit without a network. usage: node page.mjs --chrome PATH --page DIR --models DIR --tmp DIR --shots DIR [--only a,b] [--not PREFIX] [--old DIR]
-import { serve, browser, open, has, idle, text, press, printer, give, saved, o, turn } from './drive.mjs';
+import { serve, browser, open, has, idle, text, press, printer, give, saved, o, turn, viewBox, soon } from './drive.mjs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,10 +21,12 @@ import compare from './compare.mjs';
 import strengths from './strengths.mjs';
 import looks from './looks.mjs';
 import easy from './easy.mjs';
+import colors from './colors.mjs';
 import stepfiles from './stepfiles.mjs';
 import keyboard from './keys.mjs';
 import purging from './purging.mjs';
 import inside from './inside.mjs';
+import filecheck from './filecheck.mjs';
 import cutopen from './cutopen.mjs';
 import maker from './maker.mjs';
 import ownplate from './ownplate.mjs';
@@ -73,7 +75,7 @@ const T = {
     assert.match(g, /^; total layer number: 240$/m); assert.equal(conf(g, 'curr_bed_type'), 'Textured PEI Plate'); assert.match(conf(g, 'printer_settings_id'), /Bambu Lab A1 0.4/);
     // the slider with keys; hiding a kind of line
     await p.focus('#layer'); for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowDown'); await wait(100);
-    const v = await p.$eval('#layer', e => [e.value, e.getAttribute('aria-valuetext')]); assert.equal(v[0], '236'); assert.match(v[1], /^Layer 237 of 240, 47.4 millimeters$/);
+    await soon(async () => { const v = await p.$eval('#layer', e => [e.value, e.getAttribute('aria-valuetext')]); assert.equal(v[0], '236'); assert.match(v[1], /^Layer 237 of 240, 47.4 millimeters$/); });
     await press(p, '.lines button'); await p.waitForFunction(() => document.querySelector('.lines button').getAttribute('aria-checked') === 'false', { timeout: 30e3 });
     return p;
   },
@@ -93,7 +95,7 @@ const T = {
   },
   async move(b, s) {
     const p = await ready(b, s); await give(p, model('cube20.stl')); await wait(1200);
-    const box = await (await p.$('#view')).boundingBox(), mid = [box.x + box.width / 2, box.y + box.height / 2];
+    const box = await viewBox(p), mid = [box.x + box.width / 2, box.y + box.height / 2];
     const on = () => p.$eval('#part-0', e => e.getAttribute('aria-pressed') === 'true');
     await p.mouse.click(box.x + 20, box.y + box.height - 150); await wait(800); assert.equal(await on(), false, 'a click beside it lets go');
     await p.mouse.click(...mid); await wait(800); assert.equal(await on(), true, 'a click takes it');
@@ -195,7 +197,7 @@ const T = {
     for (const f of ['index.html', 'sw.js', 'source.html']) fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(dir, f), 'utf8').replaceAll(was.slice(2), now.slice(2)));
     const kept = async () => { await press(p, '#about'); await p.waitForFunction(() => /Works without a network/.test(document.querySelector('dialog').innerText), { timeout: 60e3 }); await p.keyboard.press('Escape'); };
     await kept(); s.dir = path.resolve(dir); s.asked.length = 0; await p.goto(s.url, { waitUntil: 'load' }); await has(p, '#printer'); await idle(p); await kept(); await wait(1500);
-    assert.ok(s.asked.some(u => u.includes(now + '/mt/engine.wasm')), 'the new engine is fetched'); assert.deepEqual(await p.evaluate(async () => (await caches.keys()).map(k => k.split('-').pop())), ['0123456789ab'], 'only the new version is kept');
+    assert.ok(s.asked.some(u => u.includes(`${now}/${o.engine ?? 'mt'}/engine.wasm`)), 'the new engine is fetched'); assert.deepEqual(await p.evaluate(async () => (await caches.keys()).map(k => k.split('-').pop())), ['0123456789ab'], 'only the new version is kept');
     s.down = true; await p.goto(s.url, { waitUntil: 'load' }); await has(p, '#printer'); await idle(p); assert.ok(await p.evaluate(v => document.querySelector('link[rel=stylesheet]').href.includes(v), now)); await give(p, model('cube20.stl')); await slice(p); s.down = false; fs.rmSync(dir, { recursive: true }); return p;
   },
   async oneline(b, s) {   // what saves the print stands in one line of the bar in every window, and nothing of the bar is cut off
@@ -264,13 +266,13 @@ const T = {
     const p = await open(b, s.url); await has(p, 'dialog[open] #query'); await p.keyboard.type('a1'); await wait(200); await p.keyboard.press('Enter'); await has(p, '#printer'); await idle(p); await give(p, model('cube20.stl'));
     const seen = []; await p.evaluate(() => document.activeElement.blur()); for (let i = 0; i < 60; i++) { await p.keyboard.press('Tab'); const x = await p.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return [e.id || e.tagName, r.top >= -1 && r.bottom <= innerHeight + 1]; }); if (seen.length && x[0] === seen[0][0]) break; seen.push(x);
       // what Easy keeps folded opens with the space bar, and the way goes on from there
-      if (x[0] === 'more-part') { await p.keyboard.press('Space'); await wait(200); assert.equal(await p.evaluate(() => `${document.activeElement.id} ${document.activeElement.ariaExpanded}`), 'more-part true'); } }
+      if (['more-part', 'printer-fold'].includes(x[0])) { await p.keyboard.press('Space'); await wait(200); await soon(async () => assert.equal(await p.evaluate(() => `${document.activeElement.id} ${document.activeElement.ariaExpanded}`), `${x[0]} true`)); } }
     for (const x of ['tab-prepare', 'shade', 'about', 'go', 'open', 'printer', 'nozzle', 'bed', 'mat-0', 'slot-add', 'quality-standard', 'strength-standard', 'supports', 'view', 'tool-size']) assert.ok(seen.some(y => y[0] === x), `Tab does not reach ${x}: ${seen.map(y => y[0])}`);
     assert.deepEqual(seen.filter(x => !x[1] && x[0] !== 'BODY'), [], 'what has the focus is in sight');
     await p.focus('#quality-standard'); await p.keyboard.press('ArrowRight'); await wait(200); await idle(p); assert.ok(await p.$eval('#quality-fast', e => e.checked)); assert.equal(await p.evaluate('document.activeElement.id'), 'quality-fast');
     await p.focus('#supports'); await p.keyboard.press('Space'); await wait(200); await idle(p); assert.ok(await p.$eval('#supports', e => e.checked));
     await p.keyboard.down('Control'); await p.keyboard.press('Enter'); await p.keyboard.up('Control'); await p.waitForFunction(() => document.body.dataset.tab === 'preview', { timeout: 60e3 }); await idle(p);
-    assert.match(await text(p, '#say'), /^Sliced: .* grams, \d+ layers$/); await press(p, '#about'); await p.keyboard.press('Escape'); await wait(200); assert.equal(await p.$('dialog[open]'), null); return p;
+    assert.match(await text(p, '#say'), /^Sliced: .* grams, \d+ layers$/); await press(p, '#about'); await p.keyboard.press('Escape'); await wait(200); await soon(async () => assert.equal(await p.$('dialog[open]'), null)); return p;
   },
   async reader(b, s) {
     const p = await ready(b, s); await give(p, model('cube20.stl')); const bad = [];
@@ -353,10 +355,10 @@ const T = {
     const p = await ready(b, s), used = new Map(), bad = []; await p.evaluateOnNewDocument(() => { window.open = () => null; }); await p.goto(s.url); await has(p, '#printer'); await idle(p);
     const SKIP = ['open', 'open-download', 'own-open', 'install'];   // they open a window of the system
     // these come only in a certain moment; the test named after them uses them
-    const ELSEWHERE = { 'look-live': 'looks', 'own-ask': 'maker_own', 'own-save': 'maker_own', 'own-cancel': 'maker_own', 'own-add': 'maker_own', 'own-share': 'maker_own', 'own-remove': 'maker_own', 'strengths-turn': 'strengths', 'strengths-line': 'strengths', 'strengths-find': 'strengths', 'strengths-replace': 'strengths', address: 'moves', speed: 'speed', 'work-cancel': 'manylines', lighter: 'lighter', answer: 'question', hold: 'placeholders', 'hold-find': 'placeholders', bundle: 'bundles', leaflet: 'leaflet', apart: 'apart', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table', cable: 'cable' };
-    const kind = d => { const [v, a] = d.split(':'); return ['tool', 'mode', 'tab', 'kind', 'brush', 'for', 'arrive', 'show', 'group', 'fold', 'page', 'heights', 'changes'].includes(v) ? `${v}:${a}` : v; };
+    const ELSEWHERE = { 'check-set': 'filecheck', 'look-live': 'looks', 'own-ask': 'maker_own', 'own-save': 'maker_own', 'own-cancel': 'maker_own', 'own-add': 'maker_own', 'own-share': 'maker_own', 'own-remove': 'maker_own', 'strengths-turn': 'strengths', 'strengths-line': 'strengths', 'strengths-find': 'strengths', 'strengths-replace': 'strengths', address: 'moves', speed: 'speed', 'work-cancel': 'manylines', lighter: 'lighter', answer: 'question', hold: 'placeholders', 'hold-find': 'placeholders', bundle: 'bundles', leaflet: 'leaflet', apart: 'apart', 'changes-take': 'presets', 'changes-drop': 'presets', 'changes-save': 'presets', shrink: 'large', 'quick-plate': 'arrives', 'quick-stop': 'quick', 'quick-supports': 'says', zip: 'zips', 'zip-all': 'zips', 'zip-go': 'zips', 'nozzle-of': 'two', 'supports-slice': 'hang', beside: 'links', stop: 'stop', 'slice-all': 'allplates', 'save-all': 'allplates', 'own-back': 'own', 'own-reset': 'own', 'objects-again': 'shelf', guide: 'guided', 'empty-plate': 'putaway', share: 'sharing', for: 'arrives', sheet: 'phone', modes: 'phone', center: 'numbers', 'cut-opt': 'cut', 'cut-go': 'cut', 'paint-color': 'paint', 'name-part': 'split', 'name-save': 'split', edit: 'slots', 'show-changed': 'modes', 'all-back': 'modes', 'all-back-yes': 'modes', drag: 'handles', use: 'pro', code: 'pro', 'code-save': 'pro', learn: 'guided', 'learn-plain': 'guidedmore', invite: 'invited', 'invite-no': 'invited', 'paint-height': 'band', 'to-objects': 'starts', show: 'band', redo: 'numbers', plate: 'room', 'pick-set': 'settings', 'nozzle-use': 'oldnozzle', step: 'stepcoarse', heights: 'heights', changes: 'pause', calib: 'calibration', purging: 'purge', take: 'brands', sizes: 'shelfsizes', mix: 'mixed', table: 'table', cable: 'cable' };
+    const kind = d => { const [v, a] = d.split(':'); return ['tool', 'mode', 'tab', 'kind', 'brush', 'for', 'arrive', 'show', 'group', 'fold', 'page', 'heights', 'changes', 'colors'].includes(v) ? `${v}:${a}` : v; };
     // what was opened last comes first: a box, the tool, an open setting; what leads away from there comes after everything else in it
-    const LAST = ['close', 'own-back', 'kind', 'group', 'page', 'fold', 'delete', 'plate-del', 'tab'], next = seen => p.evaluate((seen, skip) => { const kind = eval(skip.kind), box = document.querySelector('dialog[open]'), rank = e => { const [v, a] = e.dataset.do.split(':'); return skip.last.includes(v) || v === 'tool' && !a ? 1 : 0; };
+    const LAST = ['close', 'own-back', 'kind', 'group', 'page', 'fold', 'delete', 'plate-del', 'tab'], next = seen => p.evaluate((seen, skip) => { const kind = eval(skip.kind), box = document.querySelector('dialog[open]'), rank = e => { const [v, a] = e.dataset.do.split(':'); return skip.last.includes(v) || v === 'tool' && !a || v === 'colors' && a === 'done' ? 1 : 0; };
       for (const q of box ? ['#dialog'] : ['#tool', '.open', 'body']) { const l = [...document.querySelectorAll(`${q} [data-do]`)].filter(e => e.tagName !== 'A' && !e.disabled && !e.closest('[inert]') && e.getBoundingClientRect().width > 0 && !seen.includes(kind(e.dataset.do)) && !skip.list.includes(e.dataset.do.split(':')[0])).sort((a, b) => rank(a) - rank(b)); if (l.length) return { d: l[0].dataset.do, more: box ? l.filter(e => !rank(e)).length - 1 : 0 }; } return box ? { d: 'Escape', more: 0 } : null; }, seen, { kind: `(${kind})`, list: SKIP, last: LAST });
     const use = d => p.evaluate(d => { const e = [...document.querySelectorAll(`${document.querySelector('dialog[open]') ? '#dialog ' : ''}[data-do]`)].find(e => e.dataset.do === d && !e.disabled && e.getBoundingClientRect().width > 0); if (!e) return; const say = k => e.dispatchEvent(new Event(k, { bubbles: true })); if (e.tagName === 'SELECT') { e.selectedIndex = (e.selectedIndex + 1) % e.options.length; say('change'); } else if (e.tagName === 'INPUT' && !/checkbox|radio/.test(e.type)) { if (e.type === 'range') e.value = Number(e.min) * 0.7 + Number(e.max) * 0.3; else if (e.inputMode === 'decimal' && /^[\d.]+$/.test(e.value)) e.value = String(Number(e.value) + 1); else if (e.type === 'color') e.value = '#226644'; else if (!e.value) e.value = 'x'; say('input'); say('change'); } else e.click(); }, d);
     // one more part; sizes were changed on the way here, so the engine may ask what to do when the plate is full
@@ -383,7 +385,7 @@ const T = {
     }
     // a control that is new has to be used here, or by a test of its own; what needs a print station is in station.mjs
     const src = fs.readFileSync(path.join(import.meta.dirname, '../pagekit/src/page.rs'), 'utf8'), act = src.slice(src.search(/\n(?:pub\(crate\) )?fn act\(/)).split('\n}\n')[0], verbs = [...new Set([...act.matchAll(/^ {8}((?:"[a-z-]+"(?: \| )?)+)(?: if [^=]*?)? =>/gm)].flatMap(m => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1])))], seen = new Set([...used.keys()].map(k => k.split(':')[0]));
-    console.log(`  ${used.size} kinds of controls used, ${verbs.length} orders`); assert.deepEqual(bad, []); const station = fs.readFileSync(path.join(import.meta.dirname, 'station.mjs'), 'utf8'), left = verbs.filter(v => !seen.has(v) && !SKIP.includes(v) && !ELSEWHERE[v] && !(/^(net-|quick-print|skip|queue|shelves|plane|camera|fill)/.test(v) && new RegExp(`[#"]${v}\\b`).test(station))); if (left.length) console.log('  not used: ' + left.join(' ')); assert.equal(left.length, 0, 'orders without a test: listed above'); assert.deepEqual(Object.values(ELSEWHERE).filter(n => !T[n]), []); return p;
+    console.log(`  ${used.size} kinds of controls used, ${verbs.length} orders`); assert.deepEqual(bad, []); const station = fs.readFileSync(path.join(import.meta.dirname, 'station.mjs'), 'utf8'), left = verbs.filter(v => !seen.has(v) && !SKIP.includes(v) && !ELSEWHERE[v] && !(/^(net-|quick-print|skip|queue|shelves|plane|camera|fill|desk)/.test(v) && new RegExp(`[#"]${v}\\b`).test(station))); if (left.length) console.log('  not used: ' + left.join(' ')); assert.equal(left.length, 0, 'orders without a test: listed above'); assert.deepEqual(Object.values(ELSEWHERE).filter(n => !T[n]), []); return p;
   },
   async quiet(b, s) {   // nothing goes out: every request is for a file of the page itself, and none carries data
     const p = await open(b, 'about:blank'), all = []; p.on('request', r => all.push([r.method(), r.url(), r.postData()]));
@@ -391,7 +393,7 @@ const T = {
     assert.ok(all.length > 5); for (const [m, u, d] of all) assert.ok(m === 'GET' && !d && (u.startsWith(s.url) || u.startsWith('blob:') || u.startsWith('data:')), `${m} ${u}`); assert.ok(s.asked.every(u => !/testpart/.test(u))); return p;
   },
 };
-const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), placeholders(kit), bundle(kit), leaflet(kit), mixing(kit), chosen(kit), doctor(kit), speed(kit), pace(kit), moving(kit), large(kit), design(kit), spools(kit), prints(kit), compare(kit), strengths(kit), maker(kit), cable(kit), takeover(kit), paths(kit), looks(kit), cutopen(kit), work(kit), texture(kit), easy(kit));
+const kit = { take, slice, conf, notes, parts, ready, gcodeOf, model, wait, names, unzip }; Object.assign(T, settings(kit), tools(kit), extras(kit), models(kit), learn(kit), phone(kit), units(kit), plate(kit), heights(kit), cost(kit), calib(kit), filecheck(kit), stepfiles(kit), keyboard(kit), purging(kit), inside(kit), ownplate(kit), table(kit), placeholders(kit), bundle(kit), leaflet(kit), mixing(kit), chosen(kit), doctor(kit), speed(kit), pace(kit), moving(kit), large(kit), design(kit), spools(kit), prints(kit), compare(kit), strengths(kit), maker(kit), cable(kit), takeover(kit), paths(kit), looks(kit), cutopen(kit), work(kit), texture(kit), easy(kit), colors(kit));
 const only = o.only ? o.only.split(',') : Object.keys(T).filter(n => (!o.not || !n.startsWith(o.not)) && (n !== 'updateold' || o.old)); let failed = 0;
 for (const n of only) {
   const s = await serve(o.page), b = await browser({ ...(T[n].browser ?? {}), prefs: n.startsWith('blocked') ? { profile: { default_content_setting_values: { cookies: 2 } } } : null }), t = Date.now(); let p;

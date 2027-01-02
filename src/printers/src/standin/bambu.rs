@@ -84,7 +84,7 @@ impl Talk {
                 Doing::Stopped | Doing::Failed => "FAILED",
             },
             "print_error": if machine.doing == Doing::Stopped { 0x0300_400C } else { machine.error },
-            "stg_cur": if machine.doing == Doing::Preparing { 2 } else { 0 },
+            "stg_cur": match &machine.feeding { Some((true, ..)) => 24, Some(_) => 22, None if machine.doing == Doing::Preparing => 2, None => 0 },
             "mc_percent": machine.percent as i64,
             "mc_remaining_time": (machine.left() / 60.0).ceil() as i64,
             "layer_num": machine.layer(),
@@ -99,7 +99,7 @@ impl Talk {
             "spd_mag": machine.speed,
             "spd_lvl": 2,
             "sdcard": !faults.no_card,
-            "home_flag": if faults.no_card { 0 } else { 0x100 } | i64::from(machine.refill) << 10,
+            "home_flag": if faults.no_card { 0 } else { 0x100 } | i64::from(machine.refill) << 10 | (0..3).map(|i| i64::from(machine.hands.homed[i]) << i).sum::<i64>(),
             "hms": [],
             "lights_report": [{"node": "chamber_light", "mode": if machine.light { "on" } else { "off" }}],
             "wifi_signal": "-48dBm",
@@ -111,19 +111,29 @@ impl Talk {
             {"id": "2", "tray_type": "PLA", "tray_color": "000000FF", "cols": ["000000FF"], "remain": 10, "tag_uid": "0000000000000000"},
             {"id": "3"}
         ]);
-        out["ams"] = json!({"ams": [{"id": "0", "humidity": "5", "temp": "0.0", "tray": trays}], "ams_exist_bits": "1", "tray_exist_bits": "7", "tray_now": if machine.doing == Doing::Printing { "1" } else { "255" }, "version": 2});
+        out["ams"] = json!({"ams": [{"id": "0", "humidity": "5", "temp": "0.0", "tray": trays}], "ams_exist_bits": "1", "tray_exist_bits": "7", "tray_now": if machine.doing == Doing::Printing { "1" } else { machine.loaded.as_deref().unwrap_or("255") }, "version": 2});
         if self.model.name == "bambu-h2s" {
-            let spool = |id: &str, kind: &str, color: &str, rest: i64| json!({"id": id, "tray_type": kind, "tray_color": color, "cols": [color], "remain": rest, "tray_sub_brands": format!("{kind} Basic"), "tag_uid": "DE6CF07300000100"});
+            let dries = |unit: i64| machine.drying.get(&unit).copied().unwrap_or(0);
+            let spool = |id: &str, kind: &str, color: &str, rest: i64| json!({"id": id, "tray_type": kind, "tray_color": color, "cols": [color], "remain": rest, "tray_sub_brands": format!("{kind} Basic"), "tag_uid": "DE6CF07300000100", "nozzle_temp_min": "220", "nozzle_temp_max": "260"});
             out["ams"] = json!({"ams": [
                 {"id": "0", "info": "2003", "humidity": "4", "humidity_raw": "22", "temp": "55.5", "dry_time": 95, "tray": [spool("0", "PLA", "FF0000FF", 80), spool("1", "PLA", "FF0000FF", 100), {"id": "2"}, {"id": "3"}]},
                 {"id": "1", "info": "2003", "humidity": "1", "humidity_raw": "71", "temp": "24.0", "dry_time": 0, "tray": [spool("0", "PETG", "00FF00FF", 3), {"id": "1"}, {"id": "2"}, {"id": "3"}]},
-                {"id": "128", "info": "2004", "humidity": "5", "humidity_raw": "15", "temp": "25.0", "dry_time": 0, "tray": [spool("0", "PA-CF", "101010FF", 50)]}
-            ], "ams_exist_bits": "10003", "tray_exist_bits": "10013", "tray_now": if machine.doing == Doing::Printing { "0" } else { "255" }});
+                {"id": "128", "info": "2004", "humidity": "5", "humidity_raw": "15", "temp": "25.0", "dry_time": dries(128), "tray": [spool("0", "PA-CF", "101010FF", 50)]}
+            ], "ams_exist_bits": "10003", "tray_exist_bits": "10013", "tray_now": if machine.doing == Doing::Printing { "0" } else { machine.loaded.as_deref().unwrap_or("255") }});
         }
         let external = json!({"id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF", "remain": 0});
+        let turns = |fan: &str| machine.hands.fans.get(fan).copied().unwrap_or(0.0);
         if self.model.small {
             out["vt_tray"] = external;
+            // 0 to 15, as texts
+            for (key, fan) in [("cooling_fan_speed", "P1"), ("big_fan1_speed", "P2"), ("big_fan2_speed", "P3")] {
+                out[key] = json!(((turns(fan) * 0.15).round() as i64).to_string());
+            }
         } else {
+            let part = |number: i64| json!({"id": number << 4, "func": number, "range": 100 << 16, "state": turns(&format!("P{number}")).round() as i64});
+            // and a flap, which is no fan
+            let parts = [part(1), part(2), part(3), json!({"id": 0x11, "func": 0, "range": 1 << 16, "state": 0})];
+            out["device"] = json!({"airduct": {"modeCur": 0, "parts": parts}});
             out["vir_slot"] = json!([external]);
             // bit 29 set: other programs may not give orders
             out["plate_idx"] = json!(machine.plate);
@@ -171,7 +181,40 @@ impl Talk {
                 ("print", "pause") => drop(machine.pause()),
                 ("print", "resume") => drop(machine.resume()),
                 ("print", "stop") => drop(machine.stop()),
+                // the newer words: 255 as the place takes out what is there
+                ("print", "ams_change_filament") => {
+                    let number = |key: &str| body[key].as_i64().unwrap_or_else(|| panic!("{key} is a number"));
+                    assert!((150..=300).contains(&number("tar_temp")) && (150..=300).contains(&number("curr_temp")), "how hot: {body}");
+                    if number("slot_id") == 255 {
+                        assert_eq!(number("target"), 255);
+                        machine.feed(false, "");
+                    } else {
+                        let flat = if number("ams_id") >= 128 { number("ams_id") } else { number("ams_id") * 4 + number("slot_id") };
+                        assert_eq!(number("target"), flat);
+                        machine.feed(true, &flat.to_string());
+                    }
+                }
+                ("print", "ams_filament_drying") => {
+                    let number = |key: &str| body[key].as_i64().unwrap_or_else(|| panic!("{key} is a number"));
+                    assert!(body["rotate_tray"].is_boolean() && body["filament"].is_string() && number("humidity") == 0);
+                    if number("mode") == 0 {
+                        machine.drying.remove(&number("ams_id"));
+                    } else {
+                        assert!((40..=85).contains(&number("temp")) && (1..=24).contains(&number("duration")) && number("cooling_temp") >= 40, "{body}");
+                        machine.drying.insert(number("ams_id"), number("duration") * 60);
+                    }
+                }
+                ("print", "ams_get_rfid") => assert!(body["ams_id"].is_i64() && body["slot_id"].is_i64() && machine.loaded.is_none()),
                 ("print", "gcode_line") => gcode(&mut machine, line),
+                ("print", "back_to_center") => machine.hands.homed = [true; 3],
+                ("print", "xyz_ctrl") => {
+                    let i = "XYZ".find(body["axis"].as_str().expect("an axis")).expect("an axis");
+                    let step = [1.0, 10.0][body["mode"].as_u64().expect("a step") as usize];
+                    machine.hands.at[i] += step * body["dir"].as_f64().expect("a direction");
+                }
+                ("print", "set_fan") => {
+                    machine.hands.fans.insert(format!("P{}", body["fan_index"]), body["speed"].as_f64().expect("percent"));
+                }
                 ("print", "print_speed") => machine.speed = [50, 100, 124, 166][line.parse::<usize>().unwrap_or(2) - 1],
                 ("print", "clean_print_error") => machine.error = 0,
                 ("print", "print_option") => machine.refill = body["auto_switch_filament"].as_bool().expect("true or false"),
@@ -231,11 +274,25 @@ fn marks(file: &[u8], plate: u32) -> Vec<i64> {
 }
 
 fn gcode(machine: &mut Machine, lines: &str) {
+    // only with its own ends switched on, and put back as it was
+    let guarded = lines.contains("M211 X1 Y1 Z1") && lines.contains("M1002 push_ref_mode") && lines.ends_with("M1002 pop_ref_mode\nM211 R\n");
     for line in lines.lines() {
-        let degrees = line.split_once('S').and_then(|(_, d)| d.trim().parse::<f64>().ok()).unwrap_or(0.0);
+        let number = |letter: char| line.split_once(letter).and_then(|(_, d)| d.split_whitespace().next()?.parse::<f64>().ok());
+        let degrees = number('S').unwrap_or(0.0);
         match line.split(' ').next() {
             Some("M104") => machine.nozzle.1 = degrees,
             Some("M140") => machine.bed.1 = degrees,
+            Some("M106") => {
+                let fan = line.split(' ').nth(1).expect("which fan").to_owned();
+                machine.hands.fans.insert(fan, degrees / 2.55);
+            }
+            Some("G28") => machine.hands.homed = [true; 3],
+            Some("G1") => {
+                assert!(guarded, "{lines}");
+                for (i, axis) in ['X', 'Y', 'Z'].into_iter().enumerate() {
+                    machine.hands.at[i] += number(axis).unwrap_or(0.0);
+                }
+            }
             _ => {}
         }
     }

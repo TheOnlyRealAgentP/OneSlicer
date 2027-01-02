@@ -428,7 +428,7 @@ void FlSidebar::rebuild_combos()
 
 bool FlSidebar::is_new_project_in_gcode3mf()
 {
-    if (!orca::Plater::get().only_gcode) return false;
+    if (!orca::Plater::get().opened_file()) return false;
     std::string text = _u8L("After completing your operation, %s project will be closed and create a new project.");
     if (auto at = text.find("%s"); at != std::string::npos) text.replace(at, 2, "G-code");
     MessageDialog(nullptr, wxString(text), _L("Warning"), wxOK | wxICON_WARNING).ShowModal();
@@ -1365,7 +1365,7 @@ static json color_purge(const json &a)
               {"multiplier", now && !now->values.empty() ? now->values.front() : 1.}, {"sliced", false}};
     if (const auto *m = b.project_config.option<ConfigOptionFloats>("flush_volumes_matrix"); now && m) r.update({{"factors", now->values}, {"amounts", m->values}});
     PlateSlice *ps = Slicer::get().slice(a.value("plate", Plater::get().current_plate));
-    if (!ps || !ps->valid || !ps->print) return r;
+    if (Plater::get().opened_file() || !ps || !ps->valid || !ps->print) return r;
     const PrintConfig &c = ps->print->config();
     const auto &st = ps->result.print_statistics;
     json flush = json::array(), density = json::array(), speed = json::array();
@@ -1418,7 +1418,7 @@ static json color_inside(const json &a)
               // the print file could tell it, and does
               {"by_file", purge_by_file_known(printer) ? json(printer.opt_bool("purge_by_file")) : json()}};
     PlateSlice *ps = Slicer::get().slice(a.value("plate", Plater::get().current_plate));
-    if (!ps || !ps->valid || !ps->print) return r;
+    if (Plater::get().opened_file() || !ps || !ps->valid || !ps->print) return r;
     const InsidePurge *inside = ps->print->inside_purge();
     r.update({{"sliced", true}, {"on", inside != nullptr}});
     if (!inside) return r;

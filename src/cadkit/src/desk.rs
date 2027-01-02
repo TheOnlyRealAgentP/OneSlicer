@@ -100,10 +100,11 @@ pub(super) fn draw(shared: &Shared) {
         let done = catch_unwind(AssertUnwindSafe(|| {
             let usual = !is_busy(&solid);
             let hidden = leaf.hidden.unwrap_or(usual);
-            let told = std::cell::Cell::new(Instant::now());
+            // (only this thread tells: a helper of a page has nobody to tell)
+            let (told, here) = (Mutex::new(Instant::now()), std::thread::current().id());
             let v = Views::of(&leaf, &solid, hidden, &mut known.lock().unwrap_or_else(|e| e.into_inner()), &job, &|p| {
                 percent.store((p * 100.0) as i32, Ordering::Relaxed);
-                if told.get().elapsed() > Duration::from_millis(200) { told.set(Instant::now()); (shared.tell)() }
+                if std::thread::current().id() == here && let Ok(mut told) = told.try_lock() && told.elapsed() > Duration::from_millis(200) { *told = Instant::now(); (shared.tell)() }
             })?;
             let v = Views { screws, ..v };
             Some((usual, leaf::draw(&leaf, &title, inches, &v, hidden)))

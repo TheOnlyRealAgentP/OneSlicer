@@ -1,0 +1,56 @@
+# Every print file is looked through as a printer would read it, before anybody can send it (print_file.check, src/toolpaths/src/check.rs)
+printer {"name": "Creality K1C 0.4 nozzle"}
+print_file.check {}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+slice
+gcode "good.gcode"
+print_file.check {}
+expect {"at": "/stop", "is": false}
+expect {"at": "/troubles", "count": 0}
+expect {"at": "/known", "is": true}
+expect {"at": "/high/2", "min": 19.9}
+# a file of somewhere else, by its path
+print_file.check {"path": "${out}/good.gcode"}
+expect {"at": "/printed", "min": 1000}
+print_file.check {"path": "${models}/good/cube.stl"}
+expect {"at": "/troubles/0/kind", "is": "empty"}
+# a nozzle that is switched off in the middle, by a G-code of the person's own
+config.set {"type": "printer", "key": "layer_change_gcode", "value": "{if layer_num == 9}M104 S0{endif}"}
+slice
+print_file.check {}
+expect {"at": "/stop", "is": true}
+expect {"at": "/troubles/0/kind", "is": "cold"}
+presets.discard {"type": "printer"}
+# a full plate, and the skirt does not fit any more
+project.new {"skip_confirm": true}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+object.transform {"obj": 0, "inst": 0, "scale": [10.9, 10.9, 0.05]}
+config.set {"type": "print", "key": "skirt_loops", "value": "2"}
+config.set {"type": "print", "key": "skirt_distance", "value": "4"}
+slice
+print_file.check {}
+expect {"at": "/troubles/0/kind", "is": "outside"}
+expect {"at": "/troubles/0/role", "is": "Skirt"}
+config.set {"type": "print", "key": "skirt_loops", "value": "0"}
+slice
+print_file.check {}
+expect {"at": "/stop", "is": false}
+# a print file of another program that is opened: what it doesn't tell is named, what is wrong too, and the totals are its own, not those of the plate before
+project.new {"skip_confirm": true}
+project.load {"paths": ["${here}/../files/cura_cube.gcode"]}
+project.state {}
+expect {"at": "/only_gcode", "is": true}
+expect {"at": "/opened_check/stop", "is": false}
+expect {"at": "/opened_check/not_checked", "has": "whether it fits on the plate"}
+project.load {"paths": ["${here}/../files/cura_cold.gcode"]}
+project.state {}
+expect {"at": "/opened_check/stop", "is": true}
+expect {"at": "/opened_check/troubles/0/kind", "is": "cold"}
+preview {"plate": 0}
+write {"file": "opened.json"}
+# a model that is added then: the opened file makes room and never counts as its slice
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+expect {"at": "/only_gcode", "is": false}
+expect {"at": "/opened_check", "is": null}
+expect {"at": "/objects", "count": 1}
+! slice.export_gcode {"path": "${out}/not_this.gcode"}

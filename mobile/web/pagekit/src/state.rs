@@ -35,6 +35,8 @@ pub struct Choice {
     pub nozzle: String,
     /// the nozzle was chosen by the person, or began as the usual one
     pub nozzle_sure: bool,
+    /// nozzle, plate type and filament unit are shown in a low window, too (Easy)
+    pub machine_open: bool,
     pub bed: i64,
     pub slots: Vec<Slot>,
     pub quality: String,
@@ -180,7 +182,8 @@ pub enum Dialog {
     /// Pro: what is done to a model before it is changed in the design tool (`State::design`)
     Prepare,
     /// a question of the engine: title, text and (id, label) of its buttons
-    Ask(String, String, Vec<(i64, String)>),
+    /// title, text, answers, and the one that stands out
+    Ask(String, String, Vec<(i64, String)>, Option<i64>),
     /// a box of one of the object tools (`extra::dialog`): which, and what it shows
     Extra(String, serde_json::Value),
 }
@@ -203,6 +206,8 @@ pub struct State {
     pub look: crate::look_box::View,
     /// what Easy has beside quality and strength
     pub easy: crate::easy_box::View,
+    /// a part is colored, while the tool is that
+    pub colors: crate::colors_box::View,
     pub phase: Phase,
     pub tab: Tab,
     /// what is being done right now, shown in the bar; nothing else can be started meanwhile

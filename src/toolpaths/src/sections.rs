@@ -39,6 +39,8 @@ pub struct Sections {
     pub of: Vec<u32>,
     /// the largest first
     pub list: Vec<Section>,
+    /// which ones share an edge: (one, the other), both ways, in order
+    pub borders: Vec<(u32, u32)>,
 }
 
 struct Union(Vec<u32>);
@@ -50,11 +52,23 @@ impl Union {
 /// So far from flat a flat area may be, in degrees between its parts and the whole.
 const FLAT: f64 = 2.;
 
-/// `angle` in degrees: neighbors that meet at more than that are cut apart. `crumb`: areas smaller than this, in mm², go to a neighbor. Nothing when `stop`
-/// was set meanwhile.
-pub fn sections(parts: &[Mesh], angle: f64, crumb: f64, stop: &AtomicBool) -> Option<Sections> {
+/// What stays the same whatever the angle is: the triangles, which way each looks, and the edges between them. Made once, and then each angle is only
+/// another walk over the edges.
+#[derive(Debug, Default)]
+pub struct Ground {
+    corners: Vec<V>,
+    tris: Vec<[u32; 3]>,
+    /// where a triangle looks, and its area
+    face: Vec<(V, f64)>,
+    /// two triangles that share an edge, the cosine between them (2 when one of them has no area: they stay together), and how long the edge is. An edge of
+    /// more than two triangles is where bodies touch: there it is always cut, so it is not in here.
+    pairs: Vec<(u32, u32, f32, f32)>,
+}
+
+/// Nothing when `stop` was set meanwhile.
+pub fn ground(parts: &[Mesh], stop: &AtomicBool) -> Option<Ground> {
     let n: usize = parts.iter().map(|m| m.triangles.len() / 3).sum();
-    if n == 0 || n > u32::MAX as usize / 2 { return Some(Sections::default()) }
+    if n == 0 || n > u32::MAX as usize / 2 { return Some(Ground::default()) }
     // corners once, in the coordinates of the plate; normals and areas
     let (mut corners, mut tris): (Vec<V>, Vec<[u32; 3]>) = (Vec::new(), Vec::with_capacity(n));
     for m in parts {
@@ -70,21 +84,29 @@ pub fn sections(parts: &[Mesh], angle: f64, crumb: f64, stop: &AtomicBool) -> Op
     for (i, t) in tris.iter().enumerate() { if t[0] == u32::MAX { continue } for k in 0..3 { let (a, b) = (t[k], t[(k + 1) % 3]); edges.push((u64::from(a.min(b)) << 32 | u64::from(a.max(b)), i as u32)) } }
     edges.sort_unstable();
     if stop.load(Relaxed) { return None }
-    let limit = angle.clamp(0., 180.).to_radians().cos() - 1e-9;
+    let mut pairs = Vec::with_capacity(n * 3 / 2);
+    for same in edges.chunk_by(|x, y| x.0 == y.0) { if let [(edge, a), (_, b)] = same {
+        let (f, g) = (&face[*a as usize], &face[*b as usize]);
+        pairs.push((*a, *b, if f.1 <= 0. || g.1 <= 0. { 2. } else { dot(f.0, g.0) as f32 }, long(less(place((edge >> 32) as u32), place(*edge as u32))) as f32));
+    } }
+    drop(edges);
+    if stop.load(Relaxed) { return None }
+    Some(Ground { corners, tris, face, pairs })
+}
+
+/// `angle` in degrees: neighbors that meet at more than that are cut apart. `crumb`: areas smaller than this, in mm², go to a neighbor. Nothing when `stop`
+/// was set meanwhile.
+pub fn sections(parts: &[Mesh], angle: f64, crumb: f64, stop: &AtomicBool) -> Option<Sections> { cut(&ground(parts, stop)?, angle, crumb, stop) }
+
+/// The same on a ground that is there already.
+pub fn cut(g: &Ground, angle: f64, crumb: f64, stop: &AtomicBool) -> Option<Sections> {
+    let Ground { corners, tris, face, pairs } = g; let n = tris.len(); if n == 0 { return Some(Sections::default()) }
+    let place = |i: u32| corners.get(i as usize).copied().unwrap_or([f64::NAN; 3]);
+    let limit = (angle.clamp(0., 180.).to_radians().cos() - 1e-6) as f32;
     let mut all = Union((0..n as u32).collect());
     // the pairs that stay apart are looked at again for the crumbs
     let mut apart: Vec<(u32, u32, f32)> = Vec::new();
-    let mut i = 0;
-    while i < edges.len() {
-        let mut j = i + 1; while j < edges.len() && edges[j].0 == edges[i].0 { j += 1 }
-        // an edge of more than two triangles is where bodies touch: there it is cut
-        if j - i == 2 {
-            let (a, b) = (edges[i].1, edges[i + 1].1); let (f, g) = (&face[a as usize], &face[b as usize]);
-            if f.1 <= 0. || g.1 <= 0. || dot(f.0, g.0) >= limit { all.join(a, b) } else { apart.push((a, b, long(less(place((edges[i].0 >> 32) as u32), place(edges[i].0 as u32))) as f32)) }
-        }
-        i = j;
-    }
-    drop(edges);
+    for (a, b, turn, l) in pairs { if *turn >= limit { all.join(*a, *b) } else { apart.push((*a, *b, *l)) } }
     if stop.load(Relaxed) { return None }
     // crumbs go to the neighbor they share the longest border with, the smallest first; a few rounds, because crumbs lie beside crumbs
     for _ in 0..4 {
@@ -109,8 +131,10 @@ pub fn sections(parts: &[Mesh], angle: f64, crumb: f64, stop: &AtomicBool) -> Op
     roots.sort_unstable_by(|a, b| area[*b as usize].total_cmp(&area[*a as usize]).then(a.cmp(b)));
     let mut number = vec![0u32; n]; for (k, r) in roots.iter().enumerate() { number[*r as usize] = k as u32 }
     let of: Vec<u32> = (0..n as u32).map(|i| number[all.of(i) as usize]).collect();
-    let list = measure(&tris, &face, &of, roots.len(), &place);
-    Some(Sections { of, list })
+    let list = measure(tris, face, &of, roots.len(), &place);
+    let mut borders: Vec<(u32, u32)> = apart.iter().map(|(a, b, _)| (of[*a as usize], of[*b as usize])).filter(|(a, b)| a != b).flat_map(|(a, b)| [(a, b), (b, a)]).collect();
+    borders.sort_unstable(); borders.dedup();
+    Some(Sections { of, list, borders })
 }
 
 #[derive(Clone, Copy)]
@@ -185,6 +209,9 @@ fn turned(m: [f64; 6]) -> (V, [V; 3]) {
 /// two numbers that are the same in a print: 2 % or a tenth of a millimeter
 fn near(a: f64, b: f64) -> bool { (a - b).abs() <= (0.02 * a.abs().max(b.abs())).max(0.1) }
 
+/// For color that is only on top: for each triangle whether it looks up, no more than `angle` degrees away from it.
+pub fn looks_up(g: &Ground, angle: f64) -> Vec<bool> { let limit = angle.clamp(0., 90.).to_radians().cos() - 1e-9; g.face.iter().map(|f| f.1 > 0. && f.0[2] >= limit).collect() }
+
 /// Those that look like this one, wherever they are and however they are turned: the same kind, area and size.
 pub fn alike(l: &[Section], i: usize) -> Vec<u32> {
     let Some(a) = l.get(i) else { return vec![] };
@@ -196,39 +223,121 @@ pub fn level(l: &[Section], i: usize) -> Vec<u32> {
     l.iter().enumerate().filter(|(k, b)| *k != i && b.kind == Kind::Flat && dot(a.way, b.way) > 0.9999 && (a.value - b.value).abs() < 0.05).map(|(k, _)| k as u32).collect()
 }
 
+impl Sections {
+    fn beside(&self, i: u32) -> impl Iterator<Item = u32> + '_ { let from = self.borders.partition_point(|b| b.0 < i); self.borders[from..].iter().take_while(move |b| b.0 == i).map(|b| b.1) }
+}
+/// flat, and it looks up
+fn up(s: &Section) -> bool { s.kind == Kind::Flat && s.way[2] > 0.9998 }
+
+/// One letter or sign that stands on a plate or is cut into it: its top (or its floor) and its walls, without the ground around it. Also where that ground
+/// is. Nothing when it is no such thing, as a box that stands for itself: its walls lead down to where it stands.
+fn letter(s: &Sections, top: u32) -> Option<(Vec<u32>, Vec<u32>)> {
+    let z = s.list.get(top as usize).filter(|t| up(t))?.value;
+    let (mut mine, mut ground, mut next) = (vec![top], vec![], vec![top]);
+    while let Some(i) = next.pop() { for k in s.beside(i) {
+        let t = &s.list[k as usize]; if mine.contains(&k) { continue }
+        if up(t) && (t.value - z).abs() > 0.05 { if !ground.contains(&k) { ground.push(k) } continue }
+        // the underside of the part, or more than anybody would call a letter
+        if t.kind == Kind::Flat && t.way[2] < -0.9998 || mine.len() > 4000 { return None }
+        mine.push(k); next.push(k);
+    } }
+    // a letter is smaller than what it stands on
+    let size = |l: &[u32]| l.iter().map(|i| &s.list[*i as usize]).filter(|t| up(t)).map(|t| t.area).sum::<f64>();
+    (!ground.is_empty() && size(&mine) < size(&ground)).then_some((mine, ground))
+}
+/// The ground inside of an "e": what it lies in is a letter itself, on a ground as high as this. It belongs to the ground, and `level` finds it.
+fn inside(s: &Sections, top: u32, ground: &[u32]) -> bool {
+    let widest = |l: &[u32]| l.iter().copied().max_by(|a, b| s.list[*a as usize].area.total_cmp(&s.list[*b as usize].area));
+    widest(ground).and_then(|g| letter(s, g)).and_then(|l| widest(&l.1)).is_some_and(|g| (s.list[g as usize].value - s.list[top as usize].value).abs() < 0.05)
+}
+/// All letters of a sign, with one touch on any of them: on its top, its floor or a wall. Those that are as high and stand on the same ground.
+pub fn letters(s: &Sections, i: usize) -> Vec<u32> {
+    if i >= s.list.len() { return vec![] }
+    // from a wall to what it belongs to: one of the level areas beside it, the smaller ones first
+    let mut tops: Vec<u32> = if up(&s.list[i]) { vec![i as u32] } else { s.beside(i as u32).filter(|k| up(&s.list[*k as usize])).collect() };
+    tops.sort_by(|a, b| s.list[*a as usize].area.total_cmp(&s.list[*b as usize].area));
+    let Some((top, (mut all, ground))) = tops.into_iter().find_map(|t| letter(s, t).filter(|l| l.0.contains(&(i as u32)) && !inside(s, t, &l.1)).map(|l| (t, l))) else { return vec![] };
+    let z = s.list[top as usize].value; let on = s.list[ground[0] as usize].value;
+    for k in 0..s.list.len() as u32 {
+        let t = &s.list[k as usize]; if all.contains(&k) || !up(t) || (t.value - z).abs() > 0.05 { continue }
+        if let Some((more, g)) = letter(s, k) && !inside(s, k, &g) && g.iter().any(|g| (s.list[*g as usize].value - on).abs() < 0.05) { all.extend(more.into_iter().filter(|m| !all.contains(m)).collect::<Vec<_>>()) }
+    }
+    all.sort_unstable(); all
+}
+/// The inside of a hole with everything in it: steps around the same axis, a cone, and the floor of one that does not go through.
+pub fn hole(s: &Sections, i: usize) -> Vec<u32> {
+    let Some(h) = s.list.get(i).filter(|h| h.kind == Kind::Hole) else { return vec![] };
+    let middle = |t: &Section| [0, 1, 2].map(|k| (t.low[k] + t.high[k]) / 2.); let m = middle(h);
+    // how far a place is from the axis
+    let off = |p: V| { let d = less(p, m); let along = dot(d, h.way); long(less(d, h.way.map(|v| v * along))) };
+    let (mut all, mut next) = (vec![i as u32], vec![i as u32]);
+    while let Some(k) = next.pop() { for k in s.beside(k) {
+        let t = &s.list[k as usize]; if all.contains(&k) || off(middle(t)) > 0.1 * h.value + 0.05 { continue }
+        let widest = (0..8).map(|c| [if c & 1 == 0 { t.low[0] } else { t.high[0] }, if c & 2 == 0 { t.low[1] } else { t.high[1] }, if c & 4 == 0 { t.low[2] } else { t.high[2] }]).map(off).fold(0., f64::max);
+        // a step or a cone may be wider than the hole, the face that it was drilled into is not meant
+        if widest <= 3.2 * h.value && (t.kind == Kind::Hole || t.kind == Kind::Curved || t.area <= 4. * std::f64::consts::PI * h.value * h.value) { all.push(k); next.push(k) }
+    } }
+    all.sort_unstable(); all
+}
+
 // ---- for the engine ----------------------------------------------------------------------------------------------------------
 
-/// Cuts the part; to be let go with `sections_free`. Null when it was stopped (`stop`: a byte that is set to something else than 0 by another thread).
+/// What does not depend on the angle; to be let go with `sections_ground_free`. Null when it was stopped (`stop`: a byte that is set to something else than 0
+/// by another thread).
 ///
 /// # Safety
 /// `parts` as for `stands_add`; `stop` may be null, else it lives as long as this runs.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sections_of(parts: *const Part, n: usize, angle: f64, crumb: f64, stop: *const AtomicBool) -> *mut Sections {
+pub unsafe extern "C" fn sections_ground(parts: *const Part, n: usize, stop: *const AtomicBool) -> *mut Ground {
     if parts.is_null() { return std::ptr::null_mut() }
     let never = AtomicBool::new(false);
     // SAFETY: the caller promises it
     let (l, stop) = unsafe { (meshes(parts, n), stop.as_ref().unwrap_or(&never)) };
-    sections(&l, angle, crumb, stop).map_or(std::ptr::null_mut(), |s| Box::into_raw(Box::new(s)))
+    ground(&l, stop).map_or(std::ptr::null_mut(), |s| Box::into_raw(Box::new(s)))
 }
 /// # Safety
-/// `s` comes from `sections_of`. The pointers that are given stay until it is let go.
+/// `g` comes from `sections_ground` and is not used any more.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sections_ground_free(g: *mut Ground) { if !g.is_null() { drop(unsafe { Box::from_raw(g) }) } }
+/// Cuts at this angle; to be let go with `sections_free`. Null when it was stopped. The ground is only read.
+///
+/// # Safety
+/// `g` comes from `sections_ground`; `stop` may be null, else it lives as long as this runs.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sections_cut(g: *const Ground, angle: f64, crumb: f64, stop: *const AtomicBool) -> *mut Sections {
+    let never = AtomicBool::new(false);
+    // SAFETY: the caller promises it
+    let (Some(g), stop) = (unsafe { (g.as_ref(), stop.as_ref().unwrap_or(&never)) }) else { return std::ptr::null_mut() };
+    cut(g, angle, crumb, stop).map_or(std::ptr::null_mut(), |s| Box::into_raw(Box::new(s)))
+}
+/// # Safety
+/// `s` comes from `sections_cut`. The pointers that are given stay until it is let go.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sections_view(s: *const Sections, of: *mut *const u32, triangles: *mut usize, list: *mut *const Section, count: *mut usize) {
     let Some(s) = (unsafe { s.as_ref() }) else { return };
     unsafe { *of = s.of.as_ptr(); *triangles = s.of.len(); *list = s.list.as_ptr(); *count = s.list.len(); }
 }
-/// Those that look like section `i` (what 0) or lie level with it (what 1). Writes at most `room`, says how many there are.
+/// Those that look like section `i` (what 0) or lie level with it (what 1); all letters of a sign (2) or the whole of a hole (3), with section `i`. Writes at most `room`, says how many there are.
 ///
 /// # Safety
-/// `s` comes from `sections_of`, `out` has room for `room`.
+/// `s` comes from `sections_cut`, `out` has room for `room`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sections_like(s: *const Sections, i: usize, what: u32, out: *mut u32, room: usize) -> usize {
     let Some(s) = (unsafe { s.as_ref() }) else { return 0 };
-    let l = if what == 0 { alike(&s.list, i) } else { level(&s.list, i) };
+    let l = match what { 0 => alike(&s.list, i), 1 => level(&s.list, i), 2 => letters(s, i), 3 => hole(s, i), _ => vec![] };
     if !out.is_null() { for (k, v) in l.iter().take(room).enumerate() { unsafe { out.add(k).write(*v) } } }
     l.len()
 }
+/// Which triangles look up: no more than `angle` degrees away from straight up. `out` has room for all triangles; 1 or 0 for each.
+///
 /// # Safety
-/// `s` comes from `sections_of` and is not used any more.
+/// `g` comes from `sections_ground`, `out` has room for `room`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sections_up(g: *const Ground, angle: f64, out: *mut u8, room: usize) {
+    let Some(g) = (unsafe { g.as_ref() }) else { return };
+    if !out.is_null() { for (k, v) in looks_up(g, angle).iter().take(room).enumerate() { unsafe { out.add(k).write(u8::from(*v)) } } }
+}
+/// # Safety
+/// `s` comes from `sections_cut` and is not used any more.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sections_free(s: *mut Sections) { if !s.is_null() { drop(unsafe { Box::from_raw(s) }) } }

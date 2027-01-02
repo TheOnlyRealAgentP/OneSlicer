@@ -34,6 +34,8 @@ interface SendGuard {
     fun wait(title: String?, name: String, at: Long)
     /** a print comes out of this device, over a cable: alive and awake until it is over. No [title]: no more */
     fun hold(title: String?, name: String)
+    /** a printer is hot because of this app, which has to live until that is off. No [title]: no more */
+    fun hot(title: String?, name: String)
 }
 
 /** Printers on a USB cable: what is plugged in, and the permission to use it. */
@@ -132,6 +134,7 @@ class Printers(private val engine: Engine, internal val scope: CoroutineScope, p
     val camera = CameraNow(this)
     /** keeps something with a printer, such as that its camera is on */
     fun remember(id: String, key: String, value: Any) { saved = saved.map { if (it.optString("id") == id) JSONObject(it.toString()).put(key, value) else it }; vault.save(saved) }
+    fun rememberAll(key: String, value: Any) { saved = saved.map { JSONObject(it.toString()).put(key, value) }; vault.save(saved) }
     /** a file the person chooses a place for: name, then what goes into it (`AppState.saveDocument`) */
     var saveFile: (name: String, bytes: ByteArray) -> Unit = { _, _ -> }
 
@@ -159,6 +162,7 @@ class Printers(private val engine: Engine, internal val scope: CoroutineScope, p
         current = saved.firstOrNull()?.optString("id")
         scope.launch {
             families = (engine.pure("printers.families") as? JSONArray).objects()
+            hands.heatOff(saved.firstNotNullOfOrNull { s -> s.optInt("heat_off", -1).takeIf { it >= 0 } })
             for (it in saved) if (isWired(it)) links[it.optString("id")] = jobj("state" to "rest") else connect(it)
             onQueue(run("printers.queue"))
         }
@@ -243,7 +247,7 @@ class Printers(private val engine: Engine, internal val scope: CoroutineScope, p
         run("printers.disconnect", jobj("id" to id)); run("printers.forget", jobj("id" to id))
         saved = saved.filter { it.optString("id") != id }
         vault.save(saved); onSaved()
-        links.remove(id); states.remove(id); silent.remove(id)
+        links.remove(id); states.remove(id); silent.remove(id); hold()
         if (current == id) current = saved.firstOrNull()?.optString("id")
         if (sending?.printer == id) sending = null
     }
@@ -251,10 +255,30 @@ class Printers(private val engine: Engine, internal val scope: CoroutineScope, p
     internal suspend fun askCamera(what: String, vararg more: Pair<String, Any?>): JSONObject = run("printers.$what", jobj(*more))
 
     internal suspend fun fill(command: String, args: JSONObject): JSONObject = run(command, args)
-
-    fun act(action: String, vararg more: Pair<String, Any?>) = scope.launch {
-        ask("printers.act", jobj("id" to current, "action" to action, *more))
+    /** what lies on a printer, while somebody looks at it */
+    var lying by mutableStateOf<Lying?>(null)
+    fun lookAtRecords(id: String) {
+        val l = Lying(id); lying = l
+        scope.launch { val r = run("printers.records", jobj("id" to id)); r.optJSONObject("failed")?.let { l.found = jobj("error" to it) } ?: run { l.job = r.optLong("job", -1) } }
     }
+    internal suspend fun hand(command: String, args: JSONObject): JSONObject = run(command, args)
+    /** Keeps the app alive while a print comes out of it over a cable, and while a printer is hot because of it: else nobody would switch that off. */
+    private fun hold() {
+        val prints = saved.firstNotNullOfOrNull { p -> val s = status(p.optString("id")); s.takeIf { isWired(p) && busy(it) } }
+        guard.hold(prints?.let { tr("Printing over the USB cable") }, prints?.optJSONObject("job")?.optString("name").orEmpty())
+        // a printer that has been gone for a while can't be switched off from here anyway
+        val warm = saved.find { p -> val id = p.optString("id"); !status(id).isNull("warm") && (link(id).optString("state") == "online" || System.currentTimeMillis() - (silent[id] ?: 0L) < 10 * 60_000L) }
+        guard.hot(warm?.let { tr("The printer is hot. It goes off when nobody touches anything.") }, warm?.let { title(this, it) }.orEmpty())
+    }
+    /** what a person does to the chosen printer by hand */
+    val hands by lazy { Hands(this) }
+
+    /** the last order, and the question of a printer that can't tell by itself whether something prints on it */
+    private var last = JSONObject()
+    var doubt by mutableStateOf<String?>(null)
+    fun act(action: String, vararg more: Pair<String, Any?>) = scope.launch { last = jobj("id" to current, "action" to action, *more); ask("printers.act", last) }
+    /** the person has looked at the printer: nothing prints there */
+    fun nothingPrints() = scope.launch { ask("printers.act", JSONObject(last.toString()).put("nothing_prints", true)) }
 
     fun showBed(id: String) { val b = Bed(id); bed = b; lookAtBed(b, null) }
     /** [name]: a saved measurement; without it the one the printer uses */
@@ -366,6 +390,7 @@ class Printers(private val engine: Engine, internal val scope: CoroutineScope, p
         val made = mutableListOf<String>()
         // before anything else: a second touch must not put it in twice
         s.error = null; s.percent = 0f; s.state = "making"
+        if (!allowed(s)) { s.state = ""; return@launch }
         val hint = "Check the slots again, then add it to the queue."
         try { if (!still(s, hint)) return@launch } catch (e: Exception) { s.state = "error"; s.error = jobj("text" to (e.message ?: e.toString())); return@launch }
         val (bambu, others) = printers.partition { id -> saved.find { it.optString("id") == id }?.optString("family") == "bambu" }
@@ -475,10 +500,13 @@ class Printers(private val engine: Engine, internal val scope: CoroutineScope, p
     /** asked before anything is printed: is there enough filament? [of]: of a print that waits, which is on no plate. It goes on with the last argument */
     var beforePrint: (plate: Int, of: JSONObject?, go: () -> Unit) -> Unit = { _, _, go -> go() }
     private fun enough(s: Sending, go: () -> Unit) = beforePrint(s.info.optInt("plate"), if (s.waiting == null) null else plateFacts(s.info), go)
+    /** What can hurt the printer is asked about before anything is made, once for each slice. What waits in the queue was asked when it came there. */
+    private suspend fun allowed(s: Sending) = s.waiting != null || runCatching { engine.call("print_file.may_leave", jobj("plate" to s.info.optInt("plate"))) }.getOrDefault(true) != false
     fun send(s: Sending, start: Boolean) { if (start && !s.running) enough(s) { sendNow(s, true) } else sendNow(s, start) }
     private fun sendNow(s: Sending, start: Boolean) = scope.launch {
         if (s.running) return@launch
         s.error = null; s.percent = 0f; s.state = "making"
+        if (!allowed(s)) { s.state = ""; return@launch }
         guard.begin(tr("Sending to the printer"), s.info.optString("name"))
         if (s.waiting != null) { sent(s, run("printers.queue_start", jobj("id" to s.waiting.optString("id"), "printer" to s.printer, "options" to options(s, true), "empty" to start))); return@launch }
         val r = try {
@@ -524,17 +552,29 @@ class Printers(private val engine: Engine, internal val scope: CoroutineScope, p
                     else -> if (link(id).optString("state") == "online") silent[id] = System.currentTimeMillis()
                 }
                 links[id] = data
+                hold()
             }
             "printer_status" -> data.optJSONObject("status")?.let {
                 states[id] = it
-                if (isWired(id)) { val runs = busy(it); guard.hold(if (runs) tr("Printing over the USB cable") else null, it.optJSONObject("job")?.optString("name").orEmpty()) }
+                hold()
             }
             "printer_camera", "printer_picture" -> camera.take(kind, data)
             "printer_fill" -> filling?.take(data)
             "printer_parts" -> skipping?.takeIf { it.printer == id }?.take(data)
             "printer_mesh" -> bed?.takeIf { it.printer == id }?.let { b -> b.error = data.optJSONObject("error"); data.optJSONObject("mesh")?.let { b.area = data.optJSONArray("area"); b.mesh = it } }
+            "printer_records" -> lying?.takeIf { it.printer == id }?.take(data)
+            "printer_heat" -> {
+                // what somebody has wanted is no news when it is done
+                if (!hands.take(data) && (data.optBoolean("due") || data.optBoolean("removed")) && !(data.optBoolean("wanted") && !data.optBoolean("later") && data.isNull("error")))
+                    notice = data.optJSONObject("error") ?: jobj("text" to "The heat is switched off.", "hint" to if (data.optBoolean("wanted")) "" else "Nobody has touched anything for a while.")
+                // it was kept connected for this only
+                rest()
+            }
+            "printer_stop" -> hands.halted(id, data.optString("state"))
             "printer_reply" -> {
-                data.optJSONObject("error")?.let { notice = it }
+                if (!hands.take(data)) data.optJSONObject("error")?.let {
+                    if (it.optJSONObject("extra")?.optString("ask") == "nothing_prints" && id == last.optString("id") && data.optString("action") == last.optString("action")) doubt = it.optString("text") else notice = it
+                }
                 skipping?.takeIf { it.printer == id && data.optString("action") == "skip" }?.let { s ->
                     s.busy = false
                     if (data.optBoolean("ok")) { s.chosen.clear(); s.said = "Skipped. The rest goes on." }

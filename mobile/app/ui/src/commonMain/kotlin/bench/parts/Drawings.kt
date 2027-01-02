@@ -40,6 +40,9 @@ enum class Draw {
     LineWidth, Bridge, Overhang, WallOrder, Arcs, Anchor, Detour, OneWallTop, ThinWall, ExtraWall, Tall, Lighter, Tips, None,
     /** the extras of Easy, in their order: lookkit/src/easy.rs, EXTRAS */
     Extra,
+    /** the page Device: where the nozzle is over the plate (value and second: shares from the front left; choice: 1 X is homed, 2 Y, 3 both), and a fan
+     * (value: percent; choice: 0 at the nozzle, 1 at the side, 2 out of the housing) */
+    Head, Fans,
 }
 
 /** The drawing of a setting at its present [value]. [big] ones carry their measures as numbers. [choice]: which of several kinds. */

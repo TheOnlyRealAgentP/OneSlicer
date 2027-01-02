@@ -2,6 +2,7 @@
 // options, bed side), CrealityPrintHostSendDialog (self test and the CFS filament mapping) and
 // FlashforgePrintHostSendDialog (leveling, time-lapse, IFS and its slot mapping). The dialog is the app's; the data it
 // shows, the defaults (auto-assignment, matching) and the extended info of the upload are built here like upstream.
+#include "Plater.hpp"
 #include "SendDialogs.hpp"
 
 #include <algorithm>
@@ -90,10 +91,11 @@ SendExtrasInput send_extras_input(DynamicPrintConfig *physical_printer_config, i
     const auto *ff_code_opt   = physical_printer_config->option<ConfigOptionString>("printhost_apikey");
     in.flashforge_local = in.host_type == int(htFlashforge) && ff_serial_opt != nullptr && !ff_serial_opt->value.empty() &&
                           ff_code_opt != nullptr && !ff_code_opt->value.empty();
-    DynamicPrintConfig cfg = core.preset_bundle->full_config();
+    const auto *file = Plater::get().opened_file();   // of what an opened print file is stands in it
+    DynamicPrintConfig cfg = file ? file->config : core.preset_bundle->full_config();
     if (auto *c = cfg.option<ConfigOptionStrings>("filament_colour")) in.colors = c->values;
     if (auto *t = cfg.option<ConfigOptionStrings>("filament_type")) in.types = t->values;
-    in.manual_filament_change = cfg.opt_bool("manual_filament_change");
+    in.manual_filament_change = cfg.has("manual_filament_change") && cfg.opt_bool("manual_filament_change");
     const std::string printer_model = core.preset_bundle->printers.get_edited_preset().config.opt_string("printer_model");
     in.flow_calibration = printer_model == "Flashforge Creator 5" || printer_model == "Flashforge Creator 5 Pro";
     // Plater::send_gcode_legacy: the plate's sliced filaments with their type and colour (Flashforge)

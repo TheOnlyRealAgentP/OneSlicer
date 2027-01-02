@@ -27,6 +27,7 @@ pub mod combine;
 pub mod export;
 pub mod extra;
 pub mod feeding;
+pub mod desk_box;
 pub mod fill_box;
 pub mod groove;
 pub mod measure;
@@ -103,6 +104,9 @@ pub mod scheme;
 pub mod theme;
 pub mod look_box;
 pub mod easy_box;
+pub mod colors_box;
+#[path = "../../../lookkit/src/colors.rs"]
+pub mod colors;
 pub mod settings;
 pub mod skipping;
 pub mod speed;

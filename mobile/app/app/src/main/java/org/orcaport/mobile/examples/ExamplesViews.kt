@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -72,7 +74,8 @@ fun ExamplesContent(app: AppState, modifier: Modifier = Modifier) {
                 Chosen(tr("Useful objects") + " (${x.shelf.all})", !learning, Modifier.weight(1f)) { x.side(false) }
                 Chosen(tr("Learn") + " (${x.list.size})", learning, Modifier.weight(1f)) { x.side(true) }
             }
-            if (wide || learning) Guides(app, wide, columns, card, gap)
+            // what was searched for stands right under the field: the guides give way
+            if (if (wide) x.search.isBlank() else learning) Guides(app, wide, columns, card, gap)
             if ((wide || !learning) && x.shelf.all > 0) Objects(app, wide, columns, card, gap)
         }
     }
@@ -131,7 +134,11 @@ private fun Objects(app: AppState, wide: Boolean, columns: Int, card: Dp, gap: D
     val x = app.examples
     val c = desk()
     if (wide) Text(tr("Useful objects"), Modifier.padding(top = 8.dp), style = deskText(16, FontWeight.Bold))
-    DeskInput(x.search, true, false, Modifier.fillMaxWidth().widthIn(max = 420.dp), placeholder = tr("Search"), onType = { x.look(words = it) }) { x.look(words = it) }
+    // the first letter moves the field up, with room for what it finds
+    val near = remember { BringIntoViewRequester() }
+    val below = with(androidx.compose.ui.platform.LocalDensity.current) { 260.dp.toPx() }
+    LaunchedEffect(x.search.isBlank()) { if (x.search.isNotBlank()) { withFrameNanos { }; near.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, below)) } }
+    DeskInput(x.search, true, false, Modifier.fillMaxWidth().widthIn(max = 420.dp).bringIntoViewRequester(near), placeholder = tr("Search"), onType = { x.look(words = it) }) { x.look(words = it) }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((id, name) in listOf("" to "All") + x.shelf.groups) Chosen(tr(name), x.group == id) { x.look(inGroup = id) }
         Chosen(tr("Surprise me"), false) { x.surprise() }

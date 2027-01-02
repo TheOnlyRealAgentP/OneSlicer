@@ -1,5 +1,6 @@
 package org.orcaport.mobile.prepare
 
+import bench.parts.overKeys
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,7 +61,7 @@ fun ObjectList(app: AppState) {
             ColumnCell { }; ColumnCell { }; ColumnCell { }; ColumnCell { }
         }
         HorizontalDivider(color = c.border)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).overKeys().verticalScroll(rememberScrollState())) {
             val byPlate = (0 until objs.length()).groupBy { i ->
                 objs.getJSONObject(i).optJSONArray("instances")?.optJSONObject(0)?.optInt("plate", -1) ?: -1
             }

@@ -68,7 +68,7 @@ struct Plater
 {
     PartPlateList  list;
     PrinterTechnology printer_technology() const { return ptFFF; }
-    bool           only_gcode_mode() const { return orca::Plater::get().only_gcode; }
+    bool           only_gcode_mode() const { return orca::Plater::get().opened_file() != nullptr; }
     // PartPlateList of the project
     PartPlateList &get_partplate_list()
     {

@@ -238,7 +238,8 @@ fn answer(inner: &Arc<Inner>, open: &mut Open, mail: &Mail, what: Request) -> Ou
             let queue = inner.printers.call("printers.queue", &json!({})).is_ok_and(|q| q["kept"] == json!(true));
             let shelf = inner.printers.call("printers.spoolman", &json!({})).unwrap_or_default();
             let spools = shelf["address"].is_string() || shelf["printer"].is_string();
-            Outcome::Welcome(Welcome { name, printers, jobs, largest: inner.config.largest, queue, prints: true, spools })
+            let version = lock(&inner.state).version.clone();
+            Outcome::Welcome(Welcome { name, printers, jobs, largest: inner.config.largest, queue, prints: true, spools, version })
         }
         Request::Print(order) => {
             if open.upload.is_some() {
@@ -269,9 +270,11 @@ fn answer(inner: &Arc<Inner>, open: &mut Open, mail: &Mail, what: Request) -> Ou
         Request::Move { id, to } => done(inner.change_queue(open.id, &id, "printers.queue_move", json!({"to": to}))),
         Request::Remove { id } => done(inner.change_queue(open.id, &id, "printers.queue_remove", json!({}))),
         Request::Time { id, at, with } => done(inner.set_time(open.id, &id, at, with)),
+        Request::Records { printer } => done(inner.records(open.id, &printer)),
         Request::Mesh { printer, name } => done(inner.mesh(open.id, &printer, name)),
         Request::Camera { printer, sdp } => done(inner.camera(open.id, &printer, &sdp)),
         Request::Light { printer, on } => done(inner.light(open.id, &printer, on)),
+        Request::Hand { printer, order, at } => done(mail.on_time(&order, at, work::clock()).and_then(|()| inner.hand(open.id, &printer, order))),
         Request::Fill { printer, slot, what } => done(inner.fill(open.id, &printer, &slot, what)),
         Request::Prints => {
             mail.prints.store(true, Ordering::Relaxed);

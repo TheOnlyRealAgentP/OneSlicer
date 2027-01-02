@@ -37,7 +37,7 @@ click Compare these ways
 sleep 2500
 until Into the part, no tower
 shot /w/tmp/desk/old-row-3.png
-clickat 740 838
+press Compare
 until All compared
 sleep 800
 shot /w/tmp/desk/old-row-4.png

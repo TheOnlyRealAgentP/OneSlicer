@@ -8,6 +8,7 @@
 #include <boost/log/trivial.hpp>
 
 #include "Host.hpp"
+#include "Plater.hpp"
 #include "Platform.hpp"
 #include "Viewport.hpp"
 #include "I18n.hpp"
@@ -250,6 +251,19 @@ json Core::call(const std::string &cmd, const json &args)
     if (it == commands().end())
         return call_pure(cmd, args);   // those may be called from everywhere, so from here too
     std::lock_guard<std::recursive_mutex> lock(mutex);
+    // an opened print file ends with the first order that changes a plate, a part or a setting, whoever gave it, also when that order failed halfway
+    struct Ends
+    {
+        ~Ends()
+        {
+            try {
+                Plater &p = Plater::get();
+                if (p.opened_file() || !p.file_was_closed()) return;
+                Host::event("project", p.state());
+                Host::event("toast", {{"text", _u8L("The print file was closed.")}});   // so that nobody looks for it
+            } catch (...) {}
+        }
+    } ends;
     return it->second(args);
 }
 

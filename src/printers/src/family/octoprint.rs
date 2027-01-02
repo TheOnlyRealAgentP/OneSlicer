@@ -296,7 +296,18 @@ impl Link for OctoPrint {
             | Action::Skip { .. }
             | Action::Spool { .. }
             | Action::Refill { .. }
+            | Action::Load { .. }
+            | Action::Unload
+            | Action::Reread { .. }
+            | Action::Dry { .. }
             | Action::Fill { .. }
+            | Action::Fan { .. }
+            | Action::Flow { .. }
+            | Action::Offset { .. }
+            | Action::Advance { .. }
+            | Action::Limits { .. }
+            | Action::Emergency
+            | Action::Line { .. }
             | Action::Move { .. }
             | Action::Home { .. } => {
                 return Err(super::unsupported());

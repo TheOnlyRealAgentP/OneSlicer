@@ -1,6 +1,6 @@
 // The tests of the page's two addresses: what a browser keeps at one of them is taken along to the other, through a window or a file. Two servers with
 // the same page stand for the two addresses ("?place=", web/pagekit/src/place.rs). Run by page.mjs.
-import { serve, open, has, idle, press, give, printer, text, o } from './drive.mjs';
+import { serve, open, has, idle, press, give, printer, text, o, soon } from './drive.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +41,7 @@ export default () => {
       assert.match(t2, /Another “Mine” was here already\. The one that came is called “Mine \(old address\)”/); assert.match(t2, /Another “My plate\.png” was here already/); assert.match(t2, /The printer and the settings you chose here stay chosen/); assert.match(t2, /A design is open here already/); const z = await all(n2), l = JSON.parse(z['line oneslicer-web.presets']); assert.deepEqual(Object.keys(l).sort(), ['filament/My PLA.json', 'process/Mine (old address).info', 'process/Mine (old address).json', 'process/Mine.info', 'process/Mine.json']); assert.equal(JSON.parse(l['process/Mine.json']).wall_loops, '5'); assert.equal(JSON.parse(z['line oneslicer-web.network']).secret, 'k-e-y');
       assert.equal(JSON.parse(await n2.evaluate(async () => (await (await caches.open('oneslicer-stock')).match('./stock/spools.json')).text())).spools.length, 2, 'no spool twice'); await n2.screenshot({ path: `${o.shots}/move-again.png` }); await n2.close(); await m.close();
       // the line goes for good
-      await p.bringToFront(); await press(p, '#address-hide'); await wait(200); assert.equal(await p.$('.address'), null); await p.reload(); await has(p, '#printer'); await idle(p); assert.equal(await p.$('.address'), null); close(); return p;
+      await p.bringToFront(); await press(p, '#address-hide'); await wait(200); await soon(async () => assert.equal(await p.$('.address'), null)); await p.reload(); await has(p, '#printer'); await idle(p); assert.equal(await p.$('.address'), null); close(); return p;
     },
     async movesfile(b, s) {   // a school that blocks windows: the same through a file
       const { p, q, old, now, oldq, newq, close } = await both(b, s); await put(p, LINES, FILES); await p.goto(old + 'move.html' + oldq); await has(p, '#m-go'); await p.evaluate(() => { window.open = () => null; }); await press(p, '#m-go'); await said(p, /did not open the window\. Save your things as a file/);

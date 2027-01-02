@@ -212,7 +212,7 @@ private fun SheetFrame(a: Actions, modifier: Modifier, panel: @Composable Column
 fun stations(s: UiState): List<Station> {
     val n = s.items.sumOf { it.copies }
     val quality = s.qualities.firstOrNull { it.id == s.quality }
-    val problem = s.notices.any { it.tone == bench.parts.Tone.Bad } || s.easy.items.any { it.tone == bench.parts.Tone.Bad }
+    val problem = s.notices.any { it.tone == bench.parts.Tone.Bad && !it.ofFile } || s.easy.items.any { it.tone == bench.parts.Tone.Bad && !it.id.startsWith("file:") }
     val model = when { n == 0 -> numbers("" to "Nothing yet"); n == 1 -> numbers("1" to "part"); else -> numbers("$n" to "parts") }
     val settings = if (quality == null) numbers("" to "–") else numbers(bench.model.number(quality.layer, 2) to "mm", s.material.type to "")
     val preview = when { s.slicing != null -> numbers("${s.slicing}" to "%"); s.sliced != null -> numbers(*timeParts(s.sliced.minutes)); else -> numbers("" to "Not sliced") }
@@ -235,8 +235,14 @@ fun PlateNumbers(spec: SceneSpec) {
         val cam = spec.camera
         fun put(v: Int, x: Float, y: Float) { val l = m.measure("$v", style); val p = cam.at(x, y, 0f); if (spec.free.contains(p) && spec.free.contains(p + androidx.compose.ui.geometry.Offset(l.size.width / 2f + 4.dp.toPx(), 0f)) && spec.free.contains(p - androidx.compose.ui.geometry.Offset(l.size.width / 2f + 4.dp.toPx(), 0f))) drawText(l, c.sceneNumber, androidx.compose.ui.geometry.Offset(p.x - l.size.width / 2, p.y - l.size.height / 2)) }
         val (w, h) = spec.plate; val (ox, oy) = spec.corner; val (cx, cy) = spec.count; val far = 10.dp.toPx() / cam.scale(bench.scene.P3(ox, oy, 0f)) + maxOf(w, h) * 0.02f
-        for (i in 0..(w / 50).toInt()) put(i * 50 + cx.toInt(), ox + i * 50f, oy - far)
-        for (i in 1..(h / 50).toInt()) put(i * 50 + cy.toInt(), ox - far, oy + i * 50f)
+        // on a small picture of the plate only every second, fifth or tenth number: they never lie on each other
+        val gap = 3.dp.toPx()
+        fun every(n: Int, text: (Int) -> String, at: (Int) -> androidx.compose.ui.geometry.Offset) = listOf(1, 2, 5, 10).firstOrNull { k ->
+            (k..n step k).all { i -> val (x, y) = at(i) - at(i - k); val l = m.measure(text(i), style).size; kotlin.math.abs(x) > l.width + gap || kotlin.math.abs(y) > l.height * 0.8f }
+        } ?: 10
+        val across = every((w / 50).toInt(), { "${it * 50 + cx.toInt()}" }) { cam.at(ox + it * 50f, oy - far, 0f) }; val deep = every((h / 50).toInt(), { "${it * 50 + cy.toInt()}" }) { cam.at(ox - far, oy + it * 50f, 0f) }
+        for (i in 0..(w / 50).toInt() step across) put(i * 50 + cx.toInt(), ox + i * 50f, oy - far)
+        for (i in deep..(h / 50).toInt() step deep) put(i * 50 + cy.toInt(), ox - far, oy + i * 50f)
     }
 }
 
@@ -307,7 +313,7 @@ private fun More(s: UiState, a: Actions) {
         IconBtn(Icons.More, "More", { open = true })
         Menu(open, { open = false }, listOfNotNull(
             MenuItem("Redo", Icons.Redo, enabled = s.canRedo) { a.redo() }, MenuItem(if (s.lessonInMm) "This lesson is in mm" else if (Units.inches) "Sizes in mm" else "Sizes in inches", Icons.Ruler, enabled = !s.lessonInMm) { a.option("inches", !Units.inches) }, if (Has.Search in s.has) MenuItem("Find anything", Icons.Search) { a.page(Page.Command) } else null, MenuItem.LINE,
-            if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, if (Has.Spools in s.has) MenuItem("My spools", Icons.Spool) { a.page(Page.Spools) } else null, if (Has.Spools in s.has) MenuItem("Prints", Icons.History) { a.page(Page.Prints) } else null, stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Look", Icons.Look) { a.page(Page.Look) },
+            if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, if (Has.Spools in s.has) MenuItem("My spools", Icons.Spool) { a.page(Page.Spools) } else null, if (Has.Spools in s.has) MenuItem("Prints", Icons.History) { a.page(Page.Prints) } else null, deviceItem(s, a), stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Look", Icons.Look) { a.page(Page.Look) },
         ))
     }
 }
@@ -332,6 +338,8 @@ fun Project(s: UiState, a: Actions, modifier: Modifier = Modifier, tight: Boolea
 const val STATION = "Print from the web page"
 
 /** marked while it is on */
+/** The printers themselves, before anything is sliced too. (Where there is a station there is the page Device.) */
+private fun deviceItem(s: UiState, a: Actions) = if (Has.Station in s.has) MenuItem("Device", Icons.Printer) { a.classic("device") } else null
 private fun stationItem(s: UiState, a: Actions) = if (Has.Station in s.has) MenuItem(STATION, Icons.Globe, if (s.station) "On" else null, on = s.station) { a.classic("station") } else null
 
 fun fileMenu(s: UiState, a: Actions) = listOfNotNull(
@@ -345,7 +353,7 @@ fun MainMenu(s: UiState, a: Actions, modifier: Modifier = Modifier) {
     val c = Bench.colors
     Box(modifier.press({ open = true }, label = "$APP_NAME menu", shape = androidx.compose.ui.graphics.RectangleShape), Alignment.Center) {
         AppMark(size = 26.dp, ink = c.ink, lit = c.main)
-        Menu(open, { open = false }, fileMenu(s, a) + listOfNotNull(MenuItem.LINE, MenuItem("Printers", Icons.Printer) { a.go(Step.Print) }, if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, if (Has.Spools in s.has) MenuItem("My spools", Icons.Spool) { a.page(Page.Spools) } else null, if (Has.Spools in s.has) MenuItem("Prints", Icons.History) { a.page(Page.Prints) } else null, stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Look", Icons.Look) { a.page(Page.Look) }, MenuItem("Wiki", Icons.Globe) { a.fix("wiki:") }, MenuItem("About $APP_NAME", Icons.Info) { a.page(Page.Command, "about") }))
+        Menu(open, { open = false }, fileMenu(s, a) + listOfNotNull(MenuItem.LINE, MenuItem("Printers", Icons.Printer) { a.go(Step.Print) }, if (Has.Learn in s.has) MenuItem("Learn", Icons.Learn) { a.page(Page.Learn) } else null, if (Has.Calibration in s.has && s.mode == Mode.Pro) MenuItem("Calibration", Icons.Gauge) { a.page(Page.Calibration) } else null, if (Has.Plugins in s.has) MenuItem("Plugins", Icons.Plugins) { a.page(Page.Plugins) } else null, if (Has.Spools in s.has) MenuItem("My spools", Icons.Spool) { a.page(Page.Spools) } else null, if (Has.Spools in s.has) MenuItem("Prints", Icons.History) { a.page(Page.Prints) } else null, deviceItem(s, a), stationItem(s, a), if (Has.Classic in s.has) MenuItem("More tools", Icons.Gear) { a.classic() } else null, MenuItem("Look", Icons.Look) { a.page(Page.Look) }, MenuItem("Wiki", Icons.Globe) { a.fix("wiki:") }, MenuItem("About $APP_NAME", Icons.Info) { a.page(Page.Command, "about") }))
     }
 }
 
@@ -366,6 +374,9 @@ fun PageStrip(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
 /** A page of its own: strip at the top, content with a sensible width, nothing in the way. */
 @Composable
 fun PageFrame(title: String, onBack: () -> Unit, note: String? = null, end: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}, content: @Composable BoxScope.(Lanes) -> Unit) = Window { lanes, bars ->
+    // what was being typed under this page is taken, and its cursor and keyboard go
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { focus.clearFocus() }
     Column(Modifier.fillMaxSize().background(Bench.colors.panel)) {
         Box(Modifier.fillMaxWidth().background(Bench.colors.frame).padding(top = bars.top)) { PageStrip(title, onBack, Modifier.padding(start = bars.start, end = bars.end), note, end) }
         Box(Modifier.weight(1f).fillMaxWidth().padding(start = bars.start, end = bars.end, bottom = bars.bottom)) { content(lanes) }

@@ -2,7 +2,7 @@
 
 #![cfg(feature = "standins")]
 
-use printers::marlin::{Marlin, State, clean};
+use printers::marlin::{Card, Doubt, Hand, Marlin, State, clean};
 use printers::standin::marlin::{Board, Cable};
 use proptest::prelude::*;
 
@@ -65,7 +65,7 @@ impl Desk {
 
     /// What was carried out, without the questions in between.
     fn moves(&self) -> Vec<String> {
-        self.board.done.iter().filter(|l| !["M105", "M110", "M115", "M155", "M400"].iter().any(|q| l.starts_with(q))).cloned().collect()
+        self.board.done.iter().filter(|l| *l != "M85" && !["M27", "M105", "M110", "M115", "M155", "M400"].iter().any(|q| l.starts_with(q))).cloned().collect()
     }
 }
 
@@ -127,8 +127,9 @@ fn connecting_only_asks() {
         assert!(d.board.done.iter().filter(|l| *l == "M105").count() > 100, "the temperatures stay fresh");
         // it restarts, stops for safety, or says nothing more: still nothing but questions
         d.board.start();
-        d.until("a new greeting", 1, |d| !d.host.is_open());
-        d.until("a new greeting", 1, |d| d.host.is_open());
+        // (an answer that was on its way opens it again at once, so it is known by having to say its name again)
+        d.until("a new greeting", 1, |d| !d.host.is_open() || d.host.board.firmware.is_empty());
+        d.until("a new greeting", 1, |d| d.host.is_open() && !d.host.board.firmware.is_empty());
         d.board.halt("Heating failed, system stopped! Heater_ID: 0");
         d.until("the end", 5, |d| d.host.state == State::Failed);
         let time = d.time;
@@ -136,7 +137,7 @@ fn connecting_only_asks() {
         assert!(d.board.only_asked(), "{}", String::from_utf8_lossy(&d.board.all));
         d.host.gone();
         let after: Vec<u8> = (0..100).filter_map(|i| d.host.say(d.time + i * 100)).flatten().collect();
-        assert!(!after.is_empty() && after.split(|b| *b == b'\n').all(|l| l.is_empty() || l == b"M105"), "{after:?}");
+        assert!(!after.is_empty() && after.split(|b| *b == b'\n').all(|l| l.is_empty() || l == b"M105" || l == b"M27"), "{after:?}");
     }
     // over a bad cable, too
     for seed in 0..200 {
@@ -154,7 +155,7 @@ fn connecting_only_asks() {
             d.host.hear(&d.back.carry(&said), d.time);
         }
         let sent = String::from_utf8(sent).unwrap();
-        assert!(sent.len() > 100 && sent.split('\n').all(|l| ["", "M105", "M115"].contains(&l)), "{sent}");
+        assert!(sent.len() > 100 && sent.split('\n').all(|l| ["", "M27", "M105", "M115", "M85"].contains(&l)), "{sent}");
         assert!(d.host.is_open() && !d.host.board.firmware.is_empty(), "{seed}");
     }
 }
@@ -194,6 +195,15 @@ fn the_first_press() {
             let said = std::mem::take(&mut d.board.out);
             d.host.hear(&said, d.time);
         }
+        // that may take so long that nobody expects it any more: it is dropped, and a later press goes through
+        d.until("an answer", 1, |d| d.host.hand() != Hand::Waits);
+        for _ in 0..3 {
+            if d.host.take_hand() != Hand::Late {
+                break;
+            }
+            assert!(d.moves().is_empty() && d.host.order("G1 Z5"));
+            d.until("an answer", 1, |d| d.host.hand() != Hand::Waits);
+        }
         d.until("the move", 2, |d| d.board.done.iter().any(|l| l == "G1 Z5"));
         let time = d.time;
         d.until("a while", 1, |d| d.time > time + 10_000);
@@ -212,7 +222,7 @@ fn the_first_press() {
     d.until("a new greeting", 1, |d| d.host.is_open());
     let time = d.time;
     d.until("a while", 5, |d| d.time > time + 60_000);
-    assert!(d.board.done[done..].iter().all(|l| l == "M105" || l == "M115"), "{:?}", &d.board.done[done..]);
+    assert!(d.board.done[done..].iter().all(|l| ["M27", "M105", "M115", "M85"].contains(&l.as_str())), "{:?}", &d.board.done[done..]);
     // heated by hand, then the board says that something is wrong
     d.board.slow = 50;
     d.host.order("M104 S60");
@@ -349,6 +359,9 @@ fn only_what_a_board_understands() {
         ("EXCLUDE_OBJECT_DEFINE NAME=a", None),
         ("SET_PRESSURE_ADVANCE ADVANCE=0.04", None),
         ("T1", Some("T1")),
+        ("G1X5Y3", Some("G1X5Y3")),
+        ("M30file.gco", None),
+        ("M112S", None),
         ("M117 grün", None),
         ("M486 S1", Some("M486 S1")),
     ] {
@@ -408,4 +421,257 @@ proptest! {
             let _ = host.json();
         }
     }
+}
+
+fn greeted(change: impl FnOnce(&mut Board)) -> Desk {
+    let mut d = Desk::new(0, 0, 5);
+    change(&mut d.board);
+    d.until("the greeting", 1, |d| d.host.state == State::Idle && !d.host.board.firmware.is_empty() && d.host.bed.is_some());
+    d.until("the word about its card", 1, |d| d.host.card != Card::Unknown || d.time > 20_000);
+    d
+}
+
+/// Presses something and waits for what becomes of it.
+fn press(d: &mut Desk, lines: &[&str]) -> Hand {
+    assert!(lines.iter().all(|l| d.host.order(l)));
+    d.until("an answer", 1, |d| d.host.hand() != Hand::Waits);
+    let hand = d.host.take_hand();
+    let time = d.time;
+    d.until("a moment", 1, |d| d.time > time + 3_000);
+    hand
+}
+
+const SOME: [&str; 3] = ["G91", "G1 X10 F3000", "G90"];
+
+/// Somebody has started a print at the screen: nothing that moves or heats or cools goes out from here, not a single line of it.
+#[test]
+fn a_print_from_the_card_is_left_alone() {
+    for first in [false, true] {
+        let mut d = greeted(|b| b.card = first);
+        if !first {
+            assert_eq!(press(&mut d, &["M104 S200"]), Hand::Sent);
+            d.until("the heat", 1, |d| d.board.nozzle.1 == 200.0);
+            // and right after that somebody starts one: it hasn't been asked again yet
+            d.board.card = true;
+        }
+        d.board.done.clear();
+        d.board.all.clear();
+        for what in [&SOME[..], &["G28"], &["M104 S200"], &["M104 S0", "M140 S0", "M107"]] {
+            assert_eq!(press(&mut d, what), Hand::Prints, "{what:?}");
+        }
+        assert!(d.moves().is_empty(), "{:?}", d.moves());
+        assert_eq!(d.host.card, Card::Prints);
+        // a print over the cable doesn't begin either
+        assert!(!d.host.begin());
+        // it ends badly: whose heat that is is clear
+        d.host.gone();
+        d.board.start();
+        d.board.card = true;
+        d.until("a new greeting", 2, |d| d.host.is_open() && d.host.card == Card::Prints);
+        assert!(d.moves().is_empty(), "{:?}", d.moves());
+        // it is done
+        d.board.card = false;
+        assert_eq!(press(&mut d, &SOME), Hand::Sent);
+        assert_eq!(d.moves(), SOME);
+    }
+}
+
+/// It is started between the press on "Print" and the first line.
+#[test]
+fn a_print_over_the_cable_waits_for_the_card() {
+    let mut d = greeted(|_| {});
+    d.board.card = true;
+    d.print(&["M104 S200", "G28", "G1 X1"]);
+    d.until("the end", 1, |d| !d.host.state.has_job());
+    let trouble = d.host.trouble.clone().unwrap();
+    assert_eq!((d.host.state, trouble.kind, trouble.text), (State::Failed, "busy", "The printer is printing from its own card."));
+    let time = d.time;
+    d.until("a moment", 1, |d| d.time > time + 5_000);
+    assert!(d.moves().is_empty(), "{:?}", d.moves());
+    d.host.forgive();
+    d.board.card = false;
+    d.until("its word", 1, |d| d.host.card == Card::Free);
+    d.print(&["G28", "G1 X1"]);
+    d.until("the end", 1, |d| d.host.state == State::Finished);
+    assert_eq!(d.moves(), ["G28", "G1 X1"]);
+    // stopped before the first line: nothing is switched off that somebody else may need
+    d.board.done.clear();
+    assert!(d.host.begin());
+    d.host.stop();
+    let time = d.time;
+    d.until("a moment", 1, |d| d.time > time + 3_000);
+    assert!(d.host.state == State::Stopped && d.moves().is_empty(), "{:?}", d.moves());
+}
+
+/// A board that can't say it: a person is asked, and the word holds for a while.
+#[test]
+fn a_board_without_a_word_for_its_card() {
+    let mut d = greeted(|b| b.cardless = true);
+    assert_eq!(d.host.card, Card::Silent);
+    assert_eq!(press(&mut d, &SOME), Hand::Ask(Doubt::Card));
+    assert_eq!(press(&mut d, &["M104 S200"]), Hand::Ask(Doubt::Card));
+    assert!(d.moves().is_empty(), "{:?}", d.moves());
+    d.host.assure(d.time);
+    for _ in 0..3 {
+        assert_eq!(press(&mut d, &SOME), Hand::Sent);
+        let time = d.time;
+        d.until("a minute", 3, |d| d.time > time + 60_000);
+    }
+    assert_eq!(d.moves().len(), 9);
+    // what only asks or blows needs no word
+    assert!(d.host.order("M106 S255") && d.host.hand() == Hand::None);
+    // two minutes without an order
+    let time = d.time;
+    d.until("two minutes", 5, |d| d.time > time + 125_000);
+    assert_eq!(press(&mut d, &SOME), Hand::Ask(Doubt::Card));
+    // another board may be behind the same cable now
+    d.host.assure(d.time);
+    d.board.start();
+    d.until("a new greeting", 1, |d| !d.host.is_open());
+    d.until("a new greeting", 1, |d| d.host.is_open());
+    assert_eq!(press(&mut d, &SOME), Hand::Ask(Doubt::Card));
+}
+
+/// A heater is on that nobody here has switched on: paused at the screen, or fed by a second screen with a card of its own.
+#[test]
+fn heat_of_somebody_else_is_a_question() {
+    let mut d = greeted(|b| b.bed.1 = 60.0);
+    assert_eq!(press(&mut d, &["G28"]), Hand::Ask(Doubt::Heat));
+    assert!(d.moves().is_empty());
+    d.host.assure(d.time);
+    assert_eq!(press(&mut d, &["G28"]), Hand::Sent);
+    // our own heat raises no question, neither the new number nor the one before
+    let mut d = greeted(|_| {});
+    for order in ["M140 S60", "M104 S200", "M104 S215", "M104 S0"] {
+        assert_eq!(press(&mut d, &[order]), Hand::Sent);
+        assert_eq!(press(&mut d, &["G28"]), Hand::Sent, "after {order}");
+    }
+    d.board.nozzle.1 = 180.0;
+    let time = d.time;
+    d.until("its temperatures", 1, |d| d.time > time + 4_000);
+    assert_eq!(press(&mut d, &["G28"]), Hand::Ask(Doubt::Heat));
+}
+
+/// Marlin 1.0 names a place as soon as a card is in, and newer ones do it of a print that is paused.
+#[test]
+fn a_place_in_a_file_that_stays_the_same() {
+    for (place, hot, want) in [
+        ((0, 0), false, Hand::Sent),
+        ((815_234, 815_234), false, Hand::Sent),
+        ((815_234, 815_234), true, Hand::Ask(Doubt::Stands)),
+        ((4_000, 815_234), false, Hand::Ask(Doubt::Stands)),
+        ((0, 815_234), false, Hand::Ask(Doubt::Stands)),
+    ] {
+        let mut d = greeted(|b| b.place = Some(place));
+        let time = d.time;
+        d.until("a while", 1, |d| d.time > time + 11_000);
+        if hot {
+            d.host.assure(d.time);
+            assert_eq!(press(&mut d, &["M140 S60"]), Hand::Sent);
+            let time = d.time;
+            d.until("the word behind the two minutes", 5, |d| d.time > time + 130_000);
+        }
+        d.board.done.clear();
+        assert_eq!(press(&mut d, &["G28"]), want, "{place:?} {hot}");
+        assert_eq!(d.moves().len(), usize::from(want == Hand::Sent));
+        // somebody says that the plate is empty: a print over the cable may begin
+        d.print(&["G28", "G1 X1"]);
+        d.until("the end", 2, |d| !d.host.state.has_job());
+        assert_eq!(d.host.state, State::Finished, "{place:?}");
+    }
+    // one that goes on reading prints, however slowly
+    let mut d = greeted(|b| b.card = true);
+    let time = d.time;
+    d.until("a while", 1, |d| d.time > time + 30_000);
+    assert_eq!(press(&mut d, &["G28"]), Hand::Prints);
+}
+
+/// Somebody has looked and said yes; then something begins.
+#[test]
+fn a_yes_is_about_the_heat_that_was_there() {
+    let mut d = greeted(|b| (b.cardless, b.bed.1) = (true, 40.0));
+    assert_eq!(press(&mut d, &["G28"]), Hand::Ask(Doubt::Heat));
+    d.host.assure(d.time);
+    assert_eq!(press(&mut d, &["G28"]), Hand::Sent);
+    d.board.nozzle.1 = 215.0;
+    d.board.reports = false;
+    // at once, before the next report of the temperatures
+    assert_eq!(press(&mut d, &["G28"]), Hand::Ask(Doubt::Heat));
+    d.host.assure(d.time);
+    assert_eq!(press(&mut d, &["G28"]), Hand::Sent);
+}
+
+/// A print from here that fails leaves nothing hot, in whatever words it was heated.
+#[test]
+fn a_print_that_fails_is_switched_off() {
+    for heat in ["M104 S200", "M104S200", "M109 S200 ; wait", "M568 P0 S200"] {
+        let mut d = greeted(|_| {});
+        d.board.slow = 20_000;
+        d.print(&[heat, "G28", "G1 X10 Y10 F3000", "G1 X20 Y10 E1"]);
+        d.until("the way home", 1, |d| d.board.done.iter().any(|l| l.starts_with("M1") && l.contains("S200") || l.starts_with("M568")));
+        d.board.done.clear();
+        d.host.hear(b"Error:Heating failed, system stopped! Heater_ID: 0\n", d.time);
+        d.until("everything off", 2, |d| d.board.done.iter().any(|l| l == "M104 S0") && d.board.done.iter().any(|l| l == "M140 S0"));
+    }
+}
+
+/// It does something else and hears nothing: whatever was pressed is dropped, and doesn't come as a surprise a minute later.
+#[test]
+fn what_waited_too_long_is_dropped() {
+    let mut d = greeted(|_| {});
+    d.board.works(40_000);
+    assert!(SOME.iter().all(|l| d.host.order(l)));
+    let time = d.time;
+    d.until("the answer", 1, |d| d.host.hand() != Hand::Waits);
+    assert!(d.host.take_hand() == Hand::Late && (5_000..6_000).contains(&(d.time - time)), "{}", d.time - time);
+    d.until("a while", 2, |d| d.time > time + 90_000);
+    assert!(d.moves().is_empty(), "{:?}", d.moves());
+    assert_eq!(press(&mut d, &SOME), Hand::Sent);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(60))]
+
+    /// Whatever the cable loses or breaks: while the card prints nothing goes out that touches it.
+    #[test]
+    fn a_bad_cable_never_hides_the_card(lost in 0u32..12, broken in 0u32..12, seed: u64, presses in 1usize..6) {
+        let mut d = Desk::new(lost, broken, seed);
+        d.board.card = true;
+        let mut pressed = 0;
+        for _ in 0..40_000 {
+            d.step();
+            if pressed < presses && d.host.is_open() && d.time % 2_000 == 0 && d.host.hand() != Hand::Waits {
+                pressed += usize::from(d.host.order("G28"));
+            }
+        }
+        let touched = d.board.done.iter().any(|l| ["G28", "M104 S", "M140 S"].iter().any(|w| l.starts_with(w)));
+        prop_assert!(!touched, "{:?}", d.board.done);
+    }
+}
+
+/// While a print comes over the cable its card is not asked for: on a slow board one more word between two lines could leave a blob.
+#[test]
+fn no_question_for_the_card_between_two_lines() {
+    let mut d = greeted(|_| {});
+    let file = job(600);
+    (d.board.slow, d.board.each) = (2_000, 60);
+    d.print(&file.iter().map(String::as_str).collect::<Vec<_>>());
+    d.until("the middle", 10, |d| d.host.done > 300);
+    d.host.pause();
+    d.until("the pause", 1, |d| d.host.state == State::Paused);
+    let time = d.time;
+    d.until("a while", 5, |d| d.time > time + 60_000);
+    d.host.resume();
+    // tuned by hand meanwhile
+    assert!(d.host.order("M220 S90") && d.host.order("M104 S205") && d.host.hand() == Hand::None);
+    d.until("the end", 10, |d| d.host.state == State::Finished);
+    let first = d.board.done.iter().position(|l| l == "M104 S210").unwrap();
+    let last = d.board.done.iter().rposition(|l| l.starts_with("G1 X")).unwrap();
+    assert!(d.time - time > 60_000 && last - first > 600);
+    assert_eq!(d.board.done[first..=last].iter().filter(|l| *l == "M27").count(), 0);
+    // once before the first line, and again when it is over
+    assert!(d.board.done[..first].iter().any(|l| l == "M27"));
+    let time = d.time;
+    d.until("a moment", 1, |d| d.time > time + 10_000);
+    assert!(d.board.done[last..].iter().any(|l| l == "M27"));
 }

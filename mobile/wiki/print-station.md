@@ -61,6 +61,7 @@ The cameras of other printers can only be seen [in the app](add-a-printer.md#cam
 | **Never** | prints without asking on this device |
 | **Keep it on: switch it on by itself when this program starts** | the station is there after every start |
 | **Show the camera** | connected web pages can [see the cameras](#camera) and switch the light. Off at first |
+| **Control the printer** | connected web pages can [move, heat and tune](add-a-printer.md#control) your printers, load filament, and see the names of the [files and prints](add-a-printer.md#files) on them. Off at first. The station names the web pages that you let in. Heat from a web page goes off after 30 minutes without a touch, also when the page was closed. Nobody can type G-code from a web page |
 | **Remove** beside a web page | this browser can't print here any more |
 
 On Android a notification shows while the station is on. The app may be in the background. If Android ends it after some time, take OneSlicer out of the battery saver.

@@ -36,7 +36,7 @@ fn main() {
         hub.call("printers.connect", &p.connect).expect("connected");
     }
     let call = |command: &str, args: Value| station.call(command, &args).map_err(|e| println!("{e}")).unwrap_or_default();
-    let on = || call("station.start", json!({"name": "Workshop", "port": port}));
+    let on = || call("station.start", json!({"name": "Workshop", "version": "0.0.1", "port": port}));
     let code = || {
         let state = call("station.code", json!({}));
         println!("code {}", state["code"]["digits"].as_str().unwrap_or("-"));
@@ -60,6 +60,7 @@ fn main() {
             "off" => drop(call("station.stop", json!({}))),
             "on" => drop(on()),
             "camera" => drop(call("station.camera", json!({"camera": true}))),
+            "hands" => drop(call("station.hands", json!({"hands": true}))),
             "state" => println!("{}", call("station.state", json!({}))),
             "orders" => printers.iter().for_each(|p| println!("orders {} {}", p.name, json!(p.machine().orders))),
             // the printers let the page in directly, or no longer

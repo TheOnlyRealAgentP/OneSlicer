@@ -1,0 +1,38 @@
+# In a low window (a Chromebook, a small laptop) the printer is one line in Easy and Intermediate, and the quality is seen without scrolling. A touch opens the rest,
+# and it stays as it was left. Pro and a higher window have the printer as before.
+# window 1024x640
+ready 120
+until Creality K1C 0.4 nozzle
+size 1024 640
+sleep 1500
+files /w/tmp/desk/hanger.stl
+key CONTROL+I
+sleep 3000
+whole Quality
+whole Standard
+shot /w/tmp/desk/low-easy.png
+gone Plate Type
+click Creality K1C 0.4 nozzle
+sleep 800
+until Plate Type
+shot /w/tmp/desk/low-open.png
+click Pro
+sleep 1500
+until Plate Type
+click Intermediate
+sleep 1500
+until Plate Type
+click Creality K1C 0.4 nozzle
+sleep 800
+gone Plate Type
+shot /w/tmp/desk/low-middle.png
+click Easy
+sleep 800
+gone Plate Type
+size 1400 1000
+sleep 1500
+until Plate Type
+close
+sleep 1200
+maybe No
+sleep 1200

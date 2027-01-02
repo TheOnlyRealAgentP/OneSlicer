@@ -11,7 +11,7 @@ sleep 500
 click Search
 type qr code
 sleep 700
-wheel 500 1200 12
+reach 500 1200 QR code
 until QR code
 sleep 1200
 shot /w/tmp/desk/makers-up.png

@@ -12,12 +12,14 @@ pub(crate) fn cores() -> usize {
 
 mod arcs;
 pub mod change;
+pub mod check;
 mod ffi;
 pub mod exposure;
 mod graded;
 mod inside;
 pub mod light;
 mod marks;
+pub mod changes;
 pub mod sections;
 pub mod nesting;
 mod stands;

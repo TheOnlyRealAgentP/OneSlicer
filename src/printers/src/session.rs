@@ -4,13 +4,14 @@
 
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
-use crate::family::{self, Layout, Link, Uploader};
+use crate::family::{self, Layout, Link, Stopper, Uploader};
 use crate::fill::Entry;
 use crate::model::{Action, Family, Info, Status, Target};
 use crate::net::Net;
 use crate::spoolman::Ask;
 use serde_json::Value;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -68,13 +69,49 @@ pub struct Snapshot {
 
 type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;
 
+/// How an emergency stop goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Halt {
+    /// It is on its way.
+    Sent,
+    /// The printer has said so.
+    Stopped,
+    /// No word from the printer yet. It is sent on and on, but a person has to do something now.
+    Silent,
+}
+
+impl Halt {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sent => "sent",
+            Self::Stopped => "stopped",
+            Self::Silent => "silent",
+        }
+    }
+}
+
+/// When an order was given, and how many emergency stops there had been by then.
+#[derive(Clone, Copy)]
+struct Given {
+    at: Instant,
+    stops: u64,
+}
+
+/// Somebody who touches a button looks at the printer now. What had to wait behind another order for longer than this comes as a surprise.
+const STALE: Duration = Duration::from_secs(2);
+/// So long an emergency stop is repeated, and after so long without an answer it is said.
+const INSIST: Duration = Duration::from_secs(60);
+const SILENT: Duration = Duration::from_secs(5);
+
 enum Order {
-    Act(Action, Done<()>),
+    Act(Action, Given, Done<()>),
+    Assured,
     Uploader(Net, Done<Box<dyn Uploader>>),
     Camera(Net, Done<Camera>),
     Parts(Net, Done<Layout>),
     Spoolman(Ask, Done<(u16, Value)>),
     Mesh(Done<Value>),
+    Records(Done<crate::records::Records>),
     Filaments(Done<Vec<Entry>>),
     Wake,
     Sleep,
@@ -84,14 +121,15 @@ enum Order {
 impl Order {
     fn refuse(self, error: Error) {
         match self {
-            Order::Act(_, done) => done(Err(error)),
+            Order::Act(_, _, done) => done(Err(error)),
             Order::Uploader(_, done) => done(Err(error)),
             Order::Camera(_, done) => done(Err(error)),
             Order::Parts(_, done) => done(Err(error)),
             Order::Spoolman(_, done) => done(Err(error)),
             Order::Mesh(done) => done(Err(error)),
+            Order::Records(done) => done(Err(error)),
             Order::Filaments(done) => done(Err(error)),
-            Order::Wake | Order::Sleep | Order::Quit => {}
+            Order::Assured | Order::Wake | Order::Sleep | Order::Quit => {}
         }
     }
 }
@@ -102,6 +140,9 @@ pub struct Session {
     pub net: Net,
     orders: Sender<Order>,
     known: Arc<Mutex<Snapshot>>,
+    stopper: Arc<Mutex<Option<Arc<dyn Stopper>>>>,
+    /// How often everything was stopped: what was ordered before that is thrown away.
+    stops: Arc<AtomicU64>,
 }
 
 fn lock(known: &Mutex<Snapshot>) -> MutexGuard<'_, Snapshot> {
@@ -116,13 +157,24 @@ impl Session {
     pub fn start_with(target: Target, net: Net, tell: Tell, open: Opener) -> Result<Self> {
         let (orders, inbox) = channel();
         let known = Arc::new(Mutex::new(Snapshot { link: LinkState::Connecting, info: Info::default(), status: Status::default() }));
-        let keeper =
-            Keeper { target: target.clone(), net: net.clone(), tell, open, inbox, known: known.clone(), sent: None, told: Instant::now() };
+        let (stopper, stops) = (Arc::default(), Arc::new(AtomicU64::new(0)));
+        let keeper = Keeper {
+            target: target.clone(),
+            net: net.clone(),
+            tell,
+            open,
+            inbox,
+            known: known.clone(),
+            sent: None,
+            told: Instant::now(),
+            stopper: Arc::clone(&stopper),
+            stops: stops.clone(),
+        };
         thread::Builder::new()
             .name("printer".into())
             .spawn(move || keeper.run())
             .map_err(|e| Error::new(Kind::Internal).detail(e.to_string()))?;
-        Ok(Self { target, net, orders, known })
+        Ok(Self { target, net, orders, known, stopper, stops })
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -135,14 +187,60 @@ impl Session {
         }
     }
 
+    fn given(&self) -> Given {
+        Given { at: Instant::now(), stops: self.stops.load(Ordering::SeqCst) }
+    }
+
     /// `done` is called from the thread of the session, or at once if that has ended.
     pub fn act(&self, action: Action, done: impl FnOnce(Result<()>) + Send + 'static) {
-        self.send(Order::Act(action, Box::new(done)));
+        self.send(Order::Act(action, self.given(), Box::new(done)));
+    }
+
+    /// Stops everything at once. Waits for nothing: it does not go through the thread of the session, throws away what still waits there, and is
+    /// repeated until the printer has answered.
+    pub fn emergency(&self, tell: impl Fn(Halt) + Send + 'static) -> Result<()> {
+        let stopper = self.stopper.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| {
+            Error::new(Kind::Unsupported).say("OneSlicer can't stop this printer at once.").hint("Switch it off at the printer.")
+        })?;
+        self.stops.fetch_add(1, Ordering::SeqCst);
+        // whoever waits hears after a few seconds that there is no answer, also while a try is still under way
+        let tell = Arc::new(Mutex::new((tell, false)));
+        let heard = tell.clone();
+        fn say<F: Fn(Halt)>(tell: &Mutex<(F, bool)>, halt: Halt) {
+            let mut tell = tell.lock().unwrap_or_else(PoisonError::into_inner);
+            if !tell.1 {
+                tell.1 = halt == Halt::Stopped;
+                (tell.0)(halt);
+            }
+        }
+        say(&tell, Halt::Sent);
+        let spawn = |work: Box<dyn FnOnce() + Send>| {
+            thread::Builder::new().name("stop".into()).spawn(work).map(drop).map_err(|e| Error::new(Kind::Internal).detail(e.to_string()))
+        };
+        spawn(Box::new(move || {
+            let begun = Instant::now();
+            while begun.elapsed() < INSIST {
+                if guarded(|| stopper.stop()).unwrap_or(false) {
+                    return say(&tell, Halt::Stopped);
+                }
+                thread::sleep(Duration::from_millis(200));
+            }
+        }))?;
+        spawn(Box::new(move || {
+            thread::sleep(SILENT);
+            say(&heard, Halt::Silent);
+        }))
+    }
+
+    /// A person says that nothing is printed there; comes before the order that needs this word.
+    pub fn assured(&self) {
+        self.send(Order::Assured);
     }
 
     /// Like [`act`](Self::act), but waits for the result.
     pub fn act_now(&self, action: Action) -> Result<()> {
-        self.wait(|done| Order::Act(action, done))
+        let given = self.given();
+        self.wait(|done| Order::Act(action, given, done))
     }
 
     /// `net` belongs to the upload and may be stopped without touching the session.
@@ -171,6 +269,11 @@ impl Session {
     /// How high the plate is: Klipper's own object `bed_mesh`.
     pub fn mesh(&self) -> Result<Value> {
         self.wait(Order::Mesh)
+    }
+
+    /// Its files, the prints it remembers, and their films.
+    pub fn records(&self) -> Result<crate::records::Records> {
+        self.wait(Order::Records)
     }
 
     /// The filaments the printer knows.
@@ -242,6 +345,8 @@ struct Keeper {
     known: Arc<Mutex<Snapshot>>,
     sent: Option<Status>,
     told: Instant,
+    stopper: Arc<Mutex<Option<Arc<dyn Stopper>>>>,
+    stops: Arc<AtomicU64>,
 }
 
 impl Keeper {
@@ -253,8 +358,9 @@ impl Keeper {
             let end = match result {
                 Ok(mut link) => {
                     self.learn(link.as_ref());
+                    *self.stopper.lock().unwrap_or_else(PoisonError::into_inner) = link.stopper();
                     // whoever hears "online" may look at the status right away
-                    lock(&self.known).status = link.status().clone();
+                    lock(&self.known).status = self.offered(link.status());
                     self.link(LinkState::Online);
                     self.sent = None;
                     self.report(link.status(), true);
@@ -365,11 +471,19 @@ impl Keeper {
                     Order::Wake | Order::Sleep if link.stays() => {}
                     Order::Wake => return End::Again,
                     Order::Sleep => return End::Asleep,
-                    Order::Act(action, done) => {
-                        let result = if action.needs().is_some_and(|can| !link.status().able(can)) {
-                            Err(not_now(link.status()))
+                    Order::Assured => link.assured(),
+                    Order::Act(action, given, done) => {
+                        let result = if given.stops != self.stops.load(Ordering::SeqCst) {
+                            Err(Error::new(Kind::Canceled).say("Everything was stopped before this order.").hint(""))
+                        } else if given.at.elapsed() > STALE && crate::hands::startles(&action) {
+                            Err(Error::new(Kind::Busy).say("This had to wait too long behind another order, so it was left out.").hint("Touch it again."))
+                        } else if action.needs().is_some_and(|can| !self.offered(link.status()).able(can)) {
+                            // not "it can't" when it only can't right now
+                            let state = link.status().state;
+                            let hands = matches!(action, Action::Move { .. } | Action::Home { .. }) && (state.has_job() || state == crate::model::State::Busy);
+                            Err(if hands { crate::hands::busy() } else { not_now(link.status()) })
                         } else {
-                            guarded(|| link.act(&action))
+                            guarded(|| link.act(&careful(action, link.status())?))
                         };
                         self.learn(link);
                         self.report(link.status(), true);
@@ -393,6 +507,14 @@ impl Keeper {
                     }
                     Order::Mesh(done) => {
                         let result = guarded(|| link.mesh());
+                        let over = result.as_ref().err().filter(|e| matches!(e.kind, Kind::Lost | Kind::Unreachable)).cloned();
+                        done(result.map_err(|e| self.target.secrets().error(e)));
+                        if let Some(error) = over {
+                            return End::Broken(error);
+                        }
+                    }
+                    Order::Records(done) => {
+                        let result = guarded(|| link.records());
                         let over = result.as_ref().err().filter(|e| matches!(e.kind, Kind::Lost | Kind::Unreachable)).cloned();
                         done(result.map_err(|e| self.target.secrets().error(e)));
                         if let Some(error) = over {
@@ -444,8 +566,16 @@ impl Keeper {
         (self.tell)(News::Link(state, info));
     }
 
+    /// What is switched off for now is not offered, see `hands.rs`.
+    fn offered(&self, status: &Status) -> Status {
+        let mut out = status.clone();
+        out.can.retain(|can| crate::hands::there(*can, self.target.family, crate::hands::BY_HAND));
+        out
+    }
+
     /// Tells about a new state at once, and about new numbers about twice a second.
     fn report(&mut self, status: &Status, now: bool) {
+        let status = &self.offered(status);
         if self.sent.as_ref() == Some(status) {
             return;
         }
@@ -460,6 +590,56 @@ impl Keeper {
             (self.tell)(News::Status(Box::new(status.clone())));
         }
     }
+}
+
+/// The rules for what a person does by hand, the same for every printer: see `hands.rs`.
+fn careful(action: Action, status: &Status) -> Result<Action> {
+    use crate::hands;
+    Ok(match action {
+        Action::Move { axis: 'E', .. } | Action::Home { .. } => {
+            hands::free(status.state)?;
+            action
+        }
+        Action::Move { axis, mm, own } => {
+            let axes = status.axes.clone().unwrap_or_default();
+            Action::Move { axis, mm: hands::step(&axes, status.state, axis, mm, own)?, own }
+        }
+        // the print has its own heat; its parts come loose or the nozzle clogs when somebody changes it from far away
+        Action::Nozzle { degrees, .. } | Action::Bed { degrees } | Action::Chamber { degrees } => {
+            if degrees > 0.0 {
+                hands::free(status.state).map_err(|e| if status.state.has_job() { hands::sliced_heat() } else { e })?;
+            } else {
+                hands::may_cool(status.state)?;
+            }
+            let (heat, usual) = match &action {
+                Action::Nozzle { index, .. } => (status.nozzles.get(*index), hands::HOT[0]),
+                Action::Bed { .. } => (status.bed.as_ref(), hands::HOT[1]),
+                _ => (status.chamber.as_ref(), hands::HOT[2]),
+            };
+            hands::hot(degrees, heat.and_then(|h| h.max), usual)?;
+            action
+        }
+        Action::Line { text } => {
+            hands::beside_a_print(&text, status.state)?;
+            if !status.state.has_job() && hands::needs_it_alone(&action_line(&text)) {
+                hands::free(status.state)?;
+            }
+            Action::Line { text }
+        }
+        // without a print nobody sees what it does, and the nozzle may stand on the plate
+        Action::Offset { .. } if !status.state.has_job() => {
+            return Err(Error::new(Kind::Busy).say("This is for a print that runs.").hint("The height is tuned while the first layer is printed."));
+        }
+        Action::Offset { mm } => {
+            hands::nudge(status.tune.offset.unwrap_or(0.0), mm)?;
+            action
+        }
+        other => other,
+    })
+}
+
+fn action_line(text: &str) -> Action {
+    Action::Line { text: text.to_owned() }
 }
 
 /// The printer cannot do this in its present state, or never.
@@ -618,8 +798,9 @@ mod tests {
 
     #[test]
     fn orders() {
-        let (session, _, count) = start(vec![]);
+        let (session, _, count) = start(vec![Ok(vec![Ok(State::Idle)])]);
         session.online(&net(), Duration::from_secs(5)).unwrap();
+        until("its state", || session.snapshot().status.state == State::Idle);
         assert!(session.act_now(Action::Bed { degrees: 50.0 }).is_ok());
         assert_eq!(session.act_now(Action::Light { on: true }).unwrap_err().kind, Kind::Unsupported, "not in its list");
         let error = session.act_now(Action::Pause).unwrap_err();

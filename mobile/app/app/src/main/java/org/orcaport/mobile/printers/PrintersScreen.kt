@@ -1,5 +1,6 @@
 package org.orcaport.mobile.printers
 
+import bench.parts.overKeys
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +41,7 @@ fun PrintersScreen(p: Printers, station: Station, web: () -> Unit, otherLabel: S
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints {
             val wide = maxWidth >= 840.dp
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxSize().overKeys().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (one in p.saved) {
                         val oneId = one.optString("id")
@@ -52,17 +53,19 @@ fun PrintersScreen(p: Printers, station: Station, web: () -> Unit, otherLabel: S
                 }
                 if (id == null) Welcome { adding = true }
                 else if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) { CameraPanel(p, id); Now(p, id) { editing = p.saved.find { it.optString("id") == id } }; Slots(p, id); Moves(p, id) }
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) { CameraPanel(p, id); Now(p, id) { editing = p.saved.find { it.optString("id") == id } }; Slots(p, id); Moves(p, id); HandsPanel(p, id) }
                     Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) { NextOne(p, id); Plate(p, id); QueuePanel(p, id) }
-                } else { CameraPanel(p, id); Now(p, id) { editing = p.saved.find { it.optString("id") == id } }; NextOne(p, id); Plate(p, id); QueuePanel(p, id); Slots(p, id); Moves(p, id) }
+                } else { CameraPanel(p, id); Now(p, id) { editing = p.saved.find { it.optString("id") == id } }; NextOne(p, id); Plate(p, id); QueuePanel(p, id); Slots(p, id); Moves(p, id); HandsPanel(p, id) }
             }
         }
     }
     if (adding || editing != null) AddPrinter(p, editing) { adding = false; editing = null; p.stopSearch(); p.probed = null }
     p.skipping?.let { SkipDialog(p, it) }
     p.bed?.let { MeshDialog(p, it) }
+    p.lying?.let { RecordsDialog(p, it) }
     WaitingDialog(p)
     p.notice?.let { n -> Tell(n) { p.notice = null } }
+    p.doubt?.let { text -> Question(tr(text.substringBefore("? ") + "?"), tr(text.substringAfter("? ")), tr("Nothing prints"), tr("Cancel"), { p.doubt = null }) { p.nothingPrints() } }
 }
 
 internal fun title(p: Printers, one: JSONObject) =
@@ -101,7 +104,7 @@ private fun Tell(error: JSONObject, close: () -> Unit) =
 
 @Composable
 internal fun Question(text: String, more: String, yes: String, no: String, close: () -> Unit, go: () -> Unit) =
-    AlertDialog(close, { Button({ close(); go() }) { Text(yes) } }, dismissButton = { TextButton(close) { Text(no) } }, title = { Text(text) }, text = { Text(more) })
+    AlertDialog(close, { Button({ close(); go() }) { Text(yes) } }, dismissButton = { TextButton(close) { Text(no) } }, title = { Text(text) }, text = more.takeIf { it.isNotEmpty() }?.let { m -> { Text(m) } })
 
 @Composable
 private fun stateWord(state: String) = tr(when (state) {
@@ -179,6 +182,7 @@ private fun Now(p: Printers, id: String, edit: () -> Unit) {
                 if (state in listOf("printing", "preparing")) OutlinedButton({ p.act("pause") }, Modifier.heightIn(min = 48.dp)) { Text(tr("Pause")) }
                 if (state == "paused") Button({ p.act("resume") }, Modifier.heightIn(min = 48.dp)) { Text(tr("Resume")) }
                 if (p.can(id, "mesh")) OutlinedButton({ p.showBed(id) }, Modifier.heightIn(min = 48.dp)) { Text(tr("Bed level")) }
+                if (p.can(id, "records")) OutlinedButton({ p.lookAtRecords(id) }, Modifier.heightIn(min = 48.dp)) { Text(tr("Files and prints")) }
                 if (p.can(id, "skip")) OutlinedButton({ p.showParts(id) }, Modifier.heightIn(min = 48.dp)) { Text(tr("Skip a part")) }
                 else if (p.can(id, "may_skip")) OutlinedButton({ p.showParts(id) }, Modifier.heightIn(min = 48.dp)) { Text(tr("Ask the printer")) }
                 if (state in listOf("printing", "preparing", "paused", "pausing", "resuming"))
@@ -207,15 +211,16 @@ private fun colorOf(text: String?): Color? = text?.removePrefix("#")?.take(6)?.t
 private fun Dot(color: String?, size: Dp = 24.dp) =
     Box(Modifier.size(size).background(colorOf(color) ?: MaterialTheme.colorScheme.surfaceVariant, CircleShape).border(org.orcaport.mobile.ui.Skin.line, MaterialTheme.colorScheme.outline, CircleShape))
 
-/** Moves the head by hand, while nothing is printed. */
+/** Moves the head by hand, while nothing is printed: as it was before there was [HandsPanel], for when that is switched off (`BY_HAND` in hands.rs). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Moves(p: Printers, id: String) {
-    if (!p.can(id, "move") || p.link(id).optString("state") != "online" || p.busy(p.status(id))) return
+    if (p.status(id).optBoolean("by_hand", true) || !p.can(id, "move") || p.link(id).optString("state") != "online" || p.busy(p.status(id))) return
     var open by remember { mutableStateOf(false) }
     Panel(null) {
         TextButton({ open = !open }, Modifier.heightIn(min = 48.dp)) { Text(tr("Move by hand") + if (open) " ▴" else " ▾") }
         if (!open) return@Panel
+        if (p.status(id).optString("state") == "busy") return@Panel Text(tr("The printer is busy with something else, perhaps a print from its card or from another program. It can be moved from here when that is done."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Text(tr("Keep your hands away from the printer. After switching it on, press Home first."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedButton({ p.act("home") }, Modifier.heightIn(min = 48.dp)) { Text(tr("Home")) }
@@ -269,8 +274,11 @@ internal fun Plate(p: Printers, id: String, printer: String? = null, done: () ->
         "canceled" -> Text(tr("Canceled."))
         "error" -> Trouble(s.error ?: JSONObject())
     }
+    // what waits in the queue was looked at when it came there
+    if (s.waiting == null) FileFound(s.info.optJSONObject("check"))
     val other = p.wrongModel(s)?.let { tr("This plate was sliced for another printer:") + " " + it }
     if (other != null) Text(other, color = MaterialTheme.colorScheme.error)
+    else if ((s.info.optBoolean("opened") || s.waiting != null) && s.info.optString("model").isEmpty()) Text(tr("This print file doesn't say for which printer it was made. Print it only on the one it was made for."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     if (p.can(id, "slots")) {
         Joined(p, id, s)
     } else if (s.used.size > 1) p.orderHint()?.let { Text(tr(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }

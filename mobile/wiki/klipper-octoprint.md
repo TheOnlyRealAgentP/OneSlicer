@@ -14,6 +14,8 @@ Mainsail and Fluidd are pages for Klipper printers. Behind both is a program cal
 
 The file is checked after it was sent, so that a damaged one is never printed.
 
+Under **Move by hand** you move the head while nothing is printed. If another program, such as OctoPrint, is printing through the same Klipper, the printer shows as **Busy** here, and it can't be moved. If a heater is on that was not switched on from here, OneSlicer first asks you: *Is nothing printing right now?* Look at the printer before you answer.
+
 ## Bed level {#mesh}
 
 A Klipper printer can measure its plate at many points and print the first layer along the bumps. OneSlicer shows what it measured.

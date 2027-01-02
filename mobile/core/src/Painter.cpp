@@ -152,6 +152,7 @@ void Painter::load()
         rebuild_drawn(part);
         m_parts.push_back(std::move(part));
     }
+    read_bands();
 }
 
 FacetsAnnotation &Painter::facets(ModelVolume &mv) const
@@ -165,12 +166,14 @@ FacetsAnnotation &Painter::facets(ModelVolume &mv) const
 void Painter::rebuild_drawn(Part &part)
 {
     part.drawn.clear();
+    part.bare.reset();
     const std::vector<ColorRGBA> colors = state_colors();
     const ModelObject *mo = Plater::get().model().objects[m_obj];
     // MMU: the unpainted triangles in the part's own filament colour (ebt_colors[0])
     ColorRGBA base = NEUTRAL_COLOR;
     if (m_kind == "mmu") {
         int e = mo->volumes[part.vol]->extruder_id();
+        part.extruder = e;
         base = colors[std::clamp(e > 0 ? e - 1 : 0, 0, int(colors.size()) - 1)];
     }
     auto state_color = [&](int st) { return st == 0 ? base : m_kind == "mmu" ? colors[std::min(st - 1, int(colors.size()) - 1)] : colors[std::min(st, 2)]; };
@@ -200,7 +203,43 @@ void Painter::rebuild_drawn(Part &part)
         indexed_triangle_set its = part.selector->get_facets(EnforcerBlockerType(st));
         if (its.indices.empty()) continue;
         part.drawn.push_back({state_color(st), std::make_shared<const TriangleMesh>(std::move(its))});
+        if (st == 0) part.bare = part.drawn.back().second;
     }
+}
+
+void Painter::read_bands()
+{
+    m_bands.clear();
+    m_show.reset();
+    const Model &m = Plater::get().model();
+    if (m_kind != "mmu" || m_obj < 0 || m_obj >= int(m.objects.size())) return;
+    const std::vector<ColorRGBA> colors = state_colors();
+    for (const auto &[range, config] : m.objects[m_obj]->layer_config_ranges)
+        if (const int e = config.has("extruder") ? config.opt_int("extruder") : 0; e > 0) m_bands.push_back({float(range.first), float(range.second), colors[std::min(e, int(colors.size())) - 1]});
+}
+
+void Painter::show_height(double from, int slot)
+{
+    {
+        std::lock_guard<std::mutex> l(m_mutex);
+        const std::vector<ColorRGBA> colors = state_colors();
+        m_show.reset();
+        if (from >= 0. && m_kind == "mmu" && !colors.empty()) m_show = Band{float(from), FLT_MAX, colors[std::clamp(slot, 1, int(colors.size())) - 1]};
+    }
+    Viewport::get().request_redraw();
+}
+
+void Painter::colors_changed()
+{
+    {
+        std::lock_guard<std::mutex> l(m_mutex);
+        read_bands();
+        const Model &m = Plater::get().model();
+        if (m_kind == "mmu" && m_obj >= 0 && m_obj < int(m.objects.size()))
+            for (Part &part : m_parts)
+                if (part.vol < int(m.objects[m_obj]->volumes.size()) && m.objects[m_obj]->volumes[part.vol]->extruder_id() != part.extruder) rebuild_drawn(part);
+    }
+    Viewport::get().request_redraw();
 }
 
 void Painter::set(const json &a)
@@ -364,7 +403,7 @@ void Painter::apply(const Camera &cam, double px, double py, bool first)
 bool Painter::stroke_begin(const Camera &cam, double px, double py)
 {
     std::lock_guard<std::mutex> l(m_mutex);
-    if (m_kind.empty() || m_parts.empty() || m_tool == "gap_fill") return false;   // the gap fill tool does not paint
+    if (m_kind.empty() || m_parts.empty() || m_tool == "gap_fill" || m_tool == "sections") return false;   // these do not paint: the drag turns the view
     int part, facet;
     Vec3f hit;
     if (!raycast(cam, px, py, part, hit, facet)) return false;
@@ -392,6 +431,11 @@ void Painter::stroke_end()
     if (!m_stroking) return;
     m_stroking = false;
     m_has_last = false;
+    write();
+}
+
+void Painter::write()
+{
     std::unique_lock<std::recursive_mutex> core(Core::get().mutex);
     Plater &p = Plater::get();
     Model &m = p.model();
@@ -421,6 +465,85 @@ void Painter::stroke_end()
         core.unlock();
         p.changed();
     }
+}
+
+std::vector<Painter::Piece> Painter::pieces()
+{
+    std::lock_guard<std::mutex> l(m_mutex);
+    std::vector<Piece> out;
+    for (const Part &p : m_parts) out.push_back({p.mesh, p.matrix});
+    return out;
+}
+
+std::vector<std::vector<int>> Painter::states()
+{
+    std::lock_guard<std::mutex> l(m_mutex);
+    std::vector<std::vector<int>> out;
+    const int most = int(state_colors().size());
+    for (Part &p : m_parts) {
+        std::vector<int> of(p.mesh->its.indices.size(), 0), source;
+        for (int s = 1; s <= most; ++s) {
+            source.clear();
+            p.selector->get_facets_strict(EnforcerBlockerType(s), &source);
+            for (int i : source) if (i >= 0 && i < int(of.size())) of[i] = of[i] == 0 || of[i] == s ? s : -1;
+        }
+        // a triangle that is painted in part has a rest without paint as well
+        source.clear();
+        p.selector->get_facets_strict(EnforcerBlockerType::NONE, &source);
+        for (int i : source) if (i >= 0 && i < int(of.size()) && of[i] > 0) of[i] = -1;
+        out.push_back(std::move(of));
+    }
+    return out;
+}
+
+void Painter::paint(const std::vector<std::vector<int>> &facets, int slot)
+{
+    std::lock_guard<std::mutex> l(m_mutex);
+    const auto &volumes = Plater::get().model().objects.at(m_obj)->volumes;
+    for (size_t p = 0; p < m_parts.size() && p < facets.size(); ++p) {
+        if (facets[p].empty()) continue;
+        // the filament that the part has anyway is no paint
+        const int own = std::max(1, volumes.at(m_parts[p].vol)->extruder_id());
+        for (int i : facets[p]) m_parts[p].selector->set_facet(i, slot == own ? EnforcerBlockerType::NONE : EnforcerBlockerType(slot));
+        rebuild_drawn(m_parts[p]);
+    }
+    write();
+    Viewport::get().request_redraw();
+}
+
+void Painter::light(const std::vector<std::vector<int>> &facets, int slot)
+{
+    {
+        std::lock_guard<std::mutex> l(m_mutex);
+        const std::vector<ColorRGBA> colors = state_colors();
+        for (size_t p = 0; p < m_parts.size(); ++p) {
+            Part &part = m_parts[p];
+            part.lit.reset();
+            if (p >= facets.size() || facets[p].empty()) continue;
+            indexed_triangle_set its;
+            its.vertices.reserve(facets[p].size() * 3);
+            for (int i : facets[p]) {
+                const Vec3i32 &f = part.mesh->its.indices[i];
+                const int      n = int(its.vertices.size());
+                for (int k = 0; k < 3; ++k) its.vertices.push_back(part.mesh->its.vertices[f[k]]);
+                its.indices.emplace_back(n, n + 1, n + 2);
+            }
+            part.lit = std::make_shared<const TriangleMesh>(std::move(its));
+            // lighter than the filament, or darker when that is light already: it has to be seen on its own color too
+            ColorRGBA   c    = colors[std::clamp(slot - 1, 0, int(colors.size()) - 1)];
+            const float mean = (c.r() + c.g() + c.b()) / 3.f, to = mean > 0.7f ? 0.f : 1.f;
+            part.lit_color   = ColorRGBA(c.r() + (to - c.r()) * 0.3f, c.g() + (to - c.g()) * 0.3f, c.b() + (to - c.b()) * 0.3f, 1.f);
+        }
+    }
+    Viewport::get().request_redraw();
+    Host::event("redraw", json::object());
+}
+
+bool Painter::hit(const Camera &cam, double px, double py, int &part, int &facet)
+{
+    std::lock_guard<std::mutex> l(m_mutex);
+    Vec3f at;
+    return !m_kind.empty() && raycast(cam, px, py, part, at, facet);
 }
 
 void Painter::set_slot(int slot)
@@ -751,6 +874,18 @@ void Painter::render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
                 glUniform4f(U("uniform_color"), c.r(), c.g(), c.b(), c.a());
                 glBindVertexArray(g.vao);
                 glDrawArrays(GL_TRIANGLES, 0, g.count);
+                if (mesh != part.bare) continue;
+                // the same triangles again between the heights that have another filament; what is painted keeps its color there
+                std::vector<Band> bands = m_bands;
+                if (m_show) bands.push_back(*m_show);
+                for (const Band &b : bands) {
+                    glDepthFunc(GL_LEQUAL);
+                    glUniform2f(U("z_range"), b.from, b.to);
+                    glUniform4f(U("uniform_color"), b.color.r(), b.color.g(), b.color.b(), 1.f);
+                    glDrawArrays(GL_TRIANGLES, 0, g.count);
+                }
+                glDepthFunc(GL_LESS);
+                glUniform2f(U("z_range"), -FLT_MAX, FLT_MAX);
             }
             if (preview) glDisable(GL_POLYGON_OFFSET_FILL);
         }
@@ -764,6 +899,16 @@ void Painter::render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
             glBindVertexArray(g.vao);
             glDrawArrays(GL_TRIANGLES, 0, g.count);
             glDepthMask(GL_TRUE);
+            glDisable(GL_POLYGON_OFFSET_FILL);
+        }
+        // the section under the finger, over its own triangles
+        if (part.lit) {
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(-1.f, -1.f);
+            Gpu &g = upload(part.lit);
+            glUniform4f(U("uniform_color"), part.lit_color.r(), part.lit_color.g(), part.lit_color.b(), 1.f);
+            glBindVertexArray(g.vao);
+            glDrawArrays(GL_TRIANGLES, 0, g.count);
             glDisable(GL_POLYGON_OFFSET_FILL);
         }
         if (left_handed) glFrontFace(GL_CCW);

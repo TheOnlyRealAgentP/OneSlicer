@@ -86,7 +86,7 @@ impl House {
             hub.call("printers.connect", &p.connect).unwrap();
         }
         let state =
-            station.call("station.start", &json!({"name": "Workshop", "port": 0, "names": {names[0]: "The one by the window"}})).unwrap();
+            station.call("station.start", &json!({"name": "Workshop", "version": "0.17.0", "port": 0, "names": {names[0]: "The one by the window"}})).unwrap();
         let house = Self { printers, station, hub: hub.clone(), log, folder, address: format!("127.0.0.1:{}", state["port"]) };
         for name in names {
             house.until(name, || hub.call("printers.status", &json!({"id": name})).unwrap()["state"] == "online");
@@ -193,6 +193,7 @@ fn from_the_page_to_the_plate_of_an_a1() {
     let pass = house.pair("Chrome \n on Windows");
     assert_eq!((pass.station.as_str(), pass.address.as_str()), ("Workshop", house.address.as_str()));
     let (mut page, welcome) = house.open(&pass);
+    assert_eq!(welcome.version, "0.17.0");
     let a1 = &welcome.printers[0];
     assert_eq!(
         (a1.name.as_str(), a1.model.as_str(), a1.takes, a1.is_free(), a1.mine),
@@ -1044,6 +1045,149 @@ fn noise_from_everywhere() {
 
 /// The camera stands in somebody's home: nobody sees it until it was switched on at the station. Then only the greeting goes through
 /// here, and the answer comes to the browser that asked.
+/// A web page does something to the printer by hand: only when that was allowed at the station, and only what is on the list.
+#[test]
+fn by_hand_from_the_page() {
+    let house = House::new(&["creality-real", "moonraker"]);
+    let (mut page, hello) = house.open(&house.pair("Chrome"));
+    let (mut other, _) = house.open(&house.pair("Firefox"));
+    let of = |list: &[station::wire::Printer], id: &str| list.iter().find(|p| p.id == id).unwrap().clone();
+    assert!(hello.printers.iter().all(|p| p.hands.is_none()), "nothing is told before it is allowed");
+    // the page has been open for an hour, and its clock is wrong by a day
+    let begun = Instant::now();
+    let at = |late: [f64; 2]| {
+        let now = begun.elapsed().as_secs_f64() * 1000.0;
+        Some([now + 3.6e6 - late[0], now + 8.64e7 - late[1]])
+    };
+    let hand = |printer: &str, order: Value| Request::Hand { printer: printer.into(), order, at: at([0.0; 2]) };
+    assert_eq!(page.ask(hand("moonraker", json!({"action": "clock"}))).unwrap_err().kind, "hands_off");
+    assert_eq!(page.ask(hand("moonraker", json!({"action": "home"}))).unwrap_err().kind, "hands_off");
+
+    let allowed = house.station.call("station.hands", &json!({"hands": true})).unwrap();
+    assert_eq!(allowed["hands"], true);
+    assert_eq!(allowed["let_in"], "2 web pages are connected: Chrome (here now), Firefox (here now). Every web page that you connect later can do it, too.");
+    let now = news(&mut page, "its state", |n| if let News::Printers(list) = n { of(&list, "creality-real").hands } else { None });
+    let shown = station::desk::page(&now, station::desk::Mode::Intermediate, "creality");
+    assert_eq!((&shown["groups"][0]["line"], &shown["groups"][1]["line"]), (&json!("Nothing is loaded"), &json!("X 225, Y 345, Z 173 mm")));
+    // the page says the same about the heat as the app: what a K2 does by itself, and for how long this station watches
+    let asked = shown["ask_heat"].as_str().unwrap();
+    assert!(asked.contains("for 30 min") && asked.contains("does not switch its heat off by itself"), "{asked}");
+    assert!(now["slots"][1]["label"] == "1A" && now["slots"][1].get("number").is_none(), "{}", now["slots"][1]);
+    let word = |page: &mut Client| news(page, "a word", |n| if let News::Hand { printer, action, trouble } = n { Some((printer, action, trouble)) } else { None });
+    page.ask(hand("moonraker", json!({"action": "home"}))).unwrap();
+    assert_eq!(word(&mut page), ("moonraker".into(), "home".into(), None));
+    // one that was on its way for five seconds is left out; stopping and cooling are never too late
+    let late = |action: &str, late: [f64; 2]| Request::Hand { printer: "moonraker".into(), order: json!({"action": action, "degrees": 200}), at: at(late) };
+    for action in ["home", "nozzle", "load", "move"] {
+        assert_eq!(page.ask(late(action, [5_000.0; 2])).unwrap_err().kind, "late", "{action}");
+    }
+    assert_eq!(page.ask(Request::Hand { printer: "moonraker".into(), order: json!({"action": "home"}), at: None }).unwrap_err().kind, "late");
+    // the device has slept: one of its clocks stood still. Or somebody has set the other one
+    for one in [[60_000.0, 0.0], [0.0, 60_000.0]] {
+        page.ask(late("home", one)).unwrap();
+        assert_eq!(word(&mut page).1, "home");
+    }
+    page.ask(late("cool", [9e9; 2])).unwrap();
+    assert_eq!(word(&mut page).1, "cool");
+    // a page that has not said how late it is there
+    assert_eq!(other.ask(hand("moonraker", json!({"action": "home"}))).unwrap_err().kind, "late");
+    other.ask(hand("moonraker", json!({"action": "clock"}))).unwrap();
+    page.ask(hand("creality-real", json!({"action": "load", "slot": "1-0"}))).unwrap();
+    assert_eq!(word(&mut page), ("creality-real".into(), "load".into(), None));
+    page.ask(hand("creality-real", json!({"action": "unload"}))).unwrap();
+    assert!(word(&mut page).2.is_some(), "it is still feeding");
+    let loaded = |n: News| if let News::Printers(list) = n { of(&list, "creality-real").hands.and_then(|h| (h["slots"][1]["active"] == true).then_some(())) } else { None };
+    news(&mut page, "the filament is in", loaded);
+    page.ask(hand("moonraker", json!({"action": "nozzle", "degrees": 200}))).unwrap();
+    assert_eq!(word(&mut page).1, "nozzle");
+    let warm = |n: News| if let News::Printers(list) = n { of(&list, "moonraker").hands.filter(|h| h["warm"].is_u64()) } else { None };
+    news(&mut page, "the time that is left", warm);
+    page.ask(hand("moonraker", json!({"action": "touch"}))).unwrap();
+    page.ask(hand("moonraker", json!({"action": "cool"}))).unwrap();
+    assert_eq!(word(&mut page), ("moonraker".into(), "cool".into(), None));
+    // what the printer says against it comes back in words; and no other printer is meant than the one that was named
+    page.ask(hand("creality-real", json!({"action": "move", "axis": "Z", "mm": -50, "id": "moonraker"}))).unwrap();
+    assert_eq!(word(&mut page), ("creality-real".into(), "move".into(), None));
+    for bad in ["line", "start", "stop", "skip", "spool", "fill", "refresh", "", "pause"] {
+        assert!(page.ask(hand("moonraker", json!({"action": bad, "text": "G28", "yes": true}))).is_err(), "{bad}");
+    }
+    assert_eq!(page.ask(hand("nobody", json!({"action": "home"}))).unwrap_err().kind, "not_found");
+    // somebody else's print: only stopping everything
+    house.printers[1].machine().file = "a.gcode".into();
+    house.printers[1].machine().doing = printers::standin::Doing::Paused;
+    news(&mut page, "the print", |n| if let News::Printers(list) = n { (of(&list, "moonraker").state == "paused").then_some(()) } else { None });
+    assert_eq!(page.ask(hand("moonraker", json!({"action": "flow", "percent": 90}))).unwrap_err().kind, "refused");
+    // whoever sees it may stop everything, also somebody who has not started it and whose order comes late
+    page.ask(late("emergency", [9e9; 2])).unwrap();
+    assert_eq!(word(&mut page), ("moonraker".into(), "emergency".into(), None), "the printer has said that it has stopped");
+    assert!(house.printers[1].machine().hands.dead);
+    // the other browser was told nothing of all this
+    other.ask(Request::Hello).unwrap();
+    assert!(!other.news.iter().any(|n| matches!(n, News::Hand { .. })));
+    // and off again
+    house.station.call("station.hands", &json!({"hands": false})).unwrap();
+    news(&mut page, "silence", |n| if let News::Printers(list) = n { of(&list, "moonraker").hands.is_none().then_some(()) } else { None });
+}
+
+/// Switched on and off at the station while no printer has anything to tell: the page hears it all the same, and at once.
+#[test]
+fn control_is_told_at_once() {
+    let house = House::new(&["moonraker"]);
+    let (mut page, _) = house.open(&house.pair("Chrome"));
+    // its temperatures have settled
+    std::thread::sleep(Duration::from_secs(8));
+    page.ask(Request::Hello).unwrap();
+    page.news.clear();
+    for on in [true, false] {
+        house.station.call("station.hands", &json!({"hands": on})).unwrap();
+        let begun = Instant::now();
+        news(&mut page, "the change", |n| if let News::Printers(list) = n { (list[0].hands.is_some() == on).then_some(()) } else { None });
+        assert!(begun.elapsed() < Duration::from_secs(4), "{on}: {:?}", begun.elapsed());
+    }
+}
+
+/// The names on a printer are somebody's own: a page only hears them while it may control the printers.
+#[test]
+fn what_lies_on_a_printer() {
+    let house = House::new(&["creality-real"]);
+    house.printers[0].machine().files.insert("box.gcode".into(), vec![0; 9]);
+    let (mut page, _) = house.open(&house.pair("Chrome"));
+    let ask = || Request::Records { printer: "creality-real".into() };
+    assert_eq!(page.ask(ask()).unwrap_err().kind, "hands_off");
+    house.station.call("station.hands", &json!({"hands": true})).unwrap();
+    page.ask(ask()).unwrap();
+    let all = news(&mut page, "the lists", |n| if let News::Records { records, trouble: None, .. } = n { Some(records) } else { None });
+    assert_eq!((&all["files"][0]["name"], &all["prints"][0]["finished"], &all["films"][0]["seconds"]), (&json!("box.gcode"), &json!(false), &json!(11)));
+    assert!(!all.to_string().contains("/mnt/"), "no folders of the printer: {all}");
+}
+
+/// The time runs at the station: a browser that is closed, or a computer that falls asleep, leaves nothing hot.
+#[test]
+fn a_closed_page_leaves_nothing_hot() {
+    let house = House::new(&["moonraker"]);
+    let alone = house.station.call("station.hands", &json!({"hands": true})).unwrap();
+    assert_eq!(alone["let_in"], "No web page is connected yet. Every web page that you connect later can do it, too.");
+    let (mut page, _) = house.open(&house.pair("Chrome"));
+    house.hub.call("printers.heat_off", &json!({"minutes": 0.05})).unwrap();
+    for order in [json!({"action": "clock"}), json!({"action": "nozzle", "degrees": 200}), json!({"action": "bed", "degrees": 60})] {
+        page.ask(Request::Hand { printer: "moonraker".into(), order, at: Some([0.0; 2]) }).unwrap();
+    }
+    let heat = || {
+        let machine = house.printers[0].machine();
+        (machine.nozzle.1, machine.bed.1)
+    };
+    let until = |what: &str, want: (f64, f64)| {
+        let end = Instant::now() + Duration::from_secs(20);
+        while heat() != want {
+            assert!(Instant::now() < end, "{what}: {:?}", heat());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    until("the heat", (200.0, 60.0));
+    drop(page);
+    until("the end of it", (0.0, 0.0));
+}
+
 /// The page puts one of its spools into a slot; only the browser that asked hears of it, and all see the slot.
 #[test]
 fn a_spool_is_put_into_a_slot() {

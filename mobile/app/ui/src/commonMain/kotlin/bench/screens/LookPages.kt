@@ -1,5 +1,6 @@
 package bench.screens
 
+import bench.parts.overKeys
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -161,9 +162,9 @@ fun LookPage(s: UiState, a: Actions) = PageFrame("Look", a::back) { lanes ->
         Txt("Every look is measured: text has a contrast of at least 4.5 to 1, in High contrast at least 7 to 1.", Modifier.padding(horizontal = Gap.l).padding(top = Gap.s), Bench.type.note, c.ink2)
     }
     if (lanes.frame == Frame.Wide) Row(Modifier.fillMaxSize()) {
-        cards(Modifier.weight(1f).fillMaxHeight().background(c.ground).verticalScroll(rememberScrollState()).padding(Gap.xl))
-        switches(Modifier.width(lanes.right).fillMaxHeight().line(c.line, Side.Start).verticalScroll(rememberScrollState()))
-    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { cards(Modifier.padding(Gap.l)); switches(Modifier); Spacer(Modifier.height(Gap.xl)) }
+        cards(Modifier.weight(1f).fillMaxHeight().background(c.ground).overKeys().verticalScroll(rememberScrollState()).padding(Gap.xl))
+        switches(Modifier.width(lanes.right).fillMaxHeight().line(c.line, Side.Start).overKeys().verticalScroll(rememberScrollState()))
+    } else Column(Modifier.fillMaxSize().overKeys().verticalScroll(rememberScrollState())) { cards(Modifier.padding(Gap.l)); switches(Modifier); Spacer(Modifier.height(Gap.xl)) }
 }
 private fun card(f: @Composable (Modifier) -> Unit) = f
 private val ORDER = listOf(Light.Dark, Light.Light, Light.System, Light.Clock)

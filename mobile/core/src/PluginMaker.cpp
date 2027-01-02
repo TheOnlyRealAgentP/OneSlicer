@@ -520,7 +520,7 @@ std::string plugins_finish_gcode(const std::string &gcode, bool in_place, const 
 
 void finish_copy(const PlateSlice &ps, const std::string &file, const std::string &host, std::string &name)
 {
-    if (!ps.print || ps.print->is_BBL_printer() || Plater::get().only_gcode) return;
+    if (!ps.print || ps.print->is_BBL_printer() || Plater::get().opened_file()) return;
     const DynamicPrintConfig config = ps.print->full_print_config();
     ask_about_scripts(config);
     plugins_forget_errors();

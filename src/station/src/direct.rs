@@ -249,6 +249,7 @@ impl Sort {
             firmware: String::new(),
             camera: None,
             light: None,
+            hands: None,
             // whoever may use the printer directly may also stop it
             mine: runs,
             parts,

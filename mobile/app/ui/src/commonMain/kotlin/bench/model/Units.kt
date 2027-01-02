@@ -26,6 +26,8 @@ object Units {
     fun short(mm: Number, places: Int = 1): String = text(mm, places, 1)
     /** in running text, with its unit */
     fun said(mm: Number, places: Int = 1): String = text(mm, places, 2)
+    /** lengths within a text of the engine: "11.1 mm beside the plate"; other units stay */
+    fun inText(t: String): String = if (!inches) t else Regex("""(?<![\d.])(\d+(?:\.\d+)?) mm(?![³²/\p{L}])""").replace(t) { said(it.groupValues[1].toDouble(), 2) }
     /** what a field holds */
     fun field(mm: Number, places: Int = 2): String = sizeText(mm.toDouble(), inches, places, 0)
     fun areaText(mm2: Number): String = text(mm2, 0, 3)

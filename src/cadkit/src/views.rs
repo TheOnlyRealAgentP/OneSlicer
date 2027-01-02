@@ -6,8 +6,10 @@
 use crate::prims::{Affine, Prim, Prims};
 use serde::{Deserialize, Serialize};
 use solidkit::{Curve3, Frame, Job, Ray, Solid, Surface, Vec2, Vec3, vec2, vec3};
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -105,8 +107,8 @@ struct Bit { wire: usize, from: f64, to: f64, seen: bool, gone: bool }
 pub fn view(s: &Solid, side: Side, hidden: bool, job: &Job) -> Option<View> {
     view_with(s, side, hidden, job, &|_| {})
 }
-/// The same, and tells how far it is, from 0 to 1.
-pub fn view_with(s: &Solid, side: Side, hidden: bool, job: &Job, progress: &dyn Fn(f64)) -> Option<View> {
+/// The same, and tells how far it is, from 0 to 1, from whatever thread is at work.
+pub fn view_with(s: &Solid, side: Side, hidden: bool, job: &Job, progress: &(dyn Fn(f64) + Sync)) -> Option<View> {
     if s.is_empty() { return Some(View::default()) }
     progress(0.0);
     let f = side.frame();
@@ -181,11 +183,12 @@ pub fn view_with(s: &Solid, side: Side, hidden: bool, job: &Job, progress: &dyn 
     };
     // on parts with thousands of edges letters and the like collapse into strips no one could see on paper
     let fine = if wires.len() > 1200 { 0.02 } else { SAME / 2.0 };
-    let mut bits: Vec<Bit> = Vec::new();
-    for (w, wire) in wires.iter().enumerate() {
-        if job.is_canceled() { return None }
-        if w % 64 == 0 { progress(0.1 + 0.5 * w as f64 / wires.len() as f64) }
-        let c = &mut cuts[w];
+    let ready = AtomicUsize::new(0);
+    let of_wire = |(w, c): (usize, &mut Vec<f64>)| {
+        let (wire, mut bits) = (&wires[w], Vec::<Bit>::new());
+        if job.is_canceled() { return bits }
+        let n = ready.fetch_add(1, Ordering::Relaxed);
+        if n % 64 == 0 { progress(0.1 + 0.5 * n as f64 / wires.len() as f64) }
         c.sort_by(f64::total_cmp);
         let long = |a: f64, b: f64| (flat(wire.at(b)) - flat(wire.at(a))).length().max((flat(wire.at((a + b) / 2.0)) - flat(wire.at(a))).length());
         let mut from = c[0];
@@ -198,7 +201,7 @@ pub fn view_with(s: &Solid, side: Side, hidden: bool, job: &Job, progress: &dyn 
             let p = wire.at(m);
             let way = flat(wire.at(m + (to - from) * 1e-3)) - flat(wire.at(m - (to - from) * 1e-3));
             // a line that comes straight at the eye is a point
-            if long(from, to) < SAME / 2.0 { if let Some(b) = bits.last_mut() && b.wire == w && b.to == from { b.to = to } from = to; continue }
+            if long(from, to) < SAME / 2.0 { if let Some(b) = bits.last_mut() && b.to == from { b.to = to } from = to; continue }
             let n = way.left().unit();
             let side = if n.is_finite() { (f.x * n.x + f.y * n.y) * BESIDE } else { f.x * BESIDE };
             let to_eye = beside[w].map(|f| looks(f, p));
@@ -209,7 +212,11 @@ pub fn view_with(s: &Solid, side: Side, hidden: bool, job: &Job, progress: &dyn 
             if seen || hidden { bits.push(Bit { wire: w, from, to, seen, gone: false }) }
             from = to;
         }
-    }
+        bits
+    };
+    // each wire by itself, many at the same time
+    let mut bits: Vec<Bit> = cuts.par_iter_mut().enumerate().map(of_wire).collect::<Vec<_>>().concat();
+    if job.is_canceled() { return None }
     // what lies on top of each other in the picture is drawn once, and as seen when one of them is: long ones first
     let long: Vec<f64> = bits.iter().map(|b| { let w = &wires[b.wire]; (0..8).map(|k| { let g = |k: usize| flat(w.at(b.from + (b.to - b.from) * k as f64 / 8.0)); (g(k + 1) - g(k)).length() }).sum() }).collect();
     let mut first: Vec<usize> = (0..bits.len()).collect();
@@ -534,7 +541,10 @@ fn rim(s: &Solid, f: &Frame, seen: &[Prim], job: &Job) -> Option<Vec<Prim>> {
         let to_eye = (q[1] - q[0]).cross(q[2] - q[0]).dot(eye) > 0.0;
         for i in 0..3 { let (a, b) = (c[i], c[(i + 1) % 3]); *sides.entry((a.min(b), a.max(b))).or_insert(0) += if to_eye { 1 } else { -1 } }
     }
-    let mut steps: Vec<(Vec2, Vec2, f64)> = sides.into_iter().filter(|x| x.1 == 0).map(|((a, b), _)| (flat(a), flat(b), (p[a as usize].dot(eye) + p[b as usize].dot(eye)) / 2.0)).filter(|x| (x.1 - x.0).length() > SAME / 2.0).collect();
+    // (in an order of their own: a table gives them in another one each time, and where two lie on each other the first one is drawn)
+    let mut sides: Vec<(u32, u32)> = sides.into_iter().filter(|x| x.1 == 0).map(|x| x.0).collect();
+    sides.sort_unstable();
+    let mut steps: Vec<(Vec2, Vec2, f64)> = sides.into_iter().map(|(a, b)| (flat(a), flat(b), (p[a as usize].dot(eye) + p[b as usize].dot(eye)) / 2.0)).filter(|x| (x.1 - x.0).length() > SAME / 2.0).collect();
     steps.sort_by(|a, b| a.0.x.min(a.1.x).total_cmp(&b.0.x.min(b.1.x)).then(a.0.y.total_cmp(&b.0.y)).then(a.1.y.total_cmp(&b.1.y)));
     let mut cuts: Vec<Vec<f64>> = vec![vec![0.0, 1.0]; steps.len()];
     let mut open: Vec<usize> = Vec::new();

@@ -1,0 +1,70 @@
+# printer creality-k1c
+# A print file that is opened stands for itself: its card says what the file says, looking at it changes nothing, and what closes it is said in one line
+ready 120
+until Creality K1C 0.4 nozzle
+press Device
+until Add your printer to print from here.
+press Add printer
+until Search in the Wi-Fi
+click Address
+type 127.0.0.1#ws=47000,http=47001,https=47001,mjpeg=47002
+press Continue
+until Name (as you like)
+press Add
+until Ready
+press Prepare
+files /w/tmp/desk/cura_cube.gcode
+key CONTROL+I
+sleep 3500
+gone The print file was closed.
+# mode, light and dark, another page: it stays
+press Pro
+sleep 1500
+press Intermediate
+sleep 1500
+press Easy
+sleep 1500
+engine app.appearance {"dark": false}
+engine app.appearance {"dark": true}
+press Device
+sleep 1200
+engine project.state {}
+answered "only_gcode":true
+gone The print file was closed.
+press Choose filaments
+until cura_cube.gcode
+until This print file doesn't say for which printer it was made. Print it only on the one it was made for.
+shot /w/tmp/desk/opened-card.png
+press Only send
+until The file is on the printer.
+press OK
+# saving a project is no way out of it
+key CONTROL+S
+until An opened print file is no project, so there is nothing to save.
+# a part: one line, and its card asks for a slice
+press Prepare
+sleep 600
+files /w/tmp/desk/bracket.stl
+key CONTROL+I
+until The print file was closed.
+shot /w/tmp/desk/opened-closed.png
+sleep 3500
+engine project.state {}
+answered "only_gcode":false
+press Device
+sleep 1000
+press Choose filaments
+until The plate is not sliced
+# another printer, chosen as a preset
+engine project.new {"skip_confirm": true}
+press Prepare
+sleep 600
+files /w/tmp/desk/cura_cube.gcode
+key CONTROL+I
+sleep 3500
+engine presets.select {"type": "print", "name": "0.12mm Fine @Creality K1C"}
+until The print file was closed.
+close
+sleep 1200
+maybe No
+sleep 1200

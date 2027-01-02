@@ -2,7 +2,7 @@
 ready 120
 until Creality K1C 0.4 nozzle
 sleep 2000
-clickat 505 115
+press Design a part
 until Start with a shape
 tool Cylinder
 until Diameter: 20 mm
@@ -37,7 +37,7 @@ sleep 1000
 shot /w/tmp/desk/thread4.png
 click Prepare
 sleep 800
-clickat 505 115
+press Edit the shape
 until New part
 sleep 500
 press New part

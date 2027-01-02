@@ -7,15 +7,15 @@ sleep 1500
 files /w/tmp/desk/lamp_two_parts.3mf
 key CONTROL+I
 sleep 3500
-wheel 200 1000 30
+reach 200 1000 More for this part
 sleep 700
-maybe More for this part
+click More for this part
 sleep 700
-wheel 200 1000 30
+reach 200 1000 Supports where needed
 sleep 700
 click Supports where needed
 sleep 1500
-wheel 200 1000 30
+reach 200 1000 How supports come off
 sleep 700
 until How supports come off
 until As the preset has it

@@ -1,5 +1,6 @@
 //! What all printers have in common, whoever made them.
 
+use crate::hands::{Axes, Fan, Tune};
 use crate::json::{self, Look};
 use crate::parts;
 use crate::secret::Secret;
@@ -574,6 +575,17 @@ pub enum Can {
     Names,
     /// Move the head and find the start position, while nothing is printed.
     Move,
+    /// Set the fans in `status.fans`.
+    Fans,
+    /// Change these while it prints.
+    Flow,
+    Offset,
+    Advance,
+    Limits,
+    /// Stop everything at once; it has to be restarted afterwards.
+    Emergency,
+    /// Take a typed line.
+    Line,
     /// It knows how high its plate is, point by point.
     Mesh,
     /// It reports to a Spoolman by itself and can be told from which spool it prints.
@@ -582,6 +594,14 @@ pub enum Can {
     Refill,
     /// It can be told what hangs in its slots.
     Fill,
+    /// It feeds a slot into the nozzle and takes it out again when it is told to.
+    Load,
+    /// It reads the tags of its spools again when it is told to.
+    Reread,
+    /// One of its units dries when it is told to.
+    Dry,
+    /// It tells its files and its past prints.
+    Records,
     /// Start options.
     PickSlots,
     LevelBed,
@@ -611,7 +631,18 @@ impl Can {
             Can::Spool => "spool",
             Can::Refill => "refill",
             Can::Fill => "fill",
+            Can::Load => "load",
+            Can::Reread => "reread",
+            Can::Dry => "dry",
+            Can::Records => "records",
             Can::Move => "move",
+            Can::Fans => "fans",
+            Can::Flow => "flow",
+            Can::Offset => "offset",
+            Can::Advance => "advance",
+            Can::Limits => "limits",
+            Can::Emergency => "emergency",
+            Can::Line => "line",
             Can::Mesh => "mesh",
             Can::PickSlots => "slots",
             Can::LevelBed => "level_bed",
@@ -672,6 +703,13 @@ pub struct Status {
     pub storage: Option<Storage>,
     pub light: Option<bool>,
     pub speed: Option<u16>,
+    /// Where its head is, for printers that can be moved from here.
+    pub axes: Option<Axes>,
+    /// The fans that can be set.
+    pub fans: Vec<Fan>,
+    pub tune: Tune,
+    /// After so many seconds without work it switches its heat off by itself; 0: it does not. `None`: it does not say. See `own_off.rs`.
+    pub own_off: Option<u64>,
     pub camera: CameraKind,
     /// What is known about the single parts of the running print.
     pub parts: Option<parts::Now>,
@@ -698,6 +736,11 @@ impl Status {
             "storage": self.storage.map_or(Value::Null, |s| json!({"free": s.free, "total": s.total, "missing": s.missing})),
             "light": self.light,
             "speed": self.speed,
+            "axes": self.axes.as_ref().map_or(Value::Null, Axes::json),
+            "fans": self.fans.iter().map(|f| json!({"id": f.id, "name": f.name, "percent": f.percent})).collect::<Vec<_>>(),
+            "tune": self.tune.json(),
+            "own_off": self.own_off,
+            "by_hand": crate::hands::BY_HAND,
             "camera": self.camera.name(),
             "parts": self.parts.as_ref().map_or(Value::Null, parts::Now::json),
             "spool": self.spool.as_ref().map_or(Value::Null, |s| json!({"id": s.number, "connected": s.connected})),
@@ -819,6 +862,19 @@ pub enum Action {
         /// `#RRGGBB`, or empty
         color: String,
     },
+    /// Filament by hand, see `feed.rs`: this slot into the nozzle, what is there out again, the tag of this spool read once more.
+    Load {
+        slot: String,
+    },
+    Unload,
+    Reread {
+        slot: String,
+    },
+    /// A filament unit dries what hangs in it, or stops that, see `dry.rs`. `unit`: as the slots call it.
+    Dry {
+        unit: String,
+        on: bool,
+    },
     /// Percent.
     Speed {
         percent: u16,
@@ -834,10 +890,38 @@ pub enum Action {
     Move {
         axis: char,
         mm: f64,
+        /// How far each axis goes as far as the slicer knows; the smaller room counts.
+        own: Option<[(f64, f64); 3]>,
     },
     /// Finds the start position; no letters: of all axes.
     Home {
         axes: String,
+    },
+    /// Percent; `id` from `status.fans`.
+    Fan {
+        id: String,
+        percent: u8,
+    },
+    /// Percent.
+    Flow {
+        percent: u16,
+    },
+    /// Brings the nozzle closer to the plate (less) or away from it, in millimeters from where it is.
+    Offset {
+        mm: f64,
+    },
+    Advance {
+        value: f64,
+    },
+    /// mm/s² and mm/s.
+    Limits {
+        acceleration: Option<f64>,
+        velocity: Option<f64>,
+    },
+    Emergency,
+    /// What a person has typed.
+    Line {
+        text: String,
     },
     /// From here on it prints from this spool of its Spoolman; `None`: from none.
     Spool {
@@ -872,8 +956,19 @@ impl Action {
             Action::Spool { .. } => "spool",
             Action::Refill { .. } => "refill",
             Action::Fill { .. } => "fill",
+            Action::Load { .. } => "load",
+            Action::Unload => "unload",
+            Action::Reread { .. } => "reread",
+            Action::Dry { .. } => "dry",
             Action::Move { .. } => "move",
             Action::Home { .. } => "home",
+            Action::Fan { .. } => "fan",
+            Action::Flow { .. } => "flow",
+            Action::Offset { .. } => "offset",
+            Action::Advance { .. } => "advance",
+            Action::Limits { .. } => "limits",
+            Action::Emergency => "emergency",
+            Action::Line { .. } => "line",
             Action::Refresh => "refresh",
         }
     }
@@ -893,7 +988,17 @@ impl Action {
             Action::Spool { .. } => Can::Spool,
             Action::Refill { .. } => Can::Refill,
             Action::Fill { .. } => Can::Fill,
+            Action::Load { .. } | Action::Unload => Can::Load,
+            Action::Reread { .. } => Can::Reread,
+            Action::Dry { .. } => Can::Dry,
             Action::Move { .. } | Action::Home { .. } => Can::Move,
+            Action::Fan { .. } => Can::Fans,
+            Action::Flow { .. } => Can::Flow,
+            Action::Offset { .. } => Can::Offset,
+            Action::Advance { .. } => Can::Advance,
+            Action::Limits { .. } => Can::Limits,
+            Action::Emergency => Can::Emergency,
+            Action::Line { .. } => Can::Line,
             Action::Refresh => return None,
         })
     }
@@ -919,6 +1024,15 @@ impl Action {
             "bed" => Action::Bed { degrees: degrees()? },
             "chamber" => Action::Chamber { degrees: degrees()? },
             "light" => Action::Light { on: value.flag("on").ok_or_else(|| wrong("on missing"))? },
+            "load" | "reread" => {
+                let slot = value.raw("slot").filter(|s| !s.is_empty() && s.len() < 20).ok_or_else(|| wrong("slot missing"))?.to_owned();
+                if value.raw("action") == Some("load") { Action::Load { slot } } else { Action::Reread { slot } }
+            }
+            "unload" => Action::Unload,
+            "dry" => Action::Dry {
+                unit: value.raw("unit").filter(|u| !u.is_empty() && u.len() < 60).ok_or_else(|| wrong("unit missing"))?.to_owned(),
+                on: value.flag("on").ok_or_else(|| wrong("on missing"))?,
+            },
             "refill" => Action::Refill { on: value.flag("on").ok_or_else(|| wrong("on missing"))? },
             "speed" => {
                 let percent =
@@ -938,7 +1052,12 @@ impl Action {
                 let axis = value.raw("axis").and_then(|a| a.chars().next()).map(|a| a.to_ascii_uppercase());
                 let axis = axis.filter(|a| matches!(a, 'X' | 'Y' | 'Z' | 'E')).ok_or_else(|| wrong("axis missing"))?;
                 let mm = value.num("mm").filter(|mm| mm.abs() <= 200.0).ok_or_else(|| wrong("mm missing or too much"))?;
-                Action::Move { axis, mm }
+                let ends = |i: usize| {
+                    let pair = value.at("own").as_array()?.get(i)?;
+                    Some((pair.num("0")?, pair.num("1")?))
+                };
+                let own = ends(0).zip(ends(1)).zip(ends(2)).map(|((x, y), z)| [x, y, z]);
+                Action::Move { axis, mm, own }
             }
             "home" => {
                 let axes = value.raw("axes").unwrap_or_default().to_ascii_uppercase();
@@ -946,6 +1065,44 @@ impl Action {
                     return Err(wrong("odd axes"));
                 }
                 Action::Home { axes }
+            }
+            "fan" => {
+                let id = value.raw("fan").filter(|id| !id.is_empty() && id.len() < 100).ok_or_else(|| wrong("fan missing"))?.to_owned();
+                let percent = value.int("percent").filter(|p| (0..=100).contains(p)).ok_or_else(|| wrong("percent missing"))?;
+                Action::Fan { id, percent: percent as u8 }
+            }
+            "flow" => {
+                let percent = value.int("percent").filter(|p| (50..=200).contains(p)).ok_or_else(|| wrong("from 50 to 200"))?;
+                Action::Flow { percent: percent as u16 }
+            }
+            "offset" => {
+                let mm = value.num("mm").filter(|mm| *mm != 0.0 && mm.abs() <= crate::hands::NUDGE + 1e-9);
+                Action::Offset { mm: mm.ok_or_else(|| wrong("mm missing or too much"))? }
+            }
+            "advance" => {
+                Action::Advance { value: value.num("value").filter(|v| (0.0..=2.0).contains(v)).ok_or_else(|| wrong("from 0 to 2"))? }
+            }
+            "limits" => {
+                let within = |key: &str, most: f64| value.num(key).map(|v| (1.0..=most).contains(&v).then_some(v).ok_or_else(|| wrong("odd limit")));
+                let (acceleration, velocity) = (within("acceleration", 100_000.0).transpose()?, within("velocity", 2000.0).transpose()?);
+                if acceleration.is_none() && velocity.is_none() {
+                    return Err(wrong("nothing to change"));
+                }
+                Action::Limits { acceleration, velocity }
+            }
+            "emergency" => Action::Emergency,
+            // what it would do has been said to the person, who has agreed to exactly this
+            "line" => {
+                let text = value.raw("text").map(str::trim).filter(|t| !t.is_empty() && t.len() <= 500).ok_or_else(|| wrong("text missing"))?;
+                if text.chars().any(|c| c.is_control() && c != '\n') {
+                    return Err(wrong("odd letters"));
+                }
+                let said = crate::hands::effects(text);
+                if !said.is_empty() && value.flag("yes") != Some(true) {
+                    let words: Vec<&str> = said.iter().map(|e| e.words()).collect();
+                    return Err(wrong("nobody has agreed to this").say(words.join(" ")).hint("").extra(json!({"ask": true})));
+                }
+                Action::Line { text: text.to_owned() }
             }
             // null has to be said, too: from no spool
             "spool" if value.get("spool").is_some_and(|s| s.is_null() || s.as_i64().is_some_and(|n| n >= 0)) => {

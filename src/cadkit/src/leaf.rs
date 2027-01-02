@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use solidkit::{Job, Solid, Surface, Vec2, Vec3, combine, vec2, vec3};
 use std::collections::HashMap;
 use std::f64::consts::TAU;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -146,29 +146,39 @@ pub struct Known(HashMap<(u64, Side, bool, bool), Arc<View>>, HashMap<u64, Optio
 
 impl Views {
     /// Makes what is missing. `progress`: from 0 to 1 over all of it. None: canceled.
-    pub fn of(leaf: &Leaf, solid: &Solid, hidden: bool, known: &mut Known, job: &Job, progress: &dyn Fn(f64)) -> Option<Views> {
+    pub fn of(leaf: &Leaf, solid: &Solid, hidden: bool, known: &mut Known, job: &Job, progress: &(dyn Fn(f64) + Sync)) -> Option<Views> {
         let part = solid.fingerprint();
         // of earlier parts only the last few are worth keeping
         if known.0.len() > 24 { known.0.retain(|k, _| k.0 == part); known.1.retain(|k, _| *k == part) }
         let cut = leaf.cut && leaf.has(Seat::Front);
         let open = if cut { known.1.entry(part).or_insert_with(|| cut_open(solid, job)).clone() } else { None };
         if job.is_canceled() { known.1.remove(&part); return None }
-        let mut views = HashMap::new();
-        for (n, seat) in leaf.seats.iter().enumerate() {
+        let all: Vec<(Seat, (u64, Side, bool, bool))> = leaf.seats.iter().map(|seat| {
             let (side, opened) = (leaf.side(*seat), *seat == Seat::Front && open.is_some());
-            let behind = hidden && *seat != Seat::Slanted && !opened;
-            let key = (part, side, behind, opened);
-            let v = match known.0.get(&key) {
-                Some(v) => v.clone(),
-                None => {
-                    let s = if opened { &open.as_ref().expect("just seen").0 } else { solid };
-                    let v = Arc::new(view_with(s, side, behind, job, &|p| progress((n as f64 + p) / leaf.seats.len() as f64))?);
-                    known.0.insert(key, v.clone());
-                    v
-                }
-            };
-            views.insert(*seat, v);
+            (*seat, (part, side, hidden && *seat != Seat::Slanted && !opened, opened))
+        }).collect();
+        let mut new: Vec<_> = Vec::new();
+        for (_, key) in &all { if !known.0.contains_key(key) && !new.contains(key) { new.push(*key) } }
+        // All that are missing at the same time. The first one on the thread that asks: whoever listens there is told by it, and hears how far they are together.
+        let far = Mutex::new(vec![0.0f64; new.len()]);
+        let make = |n: usize| {
+            let (_, side, behind, opened) = new[n];
+            let s = if opened { &open.as_ref().expect("just seen").0 } else { solid };
+            view_with(s, side, behind, job, &|p| {
+                let mut far = far.lock().unwrap_or_else(|e| e.into_inner());
+                far[n] = far[n].max(p);
+                progress(((all.len() - new.len()) as f64 + far.iter().sum::<f64>()) / all.len() as f64);
+            })
+        };
+        let mut made: Vec<Option<View>> = new.iter().map(|_| None).collect();
+        if let Some((here, others)) = made.split_first_mut() {
+            rayon::in_place_scope(|scope| {
+                for (n, v) in others.iter_mut().enumerate() { let make = &make; scope.spawn(move |_| *v = make(n + 1)) }
+                *here = make(0);
+            });
         }
+        for (key, v) in new.iter().zip(made) { if let Some(v) = v { known.0.insert(*key, Arc::new(v)); } }
+        let views = all.iter().map(|(seat, key)| Some((*seat, known.0.get(key)?.clone()))).collect::<Option<HashMap<_, _>>>()?;
         Some(Views { solid: solid.clone(), views, open, screws: Vec::new() })
     }
 }

@@ -113,7 +113,8 @@ in `page.rs` hold the connection. Rules that are tested:
 - the key of the station stays in `localStorage` and is never in an address or a message
 - a browser that refuses, by the person, an administrator or because it can't, leads back to saving the file
 
-`test/station.sh` runs page, station and simulated printers in a network namespace without a way out. The browser's own question about the local network
+`test/station.sh` runs page, station and simulated printers in a network namespace without a way out. `--older PROGRAM` is a `try-station`
+built from a release before this one: a page is often newer than the program on the tablet, and what that one cannot do is said in words. The browser's own question about the local network
 cannot be shown there: the tests set its answer. Works in Chrome and Edge from version 147, not in Firefox, Safari and any browser on an iPhone.
 
 ## Questions of the engine
@@ -203,3 +204,7 @@ Python plugins, accounts, updates.
   operation of the engine waits for the worker's thread, also while it draws.
 - Preset files (`.opc`) of an older engine are read without a word and give other values. `make_page.py` checks what they were made from.
 - The heap has a limit that fits the device (`words::heap_limit`), so that a model that is too large ends in a message and not in a dead page.
+- Emscripten 7.0.5 does not know that limit: it takes `MAXIMUM_MEMORY` (4 GB) for it and asks for at least 5 % more than the heap has, so the last 5 %
+  below the real limit could never be had. `patches/emscripten-grow-exactly.patch` adds one more try with just what is needed. `setup.sh` names the version,
+  `engine.sh` ends when a patch doesn't fit, and `make_page.py` takes no engine that was linked without it. When Emscripten is raised, look whether
+  `emscripten_resize_heap` in `src/lib/libcore.js` still needs it.

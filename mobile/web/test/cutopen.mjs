@@ -1,5 +1,5 @@
 // The tests of "Look inside" in the design tool: the part is cut open in the picture, and stays as it is. Run by page.mjs.
-import { has, text, press, o } from './drive.mjs';
+import { has, text, press, o, arrived } from './drive.mjs';
 import assert from 'node:assert/strict';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -7,7 +7,7 @@ export default ({ ready }) => {
   const calm = async p => { await has(p, '#d-title'); for (let i = 0, same = 0, was = ''; i < 1200 && same < 4; i++) { const now = await p.evaluate(() => document.querySelector('.told[aria-busy]') ? '' : document.querySelector('#side').innerText + document.querySelector('#marks').innerHTML.length); same = now && now === was ? same + 1 : 0; was = now; await wait(60); } };
   const type = async (p, q, v) => { await has(p, q); await p.$eval(q, e => { e.focus(); e.select(); }); await p.keyboard.type(v); await p.keyboard.press('Enter'); await calm(p); };
   /// the picture, small; how many of its points are other ones than in another
-  const picture = async p => { await wait(500); return p.evaluate(() => { const c = document.querySelector('#view'), d = document.createElement('canvas'); d.width = 200; d.height = 120; const g = d.getContext('2d'); g.drawImage(c, 0, 0, 200, 120); return [...g.getImageData(0, 0, 200, 120).data]; }); };
+  const picture = async p => { await wait(150); await arrived(p); await wait(300); return p.evaluate(() => { const c = document.querySelector('#view'), d = document.createElement('canvas'); d.width = 200; d.height = 120; const g = d.getContext('2d'); g.drawImage(c, 0, 0, 200, 120); return [...g.getImageData(0, 0, 200, 120).data]; }); };
   const other = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++; return n; };
   const deep = p => p.$eval('#d-section-deep', e => e.value), said = p => text(p, '#d-section-to-text');
   return {

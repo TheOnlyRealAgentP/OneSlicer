@@ -1,6 +1,6 @@
 // The tests of "Look": presets, one's own, the builder beside the page, files, day and night. Run by page.mjs. Which colors a look has and that all
 // of them can be read is tested in lookkit/src/theme.rs; here that the page takes them, keeps them and gives them on.
-import { browser, open, has, idle, press, printer, give, o } from './drive.mjs';
+import { browser, open, has, idle, press, printer, give, o, soon } from './drive.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,7 +32,7 @@ export default ({ model }) => ({
       assert.ok(await p.evaluate(() => { const d = document.querySelector('dialog').getBoundingClientRect(); return d.left > innerWidth * 0.5 && getComputedStyle(document.querySelector('dialog'), '::backdrop').backgroundColor === 'rgba(0, 0, 0, 0)'; }));
       const [file] = await Promise.all([p.evaluate(() => new Promise(r => { const c = URL.createObjectURL; URL.createObjectURL = b => { b.text().then(r); URL.createObjectURL = c; return c.call(URL, b); }; document.querySelector('#look-save').click(); }))]); assert.match(file, /"oneslicer_look": 1/); assert.match(file, /"name": "Garage"/);
       // the next visit has it; deleted, the first one comes back; out of the file it is there again
-      await p.goto(s.url); await has(p, '#printer'); await idle(p); assert.equal((await css(p, '--main')).toUpperCase(), '#30D5C8'); await press(p, '#shade'); await box(p, 'looks'); await press(p, '#look-drop-m1'); await wait(150); assert.equal(await p.$('#look-m1'), null); assert.equal(await p.$eval('#look-graphite', e => e.checked), true);
+      await p.goto(s.url); await has(p, '#printer'); await idle(p); assert.equal((await css(p, '--main')).toUpperCase(), '#30D5C8'); await press(p, '#shade'); await box(p, 'looks'); await press(p, '#look-drop-m1'); await wait(150); await soon(async () => assert.equal(await p.$('#look-m1'), null)); assert.equal(await p.$eval('#look-graphite', e => e.checked), true);
       const f = path.join(o.tmp, 'garage.look.json'); fs.writeFileSync(f, file); const give2 = async f => { const i = await p.$('#look-file'); await i.uploadFile(f); await wait(300); }; await give2(f); assert.equal((await css(p, '--main')).toUpperCase(), '#30D5C8'); assert.ok(await p.$eval('#look-m1', e => e.checked));
       const bad = path.join(o.tmp, 'bad.json'); fs.writeFileSync(bad, '{"name":"x"}'); await give2(bad); assert.match(await p.$eval('.looks', e => e.innerText), /not a look of OneSlicer/); fs.writeFileSync(bad, 'x'.repeat(50000)); await give2(bad); assert.match(await p.$eval('.looks', e => e.innerText), /too large/);
       // day and night have one each

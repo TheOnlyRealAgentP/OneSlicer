@@ -35,6 +35,7 @@ layer-heights
 
 # Several colors
 several-filaments
+colors
 filament-units
 less-waste
 

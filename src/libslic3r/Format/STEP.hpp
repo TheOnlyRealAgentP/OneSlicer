@@ -72,6 +72,8 @@ public:
     bool preprocess(const char* path, std::string &output_path);
     static bool isUtf8File(const char* path);
     static bool isUtf8(const std::string str);
+    // "SOLID" and the like: no name that somebody gave
+    static bool isKind(const std::string &name);
 private:
     static bool isGBK(const std::string str);
     static int preNum(const unsigned char byte);

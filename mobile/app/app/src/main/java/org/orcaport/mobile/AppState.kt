@@ -130,7 +130,14 @@ class AppState(ctx: Context) {
     var toast by mutableStateOf<String?>(null)
 
     /** Plater state: objects, plates, selection, undo (Plater.cpp state()) */
-    var project by mutableStateOf(JSONObject())
+    private var projectNow by mutableStateOf(JSONObject())
+    var project: JSONObject
+        get() = projectNow
+        set(v) {
+            projectNow = v
+            // an opened print file stands for itself: no result of a plate and no document of the project before belongs to it
+            if (v.optBoolean("only_gcode")) { sliceResults.clear(); projectUri = null }
+        }
     /** mm or inches for the size of things (use_inches); the engine writes some of the texts itself and is asked for new ones */
     fun inches(on: Boolean) {
         if (bench.model.Units.inches == on) return
@@ -169,8 +176,8 @@ class AppState(ctx: Context) {
     /** the sliced plate goes to a printer: its slots and the last tap are on the Device page */
     fun printPlate() { printers.open(); printers.prepare(); tab = MainTab.Device }
     val hasObjects get() = (project.optJSONArray("objects")?.length() ?: 0) > 0
-    /** the new look also knows when a result is older than the settings or the parts: then it is not given out */
-    val canExport get() = sliceResults[project.optInt("current_plate")]?.optString("state") == "done" && (!newLook || look?.sliced != false)
+    /** the new look also knows when a result is older than the settings or the parts: then it is not given out. A print file that was opened is there as it is */
+    val canExport get() = project.optBoolean("only_gcode") || sliceResults[project.optInt("current_plate")]?.optString("state") == "done" && (!newLook || look?.sliced != false)
     /** the 3D view's overlay anchors (plate labels), refreshed after each frame */
     var overlay by mutableStateOf(JSONObject())
 
@@ -559,7 +566,9 @@ class AppState(ctx: Context) {
             } catch (e: Exception) { toast = e.message }
         }
     }
-    fun export(cmd: String, args: JSONObject, name: String, done: String) = saveDocument(name) { uri -> exportInto(uri, cmd, args, name, done) }
+    fun export(cmd: String, args: JSONObject, name: String, done: String) {
+        scope.launch { if (cmd != "project.export_sliced" || mayLeave(if (args.optBoolean("all")) -1 else args.optInt("plate", -1))) saveDocument(name) { uri -> exportInto(uri, cmd, args, name, done) } }
+    }
 
     /** an export that writes several files (one per object, an OBJ with its MTL): into a folder the user picks; the
      *  engine writes them into the cache ("dir", or "path" for a named main file) and they are copied over */
@@ -588,7 +597,10 @@ class AppState(ctx: Context) {
 
     /** Plater::export_gcode: the current plate's G-code, named like the desktop names it */
     fun exportGcode() { val plate = project.optInt("current_plate"); shelf.guard(plate, "Save anyway", "Change the spool and save") { exportGcode(plate) } }
+    /** What would spoil the print is asked about before a place for the file is chosen; the ways out don't ask again. */
+    private suspend fun mayLeave(plate: Int) = runCatching { engine.call("print_file.may_leave", jobj("plate" to plate)) }.getOrDefault(true) != false
     private fun exportGcode(plate: Int) = scope.launch {
+        if (!mayLeave(plate)) return@launch
         val name = runCatching { engine.call("slice.gcode_name", jobj("plate" to plate)) as String }.getOrDefault("plate.gcode")
         saveDocument(name) { uri -> exportInto(uri, "slice.export_gcode", jobj("plate" to plate), name, "G-code exported") { shelf.saved(plate, "file", name) } }
     }
@@ -601,6 +613,7 @@ class AppState(ctx: Context) {
 
     /** Plater::save_project: to the opened 3MF, or Save Project as */
     fun saveProject(saveAs: Boolean = false) {
+        if (project.optBoolean("only_gcode")) { toast = org.orcaport.mobile.ui.tr("An opened print file is no project, so there is nothing to save."); return }
         val name = project.optString("project").ifEmpty { "Untitled" }.removeSuffix(".3mf") + ".3mf"
         val target = projectUri
         if (!saveAs && target != null) exportInto(target, "project.save", JSONObject(), name, "")
@@ -686,6 +699,7 @@ class AppState(ctx: Context) {
                 if (data.has("warnings")) { val w = data.getJSONArray("warnings"); for (i in 0 until w.length()) w.optString(i).takeIf { it !in sliceWarnings }?.let { sliceWarnings += it } }
             }
             "compare" -> compare.onEvent(data)
+            "sections" -> look?.colors?.onEvent(data)
             "slice_finished" -> { slicing = false; sliced?.complete(data); redraw() }
             "calib_prepare" -> tab = MainTab.Prepare
             "restart_app" -> restartApp()
@@ -800,7 +814,8 @@ class AppState(ctx: Context) {
     /** What becomes of a model that comes in: "plate", "print", "edit", or "" to ask. */
     var afterDownload by mutableStateOf("")
         private set
-    init { printers.onPresets = { presets = it; redraw() }; printers.orderHint = { units.plan?.optString("why")?.takeIf { units.order == "file" } }; printers.lookAtSlots = { id -> printers.current = id; units.lookAt(id) }; printers.filling = filling }
+    init { printers.onPresets = { presets = it; redraw() }; printers.orderHint = { units.plan?.optString("why")?.takeIf { units.order == "file" } }; printers.lookAtSlots = { id -> printers.current = id; units.lookAt(id) }; printers.filling = filling
+        printers.hands.mode = { when (look?.mode) { bench.model.Mode.Easy -> "easy"; bench.model.Mode.Pro -> "pro"; else -> "intermediate" } } }
     private fun modelPrefs() = appContext?.getSharedPreferences("models", Context.MODE_PRIVATE)
     fun loadAfterDownload() { afterDownload = modelPrefs()?.getString("after_download", "").orEmpty() }
     fun afterDownload(what: String) { afterDownload = what; modelPrefs()?.edit()?.putString("after_download", what)?.apply() }

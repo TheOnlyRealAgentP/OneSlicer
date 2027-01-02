@@ -23,7 +23,7 @@ click Dark
 sleep 600
 click Neon
 sleep 600
-wheel 560 600 40
+reach 560 600 Begin
 sleep 600
 press Begin
 until Warmth
@@ -33,17 +33,17 @@ press Main color
 sleep 900
 press Main color
 sleep 600
-wheel 1290 700 40
+reach 1290 700 Typewriter
 sleep 600
 click Typewriter
 sleep 900
 press Back one step
 sleep 900
-wheel 1290 700 60
+reach 1290 700 All looks
 sleep 900
 press All looks
 until Blueprint
-wheel 560 600 60
+reach 560 600 My look 1
 until My look 1
 close
 sleep 1200

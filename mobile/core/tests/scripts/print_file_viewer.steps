@@ -8,3 +8,7 @@ project.load {"paths": ["${out}/cube.gcode"], "new_project": true}
 expect {"at": "/only_gcode", "is": true}
 preview {"plate": 0}
 expect {"at": "/layers", "count": 100}
+# its filament is its own, not that of the plate that was sliced before
+project.load {"paths": ["${here}/../files/cura_cube.gcode"], "new_project": true}
+preview {"plate": 0}
+expect {"at": "/legend/sections/3/pairs/0/1", "is": "0.04 m  0.12g"}

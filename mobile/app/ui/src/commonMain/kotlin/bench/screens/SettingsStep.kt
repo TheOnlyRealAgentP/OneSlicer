@@ -1,5 +1,6 @@
 package bench.screens
 
+import bench.parts.overKeys
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -96,7 +97,7 @@ import bench.theme.line
 @Composable
 fun SettingsStep(s: UiState, a: Actions) = Stage(
     s, a, emptyList(), { free, lanes -> SceneSpec(if (lanes.sheet) partEye(s) else plateEye(s), free, sceneParts(s), s.printer.size.x to s.printer.size.y, corner = s.corner, count = s.count) }, { MainFor(s, a, it) }, sheetPart = if (s.mode == Mode.Easy) 0.60f else 0.66f,
-    panel = { when (s.mode) { Mode.Easy -> EasySettings(s, a); Mode.Intermediate -> MiddleSettings(s, a); Mode.Pro -> if (s.raw.isEmpty()) MiddleSettings(s, a) else ProSettings(s, a) } },
+    panel = { if (s.colors != null) ColorsPanel(s, a) else when (s.mode) { Mode.Easy -> EasySettings(s, a); Mode.Intermediate -> MiddleSettings(s, a); Mode.Pro -> if (s.raw.isEmpty()) MiddleSettings(s, a) else ProSettings(s, a) } },
 )
 
 /** A printer as a line drawing by the way it is built: no brand's picture, the same hand as everything else. */
@@ -237,7 +238,7 @@ private fun AllGroups(s: UiState, a: Actions, modifier: Modifier) = Row(modifier
     Column(Modifier.width(74.dp).fillMaxHeight().background(c.frame).line(c.line, Side.End).verticalScroll(rememberScrollState())) {
         s.groups.forEachIndexed { i, g -> GroupTile(g, i == here, { led = i; scope.launch { at.animateScrollToItem(starts[i]) } }, Modifier.fillMaxWidth(), Side.Start) }
     }
-    LazyColumn(Modifier.weight(1f).fillMaxHeight(), at) {
+    LazyColumn(Modifier.weight(1f).overKeys().fillMaxHeight(), at) {
         for (g in s.groups) {
             item(key = "group ${g.id}") { Column { Section(g.name, Modifier.fillMaxWidth().line(c.line, Side.Bottom).padding(start = Gap.m, top = Gap.l, bottom = 6.dp)) ; if (g.id == "supports") Ways(s, a, true) } }
             items(g.settings, key = { "${g.id} ${it.key}" }) { x -> SettingRow(x, s.open == x.key, a, Has.Learn in s.has) }
@@ -273,7 +274,7 @@ private fun GroupTile(g: SettingGroup, on: Boolean, onClick: () -> Unit, modifie
 }
 
 @Composable
-private fun GroupSettings(s: UiState, a: Actions, g: SettingGroup, modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState())) {
+private fun GroupSettings(s: UiState, a: Actions, g: SettingGroup, modifier: Modifier) = Column(modifier.overKeys().verticalScroll(rememberScrollState())) {
     if (g.id == "supports") { Ways(s, a, true); if (s.profile.ways.isNotEmpty()) Hair() }
     for (x in g.settings) SettingRow(x, s.open == x.key, a, Has.Learn in s.has)
     Spacer(Modifier.height(Gap.xl))
@@ -384,7 +385,7 @@ fun ColumnScope.ProSettings(s: UiState, a: Actions) {
     InEasy(s, a)
     if (rows.isEmpty() && s.easyHits.isNotEmpty()) Unit
     else if (rows.isEmpty()) bench.parts.Empty(Icons.Search, if (q.isEmpty()) "Nothing changed" else "Nothing found", if (q.isEmpty()) (if (own != null) "${own.name} is printed like everything else." else "Every value is that of the preset.") else "No setting fits “$q”.", Modifier.weight(1f))
-    else LazyColumn(Modifier.weight(1f).fillMaxWidth(), at) {
+    else LazyColumn(Modifier.weight(1f).overKeys().fillMaxWidth(), at) {
         blocks.forEachIndexed { n, (g, list) ->
             item(key = "group $n $g") { Row(Modifier.fillMaxWidth().padding(start = Gap.l, end = Gap.m, top = Gap.m, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { Section(g, Modifier.weight(1f)); if (hits != null && list.size > 1) Txt("${list.size}", style = Bench.type.small, color = c.ink3) } }
             items(list, key = { it.id }) { RawRow(it, a, q, if (half) 160.dp else 108.dp, it.id == s.lit, drawn, patternIn(s.raw)) }
@@ -449,7 +450,7 @@ fun ColumnScope.ProSearch(s: UiState, a: Actions) {
     InEasy(s, a)
     if (rows.isEmpty() && s.easyHits.isNotEmpty()) Unit
     else if (rows.isEmpty()) bench.parts.Empty(Icons.Search, if (q.isEmpty()) (if (s.onlyChanged) "Nothing changed" else "Search all settings") else "Nothing found", if (q.isEmpty()) (if (s.onlyChanged) "Every value is that of the preset." else "Process, filament and printer at once. A slip of the finger is forgiven.") else "No setting fits “$q”.", Modifier.weight(1f))
-    else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+    else LazyColumn(Modifier.weight(1f).overKeys().fillMaxWidth()) {
         rows.forEachIndexed { i, r ->
             val place = "${r.tab.title}, ${r.page}"
             if (i == 0 || rows[i - 1].let { "${it.tab.title}, ${it.page}" } != place) item(key = "place $i") { Section(place, Modifier.padding(start = Gap.l, top = Gap.m, bottom = 2.dp)) }

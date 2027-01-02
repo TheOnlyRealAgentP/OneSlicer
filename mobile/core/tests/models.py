@@ -290,9 +290,48 @@ def drawings(w):
     for name, inside in DRAWINGS.items(): w(f'{name}.svg', f'<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50">{inside}</svg>')
 
 
+def step_blocks(products):
+    """a STEP file (AP214) of blocks, as text alone. products: (name, [(x, y, z, width, depth, height), ...]); a product with several blocks is one shape with several bodies"""
+    out = []
+    def e(s): out.append(s); return len(out)
+    vec = lambda v: '(%s)' % ','.join(f'{x:.6f}' for x in v)
+    app = e("APPLICATION_CONTEXT('automotive design')"); e(f"APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{app})")
+    made, design = e(f"PRODUCT_CONTEXT('',#{app},'mechanical')"), e(f"PRODUCT_DEFINITION_CONTEXT('part definition',#{app},'design')")
+    mm, rad, sr = e('(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))'), e('(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.))'), e('(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT())')
+    near = e(f"UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-07),#{mm},'distance_accuracy_value','')")
+    space = e(f"(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{near})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#{mm},#{rad},#{sr})) REPRESENTATION_CONTEXT('','3D'))")
+    point, way = lambda v: e(f"CARTESIAN_POINT('',{vec(v)})"), lambda v: e(f"DIRECTION('',{vec(v)})")
+    place = lambda o, z, x: e(f"AXIS2_PLACEMENT_3D('',#{point(o)},#{way(z)},#{way(x)})")
+    zero = place((0, 0, 0), (0, 0, 1), (1, 0, 0))
+    def block(x, y, z, w_, d, h):
+        c = [(x + w_ * (i & 1), y + d * (i >> 1 & 1), z + h * (i >> 2)) for i in range(8)]; v = [e(f"VERTEX_POINT('',#{point(p)})") for p in c]; edges = {}
+        def edge(i, j):
+            k = (min(i, j), max(i, j))
+            if k not in edges:
+                a, b = c[k[0]], c[k[1]]; l = sum((q - p) ** 2 for p, q in zip(a, b)) ** .5
+                line = e(f"LINE('',#{point(a)},#{e(f"VECTOR('',#{way([(q - p) / l for p, q in zip(a, b)])},1.)")})"); edges[k] = e(f"EDGE_CURVE('',#{v[k[0]]},#{v[k[1]]},#{line},.T.)")
+            return e(f"ORIENTED_EDGE('',*,*,#{edges[k]},.{'T' if i < j else 'F'}.)")
+        faces = []
+        for ring, n, u in (((0, 2, 3, 1), (0, 0, -1), (1, 0, 0)), ((4, 5, 7, 6), (0, 0, 1), (1, 0, 0)), ((0, 1, 5, 4), (0, -1, 0), (1, 0, 0)), ((2, 6, 7, 3), (0, 1, 0), (1, 0, 0)), ((0, 4, 6, 2), (-1, 0, 0), (0, 1, 0)), ((1, 3, 7, 5), (1, 0, 0), (0, 1, 0))):
+            loop = e("EDGE_LOOP('',(%s))" % ','.join(f'#{edge(ring[i], ring[(i + 1) % 4])}' for i in range(4)))
+            faces.append(e(f"ADVANCED_FACE('',(#{e(f"FACE_OUTER_BOUND('',#{loop},.T.)")}),#{e(f"PLANE('',#{place(c[ring[0]], n, u)})")},.T.)"))
+        return e(f"MANIFOLD_SOLID_BREP('',#{e("CLOSED_SHELL('',(%s))" % ','.join(f'#{f}' for f in faces))})")
+    for name, blocks in products:
+        p = e(f"PRODUCT('{name}','{name}','',(#{made}))"); e(f"PRODUCT_RELATED_PRODUCT_CATEGORY('part','',(#{p}))")
+        d = e(f"PRODUCT_DEFINITION('design','',#{e(f"PRODUCT_DEFINITION_FORMATION('','',#{p})")},#{design})"); s = e(f"PRODUCT_DEFINITION_SHAPE('','',#{d})")
+        e(f"SHAPE_DEFINITION_REPRESENTATION(#{s},#{e(f"ADVANCED_BREP_SHAPE_REPRESENTATION('',(#{zero},{','.join(f'#{block(*b)}' for b in blocks)}),#{space})")})")
+    head = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('blocks'),'2;1');\nFILE_NAME('blocks','2027-01-01T00:00:00',(''),(''),'','','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n"
+    return head + ''.join(f'#{i}={s};\n' for i, s in enumerate(out, 1)) + 'ENDSEC;\nEND-ISO-10303-21;\n'
+def crates():
+    """blocks enough for a file that is read in pieces: twenty products with one, and two with so many that they don't fit into one piece"""
+    at = lambda i, z: (3.0 * (i % 40), 3.0 * (i // 40), z, 2.0, 2.0, 1.0 + i % 3)
+    return step_blocks([(f'Block {i + 1}', [at(i, 0)]) for i in range(20)] + [('Floor', [at(i, 10) for i in range(650)]), ('Roof', [at(i, 20) for i in range(650)])])
+
+
 def large(w):
     """drawings with very many lines, for scripts/large_drawings.steps (not sliced one by one: thousands of holes in every layer take the slicer minutes)"""
     w('lace.svg', lace()); w('map.svg', coast())
+    w('crates.step', crates())   # for scripts/step_large.steps
 
 
 def odd(w):

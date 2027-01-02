@@ -6,7 +6,9 @@
 use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, wrong_sort};
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
+use crate::feed::{self, What};
 use crate::fill::Entry;
+use crate::hands::{Axes, Fan, Tune};
 use crate::json::{self, Look};
 use crate::model::{
     Action, Air, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, Slot, State, Status, Storage, Target, UnitNow,
@@ -16,6 +18,7 @@ use crate::net::http::{Feed, Http, Login};
 use crate::net::url::{self, Place};
 use crate::net::ws::{Message, Ws};
 use crate::parts::{self, Plan};
+use crate::records::{Record, Records};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -24,6 +27,10 @@ const WS: u16 = 9999;
 const MESSAGE_MAX: usize = 16 << 20;
 /// Fields that are large and only wanted as an answer, never as part of the state.
 const BULKY: [&str; 6] = ["retGcodeFileInfo2", "retGcodeFileInfo", "historyList", "retMaterials", "elapseVideoList", "objects"];
+
+/// The three lists of what lies on it, and the questions for them.
+const LISTS: [&str; 3] = ["retGcodeFileInfo2", "historyList", "elapseVideoList"];
+const LIST_QUESTIONS: [&str; 3] = ["reqGcodeFile", "reqHistory", "reqElapseVideoList"];
 
 /// The model codes of the maker and what is written on the printer.
 const MODELS: [(&str, &str); 14] = [
@@ -73,10 +80,14 @@ pub struct Creality {
     probed: Option<Instant>,
     /// When the filament boxes were asked for last. Some printers without boxes hang up when asked.
     boxes_asked: Option<Instant>,
+    /// Somebody has it feed or take back filament right now.
+    feeds: bool,
     /// It hangs up when it is asked how its boxes are set.
     no_config: bool,
     no_boxes: bool,
     files: Option<Vec<String>>,
+    /// As in `LISTS`, as they came last.
+    lists: [Option<Vec<Record>>; 3],
     /// The list of filaments, once somebody asked for it: a K2 Plus sends nearly half a megabyte.
     filaments: Vec<Entry>,
     /// The file being printed, and its parts once somebody asked.
@@ -117,9 +128,11 @@ impl Creality {
             beat: Instant::now(),
             probed: None,
             boxes_asked: None,
+            feeds: false,
             no_config: false,
             no_boxes: false,
             files: None,
+            lists: [None, None, None],
             filaments: Vec::new(),
             job: String::new(),
             plan: Plan::default(),
@@ -166,6 +179,24 @@ impl Creality {
 
     fn set(&mut self, params: Value) -> Result<()> {
         self.send("set", params)
+    }
+
+    /// Filament by hand, with the words of Creality Print's page. It heats as it needs for what is in the slot. Whether it takes out one filament
+    /// before it loads another is not known, so the person does that.
+    fn feed(&mut self, action: &Action) -> Result<()> {
+        let (what, slot) = What::of(action);
+        let meant = feed::ready(&self.status, what, slot, false)?.id.clone();
+        let (unit, place) = meant.split_once('-').and_then(|(u, p)| Some((u.parse::<i64>().ok()?, p.parse::<i64>().ok()?))).ok_or_else(super::unsupported)?;
+        let before = self.status.slots.clone();
+        self.set(match what {
+            What::Reread => json!({"refreshBox": {"boxId": unit, "materialId": place}}),
+            _ => json!({"feedInOrOut": {"boxId": unit, "materialId": place, "isFeed": i32::from(what == What::Load)}}),
+        })?;
+        // it moves for a minute or two; here only that it has begun
+        if self.until(Duration::from_secs(8), |s| s.status.state == State::Busy || s.status.slots != before)? {
+            return Ok(());
+        }
+        Err(Error::new(Kind::Timeout).say("The printer has not confirmed this.").hint("Look at its screen whether it moves the filament."))
     }
 
     fn ask_boxes(&mut self) -> Result<()> {
@@ -240,6 +271,11 @@ impl Creality {
         if let Some(files) = file_paths(&value) {
             self.files = Some(files);
         }
+        for (key, list) in LISTS.iter().zip(&mut self.lists) {
+            if value.at(key).is_array() {
+                *list = Some(crate::records::creality(key, value.at(key)));
+            }
+        }
         let filaments = filaments(&value);
         if !filaments.is_empty() {
             self.filaments = filaments;
@@ -295,6 +331,30 @@ impl Creality {
         if let Some(version) = raw.raw("modelVersion").and_then(firmware) {
             self.info.firmware = version;
         }
+    }
+
+    /// How far plate and nozzle may come together, by the height it tells right now.
+    fn nearer(&mut self, mm: f64) -> Result<f64> {
+        let height = |s: &Self| s.status.axes.as_ref().and_then(|a| a.at).map(|at| at[2]);
+        let before = self.raw["curPosition"].take();
+        self.status = status(&self.raw);
+        self.get("ReqPrinterPara")?;
+        if !self.until(Duration::from_millis(1500), |s| height(s).is_some())? {
+            self.raw["curPosition"] = before;
+            self.status = status(&self.raw);
+        }
+        // A real one still tells the old place for a moment after it has begun to move, then places on the way. So it has to stay the same for a while
+        let last = std::cell::Cell::new((height(self), Instant::now()));
+        let still = self.until(Duration::from_secs(8), |s| {
+            if last.get().0 != height(s) {
+                last.set((height(s), Instant::now()));
+            }
+            last.get().1.elapsed() > STILL
+        })?;
+        if !still {
+            return Err(Error::new(Kind::Busy).say("Somebody else moves the printer right now.").hint("Wait until it stands still, then press again."));
+        }
+        crate::hands::step(&self.status.axes.clone().unwrap_or_default(), self.status.state, 'Z', mm, None)
     }
 
     /// Sends orders and waits until `done`, over a fresh connection if the printer hangs up meanwhile.
@@ -576,6 +636,7 @@ pub fn status(raw: &Value) -> Status {
     let percent = raw.num("printProgress").or_else(|| raw.num("dProgress"));
     let file = raw.raw("printFileName").unwrap_or_default();
     let changing = matches!(device, 10 | 11);
+    let feed = raw.int("feedState").unwrap_or(0);
     let (state, stage) = match raw.int("state") {
         Some(1 | 9) if (1..100).contains(&test) => (State::Preparing, "Checking itself"),
         Some(9) => (State::Preparing, ""),
@@ -586,6 +647,9 @@ pub fn status(raw: &Value) -> Status {
         Some(0) if device == 1 && !file.is_empty() && percent.is_some_and(|p| p > 0.0 && p < 100.0) => {
             (State::Printing, "Changing filament")
         }
+        // somebody feeds by hand (the numbers are those of Creality Print's page)
+        Some(0 | 2..=4) if matches!(feed, 1 | 2 | 4 | 101..=107) => (State::Busy, "Loading filament"),
+        Some(0 | 2..=4) if matches!(feed, 11..=13 | 111..=113) => (State::Busy, "Unloading filament"),
         // between two prints the state stays what the last print left, and only this says that something moves
         Some(0 | 2..=4) if changing => (State::Busy, "Changing filament"),
         Some(0 | 2..=4) if device == 7 => (State::Busy, "Homing"),
@@ -631,6 +695,8 @@ pub fn status(raw: &Value) -> Status {
     };
     out.problems = problems(raw, state);
     out.can = vec![Can::Upload, Can::Start, Can::Pause, Can::Stop, Can::Nozzle, Can::Bed, Can::Speed, Can::ClearProblem, Can::LevelBed];
+    // it does not say so here, but the maker's published settings do, for all of them: 99999999 seconds
+    out.own_off = Some(0);
     if out.light.is_some() {
         out.can.push(Can::Light);
     }
@@ -650,10 +716,11 @@ pub fn status(raw: &Value) -> Status {
     }
     // the holder alone was never tried
     let free = !state.has_job() && !matches!(state, State::Busy | State::Unknown);
+    by_hand(raw, free, &mut out);
     if free && out.slots.iter().any(|s| !s.external && s.filled == Filled::Loaded) {
-        out.can.push(Can::Fill);
+        out.can.extend([Can::Fill, Can::Load, Can::Reread]);
     }
-    out.can.push(Can::Names);
+    out.can.extend([Can::Names, Can::Records]);
     let pictures = raw.flag("_pictures") == Some(true);
     out.with_parts(parts::Now {
         count: raw.has("_parts").then(|| raw.list("_parts").len()),
@@ -672,6 +739,47 @@ pub fn status(raw: &Value) -> Status {
         out.can.iter_mut().filter(|c| **c == Can::Skip).for_each(|c| *c = Can::MaySkip);
     }
     out
+}
+
+/// Nobody has moved it for so long. A real one tells where it is every now and then, and was up to 0.7 s behind.
+const STILL: Duration = Duration::from_millis(900);
+
+/// `deviceState` while it finds its start position.
+const HOMING: i64 = 7;
+
+/// Where its head is and how its fans turn; what it says of its own tuning. `X:225.00 Y:345.00 Z:173.00`
+fn by_hand(raw: &Value, free: bool, out: &mut Status) {
+    let three = |key: &str| {
+        let mut all = raw.raw(key)?.split_whitespace().zip(["X:", "Y:", "Z:"]).map(|(word, axis)| word.strip_prefix(axis)?.parse::<f64>().ok());
+        Some([all.next()??, all.next()??, all.next()??])
+    };
+    let moving = raw.int("deviceState") == Some(HOMING);
+    out.axes = three("autohome").map(|homed| Axes {
+        // while it looks for its start, and for a moment after an order, what it says means nothing
+        at: three("curPosition").filter(|at| !moving && *at != [0.0; 3]),
+        homed: Some(homed.map(|h| h > 0.0)),
+        range: None,
+        home_heats: is_k2(raw.raw("model").unwrap_or_default()),
+        guarded: false,
+    });
+    if out.axes.is_some() && free {
+        out.can.push(Can::Move);
+    }
+    for (key, id, name) in [("modelFanPct", "P0", "part"), ("caseFanPct", "P1", "case"), ("auxiliaryFanPct", "P2", "side")] {
+        if let Some(percent) = raw.int(key).and_then(|p| u8::try_from(p).ok()).filter(|p| *p <= 100) {
+            out.fans.push(Fan { id: id.into(), name: name.into(), percent: Some(percent) });
+        }
+    }
+    if !out.fans.is_empty() {
+        out.can.push(Can::Fans);
+    }
+    out.tune = Tune {
+        flow: raw.int("curFlowratePct").and_then(|f| u16::try_from(f).ok()).filter(|f| *f > 0),
+        offset: raw.num("curZOffset"),
+        advance: raw.num("pressureAdvance"),
+        acceleration: raw.num("accelerationLimits").filter(|a| *a > 0.0),
+        velocity: raw.num("velocityLimits").filter(|v| *v > 0.0),
+    };
 }
 
 /// What the newest software says about the parts of a print.
@@ -908,7 +1016,9 @@ impl Link for Creality {
             self.get("ReqPrinterPara")?;
         }
         // colors and amounts change while printing, and only an answer tells
-        if self.boxes_asked.is_some_and(|t| t.elapsed() > Duration::from_secs(30)) {
+        let feeds = matches!(self.status.stage.as_str(), "Loading filament" | "Unloading filament");
+        let over = std::mem::replace(&mut self.feeds, feeds) && !feeds;
+        if over || self.boxes_asked.is_some_and(|t| t.elapsed() > Duration::from_secs(30)) {
             self.ask_boxes()?;
         }
         Ok(Duration::ZERO)
@@ -990,6 +1100,9 @@ impl Link for Creality {
                     }
                 }
             }
+            Action::Load { .. } | Action::Unload | Action::Reread { .. } => self.feed(action)?,
+            // only a CFS 2 dries. Its order is known, but not how its two halves are meant, and it was never seen
+            Action::Dry { .. } => return Err(super::unsupported()),
             Action::Speed { percent } => {
                 self.set(json!({"setFeedratePct": percent}))?;
                 self.until(short, |s| s.status.speed == Some(*percent))?;
@@ -1032,7 +1145,76 @@ impl Link for Creality {
                 self.get("spaceInfo")?;
                 self.ask_boxes()?;
             }
-            Action::Spool { .. } | Action::Move { .. } | Action::Home { .. } => return Err(super::unsupported()),
+            Action::Move { axis: 'E', .. } => return Err(super::unsupported()),
+            Action::Move { axis, mm, .. } => {
+                // It only knows steps, no places. Another device may have moved it since it told its height, and then this step would end in the plate
+                let nearer = if *axis == 'Z' && *mm < 0.0 { Some(self.nearer(*mm)?) } else { None };
+                let mm = nearer.as_ref().unwrap_or(mm);
+                // by so many millimeters, as slowly as the maker's page does it
+                let pace = if *axis == 'Z' { 600 } else { 3000 };
+                let way = format!("{mm:.2}");
+                let way = way.trim_end_matches('0').trim_end_matches('.');
+                let i = "XYZ".find(*axis).unwrap_or(0);
+                let at = |s: &Self| s.status.axes.as_ref().and_then(|a| a.at).map(|at| at[i]);
+                let from = at(self);
+                self.set(json!({"setPosition": format!("{axis}{way} F{pace}")}))?;
+                // A real one first says 0, 0, 0 for a moment, then the places on the way. The next step is reckoned from here, so it counts only when
+                // it is where it was sent.
+                let time = Duration::from_secs_f64(mm.abs() / f64::from(pace) * 60.0) + Duration::from_secs(4);
+                // Close to it is not there yet: the next step would begin where this one has not ended. Only a head that stands still may be a little off
+                let last = std::cell::Cell::new((f64::NAN, Instant::now()));
+                let there = self.until(time, |s| {
+                    let Some((from, now)) = from.zip(at(s)) else { return false };
+                    if last.get().0 != now {
+                        last.set((now, Instant::now()));
+                    }
+                    let off = (now - from - mm).abs();
+                    off < 0.006 || off < 0.06 && last.get().1.elapsed() > Duration::from_millis(600)
+                })?;
+                // at its own end it stops before that
+                if !there && (i == 2 || at(self) == from) {
+                    // where the nozzle is over the plate is not known any more, until it says so again
+                    self.raw["curPosition"] = Value::Null;
+                    self.status = status(&self.raw);
+                    return Err(Error::new(Kind::Timeout).say("The printer has not confirmed this.").hint("Look whether it moves before you try again."));
+                }
+            }
+            Action::Home { axes } => {
+                // it only knows these two, and the second would be lost while the first is under way
+                for (one, order) in [(['X', 'Y'].as_slice(), "X Y"), (['Z'].as_slice(), "Z")] {
+                    if !axes.is_empty() && !axes.contains(one) {
+                        continue;
+                    }
+                    if !self.until(Duration::from_secs(60), |s| s.raw.int("deviceState") != Some(HOMING))? {
+                        return Err(Error::new(Kind::Timeout)
+                            .say("The printer hasn't found its start yet.")
+                            .hint("Look at it, and try again when it stands still."));
+                    }
+                    // somebody may have started something at its screen meanwhile
+                    crate::hands::free(self.status.state)?;
+                    self.set(json!({"autohome": order}))?;
+                    if !self.until(short, |s| s.raw.int("deviceState") == Some(HOMING))? {
+                        return Err(Error::new(Kind::Timeout)
+                            .say("The printer has not confirmed this.")
+                            .hint("Look whether it moves before you try again."));
+                    }
+                }
+            }
+            Action::Fan { id, percent } => {
+                let fan = self.status.fans.iter().find(|f| f.id == *id).ok_or_else(|| Error::new(Kind::NotFound).detail(json::clean(id)))?;
+                let line = format!("M106 {} S{}", fan.id, (f64::from(*percent) * 2.55).round());
+                self.set(json!({"gcodeCmd": line}))?;
+                let near = |now: u8| now.abs_diff(*percent) <= 1;
+                self.until(short, |s| s.status.fans.iter().any(|f| f.id == *id && f.percent.is_some_and(near)))?;
+            }
+            // it tells its flow, its height and its pressure advance, but no order for them is known
+            Action::Spool { .. }
+            | Action::Flow { .. }
+            | Action::Offset { .. }
+            | Action::Advance { .. }
+            | Action::Limits { .. }
+            | Action::Emergency
+            | Action::Line { .. } => return Err(super::unsupported()),
         }
         Ok(())
     }
@@ -1044,6 +1226,23 @@ impl Link for Creality {
     fn parts(&mut self, _net: Net) -> Result<Layout> {
         self.ask_parts()?;
         Ok(Layout::Known(self.plan.clone()))
+    }
+
+    fn records(&mut self) -> Result<Records> {
+        self.lists = [None, None, None];
+        self.files = None;
+        // one after the other: the lists are long, and the printer works on something else meanwhile
+        for (i, question) in LIST_QUESTIONS.iter().enumerate() {
+            self.get(question)?;
+            self.until(Duration::from_secs(5), |s| s.lists[i].is_some() || i == 0 && s.files.is_some())?;
+        }
+        let [files, prints, films] = std::mem::take(&mut self.lists);
+        // older software tells its files in another way: only the names
+        let files = files.or_else(|| Some(self.files.as_ref()?.iter().map(|path| Record::named(path)).collect()));
+        if files.is_none() && prints.is_none() && films.is_none() {
+            return Err(Error::new(Kind::Timeout).say("The printer did not tell its files.").hint("Look at its screen."));
+        }
+        Ok(Records { files, prints, films })
     }
 
     fn filaments(&mut self) -> Result<Vec<Entry>> {

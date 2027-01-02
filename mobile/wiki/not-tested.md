@@ -25,6 +25,7 @@ These change the paths themselves. The print files were checked line by line; wh
 - [Two kinds of support in one part](supports.md#mixed): how the border between them prints.
 - [The fan by steepness](temperature-and-drying.md#fan-steps): which speeds suit which material.
 - [Arcs in the air](supports.md#arcs): whether they hold at all, with which speed, cooling and material, and how much they curl.
+- [The check of the print file](preview.md#file): tried with all printers in the list, one full plate and one print in two colors each. None of these files was printed. For other programs, 765 small files were made the way PrusaSlicer, Bambu Studio and Cura write them; files from the real programs were not tried.
 - [The print file decides how much is purged](less-waste.md#by-file), for the Creality K2 Plus: all of it. The files have the same steps as those of Creality Print, and a program has checked every move, but no printer has run one.
 - [Old color inside, without a tower](less-waste.md#inside): whether the amounts are enough in a real nozzle, what infill before walls does to the surface, and when a dark color shines through. How clear a filament is, is a guess from its color.
 
@@ -32,7 +33,7 @@ These change the paths themselves. The print files were checked line by line; wh
 
 The connections were built from the documentation and open source of the makers and tested with *simulated* printers: a K2 Plus with one and with two filament units, a K1C, Klipper with and without a key, with Happy Hare, AFC and a QIDI Box, a Bambu Lab A1, P2S and H2S, and Prusa printers with and without MMU3 and INDX.
 
-One real printer was connected so far: a Creality K2 Plus with one CFS, on 1 January 2027. It was found in the network, its state and its four spools were read right, and the light could be switched. A small test program entered another filament and another color for one slot and put them back again. Nothing was printed on it.
+One real printer was connected so far: a Creality K2 Plus with one CFS, on 1 January 2027. That was done with a small test program of ours, which uses the same code as OneSlicer, and not with OneSlicer itself. The printer was found in the network, its state and its four spools were read right, and light, fans, single moves and homing of X and Y worked. Another filament and another color were entered for one slot and put back again. Nothing was heated, loaded or printed.
 
 [Putting a spool into a slot](spools.md#printer) from OneSlicer itself was only tried with simulated printers. [Scanning the tag of a spool](spools.md#scan) was tested with three published examples of OpenPrintTag and with tags made after the descriptions of OpenSpool and TigerTag, not with a real phone and a real tag yet.
 

@@ -199,7 +199,7 @@ fun MainScreen(app: AppState, activity: Activity, look: (@Composable () -> Unit)
 private fun Startup(app: AppState) {
     Column(Modifier.fillMaxSize().background(FrameColors.topbar).padding(32.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        bench.icons.AppMark(size = 96.dp, ink = androidx.compose.ui.graphics.Color(0xFFF6F7F9), lit = androidx.compose.ui.graphics.Color(0xFFFFD606))
+        bench.icons.AppMark(size = 96.dp, ink = FrameColors.text, lit = Skin.bar?.main ?: androidx.compose.ui.graphics.Color(0xFFFFD606))
         Spacer(Modifier.height(20.dp))
         Text("OneSlicer", style = MaterialTheme.typography.headlineMedium, color = FrameColors.text)
         Spacer(Modifier.height(24.dp))

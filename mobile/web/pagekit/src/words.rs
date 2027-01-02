@@ -200,6 +200,15 @@ pub fn plate_notices(check: &Value, supports: bool) -> Vec<Notice> {
     out
 }
 
+/// What the look through the finished print file found (check.rs): what would spoil the print, and what is worth a look.
+pub fn check_notices(check: &Value) -> Vec<Notice> {
+    check["troubles"].as_array().into_iter().flatten().map(|t| {
+        let stop = t["stop"] == true;
+        let fix: Vec<(String, String)> = t["set"].as_object().into_iter().flatten().filter_map(|(k, v)| Some((format!("check-set:{k}:{}", v.as_str()?), t["do"].as_str()?.to_string()))).collect();
+        Notice { fixes: fix, ..Notice::new(if stop { Tone::Bad } else { Tone::Warn }, if stop { "Don't print this yet" } else { "Worth a look before you print" }, t["text"].as_str().unwrap_or(""), &[]) }
+    }).collect()
+}
+
 /// The engine's warnings about the slice, at most three. When supports would help, one press does it.
 pub fn slice_notices(warnings: &Value, supports: bool) -> Vec<Notice> {
     warnings.as_array().into_iter().flatten().filter_map(Value::as_str).filter(|w| !w.trim().is_empty()).take(3).map(|w| {
@@ -223,6 +232,13 @@ mod tests {
         assert_eq!(measured("a: from 46.2 mm up there is nothing under 2400 mm\u{b2} of it.", Inch), "a: from 1.819 in up there is nothing under 3.72 in\u{b2} of it.");
         for same in ["", " mm", "wide mm", "50 mm/s", "12 mm\u{b3}/s", "12 mm\u{b3}", "3 mmx", "\u{e4} mm", "1.2.3 mm"] { assert_eq!(measured(same, Inch), same); }
         assert_eq!(measured("\u{e4}25.4 mm", Inch), "\u{e4}1 in");
+    }
+
+    #[test]
+    fn what_the_check_found() {
+        assert!(check_notices(&json!(null)).is_empty() && check_notices(&json!({"stop": false, "troubles": []})).is_empty());
+        let l = check_notices(&json!({"troubles": [{"stop": true, "text": "The skirt lies up to 11.1 mm beside the plate.", "set": {"skirt_loops": "0"}, "do": "No skirt"}, {"stop": false, "text": "x", "set": null, "do": ""}]}));
+        assert!(l[0].tone == Tone::Bad && l[1].tone == Tone::Warn && l[1].fixes.is_empty()); assert_eq!(l[0].fixes, [("check-set:skirt_loops:0".to_string(), "No skirt".to_string())]);
     }
 
     #[test]

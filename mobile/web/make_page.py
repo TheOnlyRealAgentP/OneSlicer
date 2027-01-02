@@ -127,6 +127,9 @@ for kind in ('mt', 'st'):
     src = getattr(o, kind)
     if src:
         (out / kind).mkdir()
+        # patches/emscripten-grow-exactly.patch: without it the engine stops up to 5 % below its limit, and nothing else would tell
+        if not re.search(r'growMemory\(alignMemory\(requestedSize,\s*65536\)\)', (Path(src) / 'engine.mjs').read_text()):
+            sys.exit(f'{src}/engine.mjs was linked without patches/emscripten-grow-exactly.patch: engine.sh {kind} build')
         for f in ('engine.mjs', 'engine.wasm'):
             shutil.copy(Path(src) / f, out / kind / f)
 if o.step:   # fetched only when somebody opens a STEP file

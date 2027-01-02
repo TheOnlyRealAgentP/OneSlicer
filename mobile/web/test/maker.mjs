@@ -1,7 +1,7 @@
 // The tests of the makers, run by page.mjs: a photo and a code become something to print. How the shapes are made is tested in src/makers; here it is
 // the page that is looked at, and that the browser's engine makes the same as a computer does: the volumes are those of
 //   cargo run --release --example make -- lithophane picture=tests/pictures/plain.jpg     (and what else a test sets, as key=value)
-import { has, idle, text, press, give, o, answered } from './drive.mjs';
+import { has, idle, text, press, give, o, answered, soon } from './drive.mjs';
 import { mode } from './settings.mjs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ export default ({ take, slice, conf, parts, ready, gcodeOf, model }) => {
       assert.ok(await p.$eval('#go', e => e.disabled)); assert.match(await text(p, '#m-drop'), /stays on this device/); await shot(p, 'photo-first'); await choose(p, 'plain.jpg'); await has(p, '#m-crop'); await calm(p);
       let m = await made(p); near(m.volume, 16624.866863, .1, 'volume');   // (a computer reads a JPG with commands of its own processor, which round differently)
        assert.deepEqual(m.size.map(x => Math.round(x * 10) / 10), [100, 4, 76.5]); assert.equal(await bad(p), ''); assert.match(await text(p, '#m-size'), /100 × 4 × 76\.5 mm, about \d+ g/); await shot(p, 'photo');
-      await press(p, '#m-light'); await wait(300); assert.equal(await p.$eval('#m-light', e => e.getAttribute('aria-pressed')), 'false'); await shot(p, 'photo-plain'); await press(p, '#m-light');
+      await press(p, '#m-light'); await p.waitForFunction(() => document.querySelector('#m-light').getAttribute('aria-pressed') === 'false', { timeout: 20e3 }); await wait(200); await shot(p, 'photo-plain'); await press(p, '#m-light');
       // as a computer makes it: other numbers, another kind of picture
       await choose(p, 'lossy.webp'); await p.waitForFunction(() => window.made.picture.name === 'lossy.webp'); await calm(p); await set(p, 'width', '80'); await set(p, 'bright', '20'); await press(p, 'label:has(#m-shape-bent)'); await calm(p); near((await made(p)).volume, 10401.561037, .001, 'bent'); await shot(p, 'photo-bent');
       await set(p, 'width', '3 in'); near((await made(p)).size[2], 58.7, 2.5); await set(p, 'width', '9999'); assert.match(await bad(p), /has to be between/); await p.$eval('.note.bad button:last-child', e => e.click()); assert.equal(await p.$eval('#m-width', e => e.value), '76.2', 'what was wrong is not kept');
@@ -82,7 +82,7 @@ export default ({ take, slice, conf, parts, ready, gcodeOf, model }) => {
       // a slider that is dragged fast: only the last one counts
       await p.evaluate(() => { const e = document.querySelector('#m-bright'); for (let i = -90; i <= 40; i += 5) { e.value = i; e.dispatchEvent(new Event('input', { bubbles: true })); } e.dispatchEvent(new Event('change', { bubbles: true })); }); await calm(p); assert.equal((await made(p)).fields.find(f => f.key === 'bright').value, '40'); assert.equal(await text(p, '#m-bright-now'), '40 %');
       // closed: the plate is as it was, and can be touched
-      await press(p, '#m-close'); await wait(200); assert.equal(await p.evaluate(() => document.body.dataset.tab), 'models'); await press(p, '#tab-prepare'); await idle(p); assert.match((await parts(p)).join(), /^cube20/); await shot(p, 'plate-again');
+      await press(p, '#m-close'); await wait(200); await soon(async () => assert.equal(await p.evaluate(() => document.body.dataset.tab), 'models')); await press(p, '#tab-prepare'); await idle(p); assert.match((await parts(p)).join(), /^cube20/); await shot(p, 'plate-again');
       // from a maker straight into the design tool, and back; a model that is dropped there goes onto the plate
       await open(p, 'relief', 'coin'); await press(p, '#tab-design'); await has(p, '#d-title'); await wait(500); assert.equal(await bad(p), ''); assert.match(await text(p, '#d-title'), /New part/); await open(p, 'qr', 'wifi'); await set(p, 'link', 'example.com'); assert.ok((await made(p)).ready); await give(p, model('testpart.stl')); await press(p, '#tab-prepare'); await idle(p); assert.equal((await parts(p)).length, 2); assert.equal(await bad(p), '');
       // while the slicer works another one can be opened and made
@@ -113,7 +113,7 @@ export default ({ take, slice, conf, parts, ready, gcodeOf, model }) => {
       // the box of a maker, opened in the design tool
       await open(p, 'box_lid', 'lidded'); await press(p, '#m-edit'); await p.waitForFunction(() => document.body.dataset.tab === 'design', { timeout: 120e3 }); await idle(p);
       await mine(); await press(p, '#own-ask'); await has(p, '#own-name'); assert.equal(await p.$('#own-open-nozzle'), null, 'only what is a size of the part');
-      await p.$eval('#own-name', e => e.focus()); await p.keyboard.type('Coin box'); await press(p, '#own-ask'); await wait(800); assert.equal(await p.$eval('#own-name', e => e.value), 'Coin box', 'what was typed stays');
+      await p.$eval('#own-name', e => e.focus()); await p.keyboard.type('Coin box'); await press(p, '#own-ask'); await wait(800); await soon(async () => assert.equal(await p.$eval('#own-name', e => e.value), 'Coin box', 'what was typed stays'));
       await press(p, '#own-cancel'); await p.waitForFunction(() => !document.querySelector('#own-name'));
       await press(p, '#own-ask'); await has(p, '#own-name'); await p.$eval('#own-name', e => e.focus()); await p.keyboard.type('Coin box'); await press(p, 'label:has(#own-open-width)'); await press(p, '#own-save');
       await has(p, card); const id = await p.$eval(card, e => e.dataset.do.split(':')[1]); await drawn(id); assert.match(await p.$eval(`#make-${id}`, e => e.closest('li').innerText), /Coin box/); await shot(p, 'own');

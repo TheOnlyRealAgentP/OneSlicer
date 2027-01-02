@@ -1,26 +1,32 @@
 //! A printer with Marlin on a USB cable. The conversation is in [`crate::marlin`], the cable in [`crate::cable`]; here is the
 //! file that is printed from this device, line by line, and what that looks like from outside.
 
-use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name};
+use super::{Layout, Link, LocalFile, Sent, Stopper, Uploader, plain_letter, safe_name};
 use crate::cable::{Cable, SPEEDS};
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
+use crate::hands::{Axes, Fan, Tune};
 use crate::facts::{self, Facts};
-use crate::marlin::{self, Marlin};
+use crate::marlin::{self, Card, Hand, Marlin};
 use crate::model::{Action, Can, Heat, Info, Job, Options, Problem, State, Status, Target};
 use crate::net::Net;
 use crate::net::http::unreadable;
+use serde_json::json;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// A board that restarts because somebody plugged in needs so long until it listens.
 const FIRST: Duration = Duration::from_secs(8);
 const NEXT: Duration = Duration::from_secs(4);
+/// So long an order waits for the word that nothing is printed from the card; the conversation itself gives up a little earlier.
+const WORD: Duration = Duration::from_secs(6);
+const WORD_PRINT: Duration = Duration::from_secs(31);
 /// The step after which others get a turn.
 const TURN: Duration = Duration::from_millis(150);
 /// Longer lines are pictures of a slicer that nobody has to read.
@@ -60,6 +66,27 @@ pub struct Usb {
     folder: PathBuf,
     /// the cable is gone; said once more as an error after everybody has heard how the print ended
     lost: bool,
+    halter: Halter,
+}
+
+/// The emergency stop: whoever speaks over the cable looks here before every word.
+#[derive(Clone, Default)]
+struct Halter {
+    wanted: Arc<AtomicBool>,
+    /// the board has said that it has stopped
+    heard: Arc<AtomicBool>,
+}
+
+impl Stopper for Halter {
+    fn stop(&self) -> Result<bool> {
+        self.heard.store(false, Ordering::SeqCst);
+        self.wanted.store(true, Ordering::SeqCst);
+        let end = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < end && !self.heard.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Ok(self.heard.load(Ordering::SeqCst))
+    }
 }
 
 fn open_cable(address: &str) -> Result<Box<dyn Cable>> {
@@ -100,6 +127,7 @@ impl Usb {
             print: None,
             folder: folder(net),
             lost: false,
+            halter: Halter::default(),
         };
         let known = with(&KNOWN, |all| all.get(address).copied());
         let mut speeds: Vec<u32> = known.into_iter().chain(SPEEDS).collect();
@@ -149,6 +177,9 @@ impl Usb {
         let end = Instant::now() + time;
         let mut buf = [0; 1024];
         while !self.lost {
+            if self.halter.wanted.swap(false, Ordering::SeqCst) {
+                self.talk.halt();
+            }
             self.feed();
             let now = self.now();
             while let Some(bytes) = self.talk.say(now) {
@@ -164,6 +195,9 @@ impl Usb {
                 Ok(count) => {
                     let now = self.now();
                     self.talk.hear(&buf[..count], now);
+                    if self.talk.halted {
+                        self.halter.heard.store(true, Ordering::SeqCst);
+                    }
                 }
                 Err(_) => return self.gone(),
             }
@@ -203,9 +237,17 @@ impl Usb {
             nozzles: talk.nozzles.iter().copied().map(heat).collect(),
             bed: talk.bed.map(heat),
             chamber: talk.chamber.map(heat),
-            can: vec![Can::Start, Can::Pause, Can::Stop, Can::Nozzle, Can::Speed, Can::Move],
+            can: vec![Can::Start, Can::Pause, Can::Stop, Can::Nozzle, Can::Speed, Can::Move, Can::Fans, Can::Flow, Can::Emergency, Can::Line],
+            // before it has gone home once it can still be moved away from the part, but nobody knows its height
+            axes: Some(Axes { at: talk.at, homed: Some(talk.homed).filter(|h| h.contains(&true)), ..Axes::default() }),
+            fans: vec![Fan { id: "part".into(), name: "part".into(), percent: talk.fan }],
+            own_off: talk.board.halts.map(u64::from),
+            tune: Tune { flow: Some(talk.flow), offset: talk.board.can_nudge.then_some(talk.offset), ..Tune::default() },
             ..Status::default()
         };
+        if talk.board.can_nudge {
+            out.can.push(Can::Offset);
+        }
         if out.bed.is_some() {
             out.can.push(Can::Bed);
         }
@@ -231,6 +273,11 @@ impl Usb {
             marlin::State::Stopped => State::Stopped,
             marlin::State::Failed => State::Failed,
         };
+        // somebody has started something at its screen: nothing here may touch it
+        if talk.card == Card::Prints && !out.state.has_job() {
+            out.state = State::Busy;
+            out.stage = "Printing from its card".into();
+        }
         if !talk.waits.is_empty() {
             out.stage = crate::json::clean_to(&talk.waits, 160);
         }
@@ -268,7 +315,22 @@ impl Usb {
             return Err(Error::new(Kind::Busy));
         }
         let fine = lines.iter().all(|line| self.talk.order(line));
-        if fine { Ok(()) } else { Err(Error::new(Kind::Argument)) }
+        if fine { self.allowed() } else { Err(Error::new(Kind::Argument)) }
+    }
+
+    /// What moves or heats only goes out when nothing is printed from the card. This waits for the word about it.
+    fn allowed(&mut self) -> Result<()> {
+        let end = Instant::now() + WORD;
+        while self.talk.hand() == Hand::Waits && Instant::now() < end && !self.lost {
+            self.turn(Duration::from_millis(20));
+        }
+        match self.talk.take_hand() {
+            _ if self.lost => Err(pulled()),
+            Hand::None | Hand::Sent => Ok(()),
+            Hand::Prints => Err(Error::new(Kind::Busy).say(marlin::PRINTS.0).hint(marlin::PRINTS.1)),
+            Hand::Ask(doubt) => Err(Error::new(Kind::Busy).say(doubt.text()).hint("").extra(json!({"ask": "nothing_prints"}))),
+            Hand::Waits | Hand::Late => Err(Error::new(Kind::Busy).say(marlin::LATE.0).hint(marlin::LATE.1)),
+        }
     }
 }
 
@@ -303,6 +365,10 @@ impl Link for Usb {
         Ok(Duration::ZERO)
     }
 
+    fn stopper(&self) -> Option<Arc<dyn Stopper>> {
+        Some(Arc::new(self.halter.clone()))
+    }
+
     fn stays(&self) -> bool {
         self.talk.state.has_job()
     }
@@ -322,6 +388,9 @@ impl Link for Usb {
                 let facts = facts::read(&mut source, None).unwrap_or_default();
                 let size = source.seek(SeekFrom::End(0)).map_err(unreadable)?;
                 source.seek(SeekFrom::Start(0)).map_err(unreadable)?;
+                if self.talk.card == Card::Prints {
+                    return Err(Error::new(Kind::Busy).say(marlin::PRINTS.0).hint(marlin::PRINTS.1));
+                }
                 if !self.talk.begin() {
                     return Err(Error::new(Kind::Busy));
                 }
@@ -334,6 +403,18 @@ impl Link for Usb {
                     path,
                     begun: Instant::now(),
                 });
+                // the board is asked once more whether its card prints, before the first line
+                let end = Instant::now() + WORD_PRINT;
+                while self.talk.unchecked() && Instant::now() < end && !self.lost {
+                    self.turn(Duration::from_millis(20));
+                }
+                if let Some(trouble) = self.talk.trouble.clone().filter(|t| t.kind == "busy") {
+                    // nothing has happened yet, so nothing has failed either
+                    self.talk.forgive();
+                    self.print = None;
+                    self.refresh();
+                    return Err(Error::new(Kind::Busy).say(trouble.text).hint(trouble.hint));
+                }
             }
             Action::Pause => self.talk.pause(),
             Action::Resume => self.talk.resume(),
@@ -346,21 +427,48 @@ impl Link for Usb {
             Action::Chamber { degrees } => self.orders(&[format!("M141 S{degrees:.0}")])?,
             Action::Speed { percent } => self.orders(&[format!("M220 S{percent}")])?,
             Action::Move { .. } | Action::Home { .. } if !free => return Err(Error::new(Kind::Busy)),
-            Action::Move { axis, mm } => {
+            Action::Move { axis, mm, .. } => {
                 let speed = match axis {
                     'Z' => 600,
                     'E' => 180,
                     _ => 3_000,
                 };
-                self.orders(&["G91".into(), "M83".into(), format!("G1 {axis}{mm:.2} F{speed}"), "G90".into(), "M82".into()])?;
+                // millimeters, whatever somebody has typed before
+                self.orders(&["G21".into(), "G91".into(), "M83".into(), format!("G1 {axis}{mm:.2} F{speed}"), "G90".into(), "M82".into(), "M114".into()])?;
             }
-            Action::Home { axes } => self.orders(&[format!("G28{}", axes.chars().map(|a| format!(" {a}")).collect::<String>())])?,
+            Action::Home { axes } => {
+                self.orders(&[format!("G28{}", axes.chars().map(|a| format!(" {a}")).collect::<String>()), "M114".into()])?;
+            }
+            Action::Fan { percent, .. } => self.orders(&[format!("M106 S{}", (f64::from(*percent) * 2.55).round())])?,
+            Action::Flow { percent } => self.orders(&[format!("M221 S{percent}")])?,
+            Action::Offset { mm } => self.orders(&[format!("M290 Z{mm:.3}")])?,
+            Action::Emergency => self.talk.halt(),
+            Action::Line { text } if crate::hands::is_emergency(text) => self.talk.halt(),
+            Action::Line { text } => {
+                let lines: Vec<String> = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect();
+                self.orders(&lines)?;
+            }
             Action::ClearProblem => self.talk.forgive(),
             Action::Refresh => self.orders(&["M105".into()])?,
-            Action::Light { .. } | Action::Skip { .. } | Action::Spool { .. } | Action::Refill { .. } | Action::Fill { .. } => return Err(super::unsupported()),
+            Action::Light { .. }
+            | Action::Skip { .. }
+            | Action::Spool { .. }
+            | Action::Refill { .. }
+            | Action::Load { .. }
+            | Action::Unload
+            | Action::Reread { .. }
+            | Action::Dry { .. }
+            | Action::Fill { .. }
+            | Action::Advance { .. }
+            | Action::Limits { .. } => return Err(super::unsupported()),
         }
         self.refresh();
         Ok(())
+    }
+
+    fn assured(&mut self) {
+        let now = self.now();
+        self.talk.assure(now);
     }
 
     fn uploader(&self, _net: Net) -> Result<Box<dyn Uploader>> {

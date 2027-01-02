@@ -19,12 +19,12 @@ template<class T, class V> static V nth(const DynamicPrintConfig &c, const char 
     return o && !o->values.empty() ? V(i < o->values.size() ? o->values[i] : o->values.front()) : otherwise;
 }
 
-json cost_facts(const PlateSlice &ps, int plate)
+json cost_facts(const PlateSlice &ps, int plate, const DynamicPrintConfig *file)
 {
     const GCodeProcessorResult &r = ps.result;
     const auto                 &st = r.print_statistics;
     const DynamicPrintConfig     none;
-    const DynamicPrintConfig    &c = ps.print ? ps.print->full_print_config() : none;
+    const DynamicPrintConfig    &c = file ? *file : ps.print ? ps.print->full_print_config() : none;
     const auto &mode = st.modes[0];
     json out = {{"plate", plate}, {"time", mode.time}, {"layers", ps.layers}};
 
@@ -33,7 +33,8 @@ json cost_facts(const PlateSlice &ps, int plate)
         const BoundingBoxf box(area->values);
         out["plate_size"] = {box.size().x(), box.size().y()};
     }
-    out["printer"] = {{"name", c.opt_string("printer_settings_id")}, {"model", c.opt_string("printer_model")},
+    const auto word = [&c](const char *key) { const auto *o = c.option<ConfigOptionString>(key); return o ? o->value : std::string(); };
+    out["printer"] = {{"name", word("printer_settings_id")}, {"model", word("printer_model")},
                       {"time_cost", c.option<ConfigOptionFloat>("time_cost") ? c.opt_float("time_cost") : 0.}};
     const auto *bed = c.option<ConfigOptionEnum<BedType>>("curr_bed_type");
     const std::string bed_key = get_bed_temp_key(bed && bed->value != btCount ? bed->value : btPEI);
@@ -75,11 +76,12 @@ json cost_facts(const PlateSlice &ps, int plate)
 
 static json facts(const json &a)
 {
-    const int plate = a.value("plate", Plater::get().current_plate);
-    PlateSlice *ps = Slicer::get().slice(plate);
+    const int   plate = a.value("plate", Plater::get().current_plate);
+    const auto *file  = Plater::get().opened_file();   // before the lock, which it may want itself
+    PlateSlice *ps    = Slicer::get().slice(plate);
     if (!ps || !ps->valid) return {{"plate", plate}, {"filaments", json::array()}};
     std::lock_guard<std::mutex> l(Slicer::get().result_mutex);
-    return cost_facts(*ps, plate);
+    return cost_facts(*ps, plate, file ? &file->config : nullptr);
 }
 
 static Commands reg({{"cost.facts", facts}});

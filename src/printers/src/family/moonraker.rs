@@ -2,10 +2,12 @@
 //!
 //! One WebSocket with JSON-RPC for everything but files. If a key is needed it is only sent to the address the person gave.
 
-use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, wrong_sort};
+use super::{Layout, Link, LocalFile, Sent, Stopper, Uploader, plain_letter, safe_name, wrong_sort};
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
+use crate::hands::{self, Axes, Fan, Tune};
 use crate::json::{self, Look};
+use crate::marlin::{Doubt, OwnHeat};
 use crate::model::{
     Action, Air, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, Reports, Slot, State, Status, Storage, Target, UnitNow,
 };
@@ -14,13 +16,19 @@ use crate::net::http::{Feed, Http, Login, Reply};
 use crate::net::url::Place;
 use crate::net::ws::{Message, Ws};
 use crate::parts::{self, Plan};
+use crate::records::{self, Records};
 use crate::secret::Secret;
 use crate::spoolman::{self, Ask};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 const PORT: u16 = 7125;
+/// Klipper says "Printing" for everything that moves, and for a moment longer.
+const AFTER: Duration = Duration::from_millis(1500);
+/// So long the word of a person holds that nothing is printed, counted from the last order.
+const SURE: Duration = Duration::from_secs(120);
 const MESSAGE_MAX: usize = 16 << 20;
 
 pub struct Moonraker {
@@ -40,6 +48,18 @@ pub struct Moonraker {
     fresh: bool,
     looked: Instant,
     camera_port: Option<u16>,
+    own: Option<Own>,
+    heat: OwnHeat,
+    /// A person has said that nothing is printed; good until then, and for the heat that was there.
+    sure: Option<(Instant, OwnHeat)>,
+}
+
+/// Moves from here that are still being made.
+struct Own {
+    /// They are over then, and Klipper has had time to say so.
+    until: Instant,
+    /// Where the last order has sent the head. As long as nobody else orders a move Klipper names the same place, however long the way takes.
+    place: Option<[f64; 3]>,
 }
 
 /// Things that do not change by themselves.
@@ -54,6 +74,8 @@ struct Facts {
     lanes: Value,
     qidi: Names,
     free: Option<u64>,
+    /// What it does when nobody uses it: `configfile.settings.idle_timeout`.
+    idle: Value,
     /// How far the head can go: left, front, right, back.
     area: Option<[f32; 4]>,
     /// Creality's own Klipper with its filament box.
@@ -62,6 +84,12 @@ struct Facts {
     spool: Option<Reports>,
     /// It measures its plate.
     mesh: bool,
+    /// Its fans that can be set, each with the object that tells how it turns.
+    fans: Vec<(String, Fan)>,
+    /// The object of its light.
+    lamp: Option<String>,
+    /// What moves right now was ordered here.
+    own: bool,
 }
 
 /// QIDI's own list of colors and materials.
@@ -158,6 +186,9 @@ impl Moonraker {
             fresh: false,
             looked: Instant::now(),
             camera_port: target.ports.get("camera").copied(),
+            own: None,
+            heat: OwnHeat::default(),
+            sure: None,
         };
         out.greet()?;
         out.learn()?;
@@ -209,14 +240,29 @@ impl Moonraker {
             self.model(&objects);
             self.facts.mesh = objects.contains(&"bed_mesh");
             self.look_at_boxes(&objects)?;
+            self.facts.fans = fans(&objects, self.facts.creality);
+            self.facts.lamp = lamp(&objects);
             let mut wanted = json!({});
             for name in wanted_objects(&objects, self.facts.chamber.as_deref()) {
                 wanted[name] = Value::Null;
+            }
+            for (object, _) in &self.facts.fans {
+                wanted[object.as_str()] = Value::Null;
+            }
+            if let Some(lamp) = &self.facts.lamp {
+                wanted[lamp.as_str()] = Value::Null;
+            }
+            // not all of it: where the head is changes all the time, and the other object says it, too
+            if objects.contains(&"toolhead") {
+                wanted["toolhead"] = json!(["homed_axes", "axis_minimum", "axis_maximum", "max_accel", "max_velocity"]);
             }
             let first = self.call("printer.objects.subscribe", json!({"objects": wanted}))?;
             self.raw = json!({});
             json::merge(&mut self.raw, first.at("status").clone());
             self.facts.area = None;
+            // a long answer, so once for each connection: what it does when nobody uses it
+            let settings = self.maybe("printer.objects.query", json!({"objects": {"configfile": ["settings"]}}))?.unwrap_or(Value::Null);
+            self.facts.idle = settings.at("status.configfile.settings.idle_timeout").clone();
             if objects.contains(&"exclude_object") {
                 // asked once and not watched: the position in it changes all the time
                 let wanted = json!({"objects": {"toolhead": ["axis_minimum", "axis_maximum"]}});
@@ -281,7 +327,119 @@ impl Moonraker {
     }
 
     fn refresh(&mut self) {
+        self.facts.own = self.own.as_ref().is_some_and(|own| Instant::now() < own.until);
         self.status = status(&self.raw, &self.facts);
+        if self.status.state.has_job() {
+            // from now on its heat belongs to the print
+            (self.own, self.sure, self.heat) = (None, None, OwnHeat::default());
+        }
+    }
+
+    /// Something moves from here for so long.
+    fn moves(&mut self, time: Duration) {
+        let until = Instant::now() + time + AFTER;
+        let old = self.own.take().filter(|own| Instant::now() < own.until);
+        self.own = Some(Own { until: old.as_ref().map_or(until, |own| own.until.max(until)), place: old.and_then(|own| own.place) });
+        self.refresh();
+    }
+
+    /// The order for it has been answered: this is where it goes.
+    fn ordered(&mut self, time: Duration) -> Result<()> {
+        let (place, left) = self.plan()?;
+        self.own = Some(Own { until: Instant::now() + left.max(time) + AFTER, place });
+        self.refresh();
+        Ok(())
+    }
+
+    /// Where the last order, of anybody, sends the head, and how long Klipper still moves as far as it has planned.
+    fn plan(&mut self) -> Result<(Option<[f64; 3]>, Duration)> {
+        let wanted = json!({"objects": {"gcode_move": null, "toolhead": ["print_time", "estimated_print_time"]}});
+        let now = self.maybe("printer.objects.query", wanted)?.unwrap_or(Value::Null);
+        // its reports come a moment later, and the next step is reckoned from where it is now
+        if now.at("status.gcode_move").is_object() {
+            json::merge(&mut self.raw, json!({"gcode_move": now.at("status.gcode_move")}));
+        }
+        let axis = |i: usize| now.num(&format!("status.gcode_move.gcode_position.{i}"));
+        let place = axis(0).zip(axis(1)).zip(axis(2)).map(|((x, y), z)| [x, y, z]);
+        let time = |key: &str| now.num(&format!("status.toolhead.{key}"));
+        let left = time("print_time").zip(time("estimated_print_time")).map_or(0.0, |(planned, done)| (planned - done).clamp(0.0, 600.0));
+        Ok((place, Duration::from_secs_f64(left)))
+    }
+
+    /// Klipper moves, and a move from here would explain it. Is that still so? Somebody else's print sends the head to other places.
+    fn look_who_moves(&mut self) -> Result<()> {
+        let Some(own) = self.own.as_ref().filter(|_| works(&self.raw)) else { return Ok(()) };
+        let (kept, until) = (own.place, own.until);
+        let (place, left) = self.plan()?;
+        let same = kept.zip(place).is_some_and(|(a, b)| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.001));
+        // a slow axis takes longer than it was told to
+        let until = if left.is_zero() { until } else { until.max(Instant::now() + left + AFTER) };
+        self.own = same.then_some(Own { until, place });
+        self.refresh();
+        Ok(())
+    }
+
+    /// A line that somebody has typed here was carried out: what is hot now is ours. Nobody else was using the printer when it went out.
+    fn adopt_heat(&mut self) -> Result<()> {
+        if self.status.state.has_job() {
+            return Ok(());
+        }
+        let mut names: Vec<(u8, String)> =
+            (0..self.status.nozzles.len()).map(|i| (i as u8, if i == 0 { "extruder".into() } else { format!("extruder{i}") })).collect();
+        names.push((OwnHeat::BED, "heater_bed".into()));
+        names.extend(self.facts.chamber.iter().filter(|c| c.starts_with("heater_generic")).map(|c| (OwnHeat::CHAMBER, c.clone())));
+        let mut wanted = json!({});
+        names.iter().for_each(|(_, name)| wanted[name] = json!(["target"]));
+        let now = self.maybe("printer.objects.query", json!({"objects": wanted}))?.unwrap_or(Value::Null);
+        for (heater, name) in names {
+            if let Some(target) = now.at("status").key(&name).num("target") {
+                self.heat.set(heater, target);
+            }
+        }
+        Ok(())
+    }
+
+    /// Nothing is moved or heated while something else uses the printer. Klipper only knows its own files as prints: one that OctoPrint or
+    /// another program sends line by line shows up as "Printing" in `idle_timeout`, and as heat that nobody here has ordered.
+    fn alone(&mut self, action: &Action) -> Result<()> {
+        self.look_who_moves()?;
+        match self.status.state {
+            state if state.has_job() => return Err(Error::new(Kind::Busy)),
+            State::Busy => {
+                return Err(Error::new(Kind::Busy)
+                    .say("The printer is busy with something else, perhaps a print from another program.")
+                    .hint("Wait until it is done."));
+            }
+            State::Unknown | State::Offline => {
+                return Err(Error::new(Kind::Busy)
+                    .say("The printer doesn't say what it is doing right now.")
+                    .hint("Nothing is moved or heated from here until it does."));
+            }
+            _ if self.raw.raw("idle_timeout.state").is_none() => {
+                return Err(Error::new(Kind::Busy)
+                    .say("This printer doesn't say whether another program is using it.")
+                    .hint("So nothing is moved or heated from here. Use its own screen or web page."));
+            }
+            _ => {}
+        }
+        let sure = self.sure.take().filter(|(until, _)| Instant::now() < *until);
+        let known = |key: u8, target: f64| self.heat.explains(key, target) || sure.as_ref().is_some_and(|(_, seen)| seen.explains(key, target));
+        let foreign = |key: u8, heat: Option<&Heat>| heat.and_then(|h| h.target).is_some_and(|target| !known(key, target));
+        let hot = self.status.nozzles.iter().enumerate().any(|(i, h)| foreign(i as u8, Some(h)))
+            || foreign(OwnHeat::BED, self.status.bed.as_ref())
+            || foreign(OwnHeat::CHAMBER, self.status.chamber.as_ref());
+        // heat from here is switched off without a question
+        let ours = match action {
+            Action::Nozzle { index, degrees } if *degrees <= 0.0 => !foreign(*index as u8, self.status.nozzles.get(*index)),
+            Action::Bed { degrees } if *degrees <= 0.0 => !foreign(OwnHeat::BED, self.status.bed.as_ref()),
+            Action::Chamber { degrees } if *degrees <= 0.0 => !foreign(OwnHeat::CHAMBER, self.status.chamber.as_ref()),
+            _ => false,
+        };
+        if hot && !ours {
+            return Err(Error::new(Kind::Busy).say(Doubt::Heat.text()).hint("").extra(json!({"ask": "nothing_prints"})));
+        }
+        self.sure = sure.map(|(_, seen)| (Instant::now() + SURE, seen));
+        Ok(())
     }
 
     /// Asks a question whose failure does not matter; only a broken connection does.
@@ -387,6 +545,76 @@ fn chamber(objects: &[&str]) -> Option<String> {
     })
 }
 
+/// The fans that take orders; the others turn by themselves with what they cool.
+fn fans(objects: &[&str], creality: bool) -> Vec<(String, Fan)> {
+    let one = |object: &str, id: &str, name: &str| (object.to_owned(), Fan { id: id.to_owned(), name: name.to_owned(), percent: None });
+    let mut out = Vec::new();
+    if creality {
+        // theirs are plain pins, and M106 P0 to P2 turns them
+        for (i, name) in ["part", "case", "side"].into_iter().enumerate() {
+            let object = format!("output_pin fan{i}");
+            if objects.contains(&object.as_str()) {
+                out.push(one(&object, &format!("P{i}"), name));
+            }
+        }
+        return out;
+    }
+    if objects.contains(&"fan") {
+        out.push(one("fan", "fan", "part"));
+    }
+    for object in objects.iter().filter(|o| o.starts_with("fan_generic ")).take(12) {
+        let own = &object["fan_generic ".len()..];
+        // the name goes into an order
+        if !plain_name(own) {
+            continue;
+        }
+        let low = own.to_lowercase();
+        let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
+        let name = if has(&["aux", "side"]) {
+            "side".to_owned()
+        } else if has(&["chamber", "exhaust", "case", "filter", "nevermore"]) {
+            "case".to_owned()
+        } else {
+            own.replace('_', " ")
+        };
+        out.push(one(object, own, &name));
+    }
+    out
+}
+
+fn plain_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 60 && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
+/// Is this what somebody calls a light? By whole words: a pin `psu_enabled` or `flight_mode` has one of them in the middle, and is none.
+fn shines(name: &str, words: &[&str]) -> bool {
+    name.split(|c: char| !c.is_ascii_alphabetic()).any(|part| {
+        let one = part.strip_suffix('s').unwrap_or(part);
+        words.iter().any(|w| match *w {
+            // "led", "ledstrip", "caseled"; not "enabled", "sealed"
+            "led" => one == "led" || one.starts_with("led") || ["case", "chamber", "toolhead", "bed", "top", "door"].iter().any(|p| one.strip_prefix(p) == Some("led")),
+            "light" => one.starts_with("light") || one.ends_with("light") && !["flight", "highlight", "slight", "plight", "blight"].contains(&one),
+            "lamp" => one.contains("lamp") && !one.contains("clamp"),
+            w => one.contains(w),
+        })
+    })
+}
+
+/// The light in the printer. Lights that only show a state, at the head or on a button, are not it.
+fn lamp(objects: &[&str]) -> Option<String> {
+    let named = |kind: &str, words: &[&str]| {
+        objects.iter().find(|o| {
+            o.strip_prefix(kind).and_then(|n| n.strip_prefix(' ')).is_some_and(|name| {
+                plain_name(name) && shines(&name.to_lowercase(), words)
+            })
+        })
+    };
+    const WORDS: [&str; 5] = ["light", "lamp", "chamber", "case", "led"];
+    let pin = named("output_pin", &["light", "lamp", "led"]);
+    let strip = || ["led", "neopixel", "dotstar", "pca9533", "pca9632"].iter().find_map(|kind| named(kind, &WORDS[..4]));
+    pin.or_else(strip).map(|o| (*o).to_owned())
+}
+
 fn wanted_objects(objects: &[&str], chamber: Option<&str>) -> Vec<String> {
     const ALWAYS: [&str; 15] = [
         "exclude_object",
@@ -412,6 +640,11 @@ fn wanted_objects(objects: &[&str], chamber: Option<&str>) -> Vec<String> {
     out
 }
 
+/// Klipper moves something or carries out a line.
+fn works(raw: &Value) -> bool {
+    raw.raw("idle_timeout.state") == Some("Printing")
+}
+
 /// The status of a printer of which only its objects are known.
 pub fn look(raw: &Value) -> Status {
     status(raw, &Facts { klippy: "ready".into(), creality: raw.key("box").is_object(), ..Facts::default() })
@@ -429,10 +662,11 @@ fn status(raw: &Value, facts: &Facts) -> Status {
         "printing" if spent <= 0.0 => State::Preparing,
         "printing" => State::Printing,
         "paused" => State::Paused,
+        // its last print is over, and yet something moves: another program sends it a print line by line
+        "complete" | "cancelled" | "error" | "standby" | "" if works(raw) && !facts.own => State::Busy,
         "complete" => State::Finished,
         "cancelled" => State::Stopped,
         "error" => State::Failed,
-        "standby" | "" if raw.raw("idle_timeout.state") == Some("Printing") => State::Busy,
         "standby" | "" => State::Idle,
         _ => State::Unknown,
     };
@@ -506,12 +740,14 @@ fn status(raw: &Value, facts: &Facts) -> Status {
     if out.state == State::Offline {
         out.can = vec![Can::Upload, Can::ClearProblem];
     }
-    if out.state != State::Offline && !out.state.has_job() {
-        out.can.push(Can::Move);
+    if out.state != State::Offline {
+        out.own_off = crate::own_off::klipper(raw.num("idle_timeout.idle_timeout"), &facts.idle);
+        by_hand(raw, facts, &mut out);
     }
     if facts.mesh {
         out.can.push(Can::Mesh);
     }
+    out.can.push(Can::Records);
     out.spool = facts.spool;
     if out.spool.is_some() {
         out.can.push(Can::Spool);
@@ -526,6 +762,51 @@ fn status(raw: &Value, facts: &Facts) -> Status {
         });
     }
     out
+}
+
+/// What a person can do with it.
+fn by_hand(raw: &Value, facts: &Facts, out: &mut Status) {
+    let head = raw.key("toolhead");
+    let three = |value: &Value| Some([value.num("0")?, value.num("1")?, value.num("2")?]);
+    let (low, high) = (three(head.at("axis_minimum")), three(head.at("axis_maximum")));
+    out.axes = head.raw("homed_axes").map(|homed| Axes {
+        at: three(raw.at("gcode_move.position")),
+        homed: Some(['x', 'y', 'z'].map(|a| homed.contains(a))),
+        range: low.zip(high).map(|(l, h)| [(l[0], h[0]), (l[1], h[1]), (l[2], h[2])]),
+        home_heats: false,
+        guarded: false,
+    });
+    let turns = |object: &str| {
+        let own = raw.key(object);
+        let part = own.num("speed").or_else(|| own.num("value"))?;
+        // a pin may count to 255
+        let part = if part > 1.0 { part / 255.0 } else { part };
+        Some((part.clamp(0.0, 1.0) * 100.0).round() as u8)
+    };
+    out.fans = facts.fans.iter().map(|(object, fan)| Fan { percent: turns(object), ..fan.clone() }).collect();
+    if let Some(lamp) = facts.lamp.as_deref().map(|l| raw.key(l)).filter(|l| l.is_object()) {
+        let bright = lamp.list("color_data").iter().filter_map(Value::as_array).flatten().any(|v| v.as_f64().is_some_and(|v| v > 0.0));
+        out.light = Some(lamp.num("value").map_or(bright, |v| v > 0.0));
+        out.can.push(Can::Light);
+    }
+    out.tune = Tune {
+        flow: raw.num("gcode_move.extrude_factor").filter(|f| (0.01..100.0).contains(f)).map(|f| (f * 100.0).round() as u16),
+        offset: raw.num("gcode_move.homing_origin.2").filter(|z| z.abs() < 100.0).map(|z| (z * 1000.0).round() / 1000.0),
+        advance: raw.num("extruder.pressure_advance").filter(|a| (0.0..10.0).contains(a)),
+        acceleration: head.num("max_accel").filter(|a| *a > 0.0),
+        velocity: head.num("max_velocity").filter(|v| *v > 0.0),
+    };
+    let more = [
+        (Can::Move, !out.state.has_job()),
+        (Can::Fans, !out.fans.is_empty()),
+        (Can::Flow, out.tune.flow.is_some()),
+        (Can::Offset, out.tune.offset.is_some()),
+        (Can::Advance, out.tune.advance.is_some()),
+        (Can::Limits, out.tune.acceleration.is_some()),
+        (Can::Emergency, true),
+        (Can::Line, true),
+    ];
+    out.can.extend(more.into_iter().filter(|(_, can)| *can).map(|(can, _)| can));
 }
 
 fn slots(raw: &Value, facts: &Facts) -> (Vec<Slot>, Vec<UnitNow>) {
@@ -839,6 +1120,12 @@ impl Link for Moonraker {
 
     fn step(&mut self) -> Result<Duration> {
         self.hear(Duration::from_millis(250))?;
+        // our own move should be over: what still moves is a slow axis, or something else
+        if self.own.as_ref().is_some_and(|own| Instant::now() >= own.until) {
+            self.look_who_moves()?;
+            self.own = self.own.take().filter(|own| Instant::now() < own.until);
+            self.refresh();
+        }
         if self.fresh {
             self.learn()?;
         }
@@ -868,6 +1155,21 @@ impl Link for Moonraker {
         // macros for pausing may take a while; the state tells sooner
         let long = Duration::from_secs(60);
         let script = |line: String| json!({"script": line});
+        // where it was when this step was reckoned: another device may move it at the same moment, and both would go the whole way
+        let from = match action {
+            Action::Move { axis, .. } => "XYZ".find(*axis).and_then(|i| self.raw.num(&format!("gcode_move.gcode_position.{i}"))),
+            _ => None,
+        };
+        if !self.status.state.has_job() && hands::needs_it_alone(action) {
+            self.alone(action)?;
+        }
+        // what was ordered here is told apart from the heat of somebody else
+        match action {
+            Action::Nozzle { index, degrees } => self.heat.set(*index as u8, *degrees),
+            Action::Bed { degrees } => self.heat.set(OwnHeat::BED, *degrees),
+            Action::Chamber { degrees } => self.heat.set(OwnHeat::CHAMBER, *degrees),
+            _ => {}
+        }
         match action {
             Action::Pause => self.call_or("printer.print.pause", json!({}), long, |s| s.state == State::Paused).map(drop),
             Action::Resume => self.call_or("printer.print.resume", json!({}), long, |s| s.state == State::Printing).map(drop),
@@ -931,24 +1233,104 @@ impl Link for Moonraker {
                 self.refresh();
                 if now.at("spool_id").as_i64() == *number { Ok(()) } else { Err(Error::new(Kind::Refused)) }
             }
-            Action::Move { .. } | Action::Home { .. } if self.status.state.has_job() => Err(Error::new(Kind::Busy)),
-            Action::Move { axis, mm } => {
+            Action::Fan { id, percent } => {
+                let fan = self.status.fans.iter().find(|f| f.id == *id).ok_or_else(|| Error::new(Kind::NotFound).detail(json::clean(id)))?;
+                let power = (f64::from(*percent) * 2.55).round();
+                let line = match fan.id.as_str() {
+                    "fan" => format!("M106 S{power}"),
+                    pin if self.facts.creality => format!("M106 {pin} S{power}"),
+                    own => format!("SET_FAN_SPEED FAN={own} SPEED={:.2}", f64::from(*percent) / 100.0),
+                };
+                self.call("printer.gcode.script", script(line)).map(drop)
+            }
+            Action::Light { on } => {
+                let lamp = self.facts.lamp.as_deref().and_then(|l| l.split_once(' ')).ok_or_else(super::unsupported)?;
+                let v = i32::from(*on);
+                let line = match lamp {
+                    ("output_pin", name) => format!("SET_PIN PIN={name} VALUE={v}"),
+                    (_, name) => format!("SET_LED LED={name} RED={v} GREEN={v} BLUE={v} WHITE={v}"),
+                };
+                self.call("printer.gcode.script", script(line)).map(drop)
+            }
+            Action::Flow { percent } => self.call("printer.gcode.script", script(format!("M221 S{percent}"))).map(drop),
+            Action::Offset { mm } => self.call("printer.gcode.script", script(format!("SET_GCODE_OFFSET Z_ADJUST={mm:.3} MOVE=1"))).map(drop),
+            Action::Advance { value } => self.call("printer.gcode.script", script(format!("SET_PRESSURE_ADVANCE ADVANCE={value:.4}"))).map(drop),
+            Action::Limits { acceleration, velocity } => {
+                let mut line = "SET_VELOCITY_LIMIT".to_owned();
+                for (key, value) in [("ACCEL", acceleration), ("VELOCITY", velocity)] {
+                    if let Some(value) = value {
+                        line += &format!(" {key}={value:.0}");
+                    }
+                }
+                self.call("printer.gcode.script", script(line)).map(drop)
+            }
+            // both have a way of their own, see `Stopper`; this is only for whoever comes here all the same
+            Action::Emergency => self.call("printer.emergency_stop", json!({})).map(drop),
+            Action::Line { text } if hands::is_emergency(text) => self.call("printer.emergency_stop", json!({})).map(drop),
+            Action::Line { text } => {
+                let moves = !self.status.state.has_job() && hands::effects(text).iter().any(|e| !matches!(e, hands::Effect::Saves | hands::Effect::Prints));
+                if moves {
+                    self.moves(long);
+                }
+                let done = self.call_or("printer.gcode.script", script(text.clone()), long, |_| false).map(drop);
+                if moves {
+                    self.ordered(Duration::ZERO)?;
+                }
+                if hands::may_heat(text) {
+                    self.adopt_heat()?;
+                }
+                done
+            }
+            Action::Move { axis, mm, .. } => {
                 let speed = match axis {
                     'Z' => 600,
                     'E' => 180,
                     _ => 6_000,
                 };
-                // how moves are meant stays as it was
-                let lines = format!("SAVE_GCODE_STATE NAME=by_hand\nG91\nM83\nG1 {axis}{mm:.2} F{speed}\nRESTORE_GCODE_STATE NAME=by_hand");
-                self.call_or("printer.gcode.script", script(lines), long, |_| false).map(drop)
+                let time = Duration::from_secs_f64(mm.abs() * 60.0 / f64::from(speed));
+                self.moves(time);
+                // To a place, not by a way: two devices that touch at the same moment want the same place. How moves are meant stays as it was
+                let way = match (axis, from) {
+                    ('E', _) | (_, None) => format!("G91\nM83\nG1 {axis}{mm:.2} F{speed}"),
+                    (_, Some(from)) => format!("G90\nG1 {axis}{:.3} F{speed}", from + mm),
+                };
+                let lines = format!("SAVE_GCODE_STATE NAME=by_hand\n{way}\nRESTORE_GCODE_STATE NAME=by_hand");
+                if let Err(error) = self.call_or("printer.gcode.script", script(lines), long, |_| false) {
+                    // it stopped in the middle of these lines
+                    if !error.broke_link() {
+                        let _ = self.maybe("printer.gcode.script", script("RESTORE_GCODE_STATE NAME=by_hand".into()))?;
+                    }
+                    return Err(error);
+                }
+                self.ordered(time)
             }
             Action::Home { axes } => {
                 let axes: String = axes.chars().map(|a| format!(" {a}")).collect();
-                self.call_or("printer.gcode.script", script(format!("G28{axes}")), long, |_| false).map(drop)
+                // the answer comes when it has found its start
+                self.moves(long);
+                let done = self.call_or("printer.gcode.script", script(format!("G28{axes}")), long, |_| false).map(drop);
+                self.ordered(Duration::ZERO)?;
+                done
             }
             Action::Refresh => self.learn(),
-            Action::Light { .. } | Action::Refill { .. } | Action::Fill { .. } => Err(super::unsupported()),
+            Action::Refill { .. } | Action::Fill { .. } | Action::Load { .. } | Action::Unload | Action::Reread { .. } | Action::Dry { .. } => Err(super::unsupported()),
         }
+    }
+
+    fn stopper(&self) -> Option<Arc<dyn Stopper>> {
+        // soon enough to try again when somebody is waiting
+        let limits = crate::net::Limits { connect: Duration::from_secs(2), reply: Duration::from_secs(3), ..self.http.net.limits.clone() };
+        let mut http = self.http.clone();
+        http.net.limits = limits;
+        Some(Arc::new(Halter { http: Mutex::new(http), login: self.login.clone() }))
+    }
+
+    fn assured(&mut self) {
+        let mut seen = OwnHeat::default();
+        let all = self.status.nozzles.iter().enumerate().map(|(i, h)| (i as u8, h));
+        let all = all.chain(self.status.bed.iter().map(|h| (OwnHeat::BED, h))).chain(self.status.chamber.iter().map(|h| (OwnHeat::CHAMBER, h)));
+        all.for_each(|(heater, h)| seen.set(heater, h.target.unwrap_or(0.0)));
+        self.sure = Some((Instant::now() + SURE, seen));
     }
 
     fn uploader(&self, net: Net) -> Result<Box<dyn Uploader>> {
@@ -1009,6 +1391,18 @@ impl Link for Moonraker {
         Ok(own)
     }
 
+    fn records(&mut self) -> Result<Records> {
+        let files = self.call("server.files.list", json!({"root": "gcodes"}))?;
+        // both are parts that somebody has to switch on
+        let prints = self.maybe("server.history.list", json!({"limit": 300, "order": "desc"}))?.ok();
+        let films = self.maybe("server.files.list", json!({"root": "timelapse"}))?.ok();
+        Ok(Records {
+            files: Some(records::klipper_files(&files, &[".gcode", ".g", ".gco", ".ufp"])),
+            prints: prints.map(|p| records::klipper_prints(&p)),
+            films: films.map(|f| records::klipper_files(&f, &[".mp4"])),
+        })
+    }
+
     fn spoolman(&mut self, ask: &Ask) -> Result<(u16, Value)> {
         if self.facts.spool.is_none() {
             return Err(super::unsupported()
@@ -1027,6 +1421,26 @@ impl Link for Moonraker {
 
     fn close(self: Box<Self>) {
         self.ws.close();
+    }
+}
+
+/// The emergency stop over a connection of its own: Klipper takes it while it carries out something else.
+struct Halter {
+    http: Mutex<Http>,
+    login: crate::model::Login,
+}
+
+impl Stopper for Halter {
+    fn stop(&self) -> Result<bool> {
+        let http = self.http.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let mut reply = http.post("/printer/emergency_stop").send()?;
+        if matches!(reply.status, 401 | 403) && !self.login.user.is_empty() {
+            // a pass is good for an hour, the connection goes on without it
+            let fresh = log_in(http, &self.login)?;
+            reply = fresh.post("/printer/emergency_stop").send()?;
+            *self.http.lock().unwrap_or_else(PoisonError::into_inner) = fresh;
+        }
+        Ok((200..300).contains(&reply.status))
     }
 }
 
@@ -1111,18 +1525,29 @@ mod tests {
         let mut raw = printing();
         for (word, want) in [
             ("paused", State::Paused),
-            ("complete", State::Finished),
-            ("cancelled", State::Stopped),
+            ("complete", State::Busy),
+            ("cancelled", State::Busy),
             ("standby", State::Busy),
-            ("error", State::Failed),
+            ("error", State::Busy),
             ("new", State::Unknown),
         ] {
             raw["print_stats"]["state"] = json!(word);
             assert_eq!(status(&raw, &facts).state, want);
         }
+        // as soon as nothing moves any more, or when it moves because of an order from here
+        let moves = Facts { own: true, ..self::facts() };
+        for (word, want) in
+            [("complete", State::Finished), ("cancelled", State::Stopped), ("standby", State::Idle), ("error", State::Failed), ("printing", State::Printing)]
+        {
+            raw["print_stats"]["state"] = json!(word);
+            assert_eq!(status(&raw, &moves).state, want);
+            raw["idle_timeout"]["state"] = json!("Ready");
+            assert_eq!(status(&raw, &facts).state, want);
+            raw["idle_timeout"]["state"] = json!("Printing");
+        }
         raw["webhooks"] = json!({"state": "shutdown", "state_message": "MCU 'mcu' shutdown: Timer too close\nmore"});
         let s = status(&raw, &facts);
-        assert_eq!((s.state, s.can.as_slice()), (State::Offline, &[Can::Upload, Can::ClearProblem][..]));
+        assert_eq!((s.state, s.can.as_slice()), (State::Offline, &[Can::Upload, Can::ClearProblem, Can::Records][..]));
         assert!(s.problems[0].text.ends_with("It says: MCU 'mcu' shutdown: Timer too close"));
     }
 
@@ -1157,7 +1582,7 @@ mod tests {
         assert!(s.able(Can::Skip));
         raw["exclude_object"]["excluded_objects"] = json!(["A", "B"]);
         assert!(!status(&raw, &facts()).able(Can::Skip), "the last one stays");
-        raw["print_stats"]["state"] = json!("complete");
+        (raw["print_stats"]["state"], raw["idle_timeout"]["state"]) = (json!("complete"), json!("Ready"));
         assert!(status(&raw, &facts()).parts.is_none(), "it is over");
     }
 
@@ -1236,6 +1661,18 @@ mod tests {
         assert_eq!(go("http://192.0.2.9:8080").unwrap(), "http://192.0.2.9:8080/");
         assert_eq!(go("http://192.0.2.9?x").unwrap(), "http://192.0.2.9/?x");
         assert!(go("rtsp://x/y").is_err() && go("/a b").is_err());
+    }
+
+    /// kernel: a button for the light must not switch the power supply off.
+    #[test]
+    fn a_pin_that_is_no_light() {
+        for pin in ["psu_enabled", "heater_controlled", "relay_sealed", "filament_failed", "flight_mode", "highlight_relay", "enabled", "sled_lock", "clamp", "bed_clamp", "clamps"] {
+            assert_eq!(lamp(&[&format!("output_pin {pin}")]), None, "{pin}");
+        }
+        for pin in ["caselight", "case_light", "light", "Lights", "LED", "led_strip", "case_led", "caseled", "chamber_lamp", "LED1", "ledbar", "top_lights"] {
+            assert!(lamp(&[&format!("output_pin {pin}")]).is_some(), "{pin}");
+        }
+        assert!(lamp(&["neopixel hotend_state"]).is_none() && lamp(&["neopixel chamber"]).is_some() && lamp(&["led case_lights"]).is_some());
     }
 
     #[test]

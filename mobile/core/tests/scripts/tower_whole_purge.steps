@@ -38,6 +38,8 @@ project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "
 object.extruder {"obj": 1, "extruder": 2}
 arrange {}
 slice
+print_file.check {}
+expect {"at": "/troubles", "count": 0}
 project.new {"skip_confirm": true}
 printer {"name": "Flashforge Adventurer 4 Series 0.4 Nozzle"}
 project.load {"paths": ["${models}/good/cube.stl", "${models}/good/cube.stl"], "ask_multi": false}

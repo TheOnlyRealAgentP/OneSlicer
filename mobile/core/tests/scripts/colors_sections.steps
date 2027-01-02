@@ -1,0 +1,75 @@
+# Colors: a part cut into its sections, whole sections painted, a height with a filament of its own, and the estimate of the changes beside a real slice
+printer {"name": "Creality K2 Plus 0.4 nozzle", "filaments": ["CR-PLA @K2 Plus-all", "CR-PLA @K2 Plus-all", "CR-PLA @K2 Plus-all"]}
+presets.filament_color {"slot": 0, "color": "#3B4147"}
+presets.filament_color {"slot": 1, "color": "#F4C20D"}
+presets.filament_color {"slot": 2, "color": "#D9482B"}
+project.load {"paths": ["${models}/good/cube.stl"], "ask_multi": false}
+colors.sections {"obj": 0, "angle": 30}
+expect {"at": "/triangles", "min": 12}
+wait {"event": "sections", "with": {"obj": 0}}
+colors.now
+expect {"at": "/count", "is": 6}
+expect {"at": "/list/0/kind", "is": 0}
+expect {"at": "/list/0/alike", "min": 3}
+expect {"at": "/list/0/slot", "is": 0}
+colors.costs
+expect {"at": "/changes", "is": 0}
+colors.like {"n": 0, "what": "alike"}
+expect {"at": "", "count_min": 3}
+colors.lit {"sections": [0, 1], "slot": 2}
+picture {"file": "lit.png", "view": "iso", "zoom_to": "all"}
+# one upright side: both filaments in every layer
+colors.now
+colors.take {"sections": [0, 1, 2, 3, 4, 5], "slot": 2}
+expect {"at": "/list/0/slot", "is": 2}
+expect {"at": "/list/5/slot", "is": 2}
+colors.costs
+expect {"at": "/changes", "min": 20}
+expect {"at": "/used", "count": 2}
+colors.again
+expect {"at": "/list/0/slot", "is": 0}
+colors.costs
+expect {"at": "/changes", "is": 0}
+# from a height up: one change, and the slice agrees
+colors.height {"obj": 0, "from": 10, "slot": 3}
+colors.costs
+expect {"at": "/changes", "is": 1}
+expect {"at": "/mixed", "is": 0}
+picture {"file": "height.png", "view": "iso", "zoom_to": "all"}
+slice
+colors.purge
+expect {"at": "/changes", "is": 1}
+colors.again
+colors.costs
+expect {"at": "/changes", "is": 0}
+# the mouse: what is there in the picture (the tower that is to come stands beside it)
+colors.at {"x": 838, "y": 540, "slot": 2}
+expect {"at": "/area", "min": 1}
+colors.at {"x": 2, "y": 2, "slot": 2}
+colors.done
+# a sign: the tops of the letters are painted, and one change at a height does the same
+examples.ask {"op": "make", "id": "name_sign", "texts": {"6": "TEAM"}}
+keep {"name": "sign", "at": "/about/path"}
+examples.build {"about": {"path": "${sign}", "sizes": {}, "texts": {"6": "TEAM"}}, "stl": "${out}/sign.stl"}
+project.new {"skip_confirm": true}
+project.load {"paths": ["${out}/sign.stl"], "ask_multi": false}
+colors.sections {"obj": 0, "angle": 30}
+wait {"event": "sections", "with": {"obj": 0}}
+colors.now
+write {"file": "sign.json", "at": ""}
+expect {"at": "/count", "min": 12}
+# one letter was touched: the other three stand out of the same ground, the rim around them is none of them
+colors.take {"sections": [6], "slot": 2}
+expect {"at": "/list/6/letters/tops", "is": 4}
+expect {"at": "/list/6/slot", "is": 2}
+colors.like {"n": 6, "what": "letters"}
+expect {"at": "", "count_min": 20}
+colors.take {"sections": [6, 7, 8, 9], "slot": 2, "up": true}
+expect {"at": "/list/9/slot", "is": 2}
+colors.done
+# the painter is closed: the colors are seen all the same
+picture {"file": "letters.png", "view": "iso", "zoom_to": "all"}
+colors.sections {"obj": 0, "angle": 30}
+wait {"event": "sections", "with": {"obj": 0}}
+! colors.take {"sections": [0]}
+! colors.height {"obj": 9, "from": 1, "slot": 1}

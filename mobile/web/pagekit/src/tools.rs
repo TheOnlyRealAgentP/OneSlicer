@@ -43,7 +43,7 @@ pub fn bar(s: &State) -> String {
     o += "</div><div>";
     for (tool, name, ic) in TOOLS {
         if tool == "Support painting" { o += "</div><div>"; }
-        if tool == "Color painting" && s.slots().len() < 2 { continue }
+        if tool == "Color painting" && crate::colors::SHOWN { let _ = write!(o, r#"<button id="tool-colors" data-do="colors:{}" aria-pressed="{}" title="Colors">{}<span>Colors</span></button>"#, if s.tool == crate::colors_box::TOOL { "done" } else { "open" }, s.tool == crate::colors_box::TOOL, icon("brush")); if s.slots().len() < 2 { continue } }
         let _ = write!(o, r#"<button id="tool-{}" data-do="tool:{tool}" aria-pressed="{}" title="{name}">{}<span>{name}</span></button>"#, tool.split(' ').next().unwrap_or("").to_lowercase(), s.tool == tool, icon(ic));
     }
     o += &crate::extra::bar(s);

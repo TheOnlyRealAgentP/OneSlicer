@@ -12,7 +12,7 @@ Android and Linux have the full version, the browser has **OneSlicer Lite**. The
 | Move, turn, size, cut, dovetail, split | yes | yes | yes |
 | Paint supports, seam, colors, fuzzy skin | yes | yes | yes |
 | Text, SVG, measure, combine, simplify, brim ears | yes | yes | yes |
-| [Texture on a surface](textures.md) | yes | yes | not yet |
+| [Texture on a surface](textures.md) | yes | yes | yes, without the pictures of plugins |
 | Mixed filaments, table of all parts | yes | yes | yes |
 | Design tool with lessons and drawing sheets | yes | yes | yes |
 | Preview, pause and color change at a height | yes | yes | yes |

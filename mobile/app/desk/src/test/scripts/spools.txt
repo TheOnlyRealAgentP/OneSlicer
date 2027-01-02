@@ -98,7 +98,7 @@ press More
 sleep 500
 click Save as a table (CSV)
 sleep 2000
-wheel 1250 600 40
+reach 1250 600 Delete this spool
 sleep 700
 press Delete this spool
 until The spool is deleted.

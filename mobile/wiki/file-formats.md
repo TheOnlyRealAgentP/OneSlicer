@@ -49,4 +49,7 @@ One picture can be the cover, which programs and file managers show for the file
 
 - *DWG, SLDPRT, IPT, F3D and other closed formats:* save as STEP or DXF in the program they come from.
 - *A print file back into a model:* G-code has only lines, no shape. It can be looked at in the preview.
+
+> [!WARNING]
+> OneSlicer 0.16: after you have looked at a print file, choose **File**, **New Project** before you do anything else. Otherwise the old file can be sent to the printer. [Known faults](whats-new.md#known-0-16)
 - *Print files for resin printers.*

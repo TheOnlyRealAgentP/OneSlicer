@@ -307,7 +307,7 @@ fun placeOf(s: JSONObject): JoinPlace {
     )
 }
 
-private fun wantOf(i: Int, f: JSONObject, wrong: Boolean = false) = JoinWant(i + 1, org.orcaport.mobile.look.colorOf(f.optString("color")) ?: Color.Gray, f.optString("material"), if (f.optDouble("grams", 0.0) > 0) "${Math.ceil(f.optDouble("grams")).toInt()} g" else "", wrong)
+private fun wantOf(i: Int, f: JSONObject, wrong: Boolean = false) = JoinWant(i + 1, org.orcaport.mobile.look.colorOf(f.optString("color")) ?: Color.Gray, f.optString("material").ifEmpty { tr("unknown") }, if (f.optDouble("grams", 0.0) > 0) "${Math.ceil(f.optDouble("grams")).toInt()} g" else "", wrong)
 
 /** Before the print: the colors of the plate and the slots of the printer, joined; and in words what is wrong. */
 @Composable

@@ -4,3 +4,5 @@ project.load {"paths": ["${models}/good/small.stl"], "ask_multi": false}
 fill_bed {}
 expect {"at": "/objects/0/instances", "count_min": 100}
 slice
+print_file.check {}
+expect {"at": "/troubles", "count": 0}

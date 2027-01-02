@@ -1,6 +1,6 @@
 // The tests of the strengths and extras on the page. Run by page.mjs. What they set is tested in lookkit/src/easy.rs and core/tests/scripts/strengths.steps:
 // here that Easy, Intermediate and Pro show one and the same choice, that it survives a visit, a project and another quality, and that going back is going back.
-import { browser, open, has, idle, text, press, printer, give, o } from './drive.mjs';
+import { browser, open, has, idle, text, press, printer, give, o, soon } from './drive.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +40,7 @@ export default ({ slice, take, model, gcodeOf }) => {
         await press(p, '#strength-compare'); await has(p, '.tries tbody tr'); await settle(p); assert.ok(await on(p, '#tries-strength')); assert.match(await text(p, '.tries'), /Light[\s\S]*Standard[\s\S]*Strong[\s\S]*Extra strong[\s\S]*Impact/); await p.keyboard.press('Escape'); await settle(p);
         await pick(p, 'impact'); assert.ok(await on(p, '#strength-impact')); let c = await changed(p); assert.deepEqual([c.wall_loops, c.sparse_infill_density, c.sparse_infill_pattern], ['4', '60%', 'gyroid']); assert.equal(await heat(p), '230');
         assert.match(await text(p, '#side'), /PLA breaks without warning/); assert.equal(await p.$('.custom'), null, 'nothing of it is "customized"');
-        await extra(p, 'quiet'); assert.equal((await changed(p)).travel_speed, '200'); await press(p, '#what-changes'); await wait(100); assert.match(await text(p, '.what'), /Travel speed[\s\S]*From Quiet/); assert.deepEqual(await wide(p), []); await p.screenshot({ path: `${o.shots}/strengths-easy.png` });
+        await extra(p, 'quiet'); assert.equal((await changed(p)).travel_speed, '200'); await press(p, '#what-changes'); await wait(100); await soon(async () => assert.match(await text(p, '.what'), /Travel speed[\s\S]*From Quiet/)); assert.deepEqual(await wide(p), []); await p.screenshot({ path: `${o.shots}/strengths-easy.png` });
         // sliced: the card says what it takes, and only this one
         await slice(p); await press(p, '#tab-prepare'); await settle(p); assert.deepEqual(await p.$$eval('.five .known', l => l.map(e => e.closest('.card').querySelector('b').innerText)), ['Impact']); assert.match(await text(p, '.five .known'), /\d+ min · \d/);
         await press(p, '#what-changes'); await mode(p, 'middle'); assert.match(await text(p, '#strengths'), /Impact \+ Quiet[\s\S]*\d+ settings changed/); assert.equal(await p.$('#strength-impact'), null, 'folded'); await p.screenshot({ path: `${o.shots}/strengths-folded.png` });

@@ -1,5 +1,6 @@
 package org.orcaport.mobile.prepare
 
+import bench.parts.overKeys
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +17,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
@@ -52,17 +54,26 @@ fun Sidebar(app: AppState, modifier: Modifier = Modifier) {
     val fill = if (short) Modifier.height(maxHeight * 0.85f) else Modifier
     // with four filaments the settings have a narrow strip at first: whoever scrolls in it moves the printer and the filaments out of the way, and then the settings
     val all = rememberScrollState(); val first = remember(all) { object : NestedScrollConnection { override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0f) Offset(0f, -all.dispatchRawDelta(-available.y)) else Offset.Zero } }
-    Column(if (short) Modifier.fillMaxWidth().nestedScroll(first).verticalScroll(all) else Modifier.fillMaxSize()) {
-        // Printer
-        SectionTitle("printer", "Printer") {
-            BoxedIcon("monitor_signal_strong", "Connection") { app.openPrinterHost() }
-            BoxedIcon("settings", "Click to edit preset") { app.editing = "printer" }
+    // while a part is colored all of its panel is in sight, what it costs too, also when the second filament comes and the rows above grow
+    val coloring = app.look?.colors?.open == true && Skin.on
+    LaunchedEffect(coloring, all.maxValue) { if (coloring && all.maxValue < Int.MAX_VALUE) all.scrollTo(all.maxValue) }
+    val room = if (short) Modifier.fillMaxWidth().overKeys().nestedScroll(first).verticalScroll(all) else Modifier.fillMaxSize()
+    CompositionLocalProvider(bench.parts.LocalKeysMinded provides short) { Column(room) {
+        // Printer. In a low window (a Chromebook, a small laptop) it is one line, so that the quality is seen without scrolling: Pro has its own long list anyway
+        val low = this@BoxWithConstraints.maxHeight < 690.dp && Skin.on && app.look?.mode.let { it == bench.model.Mode.Easy || it == bench.model.Mode.Intermediate }
+        if (low) PrinterLine(app, st.optJSONObject("printer") ?: JSONObject()) else {
+            SectionTitle("printer", "Printer") {
+                BoxedIcon("monitor_signal_strong", "Connection") { app.openPrinterHost() }
+                BoxedIcon("settings", "Click to edit preset") { app.editing = "printer" }
+            }
+            PrinterCard(app, st.optJSONObject("printer") ?: JSONObject())
         }
-        PrinterCard(app, st.optJSONObject("printer") ?: JSONObject())
         // Filament
         FilamentSection(app, st)
         // the new look in Easy and Intermediate: its own pages in the place of the process settings
         val look = app.look?.takeIf { Skin.on }
+        // a part is colored: that has the place to itself, in every mode
+        if (look?.colors?.open == true) { org.orcaport.mobile.look.LookSettings(app, look, if (short) fill.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth()); return@Column }
         if (look != null && look.mode != bench.model.Mode.Pro) {
             if (look.mode == bench.model.Mode.Intermediate) SectionTitle("process", "Process") { DeskSwitch("Global", "Objects", app.objectsMode) { app.objectsMode = it } }
             if (look.mode == bench.model.Mode.Easy || !app.objectsMode) { org.orcaport.mobile.look.LookSettings(app, look, if (short) fill.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth()); return@Column }
@@ -85,10 +96,33 @@ fun Sidebar(app: AppState, modifier: Modifier = Modifier) {
             val pages = visiblePages(process)
             if (!process.searching) PageTabs(process, pages)
             HorizontalDivider(color = c.border)
-            ParamsContent(process, pages, (if (short) fill else Modifier.weight(1f)).fillMaxWidth())
+            ParamsContent(process, pages, (if (short) fill else Modifier.weight(1f).overKeys()).fillMaxWidth())
         }
+    } }
     }
+}
+
+/** The printer in one line: its name, nozzle and plate. A touch opens the rest, and it stays as it was left. */
+@Composable
+private fun PrinterLine(app: AppState, p: JSONObject) {
+    val c = desk()
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { app.call("app.get", jobj("key" to "low_printer_open")) { open = it == "true" } }
+    val bed = p.optJSONObject("bed_type"); val types = bed?.optJSONArray("types")
+    val plate = (0 until (types?.length() ?: 0)).map { types!!.getJSONObject(it) }.firstOrNull { it.optInt("value") == bed!!.optInt("value") }?.optString("label").orEmpty()
+    val nozzle = "%.1f mm ".format(java.util.Locale.ROOT, p.optDouble("nozzle_diameter", 0.4)) + tr("nozzle")
+    Row(Modifier.fillMaxWidth().background(c.header).clickable { open = !open; app.call("app.set", jobj("key" to "low_printer_open", "value" to if (open) "true" else "false")) }
+        .semantics(mergeDescendants = false) { stateDescription = if (open) "open" else "closed" }.heightIn(min = 56.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        OrcaIcon("printer", 22.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(p.optString("label") + if (p.optBoolean("dirty")) "*" else "", style = deskText(14, color = if (p.optBoolean("dirty")) c.modified else c.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(nozzle, plate).filter { it.isNotBlank() }.joinToString(", "), style = deskText(12, color = c.textDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        BoxedIcon("monitor_signal_strong", "Connection") { app.openPrinterHost() }
+        if (open) BoxedIcon("settings", "Click to edit preset") { app.editing = "printer" }
+        OrcaIcon("drop_down", 14.dp, Modifier.padding(horizontal = 6.dp).rotate(if (open) 180f else 0f))
     }
+    if (open) PrinterCard(app, p)
 }
 
 @Composable
@@ -431,7 +465,7 @@ private fun ObjectLayersPanel(app: AppState, obj: Int, modifier: Modifier) {
     val l = st.optJSONObject("labels") ?: JSONObject()
     val ranges = st.optJSONArray("ranges") ?: JSONArray()
     fun fmt(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth().overKeys().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HorizontalDivider(color = c.border)
         Row(verticalAlignment = Alignment.CenterVertically) {
             OrcaIcon("height_range_layer", 18.dp); Spacer(Modifier.width(6.dp))

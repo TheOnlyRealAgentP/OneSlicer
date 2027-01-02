@@ -6,6 +6,7 @@ use crate::pick::{distance, sort};
 /// A filament the plate wants.
 #[derive(Clone, Debug, Default)]
 pub struct Want {
+    /// empty: a print file from elsewhere that does not say it
     pub material: String,
     pub color: String,
     /// 0: not known
@@ -100,6 +101,8 @@ fn grams(g: f64) -> String {
     format!("{} g", if g >= 10.0 { g.ceil() } else { (g * 10.0).ceil() / 10.0 })
 }
 
+const SILENT: &str = "The print file doesn't say which filament it was made for.";
+
 /// For each filament what there is to say, the most important first. `chosen`: the number of its slot in `places`.
 pub fn check(wants: &[Want], places: &[Place], chosen: &[Option<usize>], refill: Refill) -> Vec<Vec<Word>> {
     let at = |i: usize| chosen.get(i).copied().flatten().filter(|j| *j < places.len());
@@ -117,7 +120,13 @@ pub fn check(wants: &[Want], places: &[Place], chosen: &[Option<usize>], refill:
             let any = places.iter().any(same);
             word(
                 Weight::Stop,
-                if any { "Choose a slot.".into() } else { format!("No slot has {}. Put some in, or choose another slot.", want.material) },
+                if want.material.is_empty() {
+                    format!("{SILENT} Choose its slot.")
+                } else if any {
+                    "Choose a slot.".into()
+                } else {
+                    format!("No slot has {}. Put some in, or choose another slot.", want.material)
+                },
             );
             out.push(say);
             continue;
@@ -126,6 +135,10 @@ pub fn check(wants: &[Want], places: &[Place], chosen: &[Option<usize>], refill:
         let name = called(&place.label, place.outside);
         if place.filled == Some(false) {
             word(Weight::Stop, format!("{} is empty.", at_first(&name)));
+        } else if want.material.is_empty() {
+            // no slot is suggested then, so a person has chosen this one
+            let has = if place.material.is_empty() { "an unknown filament" } else { &place.material };
+            word(Weight::Care, format!("{SILENT} {} has {has}.", at_first(&name)));
         } else if place.material.is_empty() {
             word(Weight::Ask, format!("The printer does not know what is in {name}. The plate wants {}.", want.material));
         } else if sort(&place.material) != sort(&want.material) {
@@ -275,6 +288,12 @@ mod tests {
             one(red(), &places, Some(2), Refill::Unknown),
             format!("{run_out} Slot 1D has the same. | note: Slot 1C has another color than the plate.")
         );
+        // a print file from elsewhere: whoever has chosen the slot knows it
+        let silent = "The print file doesn't say which filament it was made for.";
+        assert_eq!(one(want("", "", 1.0), &places, None, Refill::On), format!("stop: {silent} Choose its slot."));
+        assert_eq!(one(want("", "", 1.0), &places, Some(1), Refill::On), format!("care: {silent} Slot 1B has PETG."));
+        assert_eq!(one(want("", "", 1.0), &places, Some(5), Refill::On), format!("care: {silent} Slot 2B has an unknown filament."));
+        assert_eq!(one(want("", "", 1.0), &places, Some(4), Refill::On), "stop: Slot 2A is empty.");
         let outside = [place("Spool holder", "PETG", "", None)];
         assert_eq!(one(red(), &outside, Some(0), Refill::On), "ask: The spool holder has PETG, the plate wants PLA.");
     }

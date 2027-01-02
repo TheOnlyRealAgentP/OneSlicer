@@ -10,7 +10,7 @@ sleep 1000
 idle 60
 until Plate 1
 sleep 3000
-clickat 505 115
+press Edit the shape
 until Back to the original
 until Volume
 seen 8 340 150 420 420

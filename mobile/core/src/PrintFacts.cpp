@@ -19,6 +19,8 @@ static json facts(const json &a)
     Plater   &p     = Plater::get();
     const int plate = a.value("plate", p.current_plate);
     if (plate < 0 || plate >= int(p.plates.size())) throw CommandError("no such plate");
+    // of an opened print file there is no part that could be moved or drawn
+    if (p.opened_file()) return {{"spots", json::array()}, {"parts", 0}, {"plate", nullptr}, {"picture", false}, {"movable", false}, {"avoid", json::array()}};
     const ThumbScene    scene = thumb_scene(plate);
     const BoundingBoxf3 bed   = p.plate_box(plate);
 

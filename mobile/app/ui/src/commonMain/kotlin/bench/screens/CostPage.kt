@@ -1,5 +1,6 @@
 package bench.screens
 
+import bench.parts.overKeys
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -75,9 +76,9 @@ fun CostPage(s: UiState, a: Actions) = PageFrame("What it costs", a::back) { lan
     if (cost == null || cost.none != null) { bench.parts.Empty(Icons.Slice, "Not sliced yet", cost?.none ?: "Slice the plate first. Then its cost can be worked out.", Modifier.fillMaxSize()); return@PageFrame }
     val wide = lanes.width >= 840.dp && lanes.frame != Frame.Low
     if (wide) Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxHeight().background(c.ground).verticalScroll(rememberScrollState()).padding(Gap.xl), Arrangement.spacedBy(Gap.l)) { Total(cost, a, true, s.slicing); More(cost, a) }
-        Column(Modifier.weight(1.1f).fillMaxHeight().line(c.line, Side.Start).verticalScroll(rememberScrollState())) { Items(s, cost, a) }
-    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).fillMaxHeight().background(c.ground).overKeys().verticalScroll(rememberScrollState()).padding(Gap.xl), Arrangement.spacedBy(Gap.l)) { Total(cost, a, true, s.slicing); More(cost, a) }
+        Column(Modifier.weight(1.1f).fillMaxHeight().line(c.line, Side.Start).overKeys().verticalScroll(rememberScrollState())) { Items(s, cost, a) }
+    } else Column(Modifier.fillMaxSize().overKeys().verticalScroll(rememberScrollState())) {
         Column(Modifier.fillMaxWidth().background(c.ground).line(c.line, Side.Bottom).padding(Gap.l), Arrangement.spacedBy(Gap.m)) { Total(cost, a, false, s.slicing) }
         Items(s, cost, a)
         Column(Modifier.padding(Gap.l), Arrangement.spacedBy(Gap.l)) { More(cost, a) }

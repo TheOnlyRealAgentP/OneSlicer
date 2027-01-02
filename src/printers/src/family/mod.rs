@@ -36,7 +36,14 @@ use serde_json::Value;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
+
+/// Stops everything at once, past whatever the connection is busy with: it has a way of its own to the printer.
+pub trait Stopper: Send + Sync {
+    /// Once. True: the printer has confirmed it. It may be called again and again.
+    fn stop(&self) -> Result<bool>;
+}
 
 /// A live connection to one printer.
 pub trait Link: Send {
@@ -51,6 +58,15 @@ pub trait Link: Send {
 
     /// Does one thing and waits until the printer has agreed or refused.
     fn act(&mut self, action: &Action) -> Result<()>;
+
+    /// For printers that can be stopped at once. Kept while the connection is broken, too.
+    fn stopper(&self) -> Option<Arc<dyn Stopper>> {
+        None
+    }
+
+    /// A person has looked at the printer and says that nothing is printed: the next order that moves or heats may go out although the printer
+    /// can't tell that by itself. Only for the families that ask for it with `"ask": "nothing_prints"`.
+    fn assured(&mut self) {}
 
     /// Something that sends files over a connection of its own while this one goes on.
     fn uploader(&self, net: Net) -> Result<Box<dyn Uploader>>;
@@ -70,6 +86,11 @@ pub trait Link: Send {
 
     /// Klipper's own `bed_mesh`, with the range of its axes as `area`: left, front, right, back.
     fn mesh(&mut self) -> Result<Value> {
+        Err(unsupported())
+    }
+
+    /// What lies on it. Only read.
+    fn records(&mut self) -> Result<crate::records::Records> {
         Err(unsupported())
     }
 

@@ -2,7 +2,7 @@
 ready 120
 until Creality K1C 0.4 nozzle
 sleep 2000
-clickat 505 115
+press Design a part
 until Start with a shape
 # the user's own work: it has to be there again after the lesson
 tool Cone

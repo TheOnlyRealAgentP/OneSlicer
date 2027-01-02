@@ -40,6 +40,7 @@ import bench.model.Actions
 import bench.model.Ask
 import bench.model.Easy
 import bench.model.Finding
+import bench.model.Has
 import bench.model.ReadyBy
 import bench.model.UiState
 import bench.model.Use
@@ -144,6 +145,7 @@ fun MoreForPart(s: UiState, a: Actions, part: @Composable (String) -> Unit) {
         Ico(if (open) Icons.Up else Icons.Down, size = 18.dp, color = c.ink3)
     }
     if (!open) return
+    if (s.items.isNotEmpty() && Has.Colors in s.has) { Hair(); EasyRow(Icons.Brush, "Colors", "Touch a section, or choose a height", Modifier.lessonTarget("colors")) { Btn("Color it", { a.colors("open") }) } }
     if (s.items.isNotEmpty()) { Hair(); Copies(e, a); Hair(); EasyRow(Icons.Timer, "Ready by", "Finds the finest quality that is done in time", Modifier.lessonTarget("by")) { Btn("Choose a time", { a.easy("by") }) } }
     if (e.seams.isNotEmpty()) { Hair(); Seam(s, a) }
     for (x in FOLDED) if (x !in out) { if (x != "extras") Hair(); part(x) }

@@ -1,0 +1,12 @@
+--- a/src/lib/libcore.js
++++ b/src/lib/libcore.js
+@@ -320,6 +320,9 @@
+         return true;
+       }
+     }
++    // OneSlicer: the memory that was handed in may have a lower maximum than MAXIMUM_MEMORY. All attempts above ask for at least 5 % more than there
++    // is; the last one asks for what is needed and no more.
++    if (growMemory(alignMemory(requestedSize, {{{ WASM_PAGE_SIZE }}}))) return true;
+ #if ASSERTIONS
+     err(`Failed to grow the heap from ${oldSize} bytes to ${newSize} bytes, not enough memory!`);
+ #endif

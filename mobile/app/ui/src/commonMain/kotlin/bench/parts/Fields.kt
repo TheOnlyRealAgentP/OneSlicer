@@ -268,12 +268,26 @@ fun NumberPad(value: String, unit: String, name: String, onKey: (String) -> Unit
     }
 }
 
+/** What is around it ends above the keyboard already, and scrolls. */
+val LocalKeysMinded = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** A list that scrolls ends above the screen keyboard, wherever it ends itself: then the field one types in moves into sight. */
 @Composable
 fun Modifier.overKeys(): Modifier {
+    if (LocalKeysMinded.current) return this
     val d = androidx.compose.ui.platform.LocalDensity.current
     val keys = WindowInsets.ime.getBottom(d)
     var under by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     return onGloballyPositioned { var root = it; while (true) root = root.parentLayoutCoordinates ?: break; under = (root.size.height - it.positionInRoot().y - it.size.height).toInt() }
         .padding(bottom = with(d) { (keys - under).coerceAtLeast(0).toDp() })
+}
+
+/** The same for a box that hangs from its top and is only as tall as what is in it: it reaches down to the keyboard and no further. */
+@Composable
+fun Modifier.downToKeys(): Modifier {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val keys = WindowInsets.ime.getBottom(d)
+    var room by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val here = onGloballyPositioned { var root = it; while (true) root = root.parentLayoutCoordinates ?: break; room = (root.size.height - it.positionInRoot().y).toInt() }
+    return if (keys > 0 && room > 0) here.heightIn(max = with(d) { (room - keys).coerceAtLeast(0).toDp() }) else here
 }

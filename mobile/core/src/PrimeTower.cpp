@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <set>
 
 #include <boost/log/trivial.hpp>
 #include <boost/format.hpp>
@@ -109,6 +110,17 @@ static std::vector<int> real_filament_maps(int plate)
         if (auto *o = p.plates[plate].config.option<ConfigOptionInts>("filament_map"); o && !o->values.empty()) return o->values;
     auto *g = project_config().option<ConfigOptionInts>("filament_map");
     return g ? g->values : std::vector<int>();
+}
+
+// Where the program has put a tower itself. Any other place is one that a person chose, or a project brought along: only for those it is news that the
+// tower does not fit there any more.
+static std::set<std::pair<long, long>> s_own_places;
+static std::pair<long, long> place_of(float x, float y) { return {std::lround(x * 100.f), std::lround(y * 100.f)}; }
+static bool chosen_by_a_person(float x, float y)
+{
+    // where it stands until something was worked out for the printer
+    const auto start = [](const char *key) { return float(print_config_def.get(key)->get_default_value<ConfigOptionFloats>()->get_at(0)); };
+    return place_of(x, y) != place_of(start("wipe_tower_x"), start("wipe_tower_y")) && s_own_places.count(place_of(x, y)) == 0;
 }
 
 static void ensure_size(int n)
@@ -264,6 +276,7 @@ void set_default_wipe_tower_pos(int plate_idx, bool init_pos)
     ConfigOptionFloat wt_x_opt(x), wt_y_opt(y);
     wipe_tower_x->set_at(&wt_x_opt, plate_idx, 0);
     wipe_tower_y->set_at(&wt_y_opt, plate_idx, 0);
+    s_own_places.insert(place_of(x, y));
     core.invalidate_full_config();
 }
 
@@ -330,6 +343,7 @@ bool put_real_tower_on_plate(const Print &print, int plate, Vec2f &moved)
     if (moved.norm() < 0.001f) return false;
     tell("is moved here");
     move_wipe_tower(plate, moved);
+    s_own_places.insert(place_of(float(project_config().opt<ConfigOptionFloats>("wipe_tower_x")->get_at(plate)), float(project_config().opt<ConfigOptionFloats>("wipe_tower_y")->get_at(plate))));
     return true;
 }
 
@@ -398,15 +412,18 @@ std::vector<TowerVolume> wipe_tower_volumes()
             keep_on_plate(part_plate, config, footprint, part_plate.get_extruders(true, config, proj_cfg).size(), low_x, low_y);
             clamped_pos.head<2>() = Vec2d(low_x, low_y);
             if (std::abs(x - float(clamped_pos(0))) > EPSILON || std::abs(y - float(clamped_pos(1))) > EPSILON) {
+                const bool placed = chosen_by_a_person(x, y);
                 x = float(clamped_pos(0));
                 y = float(clamped_pos(1));
+                s_own_places.insert(place_of(x, y));
                 ConfigOptionFloat wt_x_opt(x), wt_y_opt(y);
                 proj_cfg.opt<ConfigOptionFloats>("wipe_tower_x")->set_at(&wt_x_opt, plate_id, 0);
                 proj_cfg.opt<ConfigOptionFloats>("wipe_tower_y")->set_at(&wt_y_opt, plate_id, 0);
                 clamped = true;
-                // the stored position changes once, so this is shown once per move
-                if (relocation.moved)
-                    Host::event("toast", {{"text", (boost::format(relocation.overlaps_objects ?
+                // the stored position changes once, so this is shown once per move; and nobody is told about a place that only the program had chosen
+                if (relocation.moved && (placed || relocation.overlaps_objects))
+                    Host::event("toast", {{"text", (boost::format(!placed ?
+                        translate("There is no free space left on plate %1% for the prime tower, so it stands on an object.") : relocation.overlaps_objects ?
                         translate("The prime tower on plate %1% no longer fits where it was placed. There is no free space left on the plate for it, so it was moved onto an object.") :
                         translate("The prime tower on plate %1% no longer fits where it was placed, so it was moved to free space on the plate.")) % (plate_id + 1)).str()}});
             }

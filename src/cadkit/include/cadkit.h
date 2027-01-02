@@ -39,6 +39,16 @@ int32_t cad_bounds(double low[3], double high[3]);
 /* edges of a selected shape that cuts: pairs of points */
 const float *cad_scene_ghost(const CadScene *scene, uint64_t *points);
 void cad_scene_free(CadScene *scene);
+/* A large STEP file in pieces of about `most` bytes, each one a complete file with some of the bodies. Null: read it as a whole. Any thread. */
+typedef struct StepPieces StepPieces;
+StepPieces *step_pieces(const char *path, uint64_t most);
+uint32_t step_pieces_count(const StepPieces *pieces);
+uint32_t step_piece_bodies(const StepPieces *pieces, uint32_t index);
+/* the first product in it is the last one of the piece before: 1 one shape with many bodies, 2 bodies with a shape each; 0 no */
+int32_t step_piece_goes_on(const StepPieces *pieces, uint32_t index);
+/* the text of a piece; freed with cad_bytes_free */
+uint8_t *step_piece(const StepPieces *pieces, uint32_t index, uint64_t *size);
+void step_pieces_free(StepPieces *pieces);
 /* The part is shown cut open: a point is not drawn when x p.x + y p.y + z p.z > w. 0: it is not */
 int32_t cad_section(double plane[4]);
 

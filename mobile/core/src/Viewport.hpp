@@ -41,6 +41,9 @@ struct Camera
 };
 
 // what one frame draws, copied out of the model under the core lock
+// between these heights above the plate a part has another filament ("Color by height")
+struct HeightBand { float from, to, color[4]; };
+
 struct RenderVolume
 {
     std::shared_ptr<const Slic3r::TriangleMesh> mesh;
@@ -52,6 +55,8 @@ struct RenderVolume
     Slic3r::BoundingBoxf3                       bbox;       // world
     Slic3r::Vec3d                               inst_offset{0, 0, 0};   // ObjectClipper: the instance's offset
     double                                      inst_radius{0};          // and its bounding box radius
+    std::vector<HeightBand>                     bands;
+    std::vector<std::pair<std::shared_ptr<const Slic3r::TriangleMesh>, Slic3r::ColorRGBA>> painted;   // what is painted in the color of a filament
     float                                       print_volume[6];   // plate rect min x/y, max x/y, z min/max (partly outside)
 };
 

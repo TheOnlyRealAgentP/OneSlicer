@@ -58,7 +58,7 @@ fn printer(s: &State) -> String {
     let name = s.presets["printer"]["name"].as_str().unwrap_or("");
     let shown = if let Some(n) = crate::own_plate::name(s) { n.to_string() } else if s.choice.model.is_empty() { printer_name(name).0 } else { s.choice.model.clone() };
     let sub = if crate::own_plate::name(s).is_some() { esc(&s.choice.model) } else if s.conf["printer"]["is_user"] == true { esc(short_preset(name)) } else { "Printer".into() };
-    format!(r#"<section class="box" aria-label="Printer"><button class="row" id="printer" data-do="printer">{}<span><small>{sub}</small><b>{}</b></span>{}{}</button>{}</section>"#, icon("printer"), esc(&shown), count(s.changes("printer").len()), icon("right"), printer_choices(s) + &crate::feeding::row(s))
+    format!(r#"<section class="box" aria-label="Printer"><button class="row" id="printer" data-do="printer">{}<span><small>{sub}</small><b>{}</b></span>{}{}</button>{}</section>"#, icon("printer"), esc(&shown), count(s.changes("printer").len()), icon("right"), printer_choices(s) + &crate::feeding::asks(s) + &crate::feeding::row(s))
 }
 fn materials(s: &State) -> String {
     let slots = s.materials();

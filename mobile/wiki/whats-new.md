@@ -1,8 +1,37 @@
 ---
 title: What is new
-about: The changes in each version of OneSlicer: 0.16 brings filament units, color without a purge tower, a new Easy, looks of your own and 29 makers.
+about: The changes in each version of OneSlicer: 0.17 brings control of your printer, colors with a few touches, and a look at every print file before it is sent.
 ---
 All versions with their files are on the [download page](https://github.com/TheOnlyRealAgentP/OneSlicer/releases).
+
+## 0.17.0 {#v0-17-0}
+
+Control your printer from OneSlicer, color a part with a few touches, and a look at every print file before it is sent. Control was tested with simulated printers; what a real one has done so far is in [Not tested yet](not-tested.md#printers).
+
+### Your printer {#printers-0-17}
+
+- [Control by hand](add-a-printer.md#control): move, heat, fans, and the emergency stop where the printer has one. Nothing moves or heats while something is printed, whoever started it, and heat that was switched on here goes off after 30 minutes without a touch
+- Load and unload the slots of a Creality CFS or a Bambu Lab AMS, and dry where the unit can
+- [Look at the files](add-a-printer.md#files), past prints and timelapses on a Creality K2 or a Klipper printer
+- [Before a print is sent](preview.md#file), OneSlicer looks through the file, also through those of other programs. A good one goes on without a word
+
+### Colors {#colors-0-17}
+
+- [Colors](painting.md#colors): touch a section and it fills up to its edges, all letters of a sign, everything that looks alike, or all from a height up. It says beforehand how many filament changes that makes
+
+### Faster {#faster-0-17}
+
+- Large STEP files open in about half the time, very large ones in less, and with half the memory on Android and Linux. You see how far it is and can cancel. When the memory isn't enough, OneSlicer says so instead of closing
+- The design tool shows a change in a part with 200 steps after less than 0.1 seconds on Android and Linux
+- In the browser, large models have all of the memory they can get: on a device with 2 GB a model with 1.3 million triangles is sliced now, which mostly failed before
+- In low windows, as on a Chromebook, you see the quality without scrolling
+
+### Repaired {#fixed-0-17}
+
+- After a print file was opened, the old file, a plate of another project, or the plate before the last change could be sent. An opened print file now stands for itself: everything comes from the file, and changing anything closes it
+- On printers with Klipper or a USB cable, a print started by another program or from the memory card could be missed, and the head be moved into it
+- On tablets and phones the field you type in stays above the keyboard
+- Parts of a STEP file without a name of their own are called after their product
 
 ## 0.16.0 {#v0-16-0}
 
@@ -41,7 +70,7 @@ Several colors without the waste, filament units that are set up in a minute, an
 
 ### Design tool {#design-0-16}
 
-- A change shows at once: in a part with 200 steps after 0.11 to 0.16 seconds instead of 1.1 to 1.4
+- A change shows at once on Android and Linux: in a part with 200 steps after 0.11 to 0.16 seconds instead of 1.1 to 1.4. In the browser it takes longer, mostly less than a second; where the browser can't work with several processors at once, 2 to 3 seconds
 - A model is seen as soon as its file is read. Large ones turn smoothly also without a graphics chip
 - [Look inside](design-tools.md#look-inside): cut the part open on the screen
 
@@ -49,6 +78,13 @@ Several colors without the waste, filament units that are set up in a minute, an
 
 - On Android and Linux it [tells you about a new version](which-version.md#updates) at the start, from OneSlicer's own page on GitHub only. You can switch that off. Google Play looks after its own copies
 - Android and Linux have what Lite got with [0.15.1](#v0-15-1)
+
+### Known faults {#known-0-16}
+
+Found after the release. They are repaired in 0.17.
+
+- On Android and Linux: after you have opened a print file (.gcode), choose **File**, **New Project** before you do anything else: add a model or a plate, or choose another printer. Otherwise OneSlicer can send the old print file, a plate of the project before, or the plate as it was before your last change, and doesn't say when the file is for another printer. Before you print, look whether name and time on the print card are those of your plate
+- On a printer with Klipper or on a USB cable: look at the printer before you move it by hand. A print that another program or the memory card has started can be missed, and the head would move into it. Here it also concerns the browser with a USB cable
 
 ### Repaired {#fixed-0-16}
 

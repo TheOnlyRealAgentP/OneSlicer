@@ -6,13 +6,14 @@
 //!
 //! | Command | Arguments | |
 //! |---|---|---|
-//! | `station.start` | `name`, `port`?, `ask`?, `camera`?, `names`?, `browsers`? | listens; answers with the state. `browsers`: what `station_keep` gave |
+//! | `station.start` | `name`, `version`?, `port`?, `ask`?, `camera`?, `names`?, `browsers`? | listens; answers with the state. `version`: of the program, for the pages; `browsers`: what `station_keep` gave |
 //! | `station.stop` | | files that are on their way from a page are dropped, one on its way to a printer still gets there |
 //! | `station.state` | | `{on, name, port, addresses, ask, camera, code, browsers, jobs, asking}` |
 //! | `station.code`, `.no_code` | | a new code for one browser, or none any more |
 //! | `station.remove` | `id` | forgets a browser and ends its connection |
 //! | `station.ask` | `ask`: `first` `always` `never` | when somebody has to tap "Print" here |
 //! | `station.camera` | `camera` | whether the paired pages may see the cameras; off at first |
+//! | `station.hands` | `hands` | whether they may move, heat and tune the printers; off at first |
 //! | `station.answer` | `job`, `yes` | the tap |
 //! | `station.names` | `names: {printer: name}`, `browsers`? | how the printers are called here |
 //!
@@ -62,6 +63,8 @@ const MOST_GREETING: usize = 64 << 10;
 const REMEMBER: Duration = Duration::from_secs(3600);
 /// of all browsers together, and only in memory
 const MOST_PRINTS: usize = 200;
+/// Files, prints and films of a printer, of each kind.
+const MOST_RECORDS: usize = 100;
 /// so that one message stays small
 const SPOOLS_AT_ONCE: usize = 100;
 
@@ -110,10 +113,14 @@ struct Code {
 
 struct State {
     name: String,
+    /// of the whole program, as the pages show it
+    version: String,
     names: HashMap<String, String>,
     ask: Ask,
     /// the paired pages may see the cameras
     camera: bool,
+    /// and do something to the printers by hand
+    hands: bool,
     browsers: Vec<Browser>,
     code: Option<Code>,
     door: Option<door::Door>,
@@ -133,6 +140,8 @@ struct State {
 /// What a conversation has to do between two messages of the page.
 #[derive(Default)]
 struct Mail {
+    /// How far the two clocks of the page are behind ours, at the least: an order that was on its way for long is further behind.
+    clock: Mutex<Option<[f64; 2]>>,
     who: Mutex<Option<Id>>,
     news: Mutex<VecDeque<News>>,
     /// something about the printers has changed
@@ -170,7 +179,9 @@ fn wrong(what: &str) -> Trouble {
 fn trouble(error: &Value) -> Trouble {
     let text = |key: &str| error[key].as_str().unwrap_or_default().to_owned();
     let what = text("text");
-    Trouble::new(&text("kind"), if what.is_empty() { "The printer could not do it.".into() } else { what }, text("hint"))
+    // a question for the person, who can send the same order with "nothing_prints"
+    let asks = error["extra"]["ask"] == "nothing_prints";
+    Trouble::new(if asks { "nothing_prints" } else { error["kind"].as_str().unwrap_or_default() }, if what.is_empty() { "The printer could not do it.".into() } else { what }, text("hint"))
 }
 
 impl Station {
@@ -178,9 +189,11 @@ impl Station {
         work::empty(&config.folder);
         let state = State {
             name: String::new(),
+            version: String::new(),
             names: HashMap::new(),
             ask: Ask::default(),
             camera: false,
+            hands: false,
             browsers: config.browsers.iter().take(MOST_BROWSERS).cloned().collect(),
             code: None,
             door: None,
@@ -240,6 +253,7 @@ impl Station {
                 state.name = Some(tidy(args["name"].as_str().unwrap_or_default(), 40))
                     .filter(|n| !n.is_empty())
                     .unwrap_or_else(|| "Print station".into());
+                state.version = tidy(args["version"].as_str().unwrap_or_default(), 20);
                 state.door = Some(door);
             }
             "station.stop" => inner.stop(),
@@ -259,11 +273,16 @@ impl Station {
                 let job = args["job"].as_u64().ok_or_else(|| wrong("job"))?;
                 inner.answer(job, args["yes"] == json!(true));
             }
-            "station.ask" | "station.names" | "station.camera" => {}
+            "station.ask" | "station.names" | "station.camera" | "station.hands" => {}
             _ => return Err(wrong("command")),
         }
         if let Some(ask) = args.get("ask").filter(|a| !a.is_null()) {
             lock(&inner.state).ask = serde_json::from_value(ask.clone()).map_err(|_| wrong("ask"))?;
+        }
+        if let Some(hands) = args["hands"].as_bool() {
+            lock(&inner.state).hands = hands;
+            // the pages get a button, or lose it: not only when a printer has something to tell
+            inner.printers_changed();
         }
         if let Some(camera) = args["camera"].as_bool() {
             lock(&inner.state).camera = camera;
@@ -287,6 +306,17 @@ impl Drop for Station {
     }
 }
 
+/// Whom one lets in with "Control the printer": name of each connected web page, and whether it is here right now.
+fn let_in(browsers: &[(&str, bool)]) -> String {
+    const LATER: &str = "Every web page that you connect later can do it, too.";
+    let names: Vec<String> = browsers.iter().map(|(name, here)| format!("{name}{}", if *here { " (here now)" } else { "" })).collect();
+    match names.len() {
+        0 => format!("No web page is connected yet. {LATER}"),
+        1 => format!("One web page is connected: {}. {LATER}", names[0]),
+        n => format!("{n} web pages are connected: {}. {LATER}", names.join(", ")),
+    }
+}
+
 impl Inner {
     /// Tells the app how things stand.
     fn changed(&self) {
@@ -306,6 +336,8 @@ impl Inner {
         }
         let here: Vec<Id> = state.guests.iter().filter_map(|g| *lock(&g.who)).collect();
         let browsers = state.browsers.iter().map(|b| json!({"id": b.id, "label": b.label, "paired": b.paired, "seen": b.seen, "prints": b.prints, "here": here.contains(&b.id)})).collect::<Vec<_>>();
+        let people: Vec<(&str, bool)> = state.browsers.iter().map(|b| (b.label.as_str(), here.contains(&b.id))).collect();
+        let let_in = let_in(&people);
         let who = |id: &Id| state.browsers.iter().find(|b| b.id == *id).map(|b| b.label.clone()).unwrap_or_default();
         let jobs =
             state.jobs.values().map(|w| json!({"job": w.job, "browser": who(&w.who), "printer_name": w.printer_name})).collect::<Vec<_>>();
@@ -316,6 +348,8 @@ impl Inner {
             "addresses": if state.door.is_some() { door::addresses() } else { Vec::new() },
             "ask": state.ask,
             "camera": state.camera,
+            "hands": state.hands,
+            "let_in": let_in,
             "code": state.code.as_ref().map(|c| self.show(c, state.door.as_ref())),
             "browsers": browsers,
             "jobs": jobs,
@@ -399,6 +433,18 @@ impl Inner {
                 plate.trouble = data["error"].is_object().then(|| trouble(&data["error"]));
                 News::Plate(plate)
             }),
+            "printer_records" => self.answered(data, |printer| {
+                // what a page shows, and no folders of the printer
+                let some = |list: &Value| -> Value {
+                    let one = |r: &Value| {
+                        let keys = ["name", "when", "bytes", "seconds", "millimeters", "grams", "finished"];
+                        keys.iter().filter(|key| !r[**key].is_null()).map(|key| ((*key).to_owned(), r[*key].clone())).collect::<serde_json::Map<_, _>>()
+                    };
+                    list.as_array().map_or(Value::Null, |list| list.iter().take(MOST_RECORDS).map(|r| Value::Object(one(r))).collect())
+                };
+                let trouble = data["error"].is_object().then(|| trouble(&data["error"]));
+                News::Records { printer, records: json!({"files": some(&data["files"]), "prints": some(&data["prints"]), "films": some(&data["films"])}), trouble }
+            }),
             "printer_mesh" => self.answered(data, |printer| News::Mesh {
                 printer,
                 mesh: data["mesh"].clone(),
@@ -423,9 +469,17 @@ impl Inner {
                 };
                 News::Filled { printer, slot: text("slot"), is }
             }),
-            "printer_reply" => self.answered(data, |printer| {
+            "printer_reply" | "printer_heat" => self.answered(data, |printer| {
                 let trouble = data["error"].is_object().then(|| trouble(&data["error"]));
-                News::Skipped { printer, trouble }
+                match data["action"].as_str() {
+                    Some("skip") => News::Skipped { printer, trouble },
+                    action => {
+                        // done as soon as the printer stands still: no fault, but something to say
+                        let later = data["later"].as_bool() == Some(true);
+                        let trouble = trouble.or_else(|| later.then(|| Trouble::new("later", data["text"].as_str().unwrap_or_default(), "")));
+                        News::Hand { printer, action: action.unwrap_or("cool").to_owned(), trouble }
+                    }
+                }
             }),
             _ => {}
         }
@@ -618,7 +672,22 @@ impl State {
             refill: status["refill"].as_bool(),
             timelapse: status["timelapse"].as_bool(),
             camera: status["camera"].as_str().filter(|c| !matches!(*c, "" | "none")).map(str::to_owned),
-            light: status["light"].as_bool().filter(|_| show),
+            light: status["light"].as_bool().filter(|_| show || self.hands),
+            hands: self.hands.then(|| {
+                const PARTS: [&str; 15] = [
+                    "by_hand", "state", "stage", "nozzles", "bed", "chamber", "speed", "axes", "fans", "tune", "warm", "heat_off", "own_off", "light", "can",
+                ];
+                const SLOT: [&str; 8] = ["id", "label", "unit", "name", "material", "filled", "active", "external"];
+                const UNIT: [&str; 4] = ["kind", "label", "drying", "dry_left"];
+                let some = |of: &Value, keys: &[&str]| -> Value {
+                    keys.iter().map(|key| ((*key).to_owned(), of[*key].clone())).collect::<serde_json::Map<_, _>>().into()
+                };
+                let mut out = some(status, &PARTS);
+                for (key, keys) in [("slots", &SLOT[..]), ("units", &UNIT[..])] {
+                    out[key] = status[key].as_array().into_iter().flatten().take(64).map(|one| some(one, keys)).collect();
+                }
+                out
+            }),
             mine,
             reports: status["spool"].is_object().then(|| SpoolNumber { number: status["spool"]["id"].as_i64() }),
             parts: Some(&status["parts"]).filter(|p| mine && p.is_object()).and_then(|p| serde_json::from_value(p.clone()).ok()),

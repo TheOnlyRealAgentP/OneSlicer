@@ -1,5 +1,5 @@
 // The tests of the keyboard shortcuts: what the app's keys do in the page, and the list of them. Run by page.mjs.
-import { has, idle, text, press, give, saved, o } from './drive.mjs';
+import { has, idle, text, press, give, saved, o, viewBox } from './drive.mjs';
 import { mode } from './settings.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,7 +32,7 @@ export default ({ slice, notes, parts, ready, model, names }) => {
       await keys(p, 'Control+a'); await keys(p, 'Delete'); await give(p, model('cube20.stl')); if (await chosen(p)) { await press(p, '#part-0'); await idle(p); } await away(p); assert.equal(await chosen(p), 0); await keys(p, 'Delete', 'Control+k', 'Control+x', 'ArrowLeft'); assert.equal(await count(p), 1);
       // several, in the list and in the picture: with Ctrl one more or one less
       await give(p, model('brick.stl')); await press(p, '#part-0'); await idle(p); if (await chosen(p) !== 1) { await press(p, '#part-0'); await idle(p); } await p.keyboard.down('Control'); await press(p, '#part-1'); await wait(80); await idle(p); assert.equal(await chosen(p), 2); await press(p, '#part-0'); await wait(80); await idle(p); await p.keyboard.up('Control'); assert.deepEqual(await p.$$eval('button[id^=part-].name', l => l.map(e => e.getAttribute('aria-pressed'))), ['false', 'true']);
-      const r = await (await p.$('#view')).boundingBox(); await p.keyboard.down('Shift'); await p.mouse.click(r.x + 30, r.y + r.height - 90); await wait(400); await idle(p); await p.keyboard.up('Shift'); assert.equal(await chosen(p), 1, 'beside all parts: what was chosen stays'); await p.mouse.click(r.x + 30, r.y + r.height - 90); await wait(400); await idle(p); assert.equal(await chosen(p), 0); await press(p, '#part-del-1'); await idle(p); await away(p);
+      const r = await viewBox(p); await p.keyboard.down('Shift'); await p.mouse.click(r.x + 30, r.y + r.height - 90); await wait(400); await idle(p); await p.keyboard.up('Shift'); assert.equal(await chosen(p), 1, 'beside all parts: what was chosen stays'); await p.mouse.click(r.x + 30, r.y + r.height - 90); await wait(400); await idle(p); assert.equal(await chosen(p), 0); await press(p, '#part-del-1'); await idle(p); await away(p);
       // one more, one less, not printed
       await keys(p, 'Control+a', '+', '+'); assert.match((await parts(p))[0], /, 3 times/); await keys(p, '-'); assert.match((await parts(p))[0], /, 2 times/); await keys(p, 'v'); assert.equal(await p.$eval('#part-show-0', e => e.getAttribute('aria-pressed')), 'true'); await keys(p, 'v'); assert.equal(await p.$eval('#part-show-0', e => e.getAttribute('aria-pressed')), 'false'); return p;
     },

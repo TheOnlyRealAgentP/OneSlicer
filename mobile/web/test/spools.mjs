@@ -1,6 +1,6 @@
 // The tests of "My spools" on the page. Run by page.mjs. What is worked out is tested in lookkit (spools.rs, stock.rs, join.rs, csv.rs); here it
 // is used: a spool from the slot, one that has not enough, the cost, what this browser keeps, two windows, tables and copies, small screens.
-import { browser, open, has, idle, text, press, printer, give, saved, o } from './drive.mjs';
+import { browser, open, has, idle, text, press, printer, give, saved, o, soon } from './drive.mjs';
 import { bottomRow } from './bottom_row.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -96,7 +96,7 @@ export default ({ slice, model }) => {
           const p = await open(at, s.url); await has(p, 'dialog[open] #query'); await printer(p, 'k1c', 'Creality K1C'); await idle(p); const phone = await p.evaluate(() => document.body.dataset.phone); if (phone === 'upright') { await press(p, '#about'); await press(p, '#about-stock'); } else await press(p, await p.$eval('#stock', e => e.offsetWidth > 0).catch(() => false) ? '#stock' : '#about'); if (!await p.$('dialog[open] .stock')) await press(p, '#about-stock');
           await has(p, 'dialog[open] .stock'); await fits(p); await press(p, '#spool-first'); await has(p, '#new-price'); await fits(p); await p.screenshot({ path: `${o.shots}/spools-${width}-add.png` }); await press(p, 'label:has(> #new-n-3)'); await wait(100); await press(p, '#new-add'); await until(p, '.stock .heard', /3 spools are added/); await fits(p); await p.screenshot({ path: `${o.shots}/spools-${width}-list.png` }); if (await p.$eval('#stock-back', e => e.offsetWidth > 0).catch(() => false)) { await press(p, '#stock-back'); await wait(100); }   // on an upright tablet the new spool is open
           await bottomRow(p, at, 'stock-more', ['stock-import', 'stock-backup', 'stock-limits', 'stock-spoolman'], 'stock-backup', `${o.shots}/spools-${width}-more.png`);
-          await p.$eval('#spool-rows .spool', e => e.click()); await has(p, '#spool-price'); await fits(p); await p.screenshot({ path: `${o.shots}/spools-${width}-one.png` }); if (await p.$eval('#stock-back', e => e.offsetWidth > 0)) { await press(p, '#stock-back'); await wait(100); assert.ok(await p.$eval('#spool-rows', e => e.offsetWidth > 0)); } await close(p);
+          await p.$eval('#spool-rows .spool', e => e.click()); await has(p, '#spool-price'); await fits(p); await p.screenshot({ path: `${o.shots}/spools-${width}-one.png` }); if (await p.$eval('#stock-back', e => e.offsetWidth > 0)) { await press(p, '#stock-back'); await wait(100); await soon(async () => assert.ok(await p.$eval('#spool-rows', e => e.offsetWidth > 0))); } await close(p);
         } finally { await at.end(); }
       }
       return open(b, s.url);

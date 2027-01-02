@@ -83,6 +83,8 @@ object SendService {
         override fun progress(percent: Int) {}
         override fun wait(title: String?, name: String, at: Long) { waiting = title }
         override fun hold(title: String?, name: String) { holding = title }
+        // closing the window switches it off first: see Main.kt
+        override fun hot(title: String?, name: String) {}
         override fun end() {
             val name = sending; sending = null
             if (name != null && java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow == null && System.getProperty("app.quiet") == null)

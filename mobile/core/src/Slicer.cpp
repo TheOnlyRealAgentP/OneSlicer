@@ -1,6 +1,7 @@
 #include "Slicer.hpp"
 #include "Strength.hpp"
 #include "Cost.hpp"
+#include "FileCheck.hpp"
 #include "MemNote.hpp"
 #include "ImexPlate.hpp"
 #include "Thumbnails.hpp"
@@ -59,7 +60,7 @@ PlateSlice *Slicer::current(int plate)
     if (plate < 0 || plate >= int(p.plates.size())) return nullptr;
     PlateSlice *ps = slice(plate);
     if (!ps->valid || !ps->print) return nullptr;
-    if (p.only_gcode) return ps;   // an opened print file: there is no model or setting it could differ from
+    if (p.opened_file()) return plate == 0 ? ps : nullptr;   // its state says that it still stands for itself
     if (!p.plates[plate].slice_valid || ps->settings != Core::settings_mark(Core::get().preset_bundle->full_config())) return nullptr;
     return ps;
 }
@@ -80,6 +81,13 @@ bool Slicer::start(int plate)
     m_thread = std::thread([this, plates] { run(plates); });
 #endif
     return true;
+}
+
+void Slicer::forget()
+{
+    std::scoped_lock l(result_mutex, m_slices_mutex);   // a slice that is just being finished comes first, and then it does not count either
+    for (auto &ps : m_slices)
+        if (ps) ps->valid = false;
 }
 
 void Slicer::cancel()
@@ -297,6 +305,7 @@ void Slicer::run(std::vector<int> plates)
                 MEM_NOTE("print file written", ps->result.moves.size());
                 if (!ps->result.moves.empty()) ps->layers = ps->result.moves.back().layer_id + 1;   // "total layer number" in the print file; the moves go to the preview
                 if (!ps->preview) ps->preview = PreviewData::take(ps->result);
+                if (m_cancel) throw CanceledException();   // it belongs to a project that is closed
                 ps->valid = true;
                 ps->settings = settings;
                 ps->result_id++;
@@ -306,6 +315,10 @@ void Slicer::run(std::vector<int> plates)
             MEM_NOTE("memory given back");
             const PrintStatistics &st = ps->print->print_statistics();
             ev["state"] = "done";
+            // looked through as a printer would read it, before anybody can send it
+            ps->check   = file_check(ps->gcode_path, &m_cancel);
+            ps->allowed = false;
+            ev["check"] = ps->check;
             ev["percent"] = 100;
             ev["conflict"] = ps->print->get_conflict_string();
             ev["time"] = ps->result.print_statistics.modes[0].time;
@@ -537,6 +550,7 @@ static json export_gcode(const json &a)
     int plate = a.value("plate", Plater::get().current_plate);
     PlateSlice *ps = Slicer::get().current(plate);
     if (!ps) throw CommandError(_u8L("The plate is not sliced"));
+    if (!a.value("asked", false)) before_it_leaves(*ps);   // the web page asks on its own card
     std::string dest = str_arg(a, "path");
     std::string err;
     if (copy_file(ps->gcode_path, dest, err, false) != SUCCESS) throw CommandError(err);
@@ -555,6 +569,7 @@ static json export_gcode(const json &a)
 // the file name the desktop proposes (Print::output_filename, from filename_format)
 static json gcode_name(const json &a)
 {
+    if (const auto *file = Plater::get().opened_file()) return file->name;
     int plate = a.value("plate", Plater::get().current_plate);
     PlateSlice *ps = Slicer::get().slice(plate);
     if (!ps || !ps->print) return "plate.gcode";
@@ -571,7 +586,9 @@ static json card_file(const json &a)
     int plate = a.value("plate", Plater::get().current_plate);
     if (!Slicer::get().current(plate)) throw CommandError(_u8L("The plate is not sliced"));
     std::string name = gcode_name(a).get<std::string>();
-    if (!Core::get().preset_bundle->is_bbl_vendor()) return {{"name", name}, {"cmd", "slice.export_gcode"}};
+    // (an opened print file goes on it as it is, unless it says itself that it is for such a printer)
+    const auto *file = Plater::get().opened_file();
+    if (!Core::get().preset_bundle->is_bbl_vendor() || (file && !file->for_this_printer())) return {{"name", name}, {"cmd", "slice.export_gcode"}};
     return {{"name", fs::path(name).stem().string() + ".gcode.3mf"}, {"cmd", "project.export_sliced"}};
 }
 

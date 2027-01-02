@@ -1,5 +1,5 @@
 // The test of the table with all parts. Run by page.mjs.
-import { has, idle, text, press, give, o } from './drive.mjs';
+import { has, idle, text, press, give, o, soon } from './drive.mjs';
 import { mode } from './settings.mjs';
 import assert from 'node:assert/strict';
 
@@ -16,7 +16,7 @@ export default ({ take, slice, ready, gcodeOf, model }) => {
       await type(p, 'table-1-0-layer_height', '0.12'); await tap(p, '#table-1-0-enable_support'); assert.equal(await value(p, 'table-1-0-enable_support'), true); await type(p, 'table-0-0-name', 'Left one'); await p.select('#table-0-0-brim_type', 'no_brim'); await wait(120); await idle(p); await p.screenshot({ path: `${o.shots}/table.png` });
       // by group; one back, then all of the group
       await tap(p, 'label:has(#table-group-quality)'); assert.equal(await p.$('#table-0-0-brim_type'), null); assert.ok(await p.$('#table-1-0-layer_height-back')); await tap(p, 'label:has(#table-group-all)'); await tap(p, '#table-1-0-enable_support-back'); assert.equal(await value(p, 'table-1-0-enable_support'), false);
-      await p.keyboard.press('Escape'); await wait(150); assert.match(await text(p, '.parts'), /Left one/); await slice(p); const g = gcodeOf(await take(b, p)); assert.ok(heights(g).includes('0.12') && heights(g).includes('0.20'), heights(g).join()); await press(p, '#tab-prepare'); await tap(p, '#parts-table'); await tap(p, 'label:has(#table-group-quality)'); await tap(p, '#table-all-back'); assert.equal(await p.$('#table-1-0-layer_height-back'), null); await tap(p, 'label:has(#table-group-all)'); assert.ok(await p.$('#table-0-0-sparse_infill_density-back'), 'the other groups stay'); await tap(p, '#table-all-back'); assert.equal(await p.$('#table-0-0-sparse_infill_density-back'), null); assert.equal(await p.$eval('#table-all-back', e => e.disabled), true); return p;
+      await p.keyboard.press('Escape'); await wait(150); await soon(async () => assert.match(await text(p, '.parts'), /Left one/)); await slice(p); const g = gcodeOf(await take(b, p)); assert.ok(heights(g).includes('0.12') && heights(g).includes('0.20'), heights(g).join()); await press(p, '#tab-prepare'); await tap(p, '#parts-table'); await tap(p, 'label:has(#table-group-quality)'); await tap(p, '#table-all-back'); assert.equal(await p.$('#table-1-0-layer_height-back'), null); await tap(p, 'label:has(#table-group-all)'); assert.ok(await p.$('#table-0-0-sparse_infill_density-back'), 'the other groups stay'); await tap(p, '#table-all-back'); assert.equal(await p.$('#table-0-0-sparse_infill_density-back'), null); assert.equal(await p.$eval('#table-all-back', e => e.disabled), true); return p;
     },
     tablephone: Object.assign(async (b, s) => {   // on a phone the table is moved sideways inside its box, and a finger finds everything
       const p = await ready(b, s); await give(p, model('cube_a.stl'), model('cube_b.stl')); await mode(p, 'middle'); await tap(p, 'label:has(#kind-parts)'); await tap(p, '#parts-table'); await has(p, 'dialog[open] .table'); await type(p, 'table-0-0-wall_loops', '4'); await p.screenshot({ path: `${o.shots}/table-phone.png` });

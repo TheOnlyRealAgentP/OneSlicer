@@ -142,6 +142,7 @@ pub fn side(s: &State) -> String {
         Phase::Ready if s.tab == Tab::Preview => preview(s),
         Phase::Ready if s.tab == Tab::Design => crate::design::panel(s),
         Phase::Ready if s.tab == Tab::Make => crate::maker::panel(s),
+        Phase::Ready if s.tool == crate::colors_box::TOOL => crate::colors_box::panel(s),
         Phase::Ready if s.mode() == Mode::Easy => prepare(s),
         Phase::Ready => panel::panel(s),
     };
@@ -190,11 +191,21 @@ pub fn models(s: &State) -> String {
     format!(r#"{plates}{}{open}<p class="q">STL, 3MF, STEP, OBJ, AMF or ZIP. It stays on this device.</p>"#, if list.is_empty() { String::new() } else { format!("<ul class=\"parts\">{list}</ul>") })
 }
 
+/// The printer with what is set at it. In a low window (see app.css) nozzle, plate type and filament unit are folded into one line, until somebody opens
+/// them; then they stay open on this device. What is asked stays in sight.
+fn machine(s: &State, name: &str) -> String {
+    let (open, bed) = (s.choice.machine_open, &s.presets["printer"]["bed_type"]);
+    let plate = bed["types"].as_array().filter(|_| bed["enabled"] == true).and_then(|t| t.iter().find(|t| t["value"] == bed["value"])).and_then(|t| t["label"].as_str());
+    let set: Vec<String> = [(!s.choice.nozzle.is_empty()).then(|| format!("Nozzle {}", s.choice.nozzle)), plate.map(str::to_string)].into_iter().flatten().collect();
+    format!(r#"<div class="machine"><button class="row" id="printer" data-do="printer">{}<span><b>{}</b><small>Change the printer</small><small class="is-set">{}</small></span>{}</button><button class="quiet square" id="printer-fold" data-do="printer-fold" aria-expanded="{open}" aria-label="Nozzle, plate type and filament unit">{}</button></div><div class="details{}">{}</div>{}"#,
+        icon("printer"), esc(name), esc(&set.join(", ")), icon("right"), icon(if open { "up" } else { "down" }), if open { "" } else { " folded" }, panel::printer_choices(s) + &crate::feeding::row(s), crate::feeding::asks(s))
+}
+
 fn prepare(s: &State) -> String {
     let mut o = group("model", "Model", "", &models(s));
     // the machine
     let (name, _) = printer_name(s.presets["printer"]["name"].as_str().unwrap_or(""));
-    o += &group("printer", "Printer", "", &format!(r#"<button class="row" id="printer" data-do="printer">{}<span><b>{}</b><small>Change the printer</small></span>{}</button>{}"#, icon("printer"), esc(crate::own_plate::name(s).unwrap_or(if s.choice.model.is_empty() { &name } else { &s.choice.model })), icon("right"), panel::printer_choices(s) + &crate::feeding::row(s)));
+    o += &group("printer", "Printer", "", &machine(s, crate::own_plate::name(s).unwrap_or(if s.choice.model.is_empty() { &name } else { &s.choice.model })));
     // material
     let slots = s.materials();
     let mut m = String::new();
@@ -344,6 +355,7 @@ pub fn over(s: &State) -> String {
         n.insert(s.notices.len(), Notice::new(Tone::Warn, &format!("{}. Slice again", s.old().unwrap_or("")), if s.tab == Tab::Preview { "This is the print as it was before. It does not fit any more." } else { "" }, &[("slice", "Slice again")]));
     }
     if s.phase == Phase::Ready && s.tab == Tab::Preview && s.sliced() {
+        n.extend(crate::words::check_notices(&s.result["check"]).into_iter().map(|x| Notice { text: crate::words::measured(&x.text, s.unit()), ..x }));
         n.extend(crate::words::slice_notices(&s.result["warnings"], s.supports()));
         n.extend(crate::purging::notice(s));
     }
@@ -445,7 +457,7 @@ pub fn dialog(s: &State) -> String {
         Some(Dialog::Leaflet) => { let (title, body) = crate::leaflet::dialog(s); frame(&title, body) }
         Some(Dialog::Bundle) => { let (title, body) = crate::bundle::dialog(s); frame(&title, body) }
         Some(Dialog::Keys) => frame("Keyboard shortcuts", crate::keys::list(s, &s.key_pages, s.mac)),
-        Some(Dialog::Ask(title, text, buttons)) => frame(&esc(title), format!(r#"<p class="ask">{}</p><p class="answers">{}</p>"#, esc(text).replace('\n', "<br>"), buttons.iter().map(|(id, l)| format!(r#"<button id="answer-{id}" data-do="answer:{id}">{}</button>"#, esc(l))).collect::<String>())),
+        Some(Dialog::Ask(title, text, buttons, main)) => frame(&esc(title), format!(r#"<p class="ask">{}</p><p class="answers">{}</p>"#, esc(text).replace('\n', "<br>"), buttons.iter().map(|(id, l)| format!(r#"<button id="answer-{id}" data-do="answer:{id}"{}>{}</button>"#, if *main == Some(*id) { r#" class="main""# } else { "" }, esc(l))).collect::<String>())),
     }
 }
 
@@ -589,6 +601,7 @@ fn about(s: &State) -> String {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    pub fn panel_of(s: &State) -> String { prepare(s) }
     use crate::state::tests::sample;
 
     /// Every opened element is closed, in order; no id twice.
@@ -624,10 +637,25 @@ pub mod tests {
         }
     }
     #[test]
+    fn the_printer_says_what_is_set_when_it_is_folded() {
+        let mut s = sample();
+        (s.choice.model, s.choice.nozzle) = ("A <1>".into(), "0.4".into());
+        s.presets["printer"]["bed_type"] = serde_json::json!({"enabled": true, "value": 2, "types": [{"value": 1, "label": "Cool"}, {"value": 2, "label": "Textured <PEI>"}]});
+        let h = prepare(&s);
+        sound(&h);
+        assert!(h.contains("Nozzle 0.4, Textured &lt;PEI&gt;") && h.contains(r#"class="details folded""#) && h.contains(r#"id="printer-fold" data-do="printer-fold" aria-expanded="false""#), "{h}");
+        s.choice.machine_open = true;
+        let h = prepare(&s);
+        assert!(h.contains(r#"class="details""#) && h.contains(r#"aria-expanded="true" aria-label="Nozzle"#));
+        // a printer without a choice of plates
+        s.presets["printer"]["bed_type"] = Value::Null;
+        assert!(prepare(&s).contains(r#"<small class="is-set">Nozzle 0.4</small>"#));
+    }
+    #[test]
     fn all_pictures_of_the_page_are_sound() {
         let mut s = sample();
         for tab in [Tab::Prepare, Tab::Preview, Tab::Design, Tab::Make] {
-            for d in [None, Some(Dialog::Keys), Some(Dialog::Printer), Some(Dialog::Material(0)), Some(Dialog::Size), Some(Dialog::About), Some(Dialog::Ask("<i>".into(), "a <b>\nc".into(), vec![(1, "Yes".into())]))] {
+            for d in [None, Some(Dialog::Keys), Some(Dialog::Printer), Some(Dialog::Material(0)), Some(Dialog::Size), Some(Dialog::About), Some(Dialog::Ask("<i>".into(), "a <b>\nc".into(), vec![(1, "Yes".into())], Some(1)))] {
                 s.tab = tab;
                 s.dialog = d;
                 sound(&format!("{}{}{}{}{}", head(&s), side(&s), over(&s), foot(&s), dialog(&s)));

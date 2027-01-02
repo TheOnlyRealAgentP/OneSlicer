@@ -885,6 +885,8 @@ impl Session {
         self.edit(|i| {
             i.armed = None;
             i.selection = Selection::None;
+            // (what was said about the tool goes with it)
+            i.message = None;
         });
     }
 

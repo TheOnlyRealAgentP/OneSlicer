@@ -51,6 +51,16 @@ public:
     void           set_slot(int slot);
     void           flush();
     void           fill_all(bool paint);
+    // Colors (Sections.cpp): the solid parts as they are painted; the paint of each of their triangles (from 1; 0: none, -1: it is split); whole triangles
+    // painted as one step; some lit in the color of a filament; which triangle is at this place of the view
+    struct Piece { std::shared_ptr<const Slic3r::TriangleMesh> mesh; Slic3r::Transform3d matrix; };
+    std::vector<Piece>            pieces();
+    std::vector<std::vector<int>> states();
+    void           paint(const std::vector<std::vector<int>> &facets, int slot);
+    void           light(const std::vector<std::vector<int>> &facets, int slot);
+    void           show_height(double from, int slot);   // how it would look from there up; below 0: as it is
+    void           colors_changed();   // the part has another filament, as a whole or from a height up
+    bool           hit(const Camera &cam, double px, double py, int &part, int &facet);
     // a part's selector edited directly (GLGizmoTextureDisplacement::select_visible_faces), its drawing rebuilt
     int            parts_count() { std::lock_guard<std::mutex> l(m_mutex); return int(m_parts.size()); }
     void           edit_part(int part, const std::function<void(Slic3r::TriangleSelector &)> &fn);
@@ -95,15 +105,24 @@ private:
     struct Part
     {
         int                                     vol;
+        int                                     extruder{-1};   // the filament of what nobody painted
         std::shared_ptr<const Slic3r::TriangleMesh> mesh;      // the volume mesh (TriangleSelector keeps a pointer)
         std::unique_ptr<SelectorPatch>              selector;
         Slic3r::Transform3d                     matrix;         // world = instance * volume
         std::vector<std::pair<Slic3r::ColorRGBA, std::shared_ptr<const Slic3r::TriangleMesh>>> drawn;   // per state
+        std::shared_ptr<const Slic3r::TriangleMesh> bare;     // of `drawn`: what nobody painted
         std::shared_ptr<const Slic3r::TriangleMesh> others;   // texture: the other layers' paint (muted grey)
+        std::shared_ptr<const Slic3r::TriangleMesh> lit;      // what is under the finger, in lit_color
+        Slic3r::ColorRGBA                       lit_color;
     };
     Slic3r::FacetsAnnotation &facets(Slic3r::ModelVolume &mv) const;
+    void   write();                      // the selectors into the model, as one step
     void   load();                       // selectors from the model (core lock held)
     void   rebuild_drawn(Part &p);
+    void   read_bands();                 // the same, with the lock held
+    struct Band { float from, to; Slic3r::ColorRGBA color; };
+    std::vector<Band> m_bands;
+    std::optional<Band> m_show;          // while a height is chosen
     bool   raycast(const Camera &cam, double px, double py, int &part, Slic3r::Vec3f &hit, int &facet);
     void   apply(const Camera &cam, double px, double py, bool first);
     Slic3r::EnforcerBlockerType new_state() const;

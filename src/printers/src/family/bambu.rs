@@ -7,6 +7,8 @@
 use super::{Layout, Link, LocalFile, Sent, Uploader, plain_letter, safe_name, split_name, wrong_sort};
 use crate::camera::Camera;
 use crate::error::{Error, Kind, Result};
+use crate::feed::{self, What};
+use crate::hands::{Axes, Fan};
 use crate::json::{self, Look};
 use crate::model::{
     Action, Air, CameraKind, Can, Filled, Heat, Info, Job, Options, Problem, SentFile, Slot, State, Status, Storage, Target, UnitNow,
@@ -491,6 +493,14 @@ pub fn status(raw: &Value, model: &Model, refused: bool) -> Status {
         if out.refill.is_some() {
             out.can.push(Can::Refill);
         }
+        // with two nozzles each unit belongs to one of them, and nobody has looked at that yet
+        if !out.units.is_empty() && out.nozzles.len() == 1 {
+            out.can.extend([Can::Load, Can::Reread]);
+        }
+        if out.units.iter().any(|u| matches!(u.kind, "ams_2_pro" | "ams_ht")) {
+            out.can.push(Can::Dry);
+        }
+        by_hand(p, &mut out);
         // small printers have no lidar and no input shaping run before each print
         if !model.pictures || matches!(model.name, "P1S" | "P1P") {
             out.can.push(Can::CheckVibration);
@@ -505,6 +515,44 @@ pub fn status(raw: &Value, model: &Model, refused: bool) -> Status {
         }
     }
     out
+}
+
+/// The newer printers take these as orders of their own instead of lines of G-code: bits of `fun`, as OrcaSlicer reads them.
+const HOME_ORDER: u32 = 32;
+const MOVE_ORDER: u32 = 38;
+
+fn able(p: &Value, bit: u32) -> bool {
+    p.raw("fun").is_some_and(|_| bits(p.at("fun")) >> bit & 1 == 1)
+}
+
+/// Its head and its fans.
+fn by_hand(p: &Value, out: &mut Status) {
+    // three bits, one for each axis; 0 altogether means that it does not say
+    let homed = p.int("home_flag").filter(|flag| *flag != 0).map(|flag| [0, 1, 2].map(|i| flag >> i & 1 == 1));
+    out.axes = Some(Axes { at: None, homed, range: None, home_heats: true, guarded: true });
+    if !out.state.has_job() && !matches!(out.state, State::Busy | State::Unknown | State::Offline) {
+        out.can.push(Can::Move);
+    }
+    const NAMES: [(i64, &str); 3] = [(1, "part"), (2, "side"), (3, "case")];
+    let parts = p.list("device.airduct.parts");
+    if parts.is_empty() {
+        // 0 to 15, as texts
+        for ((number, name), key) in NAMES.into_iter().zip(["cooling_fan_speed", "big_fan1_speed", "big_fan2_speed"]) {
+            if let Some(step) = p.int(key).filter(|s| (0..=15).contains(s)) {
+                out.fans.push(Fan { id: format!("P{number}"), name: name.into(), percent: Some((step as f64 / 0.15).round() as u8) });
+            }
+        }
+    }
+    for part in parts.iter().take(16) {
+        let (Some(id), Some(state)) = (part.int("id"), part.int("state")) else { continue };
+        // the lower half says what it is: 0 for a fan, 1 for a flap
+        if let Some((number, name)) = NAMES.into_iter().find(|(n, _)| id & 15 == 0 && id >> 4 & 255 == *n) {
+            out.fans.push(Fan { id: format!("N{number}"), name: name.into(), percent: Some((state & 255).min(100) as u8) });
+        }
+    }
+    if !out.fans.is_empty() {
+        out.can.push(Can::Fans);
+    }
 }
 
 /// Two temperatures in one number: the lower half is now, the upper half is wanted.
@@ -655,6 +703,61 @@ fn slots(p: &Value, model: &Model) -> (Vec<Slot>, Vec<UnitNow>) {
         out.push(slot);
     }
     (out, units)
+}
+
+/// Drying, as OrcaSlicer does it (`CtrlAmsStartDryingHour`, `CtrlAmsStopDrying`).
+fn dry_order(status: &Status, unit: &str, on: bool) -> Result<Value> {
+    let there = status.units.iter().find(|u| u.label == unit).ok_or_else(|| Error::new(Kind::Argument).detail("no such unit"))?;
+    let slots: Vec<&Slot> = status.slots.iter().filter(|s| s.unit == unit).collect();
+    let flat = slots.first().and_then(|s| s.id.parse::<i64>().ok()).ok_or_else(super::unsupported)?;
+    let number = if flat >= 128 { flat } else { flat / 4 };
+    if !on {
+        return Ok(json!({"command": "ams_filament_drying", "ams_id": number, "mode": 0, "filament": "", "temp": 0, "duration": 0, "humidity": 0,
+            "rotate_tray": false, "cooling_temp": 0, "close_power_conflict": false}));
+    }
+    crate::hands::free(status.state)
+        .map_err(|_| Error::new(Kind::Busy).say("While the printer works nothing is dried from here.").hint("Wait until it is done."))?;
+    if let Some(now) = slots.iter().find(|s| s.active) {
+        return Err(Error::new(Kind::Refused).say(format!("First unload {}.", now.label)).hint(""));
+    }
+    let hang = slots.iter().filter(|s| s.filled != Filled::Empty).map(|s| s.material.as_str());
+    let plan = crate::dry::plan(there.kind, hang).ok_or_else(|| Error::new(Kind::Refused).say("There is nothing to dry in it.").hint(""))?;
+    let material = if plan.for_the.is_empty() { "PLA" } else { plan.for_the.as_str() };
+    Ok(json!({"command": "ams_filament_drying", "ams_id": number, "mode": 1, "filament": material, "temp": plan.degrees, "duration": plan.hours,
+        "humidity": 0, "rotate_tray": false, "cooling_temp": plan.soft, "close_power_conflict": false}))
+}
+
+/// Filament by hand, as OrcaSlicer does it (`command_ams_change_filament`, `command_ams_refresh_rfid`). The printer takes the old filament out by
+/// itself before it loads another one, and wants to know how hot each of them has to be.
+fn feed_order(status: &Status, action: &Action) -> Result<Value> {
+    let (what, slot) = What::of(action);
+    let meant = feed::ready(status, what, slot, true)?;
+    let middle = |slot: &Slot| slot.temps.map(|(low, high)| (i64::from(low) + i64::from(high)) / 2);
+    // units with one slot are counted from 128, the others have four; the spool at the back is 255 here
+    let unit_and_place = |id: &str| id.parse::<i64>().ok().map(|flat| if flat >= 128 { (flat, 0) } else { (flat / 4, flat % 4) });
+    let now = status.slots.iter().find(|s| s.active).and_then(middle);
+    Ok(match what {
+        What::Load => {
+            let (unit, place) = unit_and_place(&meant.id).ok_or_else(super::unsupported)?;
+            // OrcaSlicer sends -1 then, and nobody knows what the printer makes of it
+            let new = middle(meant).ok_or_else(|| {
+                Error::new(Kind::Refused)
+                    .say("The printer doesn't say how hot this filament has to be.")
+                    .hint("Set the filament of this slot at the printer first.")
+            })?;
+            let target = if unit >= 128 { unit } else { unit * 4 + place };
+            json!({"command": "ams_change_filament", "ams_id": unit, "slot_id": place, "target": target, "curr_temp": now.unwrap_or(new), "tar_temp": new})
+        }
+        What::Unload => {
+            let (unit, _) = unit_and_place(&meant.id).unwrap_or((255, 0));
+            let hot = now.unwrap_or(210);
+            json!({"command": "ams_change_filament", "ams_id": unit, "slot_id": 255, "target": 255, "curr_temp": hot, "tar_temp": hot})
+        }
+        What::Reread => {
+            let (unit, place) = unit_and_place(&meant.id).ok_or_else(super::unsupported)?;
+            json!({"command": "ams_get_rfid", "ams_id": unit, "slot_id": place})
+        }
+    })
 }
 
 fn tray_slot(tray: &Value) -> Slot {
@@ -842,6 +945,25 @@ impl Link for Bambu {
                 });
                 self.ask("system", order, false, short, |s| s.light == Some(*on))?;
             }
+            Action::Load { .. } | Action::Unload | Action::Reread { .. } => {
+                let order = feed_order(&self.status, action)?;
+                self.ask("print", order, false, Duration::from_secs(8), |s| s.state == State::Busy)?;
+            }
+            Action::Dry { unit, on } => {
+                let order = dry_order(&self.status, unit, *on)?;
+                let now = |s: &Status| s.units.iter().any(|u| u.label == *unit && u.drying == *on);
+                self.ask("print", order, false, Duration::from_secs(8), now)?;
+                // it says yes to the order and no to the drying when its own power supply is missing
+                let end = Instant::now() + Duration::from_secs(10);
+                while !now(&self.status) {
+                    if Instant::now() > end {
+                        return Err(Error::new(Kind::Timeout)
+                            .say("The printer has not confirmed this.")
+                            .hint("An AMS only dries with its own power supply. Look at the printer's screen."));
+                    }
+                    self.hear(Duration::from_millis(250), None)?;
+                }
+            }
             Action::Refill { on } => {
                 let order = json!({"command": "print_option", "auto_switch_filament": on});
                 self.ask("print", order, false, short, |s| s.refill == Some(*on))?;
@@ -887,7 +1009,51 @@ impl Link for Bambu {
                 }
             }
             Action::Refresh => self.ask_all()?,
-            Action::Chamber { .. } | Action::Spool { .. } | Action::Fill { .. } | Action::Move { .. } | Action::Home { .. } => return Err(super::unsupported()),
+            Action::Home { .. } if able(self.raw.at("print"), HOME_ORDER) => {
+                self.ask("print", json!({"command": "back_to_center"}), false, short, |_| false)?;
+            }
+            Action::Home { axes } => {
+                let axes: String = axes.chars().map(|a| format!(" {a}")).collect();
+                self.gcode(format!("G28{axes}\n"))?;
+            }
+            Action::Move { axis: 'E', .. } => return Err(super::unsupported()),
+            Action::Move { axis, mm, .. } if able(self.raw.at("print"), MOVE_ORDER) => {
+                // it knows two steps
+                let big = match mm.abs() {
+                    1.0 => 0,
+                    10.0 => 1,
+                    _ => {
+                        return Err(Error::new(Kind::Refused).say("This printer only takes steps of 1 and 10 mm.").hint(""));
+                    }
+                };
+                let dir = if *mm > 0.0 { 1 } else { -1 };
+                let order = json!({"command": "xyz_ctrl", "axis": axis.to_string(), "dir": dir, "mode": big});
+                self.ask("print", order, false, short, |_| false)?;
+            }
+            Action::Move { axis, mm, .. } => {
+                let pace = if *axis == 'Z' { 900 } else { 3000 };
+                // with its own ends switched on, and everything as it was afterwards
+                self.gcode(format!("M211 S \nM211 X1 Y1 Z1\nM1002 push_ref_mode\nG91 \nG1 {axis}{mm:.1} F{pace}\nM1002 pop_ref_mode\nM211 R\n"))?;
+            }
+            Action::Fan { id, percent } => {
+                let fan = self.status.fans.iter().find(|f| f.id == *id).ok_or_else(|| Error::new(Kind::NotFound).detail(json::clean(id)))?;
+                match fan.id.split_at(1) {
+                    ("N", number) => {
+                        let order = json!({"command": "set_fan", "fan_index": number.parse::<i64>().unwrap_or(1), "speed": percent});
+                        self.ask("print", order, false, short, |_| false)?;
+                    }
+                    _ => self.gcode(format!("M106 {} S{} \n", fan.id, (f64::from(*percent) * 2.55).round()))?,
+                }
+            }
+            Action::Chamber { .. }
+            | Action::Spool { .. }
+            | Action::Fill { .. }
+            | Action::Flow { .. }
+            | Action::Offset { .. }
+            | Action::Advance { .. }
+            | Action::Limits { .. }
+            | Action::Emergency
+            | Action::Line { .. } => return Err(super::unsupported()),
         }
         Ok(())
     }

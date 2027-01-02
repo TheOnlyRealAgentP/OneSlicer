@@ -135,11 +135,11 @@ const viewDo = m => {
   view.due = true; view.wait = 0;
 };
 
-self.peek = () => ({ queue, beside: BESIDE, besides, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
+self.peek = () => ({ queue, beside: BESIDE, besides, slicing, due: view?.due, going: !!(view?.after || view?.once), frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
 self.inside = () => ({ engine, view });   // so that a test can press on the engine harder than a page does
 
 // Orders with a place in the picture. The page counts in its own points, the engine in those that are drawn now, which can be more or fewer (points).
-const TAPS = ['brim_ears.tap', 'measure.tap', 'boolean.tap', 'gizmo.cut_part_toggle', 'gizmo.cut_connector_tap'];
+const TAPS = ['colors.at', 'colors.letters', 'brim_ears.tap', 'measure.tap', 'boolean.tap', 'gizmo.cut_part_toggle', 'gizmo.cut_connector_tap'];
 // these have a thread of their own and do not wait in the line (Main_web.cpp)
 let besides = 0;   // how many of these are not answered yet
 const BESIDE = ['cad.call', 'cad.view', 'make.hurry', 'mixed.blend', 'mixed.curve'];

@@ -104,6 +104,17 @@ fn waves(many: usize) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     for i in 0..rings { for j in 0..around { let (p, q) = (i * around + j, i * around + (j + 1) % around); if i > 0 { f.push([p, q, q + around]) } if i + 1 < rings { f.push([p, q + around, p + around]) } } }
     (c, f)
 }
+/// The vase of the test "views that take long": 1.4 million triangles, closed, with a flat bottom and top.
+fn vase(n: u32, rings: u32) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    let ring = |z: f32, k: f32| (0..n).map(move |i| { let a = i as f32 / n as f32 * std::f32::consts::TAU; let r = 20.0 + 5.0 * (3.0 * a + k).sin(); [r * a.cos(), r * a.sin(), z] });
+    let mut c: Vec<[f32; 3]> = (0..=rings).flat_map(|k| ring(k as f32 * 36.0 / rings as f32, k as f32 * 2.4 / rings as f32)).collect();
+    let mut t = Vec::new();
+    for k in 0..rings { for i in 0..n { let (a, b) = (k * n + i, k * n + (i + 1) % n); t.extend([[a, b, a + n], [b, b + n, a + n]]) } }
+    c.extend([[0.0, 0.0, 0.0], [0.0, 0.0, 36.0]]);
+    let last = (rings + 1) * n;
+    for i in 0..n { let j = (i + 1) % n; t.extend([[last, j, i], [last + 1, rings * n + i, rings * n + j]]) }
+    (c, t)
+}
 /// The corners of a binary STL file, each place once.
 fn stl(path: &str) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     let d = std::fs::read(path).unwrap();
@@ -182,7 +193,7 @@ fn main() {
         row(&format!("round {k} edges at once"), 0.0, ms(t), &format!("{} triangles {:?}", r.bodies[0].solid.triangles().len(), r.notes.first().map(|n| n.text.to_string())));
     } }
 
-    for m in [1usize, 5] { if want("mesh") {
+    for m in std::env::var("MILLIONS").map_or(vec![1usize, 5], |m| vec![m.parse().unwrap()]) { if want("mesh") {
         let (c, f) = waves(m * 1_000_000);
         let count = f.len();
         let s = Session::new(|| {});
@@ -198,7 +209,7 @@ fn main() {
     if only.iter().any(|o| o == "again") { let c0 = counters(); let (d, _) = part(200); let c1 = count(&c0); let t = Instant::now(); let mut n = 0; while t.elapsed().as_secs() < 12 { let mut c = Computer::default(); std::hint::black_box(c.compute(&d, &Store::default(), &Job::new())); n += 1; } println!("{n} times, {:.0} ms each, {:.0} ms of processor time, {:.0} million instructions", ms(t) / f64::from(n), cpu() / f64::from(n), (count(&c0) - c1) / f64::from(n)); return }
     // the steps of opening a mesh: "open" the ball with waves, "open FILE.stl" that file (binary)
     if only.first().is_some_and(|o| o == "open") {
-        let (c, f) = match only.get(1) { Some(p) => stl(p), None => waves(1_000_000) };
+        let (c, f) = match only.get(1) { Some(p) if p == "vase" => vase(1200, 600), Some(p) => stl(p), None => waves(1_000_000) };
         for (what, repair, find_faces) in [("repaired", true, false), ("with its faces", true, true)] {
             let c0 = counters(); let t = Instant::now();
             let r = solidkit::open::triangles(&c, &f, &OpenOptions { unit: Unit::Millimeter, repair, find_faces, ..OpenOptions::default() }, &Job::new());

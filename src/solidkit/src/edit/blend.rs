@@ -17,7 +17,7 @@ use crate::cdt::Cdt;
 use crate::combine::{self, split_by_plane};
 use crate::curve::arc_steps;
 use crate::error::{EdgeId, Error, ErrorKind, FaceId, Result};
-use crate::geom::{Vec2, Vec3, vec2};
+use crate::geom::{Box3, Vec2, Vec3, vec2};
 use crate::job::{Job, Stage};
 use crate::make::{Detail, shapes::Builder};
 use crate::par::Groups;
@@ -460,6 +460,37 @@ pub fn blend(s: &Solid, edges: &[EdgeId], how: &Blend, detail: Detail, step: u32
             e
         })
     })
+}
+
+/// The same for edges of several steps at once, which is much quicker than one step after the other. Each step has a box around its edges and all that
+/// becomes of them, and no two boxes touch: so the new faces get the step in whose box they are.
+pub fn blend_apart(s: &Solid, edges: &[EdgeId], how: &Blend, detail: Detail, places: &[(u32, Box3)], job: &Job) -> Result<Solid> {
+    let Some(&(first, _)) = places.first() else { return Ok(s.clone()) };
+    let out = blend(s, edges, how, detail, first, job)?;
+    if places.len() == 1 {
+        return Ok(out);
+    }
+    let b = out.body();
+    let mut where_is: Vec<Option<Vec3>> = vec![None; b.patches.len()];
+    for (t, p) in b.patch.iter().enumerate() {
+        let p = *p as usize;
+        if where_is[p].is_none() && b.patches[p].origin.step == first {
+            let [x, y, z] = b.corners(t as u32);
+            where_is[p] = Some((x + y + z) / 3.0);
+        }
+    }
+    let mut raw = b.raw();
+    for (p, at) in raw.patches.iter_mut().zip(where_is) {
+        let Some(at) = at else { continue };
+        let inside = |b: &Box3| (0..3).all(|i| at[i] >= b.min[i] && at[i] <= b.max[i]);
+        let Some(of) = places.iter().find(|x| inside(&x.1)) else {
+            return Err(Error::internal("a new face belongs to none of the steps").at(at));
+        };
+        p.origin.step = of.0;
+    }
+    // (only names were changed)
+    raw.proven = raw.pos.len() as u32;
+    Solid::from_raw(raw)
 }
 
 /// One edge after the other where the order matters, as long as there are some.
