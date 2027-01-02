@@ -129,3 +129,5 @@ figcaption>b{display:block;color:var(--text);font-size:17px}
 @media(max-width:820px){.pair,.pair.turn{grid-template-columns:1fr}.pair.turn figure{order:2}.brands{columns:2}.names{grid-template-columns:1fr}}
 @media(max-width:620px){.brands{columns:2;column-gap:18px;font-size:14px}.times{columns:1}.conn .top1{display:none}.conn>div{grid-template-columns:1fr}.conn i{display:inline}.three.even{grid-template-columns:1fr;gap:26px}.three.even figure:last-child{grid-column:auto}.top figcaption{padding-top:10px}}
 .choice .shot{max-width:460px}.choice dl{margin:0;max-width:34em}.choice dt{color:var(--text);font-weight:600;font-size:16px}.choice dd{margin:0 0 10px}
+.side{align-items:center}.side h2+p{margin-top:18px}
+@media(max-width:620px){.side.turn>:last-child{order:-1}.side h2+p{margin-top:10px}}

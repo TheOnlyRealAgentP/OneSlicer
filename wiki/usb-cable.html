@@ -68,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="colors.html">Colors</a></li>
 <li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
@@ -162,7 +163,7 @@
 </ol>
 <p>On a tablet or phone you need an adapter to USB (OTG), and Android asks whether the app may use the printer. Allow it.</p>
 <p>Most printers restart when a program connects. That is normal, but don't connect while the printer works on a print from its card: it would be lost. So OneSlicer never connects a cable by itself. After a restart of the program press <b>Connect</b>.</p>
-<p>Connecting only asks the printer for its name and its temperatures. Nothing heats or moves before you press something.</p>
+<p>Connecting only asks the printer for its name, its temperatures and whether it prints from its card. Nothing heats or moves before you press something.</p>
 <h2 id="browser">In the browser<a class="here" href="#browser" aria-label="Link to this place">#</a></h2>
 <p>It works in Chrome and Edge on a computer or Chromebook, not on phones and tablets.</p>
 <ol>
@@ -178,10 +179,9 @@
 <p>If the cable comes loose, the print is lost. The printer stands still, and nozzle and plate can stay hot. Go there and switch the heaters off by hand: in the printer's own menu, often called <em>Cooldown</em>, or with its power switch.</p>
 </div>
 <h2 id="move">Move by hand<a class="here" href="#move" aria-label="Link to this place">#</a></h2>
-<p>While nothing is printed, you can move the head. In the program it is under <b>Move by hand</b>, in the browser below the temperatures. Keep your hands away from the printer. After switching it on, press <b>Home</b> first, or the head can run into the end.</p>
-<div class="note warning" role="note"><p class="what">Careful</p>
-<p>Look at the printer first. OneSlicer 0.16 doesn't notice a print that runs from the memory card, and would move the head into it. Use <b>Move by hand</b> only when nothing is printed. This gets better in the next version.</p>
-</div>
+<p>While nothing is printed, you can move the head. In the program it is under <b>Control</b>, part <a href="add-a-printer.html#control"><b>Move</b></a>, in the browser below the temperatures. Keep your hands away from the printer. After switching it on, let it find its start first: <b>Home X and Y</b>, then <b>Home Z</b>, in the browser just <b>Home</b>. Else the head can run into the end.</p>
+<p>The browser's <b>Warm up</b> goes off again after 30 minutes when you press nothing, as long as the page stays open. It also goes off when you disconnect.</p>
+<p>Before every move the printer is asked whether it prints from its own card. If it does, nothing is moved or heated, and OneSlicer says so. Some printers can't answer that, or only say that a file is open. Others have a heater on that was not switched on from here, which can be a paused print or a second screen with a card of its own. Then OneSlicer asks you: <em>Is nothing printing right now?</em> Look at the printer first. Your answer holds for two minutes after the last move, as long as no other heater goes on.</p>
 <h2 id="problems">If it doesn't work<a class="here" href="#problems" aria-label="Link to this place">#</a></h2>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>What you see</th><th>What helps</th></tr></thead><tbody>
 <tr><td>The printer isn't in the list</td><td>Another cable, another socket. Is the printer on? On Linux you can also type the name of the port, such as <code>/dev/ttyS0</code>, instead of an address</td></tr>
@@ -193,7 +193,7 @@
 </div>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="card-and-usb.html"><small>Previous</small>Print with a memory card or USB stick</a><a rel="next" href="print-station.html"><small>Next</small>Print from the web page through a print station</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/usb-cable.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.17.0/mobile/wiki/usb-cable.md">Source of this page</a>. For version 0.17.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#connect">Connect it</a></li><li class="h2"><a href="#browser">In the browser</a></li><li class="h2"><a href="#while">While it prints</a></li><li class="h2"><a href="#move">Move by hand</a></li><li class="h2"><a href="#problems">If it doesn't work</a></li></ul></nav>
 </div>

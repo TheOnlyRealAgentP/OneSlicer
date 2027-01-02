@@ -68,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="colors.html">Colors</a></li>
 <li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
@@ -152,13 +153,14 @@
 <p>The tool <b>Texture displacement</b> presses a picture into a surface: bright places stand out, dark ones stay where they are. The result is real shape, so it prints with any filament and any printer.</p>
 <h2 id="steps">How it goes<a class="here" href="#steps" aria-label="Link to this place">#</a></h2>
 <ol>
-<li>Choose a part and open <b>Texture displacement</b>. The browser doesn't have this tool yet.</li>
+<li>Choose a part and open <b>Texture displacement</b>. In the browser the button is called <b>Texture</b>.</li>
 <li>Press the picture of the layer and choose a texture. There are 43 in the program.</li>
 <li>Paint where it shall be: with <b>Brush</b>, one triangle at a time with <b>Face</b>, or a whole side with <b>Connected area</b>. <b>Select whole model</b> paints everything.</li>
 <li>Set <b>Depth</b> and <b>Tile size</b>. The view shows the relief as it will be.</li>
 <li>Press <b>Bake</b>. Now the relief is part of the model. Undo takes it back.</li>
 </ol>
 <p>Until you press <b>Bake</b> nothing is changed: slicing prints the smooth part.</p>
+<figure><a class="zoom" href="pictures/texture.webp"><img src="pictures/texture.webp" width="870" height="730" alt="A cube with a brick texture and the box of the tool with depth, tile size and rotation" loading="lazy" decoding="async"></a><figcaption>The view shows the relief before it is baked.</figcaption></figure>
 <h2 id="size">How deep, how large<a class="here" href="#size" aria-label="Link to this place">#</a></h2>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>What it does</th></tr></thead><tbody>
 <tr><td><b>Depth</b></td><td>how far the brightest places stand out. Two or three line widths are easy to see and easy to print: 0.4 to 1 mm</td></tr>
@@ -173,7 +175,7 @@
 </div>
 <p>Details smaller than the line width don't print. On the top of a part the relief has steps as high as the layers, so thin layers help there. On the sides it comes out best.</p>
 <h2 id="own">A picture of your own<a class="here" href="#own" aria-label="Link to this place">#</a></h2>
-<p>In the list of textures press the plus sign. PNG, JPG and BMP work. The picture stays on your device. The gear beside a layer opens <b>Adjust image</b> with brightness, contrast, sharpness and blur.</p>
+<p>In the list of textures press the plus sign, or "Add a picture" in the browser. PNG, JPG and BMP work. The picture stays on your device, also in the browser. The gear beside a layer opens <b>Adjust image</b> with brightness, contrast, sharpness and blur.</p>
 <p>A picture in color can bring its colors along. Turn on <b>Colors</b>. The program picks the nearest filaments from your list, and with <b>Mix filaments</b> it also mixes two of them.</p>
 <h2 id="mapping">How the picture is laid on<a class="here" href="#mapping" aria-label="Link to this place">#</a></h2>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th><b>Mapping</b></th><th>Good for</th></tr></thead><tbody>
@@ -200,11 +202,11 @@
 <h2 id="pro">Pro<a class="here" href="#pro" aria-label="Link to this place">#</a></h2>
 <p>The switch <b>Pro</b> in the tool shows how the mesh is prepared. Most parts don't need it. <b>Budget</b> is how many triangles the result may have. More show finer detail and slice slower.</p>
 <h2 id="memory">When the memory is short<a class="here" href="#memory" aria-label="Link to this place">#</a></h2>
-<p>The relief is worked out with up to several million small triangles. That can take more memory than a phone has. Then the program makes it with longer edges and says so in the tool. On a large part, paint only what you see later, or make the picture larger.</p>
-<p>Pictures from <a href="plugins.html">plugins</a> are there, too.</p>
+<p>The relief is worked out with up to several million small triangles. That can take more memory than a phone or a browser has. Then the program makes it with longer edges and says so in the tool. On a large part, paint only what you see later, or make the picture larger.</p>
+<p>Pictures from <a href="plugins.html">plugins</a> are there on Android and Linux. The browser has no plugins.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="painting.html"><small>Previous</small>Paint on a part</a><a rel="next" href="text-and-svg.html"><small>Next</small>Text and drawings on a part</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/textures.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.17.0/mobile/wiki/textures.md">Source of this page</a>. For version 0.17.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#steps">How it goes</a></li><li class="h2"><a href="#size">How deep, how large</a></li><li class="h2"><a href="#own">A picture of your own</a></li><li class="h2"><a href="#mapping">How the picture is laid on</a></li><li class="h2"><a href="#unwrap">Unwrap a surface</a></li><li class="h2"><a href="#view">From view</a></li><li class="h2"><a href="#layers">Several layers</a></li><li class="h2"><a href="#pro">Pro</a></li><li class="h2"><a href="#memory">When the memory is short</a></li></ul></nav>
 </div>

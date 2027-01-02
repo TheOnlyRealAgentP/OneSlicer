@@ -68,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="colors.html">Colors</a></li>
 <li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
@@ -147,7 +148,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Printers</p>
 <h1>Add a printer</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#preset">The preset</a></li><li class="h3"><a href="#own">My printer isn't there</a></li><li class="h3"><a href="#values">Values in your own code</a></li><li class="h2"><a href="#connection">The connection</a></li><li class="h2"><a href="#state">What you see then</a></li><li class="h2"><a href="#camera">Camera</a></li><li class="h2"><a href="#print">Print</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#preset">The preset</a></li><li class="h3"><a href="#own">My printer isn't there</a></li><li class="h3"><a href="#values">Values in your own code</a></li><li class="h2"><a href="#connection">The connection</a></li><li class="h2"><a href="#state">What you see then</a></li><li class="h2"><a href="#camera">Camera</a></li><li class="h2"><a href="#control">Control it by hand</a></li><li class="h2"><a href="#files">Files and prints</a></li><li class="h2"><a href="#print">Print</a></li></ul></details>
 <article>
 <p>A printer has two sides in OneSlicer. The <em>preset</em> knows the size of the plate, the nozzle and the limits. You always need it. The <em>connection</em> sends prints over the network. You can do without it and use a memory card.</p>
 <h2 id="preset">The preset<a class="here" href="#preset" aria-label="Link to this place">#</a></h2>
@@ -216,6 +217,57 @@
 <blockquote>
 <p>The camera of a real K2 Plus was seen with the same method, in a browser on a computer. All others were only tried with simulated printers.</p>
 </blockquote>
+<h2 id="control">Control it by hand<a class="here" href="#control" aria-label="Link to this place">#</a></h2>
+<p>Below the slots on the page <b>Device</b> stands <b>Control</b>. What you find there depends on the mode and on what your printer takes:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Part</th><th>From</th><th>What you can do</th></tr></thead><tbody>
+<tr><td><b>Everything off</b></td><td>Easy</td><td>switch off every heater. It is there while one is on and nothing is printed</td></tr>
+<tr><td><b>Load and unload</b></td><td>Intermediate</td><td>feed a slot of the filament unit into the nozzle, take it out again, read the tag of a spool once more, and dry</td></tr>
+<tr><td><b>Move</b></td><td>Intermediate</td><td>0.1, 1 or 10 mm with one touch, and the homes</td></tr>
+<tr><td><b>Heat</b></td><td>Intermediate</td><td>nozzle, plate and chamber</td></tr>
+<tr><td><b>Fans</b></td><td>Intermediate</td><td>each fan that the printer lets others set</td></tr>
+<tr><td><b>Tune</b></td><td>Pro</td><td>speed, flow and the height of the nozzle while it prints</td></tr>
+<tr><td><b>Console</b></td><td>Pro</td><td>type a line of G-code, for Klipper and for printers on a USB cable</td></tr>
+</tbody></table>
+</div>
+<p>OneSlicer takes care of these things:</p>
+<ul>
+<li>While something is printed, nothing moves and the heat stays as it was sliced. Fans, light, speed and the values under <b>Tune</b> can be changed.</li>
+<li>It also looks for prints that were started somewhere else: from the printer's own card, or by a program such as OctoPrint. If the printer can't tell, OneSlicer asks you whether nothing prints there. Look at the printer before you answer.</li>
+<li>Before the first move it asks whether the plate is empty. It asks again after every print, and when nothing was moved from here for five minutes.</li>
+<li>An order that had to wait for more than two seconds is left out, so that nothing moves when you don't expect it any more. Touch it again.</li>
+<li>Nozzle and plate only come closer when the printer knows its height. Before that, press <b>Home Z</b>. On some printers this warms the nozzle.</li>
+<li>Heat that you switch on here goes off again when nobody touches anything for 30 minutes. In Pro you can change that time. When you close the program on a computer, or remove the printer, the heat goes off right away. OneSlicer repeats the order until the printer says that it is off, and tells you when that doesn't help.</li>
+<li>Heat that somebody switched on at the printer, or with another program, is not switched off after that time. Under <b>Heat</b> it says so. <b>Everything off</b> switches it off.</li>
+<li>A filament is only loaded when the printer knows what it is, because it heats by that. Before you load another slot of a CFS, unload the one that is in. An AMS does that by itself.</li>
+<li>A filament unit warms all its spools at once. So the one that stands the least decides how warm it gets.</li>
+<li>A typed line that moves, heats or changes something is explained before it is sent.</li>
+</ul>
+<div class="note warning" role="note"><p class="what">Careful</p>
+<p>OneSlicer can only switch the heat off while it is connected to the printer. The real safety is a limit in the printer itself. Klipper switches off after 10 minutes without work, unless somebody has changed that. Creality's K1, K2 and Hi have no such limit, as far as we know. Under <b>Heat</b> you read what OneSlicer knows about your printer. Don't leave a hot printer alone.</p>
+</div>
+<p><b>Emergency stop</b> stands beside the title <em>Control</em> and stays in sight while you scroll there. It stops everything at once and needs two touches. It doesn't wait for anything the printer is doing. You read there whether the printer has confirmed it. If it says <em>No answer</em>, switch the printer off. Afterwards the printer has to be restarted. To end a print, take <b>Stop</b>.</p>
+<p>Klipper and printers on a USB cable can be stopped like this. Creality, Bambu Lab and Prusa printers can't be stopped at once from here: switch them off at the printer. The same place says so.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Printer</th><th>What it takes</th></tr></thead><tbody>
+<tr><td>Klipper</td><td>all but loading and unloading</td></tr>
+<tr><td>Creality K1, K2, Hi, Ender-3 V3</td><td>move, heat and fans, the speed of a print, and loading from a CFS</td></tr>
+<tr><td>Bambu Lab in Developer Mode</td><td>move, heat and fans, the speed of a print, loading from an AMS, and drying in an AMS 2 Pro or AMS HT</td></tr>
+<tr><td>on a USB cable</td><td>all but loading and unloading, where the board knows the order</td></tr>
+<tr><td>Prusa with PrusaLink</td><td>nothing. Use its own screen</td></tr>
+</tbody></table>
+</div>
+<blockquote>
+<p>Moving by hand, the fans and the light were tried on a real K2 Plus. Everything else was only tried with simulated printers, the emergency stop, too.</p>
+</blockquote>
+<h2 id="files">Files and prints<a class="here" href="#files" aria-label="Link to this place">#</a></h2>
+<p><b>Files and prints</b> shows what lies on the printer: its files, the prints it remembers, and the films of them, each with day, duration and size. It only looks. Starting or deleting something is done at the printer.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Printer</th><th>Files</th><th>Prints</th><th>Films</th></tr></thead><tbody>
+<tr><td>Creality K2 series</td><td>yes</td><td>yes</td><td>yes</td></tr>
+<tr><td>older Creality</td><td>names only</td><td>depends on the software</td><td>depends on the software</td></tr>
+<tr><td>Klipper</td><td>yes</td><td>with the part <code>[history]</code> of Moonraker</td><td>with the plug-in moonraker-timelapse</td></tr>
+<tr><td>others</td><td>not yet</td><td>not yet</td><td>not yet</td></tr>
+</tbody></table>
+</div>
+<p>OneSlicer's own list of your prints is somewhere else: <b>Prints</b> in the menu.</p>
 <h2 id="print">Print<a class="here" href="#print" aria-label="Link to this place">#</a></h2>
 <ol>
 <li>Slice the plate.</li>
@@ -230,9 +282,9 @@
 </div>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="prints.html"><small>Previous</small>Prints</a><a rel="next" href="bambu-lab.html"><small>Next</small>Bambu Lab printers</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/add-a-printer.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.17.0/mobile/wiki/add-a-printer.md">Source of this page</a>. For version 0.17.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#preset">The preset</a></li><li class="h3"><a href="#own">My printer isn't there</a></li><li class="h3"><a href="#values">Values in your own code</a></li><li class="h2"><a href="#connection">The connection</a></li><li class="h2"><a href="#state">What you see then</a></li><li class="h2"><a href="#camera">Camera</a></li><li class="h2"><a href="#print">Print</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#preset">The preset</a></li><li class="h3"><a href="#own">My printer isn't there</a></li><li class="h3"><a href="#values">Values in your own code</a></li><li class="h2"><a href="#connection">The connection</a></li><li class="h2"><a href="#state">What you see then</a></li><li class="h2"><a href="#camera">Camera</a></li><li class="h2"><a href="#control">Control it by hand</a></li><li class="h2"><a href="#files">Files and prints</a></li><li class="h2"><a href="#print">Print</a></li></ul></nav>
 </div>
 </body>
 </html>

@@ -32,7 +32,7 @@ function memory(shared, limit) {
 
 // The engine is the largest file of the page. While it comes for the first time the page is told how much of it is there; from the browser's own
 // storage it comes at once, and then the browser may take what it has made of it before.
-const BYTES = {"mt": 31025976, "st": 30886837};
+const BYTES = {"mt": 31313492, "st": 31174610};
 async function fetchEngine(kind, imports, done) {
   const url = new URL(`${kind}/engine.wasm`, import.meta.url).href;
   let r = await (async () => { for (const n of await caches.keys()) { const k = await (await caches.open(n)).match(url); if (k) return k; } })().catch(() => null);
@@ -135,11 +135,11 @@ const viewDo = m => {
   view.due = true; view.wait = 0;
 };
 
-self.peek = () => ({ queue, beside: BESIDE, besides, slicing, due: view?.due, frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
+self.peek = () => ({ queue, beside: BESIDE, besides, slicing, due: view?.due, going: !!(view?.after || view?.once), frames: view?.frames, heap: engine?.wasmMemory.buffer.byteLength });   // for the tests
 self.inside = () => ({ engine, view });   // so that a test can press on the engine harder than a page does
 
 // Orders with a place in the picture. The page counts in its own points, the engine in those that are drawn now, which can be more or fewer (points).
-const TAPS = ['brim_ears.tap', 'measure.tap', 'boolean.tap', 'gizmo.cut_part_toggle', 'gizmo.cut_connector_tap'];
+const TAPS = ['colors.at', 'colors.letters', 'brim_ears.tap', 'measure.tap', 'boolean.tap', 'gizmo.cut_part_toggle', 'gizmo.cut_connector_tap'];
 // these have a thread of their own and do not wait in the line (Main_web.cpp)
 let besides = 0;   // how many of these are not answered yet
 const BESIDE = ['cad.call', 'cad.view', 'make.hurry', 'mixed.blend', 'mixed.curve'];

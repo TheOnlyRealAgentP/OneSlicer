@@ -68,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="colors.html">Colors</a></li>
 <li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
@@ -157,9 +158,7 @@
 <li>Press <b>Add</b>.</li>
 </ol>
 <p>The file is checked after it was sent, so that a damaged one is never printed.</p>
-<div class="note warning" role="note"><p class="what">Careful</p>
-<p>Look at the printer before you press something under <b>Move by hand</b>. OneSlicer 0.16 can miss a print that another program, for example OctoPrint, has started on the same printer, and would move the head into it. This gets better in the next version.</p>
-</div>
+<p>Under <b>Move by hand</b> you move the head while nothing is printed. If another program, such as OctoPrint, is printing through the same Klipper, the printer shows as <b>Busy</b> here, and it can't be moved. If a heater is on that was not switched on from here, OneSlicer first asks you: <em>Is nothing printing right now?</em> Look at the printer before you answer.</p>
 <h2 id="mesh">Bed level<a class="here" href="#mesh" aria-label="Link to this place">#</a></h2>
 <p>A Klipper printer can measure its plate at many points and print the first layer along the bumps. OneSlicer shows what it measured.</p>
 <ol>
@@ -197,7 +196,7 @@ cors_domains:
 <p>PrusaLink has no such setting, so it can't be reached from the browser.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="prusa.html"><small>Previous</small>Prusa printers</a><a rel="next" href="card-and-usb.html"><small>Next</small>Print with a memory card or USB stick</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/klipper-octoprint.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.17.0/mobile/wiki/klipper-octoprint.md">Source of this page</a>. For version 0.17.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#mesh">Bed level</a></li><li class="h2"><a href="#octoprint">OctoPrint and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></nav>
 </div>

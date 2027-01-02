@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What is new | OneSlicer wiki</title>
-<meta name="description" content="The changes in each version of OneSlicer: 0.16 brings filament units, color without a purge tower, a new Easy, looks of your own and 29 makers.">
+<meta name="description" content="The changes in each version of OneSlicer: 0.17 brings control of your printer, colors with a few touches, and a look at every print file before it is sent.">
 <link rel="canonical" href="https://oneslicer3d.com/wiki/whats-new.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="What is new | OneSlicer wiki">
-<meta property="og:description" content="The changes in each version of OneSlicer: 0.16 brings filament units, color without a purge tower, a new Easy, looks of your own and 29 makers.">
+<meta property="og:description" content="The changes in each version of OneSlicer: 0.17 brings control of your printer, colors with a few touches, and a look at every print file before it is sent.">
 <meta property="og:url" content="https://oneslicer3d.com/wiki/whats-new.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -68,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="colors.html">Colors</a></li>
 <li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
@@ -147,9 +148,36 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Look it up</p>
 <h1>What is new</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#v0-16-0">0.16.0</a></li><li class="h3"><a href="#colors-0-16">Several colors</a></li><li class="h3"><a href="#easy-0-16">Easy asks what it is for</a></li><li class="h3"><a href="#yours-0-16">Yours</a></li><li class="h3"><a href="#printers-0-16">Printers</a></li><li class="h3"><a href="#design-0-16">Design tool</a></li><li class="h3"><a href="#also-0-16">Also new</a></li><li class="h3"><a href="#known-0-16">Known faults</a></li><li class="h3"><a href="#fixed-0-16">Repaired</a></li><li class="h2"><a href="#v0-15-1">0.15.1</a></li><li class="h2"><a href="#v0-15-0">0.15.0</a></li><li class="h3"><a href="#everywhere-0-15">New everywhere</a></li><li class="h3"><a href="#browser-0-15">New in the browser</a></li><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#v0-17-0">0.17.0</a></li><li class="h3"><a href="#printers-0-17">Your printer</a></li><li class="h3"><a href="#colors-0-17">Colors</a></li><li class="h3"><a href="#faster-0-17">Faster</a></li><li class="h3"><a href="#fixed-0-17">Repaired</a></li><li class="h2"><a href="#v0-16-0">0.16.0</a></li><li class="h3"><a href="#colors-0-16">Several colors</a></li><li class="h3"><a href="#easy-0-16">Easy asks what it is for</a></li><li class="h3"><a href="#yours-0-16">Yours</a></li><li class="h3"><a href="#printers-0-16">Printers</a></li><li class="h3"><a href="#design-0-16">Design tool</a></li><li class="h3"><a href="#also-0-16">Also new</a></li><li class="h3"><a href="#known-0-16">Known faults</a></li><li class="h3"><a href="#fixed-0-16">Repaired</a></li><li class="h2"><a href="#v0-15-1">0.15.1</a></li><li class="h2"><a href="#v0-15-0">0.15.0</a></li><li class="h3"><a href="#everywhere-0-15">New everywhere</a></li><li class="h3"><a href="#browser-0-15">New in the browser</a></li><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></details>
 <article>
 <p>All versions with their files are on the <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases">download page</a>.</p>
+<h2 id="v0-17-0">0.17.0<a class="here" href="#v0-17-0" aria-label="Link to this place">#</a></h2>
+<p>Control your printer from OneSlicer, color a part with a few touches, and a look at every print file before it is sent. Control was tested with simulated printers; what a real one has done so far is in <a href="not-tested.html#printers">Not tested yet</a>.</p>
+<h3 id="printers-0-17">Your printer<a class="here" href="#printers-0-17" aria-label="Link to this place">#</a></h3>
+<ul>
+<li><a href="add-a-printer.html#control">Control by hand</a>: move, heat, fans, and the emergency stop where the printer has one. Nothing moves or heats while something is printed, whoever started it, and heat that was switched on here goes off after 30 minutes without a touch</li>
+<li>Load and unload the slots of a Creality CFS or a Bambu Lab AMS, and dry where the unit can</li>
+<li><a href="add-a-printer.html#files">Look at the files</a>, past prints and timelapses on a Creality K2 or a Klipper printer</li>
+<li><a href="preview.html#file">Before a print is sent</a>, OneSlicer looks through the file, also through those of other programs. A good one goes on without a word</li>
+</ul>
+<h3 id="colors-0-17">Colors<a class="here" href="#colors-0-17" aria-label="Link to this place">#</a></h3>
+<ul>
+<li><a href="painting.html#colors">Colors</a>: touch a section and it fills up to its edges, all letters of a sign, everything that looks alike, or all from a height up. It says beforehand how many filament changes that makes</li>
+</ul>
+<h3 id="faster-0-17">Faster<a class="here" href="#faster-0-17" aria-label="Link to this place">#</a></h3>
+<ul>
+<li>Large STEP files open in about half the time, very large ones in less, and with half the memory on Android and Linux. You see how far it is and can cancel. When the memory isn't enough, OneSlicer says so instead of closing</li>
+<li>The design tool shows a change in a part with 200 steps after less than 0.1 seconds on Android and Linux</li>
+<li>In the browser, large models have all of the memory they can get: on a device with 2 GB a model with 1.3 million triangles is sliced now, which mostly failed before</li>
+<li>In low windows, as on a Chromebook, you see the quality without scrolling</li>
+</ul>
+<h3 id="fixed-0-17">Repaired<a class="here" href="#fixed-0-17" aria-label="Link to this place">#</a></h3>
+<ul>
+<li>After a print file was opened, the old file, a plate of another project, or the plate before the last change could be sent. An opened print file now stands for itself: everything comes from the file, and changing anything closes it</li>
+<li>On printers with Klipper or a USB cable, a print started by another program or from the memory card could be missed, and the head be moved into it</li>
+<li>On tablets and phones the field you type in stays above the keyboard</li>
+<li>Parts of a STEP file without a name of their own are called after their product</li>
+</ul>
 <h2 id="v0-16-0">0.16.0<a class="here" href="#v0-16-0" aria-label="Link to this place">#</a></h2>
 <p>Several colors without the waste, filament units that are set up in a minute, and a program that looks the way you like. The print files were checked line by line, but nobody has printed one yet; see <a href="not-tested.html#paths">Not tested yet</a>.</p>
 <h3 id="colors-0-16">Several colors<a class="here" href="#colors-0-16" aria-label="Link to this place">#</a></h3>
@@ -195,7 +223,7 @@
 <li>Android and Linux have what Lite got with <a href="#v0-15-1">0.15.1</a></li>
 </ul>
 <h3 id="known-0-16">Known faults<a class="here" href="#known-0-16" aria-label="Link to this place">#</a></h3>
-<p>Found after the release. They are repaired in the next version.</p>
+<p>Found after the release. They are repaired in 0.17.</p>
 <ul>
 <li>On Android and Linux: after you have opened a print file (.gcode), choose <b>File</b>, <b>New Project</b> before you do anything else: add a model or a plate, or choose another printer. Otherwise OneSlicer can send the old print file, a plate of the project before, or the plate as it was before your last change, and doesn't say when the file is for another printer. Before you print, look whether name and time on the print card are those of your plate</li>
 <li>On a printer with Klipper or on a USB cable: look at the printer before you move it by hand. A print that another program or the memory card has started can be missed, and the head would move into it. Here it also concerns the browser with a USB cable</li>
@@ -322,9 +350,9 @@
 <p>The first public version, for Android.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="license-and-source.html"><small>Previous</small>License, source, and building it</a><a rel="next" href="settings.html"><small>Next</small>Every setting</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/whats-new.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.17.0/mobile/wiki/whats-new.md">Source of this page</a>. For version 0.17.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#v0-16-0">0.16.0</a></li><li class="h3"><a href="#colors-0-16">Several colors</a></li><li class="h3"><a href="#easy-0-16">Easy asks what it is for</a></li><li class="h3"><a href="#yours-0-16">Yours</a></li><li class="h3"><a href="#printers-0-16">Printers</a></li><li class="h3"><a href="#design-0-16">Design tool</a></li><li class="h3"><a href="#also-0-16">Also new</a></li><li class="h3"><a href="#known-0-16">Known faults</a></li><li class="h3"><a href="#fixed-0-16">Repaired</a></li><li class="h2"><a href="#v0-15-1">0.15.1</a></li><li class="h2"><a href="#v0-15-0">0.15.0</a></li><li class="h3"><a href="#everywhere-0-15">New everywhere</a></li><li class="h3"><a href="#browser-0-15">New in the browser</a></li><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#v0-17-0">0.17.0</a></li><li class="h3"><a href="#printers-0-17">Your printer</a></li><li class="h3"><a href="#colors-0-17">Colors</a></li><li class="h3"><a href="#faster-0-17">Faster</a></li><li class="h3"><a href="#fixed-0-17">Repaired</a></li><li class="h2"><a href="#v0-16-0">0.16.0</a></li><li class="h3"><a href="#colors-0-16">Several colors</a></li><li class="h3"><a href="#easy-0-16">Easy asks what it is for</a></li><li class="h3"><a href="#yours-0-16">Yours</a></li><li class="h3"><a href="#printers-0-16">Printers</a></li><li class="h3"><a href="#design-0-16">Design tool</a></li><li class="h3"><a href="#also-0-16">Also new</a></li><li class="h3"><a href="#known-0-16">Known faults</a></li><li class="h3"><a href="#fixed-0-16">Repaired</a></li><li class="h2"><a href="#v0-15-1">0.15.1</a></li><li class="h2"><a href="#v0-15-0">0.15.0</a></li><li class="h3"><a href="#everywhere-0-15">New everywhere</a></li><li class="h3"><a href="#browser-0-15">New in the browser</a></li><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></nav>
 </div>
 </body>
 </html>
