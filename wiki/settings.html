@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -293,6 +298,7 @@
 <li id="default_sla_material_profile"><a href="settings-rest.html#default_sla_material_profile">default sla material profile</a> <code>default_sla_material_profile</code></li>
 <li id="default_sla_print_profile"><a href="settings-rest.html#default_sla_print_profile">default sla print profile</a> <code>default_sla_print_profile</code></li>
 <li id="filament_toolchange_delay"><a href="settings-filament.html#filament_toolchange_delay">Delay after unloading</a> <code>filament_toolchange_delay</code></li>
+<li id="purge_inside_density"><a href="settings-multimaterial.html#purge_inside_density">Densest infill for it</a> <code>purge_inside_density</code></li>
 <li id="filament_density"><a href="settings-filament.html#filament_density">Density</a> <code>filament_density</code></li>
 <li id="deretract_speed_extruder_change"><a href="settings-rest.html#deretract_speed_extruder_change">Deretraction speed (extruder change)</a> <code>deretract_speed_extruder_change</code></li>
 <li id="detect_narrow_internal_solid_infill"><a href="settings-strength.html#detect_narrow_internal_solid_infill">Detect narrow internal solid infills</a> <code>detect_narrow_internal_solid_infill</code></li>
@@ -666,6 +672,7 @@
 <li id="filament_multitool_ramming_volume"><a href="settings-filament.html#filament_multitool_ramming_volume">Multi-tool ramming volume</a> <code>filament_multitool_ramming_volume</code></li>
 <li id="close_fan_the_first_x_layers"><a href="settings-filament.html#close_fan_the_first_x_layers">No cooling for the first</a> <code>close_fan_the_first_x_layers</code></li>
 <li id="wipe_tower_no_sparse_layers"><a href="settings-multimaterial.html#wipe_tower_no_sparse_layers">No sparse layers (beta)</a> <code>wipe_tower_no_sparse_layers</code></li>
+<li id="purge_inside"><a href="settings-multimaterial.html#purge_inside">No tower: old color goes inside</a> <code>purge_inside</code></li>
 <li id="support_expansion"><a href="settings-support.html#support_expansion">Normal support expansion</a> <code>support_expansion</code></li>
 <li id="imex_nozzle_clearance_x"><a href="settings-printer.html#imex_nozzle_clearance_x">Nozzle Clearance X</a> <code>imex_nozzle_clearance_x</code></li>
 <li id="imex_nozzle_clearance_y"><a href="settings-printer.html#imex_nozzle_clearance_y">Nozzle Clearance Y</a> <code>imex_nozzle_clearance_y</code></li>
@@ -982,6 +989,7 @@
 <li id="textured_plate_temp"><a href="settings-filament.html#textured_plate_temp">Textured PEI Plate: Other layers</a> <code>textured_plate_temp</code></li>
 <li id="machine_max_printed_mass"><a href="settings-rest.html#machine_max_printed_mass">The allowed max printed mass</a> <code>machine_max_printed_mass</code></li>
 <li id="other_layers_print_sequence_nums"><a href="settings-rest.html#other_layers_print_sequence_nums">The number of other layers print sequence</a> <code>other_layers_print_sequence_nums</code></li>
+<li id="purge_by_file"><a href="settings-printer.html#purge_by_file">The print file decides how much is purged</a> <code>purge_by_file</code></li>
 <li id="thick_bridges"><a href="settings-quality.html#thick_bridges">Thick external bridges</a> <code>thick_bridges</code></li>
 <li id="thick_internal_bridges"><a href="settings-quality.html#thick_internal_bridges">Thick internal bridges</a> <code>thick_internal_bridges</code></li>
 <li id="support_thin_tips"><a href="settings-support.html#support_thin_tips">Thin tips</a> <code>support_thin_tips</code></li>
@@ -1080,7 +1088,7 @@
 </ul>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="whats-new.html"><small>Previous</small>What is new</a><a rel="next" href="settings-quality.html"><small>Next</small>Process settings: Quality</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/settings.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/settings.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 </div>
 </body>

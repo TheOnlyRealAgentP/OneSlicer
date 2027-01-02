@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details open><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -142,7 +147,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Cost and filament at home</p>
 <h1>My spools</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#first">The first spool</a></li><li class="h2"><a href="#slot">Which spool is loaded</a></li><li class="h2"><a href="#left">How much is left</a></li><li class="h2"><a href="#short">Not enough</a></li><li class="h2"><a href="#low">Running low</a></li><li class="h2"><a href="#export">Take it along</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#first">The first spool</a></li><li class="h2"><a href="#slot">Which spool is loaded</a></li><li class="h2"><a href="#printer">Put a spool into a slot of the printer</a></li><li class="h2"><a href="#scan">Scan the tag of a spool</a></li><li class="h2"><a href="#left">How much is left</a></li><li class="h2"><a href="#short">Not enough</a></li><li class="h2"><a href="#low">Running low</a></li><li class="h2"><a href="#export">Take it along</a></li></ul></details>
 <article>
 <p><b>My spools</b> is a list of the filament you have at home. It tells you before a print whether the spool still has enough, and the price of the spool counts on the page <a href="cost.html">What it costs</a>. The list stays on your device. Nothing is sent, unless you connect your own <a href="spoolman.html">Spoolman</a>.</p>
 <h2 id="first">The first spool<a class="here" href="#first" aria-label="Link to this place">#</a></h2>
@@ -156,6 +161,35 @@
 <h2 id="slot">Which spool is loaded<a class="here" href="#slot" aria-label="Link to this place">#</a></h2>
 <p>The number beside a filament is the spool that is loaded there. Press it to choose another one. The filament and the color of your project follow the spool, so what you slice is what is loaded in the printer.</p>
 <p>A spool belongs to a printer model. If you have two printers of the same model, they share their slots.</p>
+<h2 id="printer">Put a spool into a slot of the printer<a class="here" href="#printer" aria-label="Link to this place">#</a></h2>
+<p>A filament unit only knows by itself what is on a spool with the maker's own tag. For every other spool somebody has to enter it. OneSlicer can do that for you on Creality printers with a CFS:</p>
+<ol>
+<li>Hang the spool in the slot.</li>
+<li>Open the spool in <b>My spools</b> and press <b>Put into a slot</b>, or touch the slot on the page of the printer.</li>
+<li>Choose the slot or the spool. The printer then shows the same filament and color.</li>
+</ol>
+<p>A printer only takes what is in its own list. When your filament is not in there, OneSlicer shows the closest entry and asks first. Your project still uses your own filament settings, not those of the closest entry.</p>
+<ul>
+<li>It works when the printer is connected and not printing.</li>
+<li><b>Put back what was there</b> undoes it.</li>
+<li>When the printer shows something else later, for example after it was switched off, the page of the printer says so. You can put the spool in again with one touch.</li>
+<li>When the printer has read a tag in the slot, OneSlicer asks before it changes anything.</li>
+</ul>
+<p>In the browser this works through a <a href="print-station.html">print station</a>.</p>
+<blockquote>
+<p>OneSlicer has only tried this with simulated printers. The same order was sent once to a real K2 Plus by a small test program, and the printer took it. Look at the screen of the printer after the first time.</p>
+</blockquote>
+<h2 id="scan">Scan the tag of a spool<a class="here" href="#scan" aria-label="Link to this place">#</a></h2>
+<p>Some spools have a small tag inside. An Android phone with NFC can read it: press <b>Scan</b> in <b>My spools</b>, or <b>Scan the spool</b> when you choose what hangs in a slot of the printer, and hold the tag against the back of the phone.</p>
+<ul>
+<li>Tags in an open format (<em>OpenPrintTag</em>, <em>OpenSpool</em>, <em>TigerTag</em>) say the brand, material, color and weight. OneSlicer shows what it found and asks whether that is right.</li>
+<li>Tags of Bambu Lab and Creality are locked by their makers. OneSlicer doesn't open them. You say once which spool it is, and OneSlicer knows it by the number of the tag from then on.</li>
+</ul>
+<p>The second time nothing is asked. A spool can have several tags. The numbers stay on your device, and nothing is ever written to a tag.</p>
+<p>Most tablets, and all computers and browsers, have no way to scan. That is no problem: the phone writes the slot of the printer itself. Connect the printer in OneSlicer on the phone, touch the slot, and scan. Every other device that is connected to the printer then sees what hangs there.</p>
+<blockquote>
+<p>Not tried with a real phone and a real tag yet.</p>
+</blockquote>
 <h2 id="left">How much is left<a class="here" href="#left" aria-label="Link to this place">#</a></h2>
 <p>There are three ways to keep the number right:</p>
 <ul>
@@ -177,9 +211,9 @@
 <p>The copy also carries the list from one device to another. What both devices know is joined: a print that stands in both lists takes its grams once.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="compare.html"><small>Previous</small>Compare settings</a><a rel="next" href="spoolman.html"><small>Next</small>Spoolman: one list of spools for all your programs</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/spools.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/spools.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#first">The first spool</a></li><li class="h2"><a href="#slot">Which spool is loaded</a></li><li class="h2"><a href="#left">How much is left</a></li><li class="h2"><a href="#short">Not enough</a></li><li class="h2"><a href="#low">Running low</a></li><li class="h2"><a href="#export">Take it along</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#first">The first spool</a></li><li class="h2"><a href="#slot">Which spool is loaded</a></li><li class="h2"><a href="#printer">Put a spool into a slot of the printer</a></li><li class="h2"><a href="#scan">Scan the tag of a spool</a></li><li class="h2"><a href="#left">How much is left</a></li><li class="h2"><a href="#short">Not enough</a></li><li class="h2"><a href="#low">Running low</a></li><li class="h2"><a href="#export">Take it along</a></li></ul></nav>
 </div>
 </body>
 </html>

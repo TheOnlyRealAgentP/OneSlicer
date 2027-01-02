@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What is new | OneSlicer wiki</title>
-<meta name="description" content="The changes in each version of OneSlicer: 0.15.1 opens sooner in the browser, 0.15.0 brings five strengths and supports that come off more easily.">
+<meta name="description" content="The changes in each version of OneSlicer: 0.16 brings filament units, color without a purge tower, a new Easy, looks of your own and 29 makers.">
 <link rel="canonical" href="https://oneslicer3d.com/wiki/whats-new.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="What is new | OneSlicer wiki">
-<meta property="og:description" content="The changes in each version of OneSlicer: 0.15.1 opens sooner in the browser, 0.15.0 brings five strengths and supports that come off more easily.">
+<meta property="og:description" content="The changes in each version of OneSlicer: 0.16 brings filament units, color without a purge tower, a new Easy, looks of your own and 29 makers.">
 <meta property="og:url" content="https://oneslicer3d.com/wiki/whats-new.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -142,9 +147,62 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Look it up</p>
 <h1>What is new</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#v0-15-1">0.15.1</a></li><li class="h2"><a href="#v0-15-0">0.15.0</a></li><li class="h3"><a href="#everywhere-0-15">New everywhere</a></li><li class="h3"><a href="#browser-0-15">New in the browser</a></li><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#v0-16-0">0.16.0</a></li><li class="h3"><a href="#colors-0-16">Several colors</a></li><li class="h3"><a href="#easy-0-16">Easy asks what it is for</a></li><li class="h3"><a href="#yours-0-16">Yours</a></li><li class="h3"><a href="#printers-0-16">Printers</a></li><li class="h3"><a href="#design-0-16">Design tool</a></li><li class="h3"><a href="#also-0-16">Also new</a></li><li class="h3"><a href="#fixed-0-16">Repaired</a></li><li class="h2"><a href="#v0-15-1">0.15.1</a></li><li class="h2"><a href="#v0-15-0">0.15.0</a></li><li class="h3"><a href="#everywhere-0-15">New everywhere</a></li><li class="h3"><a href="#browser-0-15">New in the browser</a></li><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></details>
 <article>
 <p>All versions with their files are on the <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases">download page</a>.</p>
+<h2 id="v0-16-0">0.16.0<a class="here" href="#v0-16-0" aria-label="Link to this place">#</a></h2>
+<p>Several colors without the waste, filament units that are set up in a minute, and a program that looks the way you like. The print files were checked line by line, but nobody has printed one yet; see <a href="not-tested.html#paths">Not tested yet</a>.</p>
+<h3 id="colors-0-16">Several colors<a class="here" href="#colors-0-16" aria-label="Link to this place">#</a></h3>
+<ul>
+<li><a href="filament-units.html">Filament units</a>: touch the picture of yours once, AMS, CFS, MMU3, INDX and others. <b>Take over what is loaded</b> fills in the spools, and before a print a picture shows which slot each color comes from</li>
+<li><a href="less-waste.html#inside">No purge tower</a>: the old color goes inside the part, behind walls that hide it. A ball in four colors takes 180 g on a Bambu Lab P1S instead of 302 g</li>
+<li><b>Old color</b>, below the filaments, says where it goes and how much is thrown away. <b>Compare these ways</b> slices the plate with a tower, without one, and with what the printer throws out itself</li>
+<li><a href="less-waste.html#by-file">Creality K2 Plus</a>: the print file can decide how much is purged at each change</li>
+<li><a href="spools.html#printer">Put a spool into a slot</a> of a Creality CFS from <b>My spools</b>, and take it back with one touch</li>
+<li><a href="spools.html#scan">Scan the tag of a spool</a> with an Android phone that has NFC: OpenPrintTag, OpenSpool and TigerTag. Other spools are known by their number after you said once which one it is</li>
+</ul>
+<h3 id="easy-0-16">Easy asks what it is for<a class="here" href="#easy-0-16" aria-label="Link to this place">#</a></h3>
+<ul>
+<li><a href="easy.html#uses">What is it for?</a> chooses strength and extras, and says how your filament stands it</li>
+<li><a href="easy.html#fits">Everything fits</a> looks at the plate after every change, and has a button for each thing that is in the way: turn on supports, lay it on another side, cut it in two with pins</li>
+<li><a href="easy.html#by">Ready by</a>: say when you need it, and it finds the finest quality that is done in time</li>
+<li><a href="easy.html#back">Back</a> takes back each choice by its name</li>
+<li>What most prints don't need is <a href="easy.html#more">folded</a></li>
+</ul>
+<h3 id="yours-0-16">Yours<a class="here" href="#yours-0-16" aria-label="Link to this place">#</a></h3>
+<ul>
+<li><a href="looks.html">Looks</a>: 16 ready-made ones, light and dark, by day and by night. Or build your own beside the program and share it as a file</li>
+<li><a href="makers.html">29 makers</a> instead of seven: jigsaws from a photo, vases from a curve you draw, jars with a screw lid, hinges, dice, name signs and more. Make your own ones, and give them to others as a file</li>
+<li>The pictures of the <a href="infill.html#pattern">infill patterns</a> show what is really printed</li>
+<li><a href="filaments.html#insignia">Insignia</a> filament has its presets</li>
+</ul>
+<h3 id="printers-0-16">Printers<a class="here" href="#printers-0-16" aria-label="Link to this place">#</a></h3>
+<ul>
+<li><a href="add-a-printer.html#camera">The camera</a> of most printers that have one, on Android and Linux. The Creality K2 series shows its picture on Android and, through a print station, in the browser; on Linux it follows later</li>
+<li><a href="prusa.html">Prusa</a> printers over PrusaLink, with or without MMU3 and INDX</li>
+<li>About 16 printers that could slice nothing at all do it now, among them Anycubic Kobra Max, Kobra Plus and Vyper. Others refused only some of their presets, and that is repaired too</li>
+<li>The purge tower stands on the plate with its skirt, also on round plates and beside places that are blocked</li>
+</ul>
+<h3 id="design-0-16">Design tool<a class="here" href="#design-0-16" aria-label="Link to this place">#</a></h3>
+<ul>
+<li>A change shows at once: in a part with 200 steps after 0.11 to 0.16 seconds instead of 1.1 to 1.4</li>
+<li>A model is seen as soon as its file is read. Large ones turn smoothly also without a graphics chip</li>
+<li><a href="design-tools.html#look-inside">Look inside</a>: cut the part open on the screen</li>
+</ul>
+<h3 id="also-0-16">Also new<a class="here" href="#also-0-16" aria-label="Link to this place">#</a></h3>
+<ul>
+<li>On Android and Linux it <a href="which-version.html#updates">tells you about a new version</a> at the start, from OneSlicer's own page on GitHub only. You can switch that off. Google Play looks after its own copies</li>
+<li>Android and Linux have what Lite got with <a href="#v0-15-1">0.15.1</a></li>
+</ul>
+<h3 id="fixed-0-16">Repaired<a class="here" href="#fixed-0-16" aria-label="Link to this place">#</a></h3>
+<ul>
+<li>A project or preset file made for it could close the program</li>
+<li>A new project kept the color changes and pauses of the one before, so a print could stop for no reason</li>
+<li>A strength that you choose now counts for the useful objects too, and supports can be switched on for them. Before, they kept their own walls and infill, and nothing said so</li>
+<li>When a plate was sliced again while its print card was open, the card kept the old time, weight and slots, and <b>Add to queue</b> took the new plate under the old name</li>
+<li>In the browser: after a plate was sliced again, a printer on a USB cable could get the plate from before, although the box showed the new one. So could a print station while an earlier print was on its way or waited for its yes, and <b>Share</b> on a phone. Please load the page again if it is still open from an older version</li>
+<li>A drawing with four round corners: a size that was typed could end up at another corner</li>
+</ul>
 <h2 id="v0-15-1">0.15.1<a class="here" href="#v0-15-1" aria-label="Link to this place">#</a></h2>
 <p>For OneSlicer Lite, the version in the browser. Android and Linux stay at 0.15.0 and get what concerns them with 0.16.</p>
 <ul>
@@ -258,9 +316,9 @@
 <p>The first public version, for Android.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="license-and-source.html"><small>Previous</small>License, source, and building it</a><a rel="next" href="settings.html"><small>Next</small>Every setting</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/whats-new.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/whats-new.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#v0-15-1">0.15.1</a></li><li class="h2"><a href="#v0-15-0">0.15.0</a></li><li class="h3"><a href="#everywhere-0-15">New everywhere</a></li><li class="h3"><a href="#browser-0-15">New in the browser</a></li><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#v0-16-0">0.16.0</a></li><li class="h3"><a href="#colors-0-16">Several colors</a></li><li class="h3"><a href="#easy-0-16">Easy asks what it is for</a></li><li class="h3"><a href="#yours-0-16">Yours</a></li><li class="h3"><a href="#printers-0-16">Printers</a></li><li class="h3"><a href="#design-0-16">Design tool</a></li><li class="h3"><a href="#also-0-16">Also new</a></li><li class="h3"><a href="#fixed-0-16">Repaired</a></li><li class="h2"><a href="#v0-15-1">0.15.1</a></li><li class="h2"><a href="#v0-15-0">0.15.0</a></li><li class="h3"><a href="#everywhere-0-15">New everywhere</a></li><li class="h3"><a href="#browser-0-15">New in the browser</a></li><li class="h2"><a href="#v0-14-0">0.14.0</a></li><li class="h3"><a href="#everywhere-0-14">New everywhere</a></li><li class="h3"><a href="#browser-0-14">New in the browser</a></li><li class="h2"><a href="#v0-13-1">0.13.1</a></li><li class="h2"><a href="#v0-13-0">0.13.0</a></li><li class="h3"><a href="#new-everywhere">New everywhere</a></li><li class="h3"><a href="#new-in-the-browser">New in the browser</a></li><li class="h2"><a href="#v0-12-3">0.12.3</a></li><li class="h2"><a href="#v0-1-1">0.1.1</a></li></ul></nav>
 </div>
 </body>
 </html>

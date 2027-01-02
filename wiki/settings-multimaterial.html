@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -147,6 +152,10 @@
 <p>These settings belong to the process: how the part is printed. In Pro they stand on the page <b>Multimaterial</b>. The names here are those of Pro; where a setting is in Intermediate too, its place there is given. How to use them is in the pages under "Settings explained".</p>
 <p>The default is what the engine starts from. The presets of your printer and filament usually bring another value, so look at the program for the one that counts for you.</p>
 <h2 id="prime-tower">Prime tower</h2>
+<section class="opt" id="purge_inside"><h3><a href="#purge_inside">No tower: old color goes inside</a></h3> <code>purge_inside</code>
+<p>After a change of filament the old color is still in the nozzle. Instead of a prime tower it goes into infill and supports, where nobody sees it, before a visible line begins. Infill is printed before the walls then. What finds no room goes to the printer's own purge, and you are told how much and where. Has no effect with a prime tower, and on printers that decide by themselves how much they purge.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
+<section class="opt" id="purge_inside_density"><h3><a href="#purge_inside_density">Densest infill for it</a></h3> <code>purge_inside_density</code>
+<p>On layers where the old color does not fit into the infill, more lines are printed across it: as many as it takes, and no denser than this. Set it to 0% to keep the infill as it is. Printers that purge as much as they are told throw the rest away instead.</p><dl><div><dt>Unit</dt><dd>%</dd></div><div><dt>Default</dt><dd>60%</dd></div><div><dt>Range</dt><dd>0 to 95</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div></dl></section>
 <section class="opt" id="enable_prime_tower"><h3><a href="#enable_prime_tower">Enable</a></h3> <code>enable_prime_tower</code>
 <p>The wiping tower can be used to clean up residue on the nozzle and stabilize the chamber pressure inside the nozzle in order to avoid appearance defects when printing objects.</p><dl><div><dt>Default</dt><dd>off</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Prime tower</dd></div><div><dt>In Intermediate</dt><dd>Special, Purge tower</dd></div></dl></section>
 <section class="opt" id="prime_tower_skip_points"><h3><a href="#prime_tower_skip_points">Skip points</a></h3> <code>prime_tower_skip_points</code>
@@ -251,7 +260,7 @@
 <p>The distance from the outside of a model where interlocking structures will not be generated, measured in cells.</p><dl><div><dt>Default</dt><dd>2</dd></div><div><dt>At least</dt><dd>0</dd></div><div><dt>In Pro</dt><dd>Process, Multimaterial, Advanced</dd></div></dl></section>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="settings-support.html"><small>Previous</small>Process settings: Support</a><a rel="next" href="settings-others.html"><small>Next</small>Process settings: Others</a></nav>
-<footer><p>Made from the engine's own descriptions of its settings, version 0.15.1. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.15.1/mobile/wiki">Source</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p>Made from the engine's own descriptions of its settings, version 0.16.0. <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/tree/v0.16.0/mobile/wiki">Source</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#prime-tower">Prime tower</a></li><li class="h2"><a href="#filament-for-features">Filament for Features</a></li><li class="h2"><a href="#ooze-prevention">Ooze prevention</a></li><li class="h2"><a href="#flush-options">Flush options</a></li><li class="h2"><a href="#advanced">Advanced</a></li></ul></nav>
 </div>

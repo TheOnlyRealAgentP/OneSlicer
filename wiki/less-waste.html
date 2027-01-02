@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details open><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html" aria-current="page">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -142,7 +147,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Several colors</p>
 <h1>Less waste when the color changes</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#see">See how much it is</a></li><li class="h2"><a href="#fewer">1. Fewer changes</a></li><li class="h2"><a href="#clean">2. Clean or Thrifty</a></li><li class="h2"><a href="#pairs">3. Only where it is needed</a></li><li class="h2"><a href="#into">4. Purge into the part</a></li><li class="h2"><a href="#tower">5. A smaller tower</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#see">See how much it is</a></li><li class="h2"><a href="#fewer">1. Fewer changes</a></li><li class="h2"><a href="#clean">2. Clean or Thrifty</a></li><li class="h2"><a href="#pairs">3. Only where it is needed</a></li><li class="h2"><a href="#into">4. Purge into the part</a></li><li class="h3"><a href="#inside">No tower at all</a></li><li class="h3"><a href="#by-file">Creality K2 Plus: the print file decides</a></li><li class="h2"><a href="#tower">5. A smaller tower</a></li></ul></details>
 <article>
 <p>A print with several colors can throw away more filament than the part weighs. Most of it can be avoided.</p>
 <h2 id="see">See how much it is<a class="here" href="#see" aria-label="Link to this place">#</a></h2>
@@ -174,13 +179,39 @@
 </tbody></table>
 </div>
 <p>All three work only with the purge tower switched on.</p>
+<h3 id="inside">No tower at all<a class="here" href="#inside" aria-label="Link to this place">#</a></h3>
+<p>The button <b>Old color</b> below the filaments says where the old color goes now, and after slicing how much of it is thrown away. It is there in Easy, Intermediate and Pro for every project with more than one color. It opens the choice: <b>Into a tower</b>, <b>Into the part, no tower</b>, and on printers that can do it <b>Thrown out by the printer</b>.</p>
+<p><b>Compare these ways</b> slices the plate once for each way, beside your project. After that each way says what it throws away, how much filament it takes in all, and how long it prints. In the settings you also find it by words such as <em>tower</em>, <em>purge</em>, <em>waste</em> or <em>poop</em>.</p>
+<p>With <b>Into the part, no tower</b> the old color goes inside without any tower. The program plans each layer: supports first, then infill, and only behind walls that hide the color. Where that isn't enough, it prints more lines into the infill, as many as it takes and no more. The walls of that color come after it. In Pro it is called <a href="settings-multimaterial.html#purge_inside">No tower: old color goes inside</a>.</p>
+<p>What five test shapes need with two colors, black and white, worked out by the program, not printed:</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th></th><th>Tower</th><th>Tower, and flush into infill</th><th>Inside</th><th></th></tr></thead><tbody>
+<tr><td>Bambu P1S, shelf</td><td>127 g, 6.3 h</td><td>107 g, 6.0 h</td><td>91 g, 5.4 h</td><td>105 g if the printer throws it out</td></tr>
+<tr><td>Bambu P1S, wheel</td><td>87 g, 4.9 h</td><td>71 g, 4.7 h</td><td>62 g, 4.3 h</td><td>70 g</td></tr>
+<tr><td>K1 Max with CFS-C, shelf</td><td>109 g, 9.0 h</td><td>96 g, 8.6 h</td><td>93 g, 8.0 h</td><td></td></tr>
+<tr><td>K1 Max with CFS-C, wheel</td><td>74 g, 6.9 h</td><td>64 g, 6.7 h</td><td>64 g, 6.2 h</td><td></td></tr>
+</tbody></table>
+</div>
+<ul>
+<li><em>What finds no room:</em> the lowest and the topmost layers have no infill. There a printer that purges as much as it is told, such as those of Bambu Lab, throws the rest out. On others the walls of these few layers get a tint, and the program tells you where. Small or thin parts have little room inside; take the tower for them.</li>
+<li><em>Light walls:</em> black infill shines through thin white walls. The program avoids that as far as it can, and tells you when it can't. One or two more walls help.</li>
+<li><em>Printers that decide by themselves</em> how much they purge at every change, like the Kobra 3: nothing would be saved there, so the choice is off. The Creality K2 Plus is one of them too, until you <a href="#by-file">let the print file decide</a>.</li>
+<li><em>Printers with a nozzle for each color</em> have no old color in the nozzle. Nothing is purged.</li>
+</ul>
+<p>When room is short the program offers what helps: denser infill on just these layers, a smaller purge, or a small tower.</p>
+<h3 id="by-file">Creality K2 Plus: the print file decides<a class="here" href="#by-file" aria-label="Link to this place">#</a></h3>
+<p>A K2 Plus changes filament by itself and purges as much as it likes. With <a href="settings-printer.html#purge_by_file">The print file decides how much is purged</a> the whole change stands in the print file: cutting, pulling out, loading, and a purge as large as the table of the color changes says. Together with <b>Into the part, no tower</b> the printer throws away only what found no room inside.</p>
+<ul>
+<li>It needs firmware 1.1.4.8 or later. Older firmware doesn't know these commands.</li>
+<li>The steps, the places of the cutter and the chute, and the commands are those of <a href="https://github.com/CrealityOfficial/CrealityPrint">Creality Print</a>, Creality's own open source slicer.</li>
+<li><b>Nobody has tried it on a printer with files from OneSlicer yet.</b> Begin with a small part in two colors, and stay beside the printer. The switch is on the printer's page in Pro, and off at first.</li>
+</ul>
 <h2 id="tower">5. A smaller tower<a class="here" href="#tower" aria-label="Link to this place">#</a></h2>
 <p>The <a href="settings-multimaterial.html#prime_tower_width">width of the tower</a> and its walls can be made smaller. A tower that is too thin falls over in high prints, so do this last.</p>
 </article>
-<nav class="next" aria-label="Previous and next page"><a rel="prev" href="several-filaments.html"><small>Previous</small>Print with several filaments</a><a rel="next" href="cost.html"><small>Next</small>What it costs</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/less-waste.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="filament-units.html"><small>Previous</small>Filament units</a><a rel="next" href="cost.html"><small>Next</small>What it costs</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/less-waste.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#see">See how much it is</a></li><li class="h2"><a href="#fewer">1. Fewer changes</a></li><li class="h2"><a href="#clean">2. Clean or Thrifty</a></li><li class="h2"><a href="#pairs">3. Only where it is needed</a></li><li class="h2"><a href="#into">4. Purge into the part</a></li><li class="h2"><a href="#tower">5. A smaller tower</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#see">See how much it is</a></li><li class="h2"><a href="#fewer">1. Fewer changes</a></li><li class="h2"><a href="#clean">2. Clean or Thrifty</a></li><li class="h2"><a href="#pairs">3. Only where it is needed</a></li><li class="h2"><a href="#into">4. Purge into the part</a></li><li class="h3"><a href="#inside">No tower at all</a></li><li class="h3"><a href="#by-file">Creality K2 Plus: the print file decides</a></li><li class="h2"><a href="#tower">5. A smaller tower</a></li></ul></nav>
 </div>
 </body>
 </html>

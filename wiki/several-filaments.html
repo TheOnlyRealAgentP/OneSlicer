@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details open><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html" aria-current="page">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -152,10 +157,10 @@
 <li><em>Another color or material:</em> press the color or the name.</li>
 <li><em>Its settings:</em> the pencil. With several filaments it is in the menu behind the three dots, as <b>Edit</b>.</li>
 </ul>
-<p>The number is only the place in this list. Which slot of the printer it comes from is chosen when you print.</p>
+<p>The number is the place in this list. With most printers the slot is chosen when you print. A Prusa takes filament 1 from slot 1: see <a href="filament-units.html#order">the order of the slots</a>.</p>
 <figure class="tall"><a class="zoom" href="pictures/filaments-whole.webp"><img src="pictures/filaments.webp" width="395" height="440" alt="Two filaments in the column at the left, with their numbers and colors" loading="lazy" decoding="async"></a><figcaption>Each filament of the project has a number, a color and a preset.</figcaption></figure>
 <h3 id="take">Take over what is in the printer<a class="here" href="#take" aria-label="Link to this place">#</a></h3>
-<p>If your printer is <a href="add-a-printer.html">connected</a>, open <b>Device</b> and press <b>Use these filaments in the project</b>. The list then has the same filaments and colors as the slots of the printer.</p>
+<p>If your printer is <a href="add-a-printer.html">connected</a> and tells what is in it, press <b>Take over what is loaded</b> below the filaments. The list then has the same filaments and colors as the slots. <a href="filament-units.html#take">More about it</a></p>
 <h2 id="assign">Give parts their filament<a class="here" href="#assign" aria-label="Link to this place">#</a></h2>
 <ul>
 <li><em>A whole part:</em> choose it and press its number on the keyboard, or take <b>Change Filament</b> in its menu.</li>
@@ -187,7 +192,7 @@
 </ul>
 <p>Bambu Lab printers throw most of the old color out at the back and wipe the rest on the tower. Printers with one nozzle for each color purge very little.</p>
 <h2 id="send">Send it to the printer<a class="here" href="#send" aria-label="Link to this place">#</a></h2>
-<p>When you print over the network, the program shows each filament of the project beside the slots of the printer and proposes the slot with the same material and the nearest color. Check it before you press <b>Print</b>.</p>
+<p>When you print over the network, a picture joins the filaments of the plate with the slots of the printer: the same material first, then the nearest color. It says in words what is wrong. <a href="filament-units.html#join">How to read and change it</a></p>
 <div class="note note" role="note"><p class="what">Good to know</p>
 <p>On a Creality printer one print can't take filament from the CFS and from the spool holder at the same time.</p>
 </div>
@@ -195,8 +200,8 @@
 <h2 id="materials">Materials that go together<a class="here" href="#materials" aria-label="Link to this place">#</a></h2>
 <p>Different materials in one part have to stick to each other, and they have to like the same plate temperature. PLA with PLA is easy, PETG with PETG too. PLA and PETG don't hold together. That makes them a good pair for <a href="supports.html#second">part and support</a>, and a bad one for two colors.</p>
 </article>
-<nav class="next" aria-label="Previous and next page"><a rel="prev" href="layer-heights.html"><small>Previous</small>Layers of different heights</a><a rel="next" href="less-waste.html"><small>Next</small>Less waste when the color changes</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/several-filaments.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="layer-heights.html"><small>Previous</small>Layers of different heights</a><a rel="next" href="filament-units.html"><small>Next</small>Filament units</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/several-filaments.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
 <nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#list">The list of filaments</a></li><li class="h3"><a href="#take">Take over what is in the printer</a></li><li class="h2"><a href="#assign">Give parts their filament</a></li><li class="h2"><a href="#mixed">Mixed colors</a></li><li class="h3"><a href="#gradient">From one color to the other</a></li><li class="h3"><a href="#from-others">A color you don't have</a></li><li class="h2"><a href="#tower">The purge tower</a></li><li class="h2"><a href="#send">Send it to the printer</a></li><li class="h2"><a href="#materials">Materials that go together</a></li></ul></nav>
 </div>

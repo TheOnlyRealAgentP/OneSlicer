@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -142,7 +147,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Printers</p>
 <h1>Print from the web page through a print station</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#need">What you need</a></li><li class="h2"><a href="#switch-on">1. Switch the station on</a></li><li class="h2"><a href="#connect">2. Connect the web page</a></li><li class="h2"><a href="#print">3. Print</a></li><li class="h2"><a href="#settings">Settings of the station</a></li><li class="h2"><a href="#safety">How safe is it?</a></li><li class="h2"><a href="#problems">If it doesn't connect</a></li><li class="h2"><a href="#raspberry">A station without a screen</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#need">What you need</a></li><li class="h2"><a href="#switch-on">1. Switch the station on</a></li><li class="h2"><a href="#connect">2. Connect the web page</a></li><li class="h2"><a href="#print">3. Print</a></li><li class="h2"><a href="#camera">Camera</a></li><li class="h2"><a href="#settings">Settings of the station</a></li><li class="h2"><a href="#safety">How safe is it?</a></li><li class="h2"><a href="#problems">If it doesn't connect</a></li><li class="h2"><a href="#raspberry">A station without a screen</a></li></ul></details>
 <article>
 <p>A web page can't talk to most printers: browsers don't allow it. So OneSlicer Lite uses a helper, the print station. That is the full OneSlicer on another device in your network which already knows your printers.</p>
 <p>The way of a print: <em>web page</em> → <em>print station</em> → <em>printer</em>. All of it stays inside your network.</p>
@@ -178,12 +183,16 @@
 <li>At the first print of each browser, the station asks too: <b>Print</b> or <b>No</b>. So nobody else in your network can start your printer.</li>
 </ol>
 <p>The page shows the progress. You can close it; the print goes on. Only the browser that started a print can pause or stop it, or <a href="while-it-prints.html#skip">skip a part</a> that came loose. The printer's own buttons always work.</p>
+<h2 id="camera">Camera<a class="here" href="#camera" aria-label="Link to this place">#</a></h2>
+<p>On the station, switch on <b>Show the camera</b>. It is off at first. Then the page has a button <b>Camera</b> for printers of Creality's K2 series. The picture goes straight from the printer to your browser, not through the station, and stays in your network. Every web page connected to this station can then see it, and switch the printer's light.</p>
+<p>The cameras of other printers can only be seen <a href="add-a-printer.html#camera">in the app</a>.</p>
 <h2 id="settings">Settings of the station<a class="here" href="#settings" aria-label="Link to this place">#</a></h2>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>What it does</th></tr></thead><tbody>
 <tr><td><b>At the first print of each web page</b></td><td>asks once for each connected browser. The default</td></tr>
 <tr><td><b>Always</b></td><td>asks before every print</td></tr>
 <tr><td><b>Never</b></td><td>prints without asking on this device</td></tr>
 <tr><td><b>Keep it on: switch it on by itself when this program starts</b></td><td>the station is there after every start</td></tr>
+<tr><td><b>Show the camera</b></td><td>connected web pages can <a href="#camera">see the cameras</a> and switch the light. Off at first</td></tr>
 <tr><td><b>Remove</b> beside a web page</td><td>this browser can't print here any more</td></tr>
 </tbody></table>
 </div>
@@ -194,6 +203,7 @@
 <li>The code is never sent as it is. After five wrong tries it is worth nothing.</li>
 <li>The connection is encrypted.</li>
 <li>The page gets names, models and slots of your printers. It doesn't get addresses, serial numbers or access codes.</li>
+<li>There is one exception: while it shows a <a href="#camera">camera</a>, the browser knows the address of that printer, because the picture comes from there.</li>
 <li>A print file is deleted from the station when it is on the printer.</li>
 </ul>
 <p>One part of the encryption is a library that has not been checked by independent experts, as far as we know.</p>
@@ -211,9 +221,9 @@
 <p>For a home server or a Raspberry Pi there is a small program without a window, <code>print-station</code>. It is part of the <a href="license-and-source.html#build">source</a> and has to be built. It was tested on a PC. The version for the Raspberry Pi was built, but never run.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="usb-cable.html"><small>Previous</small>Print over a USB cable</a><a rel="next" href="while-it-prints.html"><small>Next</small>While it prints: skip a part, queue the next one</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/print-station.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/print-station.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#need">What you need</a></li><li class="h2"><a href="#switch-on">1. Switch the station on</a></li><li class="h2"><a href="#connect">2. Connect the web page</a></li><li class="h2"><a href="#print">3. Print</a></li><li class="h2"><a href="#settings">Settings of the station</a></li><li class="h2"><a href="#safety">How safe is it?</a></li><li class="h2"><a href="#problems">If it doesn't connect</a></li><li class="h2"><a href="#raspberry">A station without a screen</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#need">What you need</a></li><li class="h2"><a href="#switch-on">1. Switch the station on</a></li><li class="h2"><a href="#connect">2. Connect the web page</a></li><li class="h2"><a href="#print">3. Print</a></li><li class="h2"><a href="#camera">Camera</a></li><li class="h2"><a href="#settings">Settings of the station</a></li><li class="h2"><a href="#safety">How safe is it?</a></li><li class="h2"><a href="#problems">If it doesn't connect</a></li><li class="h2"><a href="#raspberry">A station without a screen</a></li></ul></nav>
 </div>
 </body>
 </html>

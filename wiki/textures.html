@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A texture on a surface | OneSlicer wiki</title>
+<meta name="description" content="Give a surface the look of wood, bricks or a picture of your own. Paint where it goes, choose how deep it is, see the relief, and bake it into the part.">
+<link rel="canonical" href="https://oneslicer3d.com/wiki/textures.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E2023">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OneSlicer wiki">
+<meta property="og:title" content="A texture on a surface | OneSlicer wiki">
+<meta property="og:description" content="Give a surface the look of wood, bricks or a picture of your own. Paint where it goes, choose how deep it is, see the relief, and bake it into the part.">
+<meta property="og:url" content="https://oneslicer3d.com/wiki/textures.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="wiki.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("wiki-theme")||""}catch(e){}</script>
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#w-text">Go to the text</a>
+<header class="top">
+<a class="mark" href="index.html"><img src="icon.svg" alt="" width="32" height="32"><b>OneSlicer</b> wiki</a>
+<div class="find" role="search"><input id="w-find" type="search" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="w-found" aria-autocomplete="list" hidden><div id="w-found" role="listbox" aria-label="Results" hidden></div><p id="w-count" class="quiet" aria-live="polite"></p></div>
+<button id="w-theme" type="button" hidden>Light</button>
+<a class="open" href="#w-menu" id="w-menu-button">Menu</a>
+</header>
+<div class="page">
+<nav id="w-menu" aria-label="All pages">
+<a class="close" href="#">Close the menu</a>
+<details><summary>Start</summary><ul>
+<li><a href="index.html">Start page</a></li>
+<li><a href="which-version.html">Which version, and installing it</a></li>
+<li><a href="for-schools.html">For schools</a></li>
+<li><a href="first-print.html">Your first print</a></li>
+<li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
+<li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
+</ul></details>
+<details open><summary>Preparing</summary><ul>
+<li><a href="plate.html">Plate, several plates, arranging</a></li>
+<li><a href="move-turn-size.html">Move, turn, change the size</a></li>
+<li><a href="cut.html">Cut, pins, dovetail</a></li>
+<li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html" aria-current="page">Textures</a></li>
+<li><a href="text-and-svg.html">Text and SVG</a></li>
+<li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
+<li><a href="own-settings.html">Own settings for a part</a></li>
+</ul></details>
+<details><summary>Settings explained</summary><ul>
+<li><a href="layers.html">Layers and quality</a></li>
+<li><a href="walls.html">Walls</a></li>
+<li><a href="infill.html">Infill</a></li>
+<li><a href="strength-and-time.html">Strength and time</a></li>
+<li><a href="speed.html">Speed</a></li>
+<li><a href="supports.html">Supports</a></li>
+<li><a href="adhesion.html">First layer, brim, raft</a></li>
+<li><a href="presets.html">Presets</a></li>
+</ul></details>
+<details><summary>Preview and heights</summary><ul>
+<li><a href="preview.html">Preview</a></li>
+<li><a href="at-a-height.html">Something at a height</a></li>
+<li><a href="layer-heights.html">Variable layer height</a></li>
+</ul></details>
+<details><summary>Several colors</summary><ul>
+<li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
+<li><a href="less-waste.html">Less waste</a></li>
+</ul></details>
+<details><summary>Cost and filament at home</summary><ul>
+<li><a href="cost.html">What it costs</a></li>
+<li><a href="compare.html">Compare</a></li>
+<li><a href="spools.html">My spools</a></li>
+<li><a href="spoolman.html">Spoolman</a></li>
+<li><a href="prints.html">Prints</a></li>
+</ul></details>
+<details><summary>Printers</summary><ul>
+<li><a href="add-a-printer.html">Add a printer</a></li>
+<li><a href="bambu-lab.html">Bambu Lab</a></li>
+<li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
+<li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
+<li><a href="card-and-usb.html">Memory card and USB</a></li>
+<li><a href="usb-cable.html">USB cable</a></li>
+<li><a href="print-station.html">Print station for the browser</a></li>
+<li><a href="while-it-prints.html">While it prints</a></li>
+<li><a href="not-tested.html">Not tested yet</a></li>
+</ul></details>
+<details><summary>Filaments</summary><ul>
+<li><a href="filaments.html">Filaments</a></li>
+<li><a href="temperature-and-drying.html">Temperature and drying</a></li>
+</ul></details>
+<details><summary>Models</summary><ul>
+<li><a href="model-sites.html">The five model sites</a></li>
+<li><a href="useful-objects.html">Useful objects</a></li>
+<li><a href="makers.html">Make your own</a></li>
+<li><a href="guided-examples.html">Guided examples</a></li>
+</ul></details>
+<details><summary>Design tool</summary><ul>
+<li><a href="design-start.html">Idea and first part</a></li>
+<li><a href="design-tools.html">The tools</a></li>
+<li><a href="design-sketches.html">Sketches and drawings</a></li>
+<li><a href="design-threads.html">Threads and gears</a></li>
+<li><a href="design-models.html">Change a downloaded model</a></li>
+<li><a href="design-paper.html">Drawing sheets</a></li>
+<li><a href="design-lessons.html">The 16 lessons</a></li>
+</ul></details>
+<details><summary>Calibration</summary><ul>
+<li><a href="calibration.html">When and in which order</a></li>
+<li><a href="calibration-tests.html">The nine test prints</a></li>
+</ul></details>
+<details><summary>Plugins</summary><ul>
+<li><a href="plugins.html">Use plugins</a></li>
+<li><a href="make-a-plugin.html">Make a plugin</a></li>
+</ul></details>
+<details><summary>When something goes wrong</summary><ul>
+<li><a href="print-problems.html">Problems with the print</a></li>
+<li><a href="program-problems.html">Problems with the program</a></li>
+</ul></details>
+<details><summary>Look it up</summary><ul>
+<li><a href="what-each-can-do.html">What each version can do</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+<li><a href="file-formats.html">File formats</a></li>
+<li><a href="questions.html">Questions</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="license-and-source.html">License and source</a></li>
+<li><a href="whats-new.html">What is new</a></li>
+</ul></details>
+<details><summary>All settings</summary><ul>
+<li><a href="settings.html">Every setting, A to Z</a></li>
+<li><a href="settings-quality.html">Quality</a></li>
+<li><a href="settings-strength.html">Strength</a></li>
+<li><a href="settings-speed.html">Speed</a></li>
+<li><a href="settings-support.html">Support</a></li>
+<li><a href="settings-multimaterial.html">Multimaterial</a></li>
+<li><a href="settings-others.html">Others</a></li>
+<li><a href="settings-filament.html">Filament</a></li>
+<li><a href="settings-printer.html">Printer</a></li>
+<li><a href="settings-rest.html">Without a page</a></li>
+</ul></details>
+<p class="out"><a href="../">Project page</a><a href="../app/">Open OneSlicer in the browser</a></p>
+</nav>
+<main id="w-text" tabindex="-1">
+<p class="where">Preparing</p>
+<h1>A texture on a surface</h1>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#steps">How it goes</a></li><li class="h2"><a href="#size">How deep, how large</a></li><li class="h2"><a href="#own">A picture of your own</a></li><li class="h2"><a href="#mapping">How the picture is laid on</a></li><li class="h2"><a href="#unwrap">Unwrap a surface</a></li><li class="h2"><a href="#view">From view</a></li><li class="h2"><a href="#layers">Several layers</a></li><li class="h2"><a href="#pro">Pro</a></li><li class="h2"><a href="#memory">When the memory is short</a></li></ul></details>
+<article>
+<p>The tool <b>Texture displacement</b> presses a picture into a surface: bright places stand out, dark ones stay where they are. The result is real shape, so it prints with any filament and any printer.</p>
+<h2 id="steps">How it goes<a class="here" href="#steps" aria-label="Link to this place">#</a></h2>
+<ol>
+<li>Choose a part and open <b>Texture displacement</b>. The browser doesn't have this tool yet.</li>
+<li>Press the picture of the layer and choose a texture. There are 43 in the program.</li>
+<li>Paint where it shall be: with <b>Brush</b>, one triangle at a time with <b>Face</b>, or a whole side with <b>Connected area</b>. <b>Select whole model</b> paints everything.</li>
+<li>Set <b>Depth</b> and <b>Tile size</b>. The view shows the relief as it will be.</li>
+<li>Press <b>Bake</b>. Now the relief is part of the model. Undo takes it back.</li>
+</ol>
+<p>Until you press <b>Bake</b> nothing is changed: slicing prints the smooth part.</p>
+<h2 id="size">How deep, how large<a class="here" href="#size" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Setting</th><th>What it does</th></tr></thead><tbody>
+<tr><td><b>Depth</b></td><td>how far the brightest places stand out. Two or three line widths are easy to see and easy to print: 0.4 to 1 mm</td></tr>
+<tr><td><b>Tile size</b></td><td>how much of the surface one picture covers before it repeats</td></tr>
+<tr><td><b>Rotation</b></td><td>turns the picture</td></tr>
+<tr><td><b>Midlevel</b></td><td>which brightness stays at the surface. Above 0 the dark places go into the part</td></tr>
+<tr><td><b>Smoothing</b></td><td>takes away fine grain</td></tr>
+<tr><td><b>Edge fade</b></td><td>lets the relief run out before the edge of the paint</td></tr>
+<tr><td><b>Invert</b></td><td>dark stands out instead of bright</td></tr>
+<tr><td><b>Tile</b></td><td>off: the picture is there once. <b>Mirrored repeat</b> hides the seams of a picture that doesn't fit together</td></tr>
+</tbody></table>
+</div>
+<p>Details smaller than the line width don't print. On the top of a part the relief has steps as high as the layers, so thin layers help there. On the sides it comes out best.</p>
+<h2 id="own">A picture of your own<a class="here" href="#own" aria-label="Link to this place">#</a></h2>
+<p>In the list of textures press the plus sign. PNG, JPG and BMP work. The picture stays on your device. The gear beside a layer opens <b>Adjust image</b> with brightness, contrast, sharpness and blur.</p>
+<p>A picture in color can bring its colors along. Turn on <b>Colors</b>. The program picks the nearest filaments from your list, and with <b>Mix filaments</b> it also mixes two of them.</p>
+<h2 id="mapping">How the picture is laid on<a class="here" href="#mapping" aria-label="Link to this place">#</a></h2>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th><b>Mapping</b></th><th>Good for</th></tr></thead><tbody>
+<tr><td><b>Triplanar (blended)</b></td><td>nearly everything. The picture comes from six sides and blends at the edges</td></tr>
+<tr><td><b>Cylindrical</b></td><td>vases, cups, handles</td></tr>
+<tr><td><b>Spherical</b></td><td>balls and heads</td></tr>
+<tr><td><b>Unwrap (LSCM)</b></td><td>surfaces where you want to place the picture yourself</td></tr>
+<tr><td><b>From view</b></td><td>a logo on one side, seen from where you look now</td></tr>
+<tr><td><b>Model UV</b></td><td>models that bring their own picture coordinates, mostly from games</td></tr>
+</tbody></table>
+</div>
+<p><b>Adjust placement</b> shows handles in the view to move, turn and size the picture on the part.</p>
+<h2 id="unwrap">Unwrap a surface<a class="here" href="#unwrap" aria-label="Link to this place">#</a></h2>
+<p>With <b>Unwrap (LSCM)</b> the painted surface is cut open and laid flat like the paper of a box. <b>Open UV editor</b> shows the pieces over the picture. Drag a piece to move it. A press with the right button, or a long press with a finger, turns it. Two fingers move and enlarge the view.</p>
+<ul>
+<li><b>Seam angle</b> says at which edges the surface is cut. <b>Mark seams</b> lets you choose edges on the model.</li>
+<li><b>Average scale</b> makes the picture equally large on all pieces.</li>
+<li><b>Checker</b> and <b>Distortion</b> show where the picture is stretched.</li>
+</ul>
+<h2 id="view">From view<a class="here" href="#view" aria-label="Link to this place">#</a></h2>
+<p>Turn the part until you see the side you want and press <b>Capture current view</b>. For one picture in one place turn on <b>Projection frame</b>: a window with the picture lies over the view. Move it, pull its corner, then press <b>Apply projection frame</b>.</p>
+<h2 id="layers">Several layers<a class="here" href="#layers" aria-label="Link to this place">#</a></h2>
+<p>Up to eight textures can lie on one part, each with its own paint. <b>Blend</b> says what a layer does with those before it: add, subtract, multiply, or replace.</p>
+<h2 id="pro">Pro<a class="here" href="#pro" aria-label="Link to this place">#</a></h2>
+<p>The switch <b>Pro</b> in the tool shows how the mesh is prepared. Most parts don't need it. <b>Budget</b> is how many triangles the result may have. More show finer detail and slice slower.</p>
+<h2 id="memory">When the memory is short<a class="here" href="#memory" aria-label="Link to this place">#</a></h2>
+<p>The relief is worked out with up to several million small triangles. That can take more memory than a phone has. Then the program makes it with longer edges and says so in the tool. On a large part, paint only what you see later, or make the picture larger.</p>
+<p>Pictures from <a href="plugins.html">plugins</a> are there, too.</p>
+</article>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="painting.html"><small>Previous</small>Paint on a part</a><a rel="next" href="text-and-svg.html"><small>Next</small>Text and drawings on a part</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/textures.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+</main>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#steps">How it goes</a></li><li class="h2"><a href="#size">How deep, how large</a></li><li class="h2"><a href="#own">A picture of your own</a></li><li class="h2"><a href="#mapping">How the picture is laid on</a></li><li class="h2"><a href="#unwrap">Unwrap a surface</a></li><li class="h2"><a href="#view">From view</a></li><li class="h2"><a href="#layers">Several layers</a></li><li class="h2"><a href="#pro">Pro</a></li><li class="h2"><a href="#memory">When the memory is short</a></li></ul></nav>
+</div>
+</body>
+</html>

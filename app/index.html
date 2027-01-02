@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>OneSlicer Lite: slicer in the browser</title>
+<title>mono Lite: slicer in the browser</title>
 <meta name="description" content="Slices models for 3D printers. Runs on your own device.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#1a1c1f">
@@ -12,13 +12,13 @@
 <link rel="icon" href="icons-6a519f2a/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons-6a519f2a/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons-6a519f2a/apple-touch-icon.png">
-<link rel="preload" href="v-31e50b257b7b/sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v-31e50b257b7b/app.css">
+<link rel="preload" href="v-57153ff126b1/sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v-57153ff126b1/app.css">
 </head>
-<body data-tab="prepare" data-release="0.15.1">
-<header id="head"><div class="brand"><b>OneSlicer</b><small>Lite</small></div></header>
+<body data-tab="prepare" data-release="0.16.0">
+<header id="head"><div class="brand"><b>mono</b><small>Lite</small></div></header>
 <main>
-  <div id="side" role="region" aria-label="Settings"><section class="wait" aria-busy="true"><p>Starting</p><noscript><p>This page needs JavaScript. The slicing engine runs in the browser.</p></noscript></section><footer class="q">OneSlicer Lite. No account, no tracking: models and settings stay on this device, and so does the print file, unless you print it over your own network. <b>Early test version:</b> no print has been made with it yet. Look at the preview, and stay with the printer for the first prints. Free software (AGPL-3.0): <a href="source.html">source and licenses</a></footer></div>
+  <div id="side" role="region" aria-label="Settings"><section class="wait" aria-busy="true"><p>Starting</p><noscript><p>This page needs JavaScript. The slicing engine runs in the browser.</p></noscript></section><footer class="q">mono Lite. No account, no tracking: models and settings stay on this device, and so does the print file, unless you print it over your own network. <b>Early test version:</b> no print has been made with it yet. Look at the preview, and stay with the printer for the first prints. Free software (AGPL-3.0): <a href="source.html">source and licenses</a></footer></div>
   <div id="stage">
     <canvas id="view" tabindex="0" role="img" aria-label="The plate with the model. Arrow keys turn the view, plus and minus zoom, Home shows everything."></canvas>
     <div id="marks"></div>
@@ -40,6 +40,6 @@
 <input type="file" id="design-file" accept=".stl,.3mf,.step,.stp,.obj,.amf,.dxf,.svg" hidden tabindex="-1" aria-hidden="true">
 <input type="file" id="presets" accept=".json,.zip,.orca_printer,.orca_filament,.orca_bundle,.bbscfg,.bbsflmt" multiple hidden tabindex="-1" aria-hidden="true">
 <p id="say" role="status" aria-live="polite"></p>
-<script type="module" src="v-31e50b257b7b/start.js"></script>
+<script type="module" src="v-57153ff126b1/start.js"></script>
 </body>
 </html>

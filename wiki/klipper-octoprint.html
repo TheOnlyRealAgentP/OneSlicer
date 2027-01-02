@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Klipper, OctoPrint and other connections | OneSlicer wiki</title>
-<meta name="description" content="Connect Klipper printers with Moonraker, Mainsail or Fluidd, and OctoPrint, PrusaLink and other hosts to OneSlicer, also directly from the browser.">
+<meta name="description" content="Connect Klipper printers with Moonraker, Mainsail or Fluidd, and OctoPrint and other hosts to OneSlicer, also directly from the browser.">
 <link rel="canonical" href="https://oneslicer3d.com/wiki/klipper-octoprint.html">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#1E2023">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OneSlicer wiki">
 <meta property="og:title" content="Klipper, OctoPrint and other connections | OneSlicer wiki">
-<meta property="og:description" content="Connect Klipper printers with Moonraker, Mainsail or Fluidd, and OctoPrint, PrusaLink and other hosts to OneSlicer, also directly from the browser.">
+<meta property="og:description" content="Connect Klipper printers with Moonraker, Mainsail or Fluidd, and OctoPrint and other hosts to OneSlicer, also directly from the browser.">
 <meta property="og:url" content="https://oneslicer3d.com/wiki/klipper-octoprint.html">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html" aria-current="page">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -142,7 +147,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Printers</p>
 <h1>Klipper, OctoPrint and other connections</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#mesh">Bed level</a></li><li class="h2"><a href="#octoprint">OctoPrint, PrusaLink and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#mesh">Bed level</a></li><li class="h2"><a href="#octoprint">OctoPrint and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></details>
 <article>
 <h2 id="klipper">Klipper with Moonraker<a class="here" href="#klipper" aria-label="Link to this place">#</a></h2>
 <p>Mainsail and Fluidd are pages for Klipper printers. Behind both is a program called Moonraker, and OneSlicer talks to that.</p>
@@ -162,7 +167,7 @@
 <p>If the printer keeps several measurements, choose one below the picture. <b>All numbers</b> shows every point in millimeters.</p>
 <p>The printer makes up for small differences while it prints. If it is more than a millimeter, look at the screws of the plate and at what lies under it.</p>
 <p>Nothing is measured from here. Start that at the printer or in Mainsail or Fluidd, with a warm and empty plate.</p>
-<h2 id="octoprint">OctoPrint, PrusaLink and others<a class="here" href="#octoprint" aria-label="Link to this place">#</a></h2>
+<h2 id="octoprint">OctoPrint and others<a class="here" href="#octoprint" aria-label="Link to this place">#</a></h2>
 <p>These are under <b>Other connection</b> on the page <b>Device</b>. It is the way OrcaSlicer does it: the connection is kept with the printer, and the printer's own page can be opened.</p>
 <ol>
 <li>Press <b>Other connection</b>, or the Wi-Fi sign beside the printer in the column at the left.</li>
@@ -188,10 +193,10 @@ cors_domains:
 </div>
 <p>PrusaLink has no such setting, so it can't be reached from the browser.</p>
 </article>
-<nav class="next" aria-label="Previous and next page"><a rel="prev" href="creality.html"><small>Previous</small>Creality printers</a><a rel="next" href="card-and-usb.html"><small>Next</small>Print with a memory card or USB stick</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/klipper-octoprint.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<nav class="next" aria-label="Previous and next page"><a rel="prev" href="prusa.html"><small>Previous</small>Prusa printers</a><a rel="next" href="card-and-usb.html"><small>Next</small>Print with a memory card or USB stick</a></nav>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/klipper-octoprint.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#mesh">Bed level</a></li><li class="h2"><a href="#octoprint">OctoPrint, PrusaLink and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#klipper">Klipper with Moonraker</a></li><li class="h2"><a href="#mesh">Bed level</a></li><li class="h2"><a href="#octoprint">OctoPrint and others</a></li><li class="h2"><a href="#from-the-page">From the browser, without a station</a></li></ul></nav>
 </div>
 </body>
 </html>

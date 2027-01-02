@@ -5282,6 +5282,11 @@ Gridfinity
 The bins and base plates work with Gridfinity by Zack Freedman. Only the published measures (gridfinity.xyz/specification) are used here, no files.
 
 ====================================================================================================
+Creality Print
+The steps of a filament change on the Creality K2 Plus (purge_by_file) come from its profiles: https://github.com/CrealityOfficial/CrealityPrint
+AGPL-3.0, the text stands at the top.
+
+====================================================================================================
 Rust crate adler2 2.0.1 (0BSD OR MIT OR Apache-2.0)
 ----------------------------------------------------------------------------------------------------
 Permission is hereby granted, free of charge, to any

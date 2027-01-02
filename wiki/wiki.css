@@ -106,3 +106,6 @@ footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:v
  h1,h2,h3,h4{break-after:avoid}figure,.note,tr,.opt,li{break-inside:avoid}figure img{max-height:9cm;width:auto}.table{overflow:visible}
  article a[href^="https"]::after{content:" (" attr(href) ")";font-size:9pt;word-break:break-all}
 }
+/* drawings of the program, all of one size */
+.drawn{list-style:none;padding:0;margin:20px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:12px}.drawn li{margin:0;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:4px;display:grid;justify-items:center;gap:6px;text-align:center;font-size:15px;line-height:1.35}.drawn svg{display:block;max-width:100%;height:auto}.drawn b{display:block;font-weight:600}
+.drawn.wide{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.drawn.wide svg{width:100%;height:auto;border-radius:3px}.drawn .mono{font-family:PlexMono,ui-monospace,monospace}

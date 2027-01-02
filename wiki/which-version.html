@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -142,7 +147,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Start</p>
 <h1>Which version is for me?</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#browser">OneSlicer Lite in the browser</a></li><li class="h3"><a href="#speed">How fast is your device?</a></li><li class="h3"><a href="#first-address">The first address</a></li><li class="h2"><a href="#android">On Android</a></li><li class="h2"><a href="#chromebook">On a Chromebook</a></li><li class="h2"><a href="#linux">On Linux</a></li><li class="h2"><a href="#what-the-versions-cant-do">What the versions can't do</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#browser">OneSlicer Lite in the browser</a></li><li class="h3"><a href="#speed">How fast is your device?</a></li><li class="h3"><a href="#first-address">The first address</a></li><li class="h2"><a href="#android">On Android</a></li><li class="h2"><a href="#chromebook">On a Chromebook</a></li><li class="h2"><a href="#linux">On Linux</a></li><li class="h2"><a href="#updates">New versions</a></li><li class="h2"><a href="#what-the-versions-cant-do">What the versions can't do</a></li></ul></details>
 <article>
 <p>The full version of OneSlicer is an app for Android and Linux. <b>OneSlicer Lite</b> runs in the browser, with nothing to install. All of them have the same engine, the same printers and the same settings. Pick by the device you want to use.</p>
 <div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Your device</th><th>Best choice</th><th>Also possible</th></tr></thead><tbody>
@@ -200,13 +205,25 @@
 <pre tabindex="0" data-kind="bash"><code>sudo apt install ./oneslicer_*_amd64.deb
 </code></pre>
 <p>Your settings and presets are in <code>~/.local/share/oneslicer</code>.</p>
+<h2 id="updates">New versions<a class="here" href="#updates" aria-label="Link to this place">#</a></h2>
+<p>On Android and Linux, OneSlicer looks for a newer version when it starts. If there is one, a card at the top says what is new. It never stops you:</p>
+<ul>
+<li><b>Download</b> opens your browser with the one file that fits your device. Install it over the old one. Your settings and presets stay.</li>
+<li><b>What's new</b> opens the page of that version.</li>
+<li><b>Skip this version</b> stays quiet until the next one comes.</li>
+</ul>
+<p>To look at any time, open the menu and choose <b>Help</b>, then <b>Check for Updates</b>.</p>
+<p>To switch it off, take away the tick at the bottom of the card, or open <b>Preferences</b>, <b>Online</b>, and switch off <b>Look for a new version at every start</b>.</p>
+<p>It looks in one place only: the <a href="https://github.com/TheOnlyRealAgentP/OneSlicer/releases">OneSlicer page on GitHub</a>. It never offers versions of OrcaSlicer or other programs, and it never installs anything by itself.</p>
+<p><em>From Google Play:</em> Google Play keeps the app up to date, so OneSlicer doesn't look itself.</p>
+<p>OneSlicer Lite is always the newest version when you load the page.</p>
 <h2 id="what-the-versions-cant-do">What the versions can't do<a class="here" href="#what-the-versions-cant-do" aria-label="Link to this place">#</a></h2>
 <p>Not everything is possible everywhere. A web page can't run Python plugins, for example. The <a href="what-each-can-do.html">table of all three</a> has the rest.</p>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="index.html"><small>Previous</small>OneSlicer wiki</a><a rel="next" href="for-schools.html"><small>Next</small>For schools</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/which-version.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/which-version.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#browser">OneSlicer Lite in the browser</a></li><li class="h3"><a href="#speed">How fast is your device?</a></li><li class="h3"><a href="#first-address">The first address</a></li><li class="h2"><a href="#android">On Android</a></li><li class="h2"><a href="#chromebook">On a Chromebook</a></li><li class="h2"><a href="#linux">On Linux</a></li><li class="h2"><a href="#what-the-versions-cant-do">What the versions can't do</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#browser">OneSlicer Lite in the browser</a></li><li class="h3"><a href="#speed">How fast is your device?</a></li><li class="h3"><a href="#first-address">The first address</a></li><li class="h2"><a href="#android">On Android</a></li><li class="h2"><a href="#chromebook">On a Chromebook</a></li><li class="h2"><a href="#linux">On Linux</a></li><li class="h2"><a href="#updates">New versions</a></li><li class="h2"><a href="#what-the-versions-cant-do">What the versions can't do</a></li></ul></nav>
 </div>
 </body>
 </html>

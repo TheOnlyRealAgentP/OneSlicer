@@ -37,13 +37,16 @@
 <li><a href="for-schools.html">For schools</a></li>
 <li><a href="first-print.html">Your first print</a></li>
 <li><a href="finding-your-way.html">Finding your way</a></li>
+<li><a href="looks.html">Looks</a></li>
 <li><a href="modes.html">Easy, Intermediate and Pro</a></li>
+<li><a href="easy.html">Easy</a></li>
 </ul></details>
 <details><summary>Preparing</summary><ul>
 <li><a href="plate.html">Plate, several plates, arranging</a></li>
 <li><a href="move-turn-size.html">Move, turn, change the size</a></li>
 <li><a href="cut.html">Cut, pins, dovetail</a></li>
 <li><a href="painting.html">Paint supports, seam, colors</a></li>
+<li><a href="textures.html">Textures</a></li>
 <li><a href="text-and-svg.html">Text and SVG</a></li>
 <li><a href="measure-and-combine.html">Measure, combine, repair</a></li>
 <li><a href="own-settings.html">Own settings for a part</a></li>
@@ -65,6 +68,7 @@
 </ul></details>
 <details><summary>Several colors</summary><ul>
 <li><a href="several-filaments.html">Several colors and materials</a></li>
+<li><a href="filament-units.html">Filament units</a></li>
 <li><a href="less-waste.html">Less waste</a></li>
 </ul></details>
 <details><summary>Cost and filament at home</summary><ul>
@@ -78,6 +82,7 @@
 <li><a href="add-a-printer.html" aria-current="page">Add a printer</a></li>
 <li><a href="bambu-lab.html">Bambu Lab</a></li>
 <li><a href="creality.html">Creality</a></li>
+<li><a href="prusa.html">Prusa</a></li>
 <li><a href="klipper-octoprint.html">Klipper and OctoPrint</a></li>
 <li><a href="card-and-usb.html">Memory card and USB</a></li>
 <li><a href="usb-cable.html">USB cable</a></li>
@@ -142,7 +147,7 @@
 <main id="w-text" tabindex="-1">
 <p class="where">Printers</p>
 <h1>Add a printer</h1>
-<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#preset">The preset</a></li><li class="h3"><a href="#own">My printer isn't there</a></li><li class="h3"><a href="#values">Values in your own code</a></li><li class="h2"><a href="#connection">The connection</a></li><li class="h2"><a href="#state">What you see then</a></li><li class="h2"><a href="#print">Print</a></li></ul></details>
+<details class="toc"><summary>On this page</summary><ul><li class="h2"><a href="#preset">The preset</a></li><li class="h3"><a href="#own">My printer isn't there</a></li><li class="h3"><a href="#values">Values in your own code</a></li><li class="h2"><a href="#connection">The connection</a></li><li class="h2"><a href="#state">What you see then</a></li><li class="h2"><a href="#camera">Camera</a></li><li class="h2"><a href="#print">Print</a></li></ul></details>
 <article>
 <p>A printer has two sides in OneSlicer. The <em>preset</em> knows the size of the plate, the nozzle and the limits. You always need it. The <em>connection</em> sends prints over the network. You can do without it and use a memory card.</p>
 <h2 id="preset">The preset<a class="here" href="#preset" aria-label="Link to this place">#</a></h2>
@@ -186,23 +191,36 @@
 <tr><td>Bambu Lab</td><td>LAN Only Mode, Developer Mode, access code</td><td><a href="bambu-lab.html">Bambu Lab</a></td></tr>
 <tr><td>Creality K1, K2, Hi, Ender-3 V3</td><td>only the address</td><td><a href="creality.html">Creality</a></td></tr>
 <tr><td>Klipper (Voron, Sovol, Qidi and others)</td><td>the address, sometimes a key</td><td><a href="klipper-octoprint.html">Klipper and OctoPrint</a></td></tr>
+<tr><td>Prusa with PrusaLink</td><td>user name and password</td><td><a href="prusa.html">Prusa</a></td></tr>
 <tr><td>OctoPrint and others</td><td>address and key, under <b>Other connection</b></td><td><a href="klipper-octoprint.html#octoprint">Klipper and OctoPrint</a></td></tr>
 <tr><td>all others</td><td>a memory card or USB stick</td><td><a href="card-and-usb.html">Card and USB</a></td></tr>
 </tbody></table>
 </div>
 <p>No maker's cloud is used, and no account.</p>
 <h2 id="state">What you see then<a class="here" href="#state" aria-label="Link to this place">#</a></h2>
-<figure><a class="zoom" href="pictures/device-whole.webp"><img src="pictures/device.webp" width="1438" height="570" alt="The page Device with a connected K2 Plus: its state and temperatures, the filaments in the CFS, and the button to print the current plate" loading="lazy" decoding="async"></a><figcaption>A simulated printer. Real ones look the same, but were not tried yet.</figcaption></figure>
+<figure><a class="zoom" href="pictures/device-whole.webp"><img src="pictures/device.webp" width="1438" height="570" alt="The page Device with a connected K2 Plus: its state and temperatures, the filaments in the CFS, and the button to print the current plate" loading="lazy" decoding="async"></a><figcaption>A simulated printer. Of the real ones only a K2 Plus was connected so far.</figcaption></figure>
 <ul>
 <li>state, temperatures, progress and the time that is left,</li>
-<li>the loaded filaments, with <b>Use these filaments in the project</b>,</li>
+<li>the loaded filaments, how damp it is in the filament unit, and <b>Take over what is loaded</b>,</li>
 <li><b>Pause</b>, <b>Resume</b> and <b>Stop</b>.</li>
 </ul>
+<h2 id="camera">Camera<a class="here" href="#camera" aria-label="Link to this place">#</a></h2>
+<p>Press <b>Show the camera</b> on the page <b>Device</b>. It stays on for this printer until you press <b>Camera off</b>, and it only runs while you look at this page. Below the picture are the switch for the printer's light, <b>Save the picture</b> and <b>Whole screen</b>. Nothing is recorded, and the picture stays in your network.</p>
+<div class="table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Camera</th><th>Android</th><th>Linux</th><th>OneSlicer Lite</th></tr></thead><tbody>
+<tr><td>Creality K2 series</td><td>yes</td><td>not yet</td><td>through a <a href="print-station.html#camera">print station</a></td></tr>
+<tr><td>older Creality K1, Bambu Lab A1 and P1, most cameras of Klipper printers</td><td>yes</td><td>yes</td><td>no</td></tr>
+<tr><td>other Bambu Lab printers</td><td>not yet</td><td>not yet</td><td>no</td></tr>
+</tbody></table>
+</div>
+<p>Is the picture black? Most of these cameras see nothing without the printer's light.</p>
+<blockquote>
+<p>The camera of a real K2 Plus was seen with the same method, in a browser on a computer. All others were only tried with simulated printers.</p>
+</blockquote>
 <h2 id="print">Print<a class="here" href="#print" aria-label="Link to this place">#</a></h2>
 <ol>
 <li>Slice the plate.</li>
 <li>Press the arrow beside <b>Export G-code file</b> and choose <b>Print</b>, or open <b>Device</b>.</li>
-<li>Choose a slot for each filament.</li>
+<li>Check which filament comes from which slot. <a href="filament-units.html#join">How to read and change the picture</a></li>
 <li>Press <b>Print</b>. The program asks <b>Is the plate empty?</b> Look at the printer before you answer.</li>
 </ol>
 <figure><a class="zoom" href="pictures/print-whole.webp"><img src="pictures/print.webp" width="718" height="440" alt="The box Print the current plate with the slots of the CFS, leveling, and the buttons Print and Only send" loading="lazy" decoding="async"></a><figcaption>Only send puts the file on the printer without starting it.</figcaption></figure>
@@ -212,9 +230,9 @@
 </div>
 </article>
 <nav class="next" aria-label="Previous and next page"><a rel="prev" href="prints.html"><small>Previous</small>Prints</a><a rel="next" href="bambu-lab.html"><small>Next</small>Bambu Lab printers</a></nav>
-<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.15.1/mobile/wiki/add-a-printer.md">Source of this page</a>. For version 0.15.1. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
+<footer><p><a href="https://github.com/TheOnlyRealAgentP/OneSlicer/blob/v0.16.0/mobile/wiki/add-a-printer.md">Source of this page</a>. For version 0.16.0. OneSlicer is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL, version 3</a>, without any warranty, and so is this wiki.</p></footer>
 </main>
-<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#preset">The preset</a></li><li class="h3"><a href="#own">My printer isn't there</a></li><li class="h3"><a href="#values">Values in your own code</a></li><li class="h2"><a href="#connection">The connection</a></li><li class="h2"><a href="#state">What you see then</a></li><li class="h2"><a href="#print">Print</a></li></ul></nav>
+<nav class="beside" aria-label="On this page"><p>On this page</p><ul><li class="h2"><a href="#preset">The preset</a></li><li class="h3"><a href="#own">My printer isn't there</a></li><li class="h3"><a href="#values">Values in your own code</a></li><li class="h2"><a href="#connection">The connection</a></li><li class="h2"><a href="#state">What you see then</a></li><li class="h2"><a href="#camera">Camera</a></li><li class="h2"><a href="#print">Print</a></li></ul></nav>
 </div>
 </body>
 </html>
